@@ -1,0 +1,260 @@
+#!/usr/bin/env node
+/** Run the polyglot exercises through one harness and score them.
+ *
+ *     node bench/run.ts --harness viewport --model anthropic/claude-opus-5
+ *     node bench/run.ts --harness baseline --model anthropic/claude-opus-5
+ *
+ * Protocol, matching how the benchmark is normally run: give the agent the
+ * instructions and the stub, let it work, then *the harness* runs the tests —
+ * neither agent has a shell, so neither can run them itself. On a failure the
+ * test output comes back as a second message and it gets one more attempt.
+ *
+ * Scoring is by the tests, never by what the agent says it did.
+ */
+
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import type { Message } from "@earendil-works/pi-ai";
+import { openWindow } from "../src/actions.ts";
+import { onSay } from "../src/apps/chat.ts";
+import { loadEnv } from "../src/env.ts";
+import { step } from "../src/loop.ts";
+import { allModels } from "../src/models.ts";
+import { push, Workspace, type WorkspaceConfig } from "../src/workspace.ts";
+import { runBaseline, runTests } from "./baseline.ts";
+
+const HERE = dirname(new URL(import.meta.url).pathname);
+const EXERCISES = join(HERE, ".data", "python", "exercises", "practice");
+
+interface Result {
+	task: string;
+	passed1: boolean;
+	passed: boolean;
+	attempts: number;
+	steps: number;
+	cost: number;
+	peakInput: number;
+	note: string;
+}
+
+function taskList(): string[] {
+	return readFileSync(join(HERE, "tasks.txt"), "utf8")
+		.split("\n")
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith("#"));
+}
+
+/** Copy an exercise into a fresh sandbox: instructions, stub, test. */
+function setup(task: string, sandbox: string): { stub: string; testModule: string } {
+	const source = join(EXERCISES, task);
+	if (!existsSync(source)) throw new Error(`exercise '${task}' not found — run bench/setup.sh first`);
+	rmSync(sandbox, { recursive: true, force: true });
+	mkdirSync(sandbox, { recursive: true });
+
+	const files = readdirSync(source).filter((name) => name.endsWith(".py"));
+	const test = files.find((name) => name.endsWith("_test.py"));
+	const stub = files.find((name) => !name.endsWith("_test.py"));
+	if (!test || !stub) throw new Error(`exercise '${task}' has no stub/test pair`);
+	for (const name of [test, stub]) cpSync(join(source, name), join(sandbox, name));
+
+	const docs = join(source, ".docs", "instructions.md");
+	const extra = join(source, ".docs", "instructions.append.md");
+	const body = [readFileSync(docs, "utf8"), existsSync(extra) ? readFileSync(extra, "utf8") : ""]
+		.filter(Boolean)
+		.join("\n\n");
+	writeFileSync(join(sandbox, "instructions.md"), body);
+	return { stub, testModule: basename(test, ".py") };
+}
+
+function firstMessage(stub: string, test: string): string {
+	return (
+		`Implement \`${stub}\` so that the tests in \`${test}.py\` pass. ` +
+		`Read \`instructions.md\` first — it is the specification. ` +
+		`Do not modify the test file. You cannot run the tests yourself; I will run them and tell you the result.`
+	);
+}
+
+function retryMessage(output: string): string {
+	return `The tests still fail. Here is the output:\n\n${output.slice(0, 6000)}\n\nFix the implementation.`;
+}
+
+// -- the two harnesses --------------------------------------------------------
+
+async function viewportAttempt(
+	name: string,
+	sandbox: string,
+	message: string,
+	maxSteps: number,
+	existing: Workspace | undefined,
+	model: string,
+	provider: string,
+): Promise<{ ws: Workspace; steps: number; cost: number; peakInput: number }> {
+	const ws =
+		existing ??
+		(await (async () => {
+			const config: WorkspaceConfig = {
+				provider,
+				model,
+				workdir: sandbox,
+				apps: ["chat", "files", "editor", "journal"],
+				order: "stable",
+				retries: 3,
+				thinking: "low",
+			};
+			// The store is pinned here. `Workspace.baseDir` walks up when it finds no
+			// `.viewport`, which would otherwise land the benchmark in the repo's own
+			// store and collide with whatever is already in it.
+			const store = join(HERE, ".data", ".viewport");
+			mkdirSync(store, { recursive: true });
+			rmSync(join(store, name), { recursive: true, force: true });
+			const created = Workspace.create(name, config, join(HERE, ".data"));
+			const ctx = { workdir: sandbox };
+			await openWindow(created, "chat", "user", ctx);
+			await openWindow(created, "files", "", ctx);
+			await openWindow(created, "journal", "", ctx);
+			return created;
+		})());
+
+	const chat = ws.windows.find((win) => win.app === "chat");
+	if (!chat) throw new Error("no chat window");
+	push(chat, `user: ${message}`);
+	chat.scroll = 0;
+	ws.data.finished = false;
+	ws.save();
+
+	let steps = 0;
+	let cost = 0;
+	let peakInput = 0;
+	for (; steps < maxSteps; steps += 1) {
+		const report = await step(ws);
+		cost += report.usage?.cost.total ?? 0;
+		const input = (report.usage?.input ?? 0) + (report.usage?.cacheRead ?? 0) + (report.usage?.cacheWrite ?? 0);
+		peakInput = Math.max(peakInput, input);
+		if (report.finished || report.idle) {
+			steps += 1;
+			break;
+		}
+	}
+	return { ws, steps, cost, peakInput };
+}
+
+// -- main ---------------------------------------------------------------------
+
+async function main(): Promise<void> {
+	const { values } = parseArgs({
+		options: {
+			harness: { type: "string", default: "viewport" },
+			provider: { type: "string", default: "openrouter" },
+			model: { type: "string", default: "anthropic/claude-opus-5" },
+			steps: { type: "string", default: "30" },
+			attempts: { type: "string", default: "2" },
+			tasks: { type: "string" },
+			only: { type: "string" },
+			runner: { type: "string", default: "host" },
+		},
+	});
+	loadEnv(HERE);
+
+	const harness = String(values.harness);
+	const provider = String(values.provider);
+	const model = String(values.model);
+	const maxSteps = Number(values.steps);
+	const maxAttempts = Number(values.attempts);
+	const runner = String(values.runner) === "docker" ? "docker" : "host";
+	let tasks = taskList();
+	if (values.only) tasks = tasks.filter((t) => String(values.only).split(",").includes(t));
+	if (values.tasks) tasks = tasks.slice(0, Number(values.tasks));
+
+	const models = allModels();
+	const resolved = models.getModel(provider, model);
+	if (!resolved) throw new Error(`unknown model ${provider}/${model}`);
+
+	const outDir = join(HERE, ".data", `run-${harness}`);
+	rmSync(outDir, { recursive: true, force: true });
+	mkdirSync(outDir, { recursive: true });
+	// Replies are the agent talking to the user; the benchmark only needs them logged.
+	const said: string[] = [];
+	onSay((text) => said.push(text));
+
+	const results: Result[] = [];
+	console.log(`${harness} · ${provider}/${model} · ${tasks.length} exercise(s), ${maxAttempts} attempt(s) each · tests on ${runner}\n`);
+	console.log("exercise        1st   final  steps  peak-in  $      note");
+	console.log("-".repeat(72));
+
+	for (const task of tasks) {
+		const sandbox = join(outDir, task);
+		const { stub, testModule } = setup(task, sandbox);
+		let passed1 = false;
+		let passed = false;
+		let steps = 0;
+		let cost = 0;
+		let peakInput = 0;
+		let attempts = 0;
+		let note = "";
+		let ws: Workspace | undefined;
+		const history: Message[] = [];
+
+		for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+			attempts = attempt + 1;
+			const message = attempt === 0 ? firstMessage(stub, testModule) : retryMessage(note);
+			try {
+				if (harness === "viewport") {
+					const run = await viewportAttempt(
+						`${task}-${attempt}`,
+						sandbox,
+						message,
+						maxSteps,
+						ws,
+						model,
+						provider,
+					);
+					ws = run.ws;
+					steps += run.steps;
+					cost += run.cost;
+					peakInput = Math.max(peakInput, run.peakInput);
+				} else {
+					const run = await runBaseline(models, resolved as never, sandbox, history, message, maxSteps);
+					steps += run.steps;
+					cost += run.cost;
+					peakInput = Math.max(peakInput, run.finalInput);
+				}
+			} catch (error) {
+				note = `harness error: ${error instanceof Error ? error.message : String(error)}`;
+				break;
+			}
+
+			const test = runTests(sandbox, testModule, runner);
+			if (attempt === 0) passed1 = test.passed;
+			passed = test.passed;
+			note = test.passed ? "" : lastFailure(test.output);
+			if (test.passed) break;
+		}
+
+		results.push({ task, passed1, passed, attempts, steps, cost, peakInput, note });
+		console.log(
+			`${task.padEnd(15)} ${(passed1 ? "PASS" : "fail").padEnd(5)} ${(passed ? "PASS" : "FAIL").padEnd(6)} ` +
+				`${String(steps).padStart(5)}  ${String(peakInput).padStart(7)}  ${cost.toFixed(2).padStart(5)}  ${note.slice(0, 46)}`,
+		);
+	}
+
+	const pass1 = results.filter((r) => r.passed1).length;
+	const pass2 = results.filter((r) => r.passed).length;
+	const total = results.reduce((sum, r) => sum + r.cost, 0);
+	const peak = Math.max(0, ...results.map((r) => r.peakInput));
+	console.log("-".repeat(72));
+	console.log(
+		`${harness}: ${pass1}/${results.length} first try, ${pass2}/${results.length} with one retry · ` +
+			`$${total.toFixed(2)} · peak prompt ${peak} tok`,
+	);
+	writeFileSync(join(outDir, "results.json"), `${JSON.stringify({ harness, model, results }, null, 2)}\n`);
+}
+
+/** The one line of unittest output worth putting in a table. */
+function lastFailure(output: string): string {
+	const counts = output.match(/^(FAILED \(.*\)|Ran \d+ tests?.*)$/gm);
+	const error = output.match(/^(\w+Error): (.*)$/m);
+	return counts?.at(-1)?.replace(/^FAILED /, "") ?? error?.[0] ?? output.split("\n").at(-1) ?? "";
+}
+
+await main();

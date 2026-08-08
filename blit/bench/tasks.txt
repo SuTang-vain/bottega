@@ -1,0 +1,23 @@
+# Ten exercises from the Aider polyglot benchmark (Python track), chosen for a
+# spread of shapes and difficulty rather than for a good score:
+#
+#   pig-latin      string rules, small
+#   phone-number   validation with specific error messages
+#   transpose      deceptively fiddly padding rules
+#   wordy          parsing plus error cases
+#   dominoes       search over a chain
+#   grade-school   a small data structure with aliasing traps
+#   bowling        stateful class, the largest test suite here but a classic
+#   book-store     an optimisation problem with a greedy trap
+#   poker          hand ranking, long and detailed
+#   zipper         a tree zipper; the hardest of the ten
+pig-latin
+phone-number
+transpose
+wordy
+dominoes
+grade-school
+bowling
+book-store
+poker
+zipper

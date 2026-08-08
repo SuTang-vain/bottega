@@ -284,6 +284,30 @@ both defects. That is a correction to an earlier conclusion drawn from
 `spec-fix` alone: the navigation spiral is **specific to tasks that require
 cross-referencing two documents**, not a general property of this design.
 
+## Against a plain message list
+
+[`bench/`](bench/) runs ten exercises from the [Aider polyglot
+benchmark](https://github.com/Aider-AI/polyglot-benchmark) through this harness
+and through a deliberately ordinary message-list agent — same model, same tasks,
+so the only variable is the harness.
+
+| | first try | after one retry | cost | steps (median) |
+| --- | --- | --- | --- | --- |
+| baseline (message list) | **10/10** | **10/10** | $0.72 | 4 |
+| viewport | 9/10 | 9/10 | $2.46 | 7 |
+
+**The window harness is currently worse**: one fewer exercise, 3.4× the cost,
+twice the steps. The baseline reaches an edit in one call; viewport has to
+navigate to the same place first, and on a two-file exercise that navigation
+buys nothing. The single failure was ten steps of flip-flopping between two
+tabs — the same loop this experiment hit on its first task, visible in its own
+journal the whole time and not prevented by it.
+
+These are single-file tasks, which is where a message list is strongest: nothing
+ever needs to leave the context, and no run exceeded 12k tokens. The claim this
+design rests on — bounded context winning over long horizons — is not tested by
+them. See [bench/README.md](bench/README.md).
+
 ## Findings
 
 Most of what this experiment produced is one design principle and its
