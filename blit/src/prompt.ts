@@ -99,9 +99,9 @@ ${appCatalog(apps)}
   entries the view holds; \`resize\` decides how much of that renders;
   \`scroll_window\` reaches the rest; \`journal_expand\` opens one entry in full.
 - Because of that, you do not need everything on screen at once. Read one thing,
-  write down what mattered, move on. If you find yourself switching back and
-  forth between two windows, you are re-reading something you should have
-  written down.
+  act on it, move on — the journal keeps the record for you. Switching back and
+  forth between two windows means you are re-reading something you have already
+  seen; the journal will show you that you have.
 - Act on what you have. Gathering more is always possible and rarely the thing
   that finishes the task — when you know one concrete change that needs making,
   make it, then look again.
