@@ -32,49 +32,55 @@ gets one more attempt. Scoring is by the tests, never by what the agent says.
 
 claude-opus-5, 30-step cap, two attempts, tests on the host:
 
-| | first try | after one retry | cost | steps (median) | peak prompt |
+| | first try | after retry | steps | cost | peak prompt |
 | --- | --- | --- | --- | --- | --- |
-| baseline (message list) | **10/10** | **10/10** | $0.72 | 4 | 12.7k |
-| viewport | 9/10 | 9/10 | $2.46 | 7 | 11.0k |
+| baseline (message list) | 10/10 | 10/10 | 44 | $0.79 | 19.0k |
+| viewport | 9/10 | **10/10** | 76 | $1.44 | **6.9k** |
+| viewport, before the syscall rework | 9/10 | 9/10 | — | $2.46 | 11.0k |
 
-**The window harness is currently worse.** It solves one fewer exercise, costs
-3.4× as much, and takes about twice as many steps. That is the honest early
-signal, and the shape of it is more useful than the number.
+Correctness is now equal. Cost fell 41% and the peak prompt 37%, both from one
+change: the agent stopped navigating, and the OS started deciding what to render.
 
-### Where the extra steps go
+### On the simplest tasks viewport is now the faster one
 
-The baseline reaches an edit in one call: `read_file(path)`, then
-`write_file(path)`. viewport has to *navigate* to the same place — `files_select`
-→ `files_open` → `editor_tab` — before any edit is possible. On an exercise with
-two files and no ambiguity about which, that navigation buys nothing. The design
-is paying for addressability it does not need here.
+`pig-latin`, `transpose` and `book-store` take **3 steps against the baseline's
+4**. The difference is a step the baseline spends and viewport does not: after an
+edit the baseline reads the file back to see what it did, while viewport is
+already being shown the region that changed. That is the state layer paying for
+itself — the OS knew where the edit landed, so nobody had to ask.
 
-### The one failure
+### The step count is no longer comparable
 
-`phone-number` took 42 steps over two attempts and still failed, on a formatting
-detail (`(223)-456-7890`) that was visible in the test file it was looking at.
-Its journal shows what it actually spent those steps on:
+viewport takes 76 steps to the baseline's 44, but much of that gap is work the
+baseline structurally cannot do. From `bowling`'s journal:
 
 ```text
-s33.1   editor_tab(tab=phone_number.py)
-s34.1   editor_tab(tab=phone_number_test.py)
-s35.1   editor_tab(tab=phone_number.py)
-s36.1   editor_tab(tab=phone_number_test.py)
-s37.1   editor_tab(tab=phone_number.py)
+s7.1    write(path=bowling.py content=class BowlingGame: def __init…) → wrote bowling.py, 79 lines
+s8.1    sh(command=cd … && python -m unittest …) → exit 0, 1 line(s) of output
+s11.1   sh(command=cd … && python -m unittest …) → exit 0, 25 line(s) of output
+s12.0   think All 31 tests pass.
 ```
 
-Ten steps alternating between two tabs — the same two-tab flip-flop this
-experiment hit on its very first task, still unsolved. Two things follow, and
-both are corrections to earlier conclusions:
+It ran the tests itself, four times, and only then answered. The baseline has no
+shell, so it writes and stops. Giving the baseline a shell is the obvious next
+run and would make the comparison honest again; until then read that column as
+"steps taken", not "steps needed".
 
-- **The journal makes the loop visible without preventing it.** The complete
-  call log was on screen, in call form, the whole time. It was credited earlier
-  with letting `spec-fix` terminate; it is not sufficient on its own.
-- **A rejected call gets repeated verbatim.** `editor_peek(lines=0)` — the old
-  parameter name — was rejected with an explanation four times in one run, with
-  the rejection visible both in the window and in the journal. Refusing to guess
-  is still right, but for a renamed parameter it is not enough; accepting the
-  old name would have been kinder than being correct at it four times.
+### Token breakdown
+
+The cost gap is not prompt length — viewport's prompts are *smaller*. It is cache
+behaviour, and the split says so:
+
+| | billed input | fresh | cache-write | cache-read |
+| --- | --- | --- | --- | --- |
+| baseline | 201k | 88 | 62k | 139k (69%) |
+| viewport | 412k | 152 | **148k** | 264k (64%) |
+
+viewport writes 2.4× as much cache. A message list grows, but its prefix is
+stable, so nearly everything is a cheap read against what is already there.
+viewport's screen is small and *changes every turn*, so it keeps paying to
+re-cache it. This is the trade the design has always implied, now measured:
+fewer tokens in the prompt, a worse ratio of them cheap.
 
 ### What this does not say
 

@@ -291,22 +291,22 @@ benchmark](https://github.com/Aider-AI/polyglot-benchmark) through this harness
 and through a deliberately ordinary message-list agent — same model, same tasks,
 so the only variable is the harness.
 
-| | first try | after one retry | cost | steps (median) |
-| --- | --- | --- | --- | --- |
-| baseline (message list) | **10/10** | **10/10** | $0.72 | 4 |
-| viewport | 9/10 | 9/10 | $2.46 | 7 |
+| | first try | after retry | steps | cost | peak prompt |
+| --- | --- | --- | --- | --- | --- |
+| baseline (message list) | 10/10 | 10/10 | 44 | $0.79 | 19.0k |
+| viewport | 9/10 | **10/10** | 76 | $1.44 | **6.9k** |
 
-**The window harness is currently worse**: one fewer exercise, 3.4× the cost,
-twice the steps. The baseline reaches an edit in one call; viewport has to
-navigate to the same place first, and on a two-file exercise that navigation
-buys nothing. The single failure was ten steps of flip-flopping between two
-tabs — the same loop this experiment hit on its first task, visible in its own
-journal the whole time and not prevented by it.
+Correctness is equal, the prompt is a third smaller, and on the simplest
+exercises viewport is the faster one — three steps against four, because after
+an edit the baseline reads the file back to see what it did while viewport is
+already being shown the region that changed.
 
-These are single-file tasks, which is where a message list is strongest: nothing
-ever needs to leave the context, and no run exceeded 12k tokens. The claim this
-design rests on — bounded context winning over long horizons — is not tested by
-them. See [bench/README.md](bench/README.md).
+It is still behind on steps and cost, and both numbers carry a caveat. Much of
+the step gap is viewport running the tests itself, which the baseline has no
+shell to do. The cost gap is not prompt length but cache behaviour: viewport
+writes 2.4x as much cache, because its screen is small but changes every turn,
+while a message list grows around a stable prefix. See
+[bench/README.md](bench/README.md).
 
 ## Findings
 

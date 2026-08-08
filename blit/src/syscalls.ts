@@ -1,0 +1,152 @@
+/** The syscalls: what the agent actually does.
+ *
+ * These are as direct as any conventional agent's tools — `write(path, content)`
+ * names its file, `sh(command)` names its command, nothing has to be navigated
+ * to. The difference between this harness and a message list is not the action
+ * surface, and an earlier version that made it the difference measured badly.
+ *
+ * The difference is what happens to the *result*. A conventional harness has no
+ * state layer, so a tool result has nowhere to live except the transcript, and
+ * therefore lives there forever. Here every syscall lands in a window whose
+ * state the OS owns, and the context is a render of that state:
+ *
+ *   read twice        one window, refreshed — not two copies of a file
+ *   edit              the window shows the region that changed
+ *   sh                a terminal whose scrollback is bounded and scrollable
+ *   anything stale    falls off the screen and stops costing anything
+ *
+ * So the agent is told what happened in one line, and *shown* the consequence.
+ */
+
+import { isAbsolute, resolve } from "node:path";
+import { Type, type Tool } from "@earendil-works/pi-ai";
+import { applyEdit, showFile, writeFile } from "./apps/editor.ts";
+import { showDir } from "./apps/files.ts";
+import { runCommand } from "./apps/terminal.ts";
+import type { AppCtx } from "./apps/index.ts";
+import type { WindowState, Workspace } from "./workspace.ts";
+
+export const SYSCALLS: Tool[] = [
+	{
+		name: "read",
+		description:
+			"Read a file. It appears in the editor window; reading it again refreshes that window rather than " +
+			"producing a second copy. Give `line` to be shown a particular part of a long file.",
+		parameters: Type.Object({
+			path: Type.String({ description: "Path, absolute or relative to the working directory." }),
+			line: Type.Optional(Type.Number({ description: "Show the file around this line." })),
+		}),
+	},
+	{
+		name: "write",
+		description: "Write a file, creating or replacing it. The result appears in the editor window.",
+		parameters: Type.Object({
+			path: Type.String({ description: "Path, absolute or relative to the working directory." }),
+			content: Type.String({ description: "The complete file content." }),
+		}),
+	},
+	{
+		name: "edit",
+		description:
+			"Replace an exact snippet in a file. The editor window is left showing the region that changed, so you " +
+			"do not need a separate read to check it.",
+		parameters: Type.Object({
+			path: Type.String({ description: "Path, absolute or relative to the working directory." }),
+			old: Type.String({ description: "Exact text to replace; must occur once unless `all` is set." }),
+			new: Type.String({ description: "Replacement text." }),
+			all: Type.Optional(Type.Boolean({ description: "Replace every occurrence." })),
+		}),
+	},
+	{
+		name: "ls",
+		description: "List a directory in the files window.",
+		parameters: Type.Object({
+			path: Type.Optional(Type.String({ description: "Directory; defaults to the working directory." })),
+		}),
+	},
+	{
+		name: "sh",
+		description:
+			"Run a bash command. Its output goes to the terminal window, which keeps its own working directory " +
+			"between commands. Long output is not lost — it scrolls.",
+		parameters: Type.Object({
+			command: Type.String({ description: "The command." }),
+			timeout_seconds: Type.Optional(Type.Number({ description: "Kill it after this long (default 120)." })),
+		}),
+	},
+];
+
+export function isSyscall(name: string): boolean {
+	return SYSCALLS.some((tool) => tool.name === name);
+}
+
+function at(ctx: AppCtx, path: string): string {
+	return isAbsolute(path) ? path : resolve(ctx.workdir, path);
+}
+
+/**
+ * The window a syscall's result belongs in, created on demand.
+ *
+ * Windows are a consequence of what the agent did, not something it has to ask
+ * for: nobody opens an editor, they read a file and there is one.
+ */
+async function windowFor(
+	ws: Workspace,
+	app: string,
+	ctx: AppCtx,
+	openWindow: (app: string, arg?: string) => Promise<WindowState>,
+): Promise<WindowState> {
+	const existing = ws.windows.find((win) => win.app === app);
+	if (existing) return existing;
+	return await openWindow(app);
+}
+
+export async function runSyscall(
+	ws: Workspace,
+	name: string,
+	args: Record<string, unknown>,
+	ctx: AppCtx,
+	openWindow: (app: string, arg?: string) => Promise<WindowState>,
+): Promise<{ note: string; window: WindowState }> {
+	switch (name) {
+		case "read": {
+			const win = await windowFor(ws, "editor", ctx, openWindow);
+			const line = typeof args.line === "number" ? args.line : undefined;
+			const note = showFile(win, at(ctx, String(args.path)), line);
+			ws.focus(win.id);
+			return { note, window: win };
+		}
+		case "write": {
+			const win = await windowFor(ws, "editor", ctx, openWindow);
+			const note = writeFile(win, at(ctx, String(args.path)), String(args.content ?? ""));
+			ws.focus(win.id);
+			return { note, window: win };
+		}
+		case "edit": {
+			const win = await windowFor(ws, "editor", ctx, openWindow);
+			const note = applyEdit(
+				win,
+				at(ctx, String(args.path)),
+				String(args.old ?? ""),
+				String(args.new ?? ""),
+				args.all === true,
+			);
+			ws.focus(win.id);
+			return { note, window: win };
+		}
+		case "ls": {
+			const win = await windowFor(ws, "files", ctx, openWindow);
+			const note = showDir(win, args.path ? at(ctx, String(args.path)) : ctx.workdir, ctx.workdir);
+			return { note, window: win };
+		}
+		case "sh": {
+			const win = await windowFor(ws, "terminal", ctx, openWindow);
+			const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
+			const note = await runCommand(win, String(args.command ?? ""), seconds);
+			ws.focus(win.id);
+			return { note, window: win };
+		}
+		default:
+			throw new Error(`unknown syscall '${name}'`);
+	}
+}

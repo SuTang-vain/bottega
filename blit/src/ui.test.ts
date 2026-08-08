@@ -6,9 +6,9 @@
  *
  * The assertions are deliberately about **rendered output**, never internal
  * state. An action that mutates a window but does not change what the model
- * sees has not happened, as far as the agent is concerned — and most of the
- * bugs this harness has produced were exactly that shape: an interface quietly
- * doing something other than what it was asked, with the screen never saying so.
+ * sees has not happened, as far as the agent is concerned — and most of the bugs
+ * this harness has produced were exactly that shape: an interface quietly doing
+ * something other than what it was asked, with the screen never saying so.
  *
  *     node --test src/ui.test.ts
  */
@@ -18,20 +18,28 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, openWindow } from "./actions.ts";
+import { applyAction, openWindow, recordStep } from "./actions.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const FILES: Record<string, string> = {
-	"data.py": ["ITEMS = [", '    ("apple", 3, 1.25),', '    ("date", 2, 3.00),', "]", "", "def line_total(q, p):", "    return q + p"].join("\n"),
+	"data.py": [
+		"ITEMS = [",
+		'    ("apple", 3, 1.25),',
+		'    ("date", 2, 3.00),',
+		"]",
+		"",
+		"def line_total(q, p):",
+		"    return q + p",
+	].join("\n"),
 	"main.py": ["from data import ITEMS", "", "print(len(ITEMS))"].join("\n"),
 	"SPEC.md": ["# spec", "", "A line total is quantity times price."].join("\n"),
 };
 
 const roots: string[] = [];
 
-/** A workspace on a throwaway project, with the default four apps open. */
+/** A workspace on a throwaway project. Only chat and the journal start open. */
 async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string }> {
 	const root = mkdtempSync(join(tmpdir(), "viewport-ui-"));
 	roots.push(root);
@@ -43,25 +51,19 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string 
 		provider: "faux",
 		model: "faux",
 		workdir,
-		apps: ["chat", "files", "editor", "journal"],
+		apps: ["chat", "files", "editor", "terminal", "journal"],
 		order: "stable",
 		retries: 0,
 	};
 	const ws = Workspace.create("ui", config, root);
 	const ctx: AppCtx = { workdir };
 	await openWindow(ws, "chat", "user", ctx);
-	await openWindow(ws, "files", "", ctx);
 	await openWindow(ws, "journal", "", ctx);
 	return { ws, ctx, workdir };
 }
 
 /** Dispatch a tool call exactly as the loop would, and return its note. */
-async function act(
-	ws: Workspace,
-	ctx: AppCtx,
-	name: string,
-	args: Record<string, unknown> = {},
-): Promise<string> {
+async function act(ws: Workspace, ctx: AppCtx, name: string, args: Record<string, unknown> = {}): Promise<string> {
 	const result = await applyAction(ws, { type: "toolCall", id: "t", name, arguments: args }, ctx);
 	return result.note;
 }
@@ -74,124 +76,111 @@ function block(screen: string, id: string): string {
 	return screen.slice(start, next === -1 ? undefined : next);
 }
 
+function windowOf(ws: Workspace, app: string): string {
+	const win = ws.windows.find((w) => w.app === app);
+	assert.ok(win, `no ${app} window was created`);
+	return win.id;
+}
+
 after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-describe("files", () => {
-	test("files_select moves the cursor that every other files tool aims", async () => {
-		const { ws, ctx } = await fixture();
-		assert.match(block(renderWorkspace(ws), "w2"), /▸ data\.py/);
-
-		await act(ws, ctx, "files_select", { name: "main.py" });
-		const screen = block(renderWorkspace(ws), "w2");
-		assert.match(screen, /▸ main\.py/);
-		assert.doesNotMatch(screen, /▸ data\.py/);
-	});
-
-	test("files_select on a name that is not there says what is", async () => {
-		const { ws, ctx } = await fixture();
-		const note = await act(ws, ctx, "files_select", { name: "nope.py" });
-		assert.match(note, /no entry 'nope\.py'/);
-		// The rejection has to reach the window, not only the return value.
-		assert.match(block(renderWorkspace(ws), "w2"), /\[error\].*nope\.py/s);
-	});
-
-	test("files_open hands the file to an editor window and focuses it", async () => {
+describe("syscalls create the window their result belongs in", () => {
+	test("read opens an editor on the file, with no window to open first", async () => {
 		const { ws, ctx } = await fixture();
 		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 0);
 
-		await act(ws, ctx, "files_select", { name: "SPEC.md" });
-		await act(ws, ctx, "files_open");
-
+		await act(ws, ctx, "read", { path: "data.py" });
 		const screen = renderWorkspace(ws);
-		const editor = ws.windows.find((w) => w.app === "editor");
-		assert.ok(editor, "files_open did not create an editor window");
-		assert.match(block(screen, editor.id), /\[SPEC\.md\]/);
-		assert.match(block(screen, editor.id), /A line total is quantity times price\./);
-		assert.match(block(screen, editor.id), /FOCUS/);
+		assert.match(block(screen, windowOf(ws, "editor")), /def line_total/);
 	});
 
-	test("files_new and files_delete change the listing", async () => {
+	test("reading the same file twice refreshes one window instead of stacking copies", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "files_new", { name: "notes.txt" });
-		assert.match(block(renderWorkspace(ws), "w2"), /▸ notes\.txt/);
+		await act(ws, ctx, "read", { path: "data.py" });
+		await act(ws, ctx, "read", { path: "data.py" });
 
-		await act(ws, ctx, "files_delete");
-		const screen = block(renderWorkspace(ws), "w2");
-		assert.doesNotMatch(screen, /notes\.txt/);
+		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 1);
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		assert.equal(editor.split("def line_total").length - 1, 1, "the file is rendered twice");
+	});
+
+	test("read with a line shows that part of the file", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py", line: 7 });
+		// Six lines of lead-in, so line 7 lands in view rather than at the very top.
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \+ p/);
+	});
+
+	test("ls shows a directory", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "ls");
+		const files = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(files, /data\.py/);
+		assert.match(files, /SPEC\.md/);
+	});
+
+	test("sh puts command output in a terminal and keeps its directory", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "sh", { command: "echo hello" });
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "terminal")), /\$ echo hello\nhello/);
+
+		await act(ws, ctx, "sh", { command: "mkdir -p sub && cd sub" });
+		await act(ws, ctx, "sh", { command: "pwd" });
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "terminal")), /\/sub/);
+	});
+
+	test("a failing command reports its exit code rather than looking like success", async () => {
+		const { ws, ctx } = await fixture();
+		const note = await act(ws, ctx, "sh", { command: "exit 3" });
+		assert.match(note, /exit 3/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "terminal")), /\[exit 3\]/);
 	});
 });
 
-describe("editor", () => {
-	/** An editor with all three files open, SPEC.md current. */
-	async function withTabs() {
-		const f = await fixture();
-		for (const name of ["data.py", "main.py", "SPEC.md"]) {
-			await act(f.ws, f.ctx, "files_select", { name });
-			await act(f.ws, f.ctx, "files_open");
-		}
-		const editor = f.ws.windows.find((w) => w.app === "editor");
-		assert.ok(editor);
-		return { ...f, editor };
-	}
+describe("editing", () => {
+	test("write creates the file and shows it", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		await act(ws, ctx, "write", { path: "new.py", content: "def hello():\n    return 1\n" });
 
-	test("editor_tab changes which tab is current and which content renders", async () => {
-		const { ws, ctx, editor } = await withTabs();
-		assert.match(block(renderWorkspace(ws), editor.id), /\[SPEC\.md\]/);
-
-		await act(ws, ctx, "editor_tab", { tab: "data.py" });
-		const screen = block(renderWorkspace(ws), editor.id);
-		assert.match(screen, /\[data\.py\]/);
-		assert.doesNotMatch(screen, /\[SPEC\.md\]/);
-		assert.match(screen, /def line_total/);
+		assert.match(readFileSync(join(workdir, "new.py"), "utf8"), /def hello/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /def hello/);
 	});
 
-	test("editor_replace edits the current tab, and saving is not a separate step", async () => {
-		const { ws, ctx, editor, workdir } = await withTabs();
-		await act(ws, ctx, "editor_tab", { tab: "data.py" });
-		await act(ws, ctx, "editor_replace", { old: "return q + p", new: "return q * p" });
+	test("edit changes the file and leaves the window on the region it changed", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		// Nothing is read first: the syscall does not need a window to exist.
+		const note = await act(ws, ctx, "edit", { path: "data.py", old: "return q + p", new: "return q * p" });
 
-		assert.match(block(renderWorkspace(ws), editor.id), /return q \* p/);
-		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \* p/, "the edit never reached disk");
+		assert.match(note, /edited data\.py at line 7/);
+		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \* p/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \* p/);
 	});
 
-	test("editor_replace aimed at the wrong tab fails visibly rather than silently", async () => {
-		const { ws, ctx, editor, workdir } = await withTabs();
-		// SPEC.md is current; this text only exists in data.py.
-		const note = await act(ws, ctx, "editor_replace", { old: "return q + p", new: "return q * p" });
+	test("an edit whose text is absent fails and leaves the file alone", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		const note = await act(ws, ctx, "edit", { path: "data.py", old: "not in the file", new: "x" });
 
-		assert.match(note, /not in SPEC\.md/);
-		assert.match(block(renderWorkspace(ws), editor.id), /\[error\]/);
-		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \+ p/, "the wrong file was edited");
+		assert.match(note, /not in data\.py/);
+		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \+ p/);
 	});
 
-	test("background tabs peek, and editor_peek turns that off", async () => {
-		const { ws, ctx, editor } = await withTabs();
-		// SPEC.md is current, so data.py appears only as a peek.
-		assert.match(block(renderWorkspace(ws), editor.id), /┄ data\.py/);
-
-		await act(ws, ctx, "editor_peek", { tokens: 0 });
-		const screen = block(renderWorkspace(ws), editor.id);
-		assert.doesNotMatch(screen, /┄ data\.py/);
-		assert.match(screen, /data\.py\(\d+\)/, "the tab bar should still list it");
+	test("an ambiguous edit refuses rather than picking one", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		const note = await act(ws, ctx, "edit", { path: "data.py", old: '", ', new: '"; ' });
+		assert.match(note, /occurs \d+ times/);
+		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /"apple", 3/);
 	});
 
-	test("editor_peek rejects the parameter it used to silently default", async () => {
-		const { ws, ctx } = await withTabs();
-		const note = await act(ws, ctx, "editor_peek", { lines: 0 });
-		assert.match(note, /takes `tokens`/);
-	});
+	test("a second file becomes a second tab, and the first still peeks", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "SPEC.md" });
+		await act(ws, ctx, "read", { path: "data.py" });
 
-	test("editor_goto moves the visible line range", async () => {
-		const { ws, ctx, editor } = await withTabs();
-		await act(ws, ctx, "editor_tab", { tab: "data.py" });
-		await act(ws, ctx, "resize", { window: editor.id, tokens: 120 });
-
-		const before = block(renderWorkspace(ws), editor.id);
-		assert.match(before, /ln 1-/);
-		await act(ws, ctx, "editor_goto", { line: 5 });
-		assert.match(block(renderWorkspace(ws), editor.id), /ln 5-/);
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		assert.match(editor, /data\.py\*/, "the current tab is marked");
+		assert.match(editor, /┄ SPEC\.md/, "the background file should still be readable");
 	});
 });
 
@@ -205,54 +194,39 @@ describe("chat", () => {
 
 describe("journal", () => {
 	test("every action is recorded as the call that was made", async () => {
-		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "files_select", { name: "main.py" });
-		// The loop is what writes the journal, so drive it the way the loop does.
-		const { recordStep } = await import("./actions.ts");
-		recordStep(ws, 1, "looking for the bug", [
-			{ name: "files_select", arguments: { name: "main.py" }, note: "w2: selected main.py" },
-		]);
-
-		const screen = block(renderWorkspace(ws), "w3");
-		assert.match(screen, /s1\.0 +think looking for the bug/);
-		assert.match(screen, /s1\.1 +files_select\(name=main\.py\) → selected main\.py/);
-	});
-
-	test("navigation is recorded too — it is the back stack", async () => {
 		const { ws } = await fixture();
-		const { recordStep } = await import("./actions.ts");
-		recordStep(ws, 1, "", [{ name: "editor_tab", arguments: { tab: "SPEC.md" }, note: "switched to SPEC.md" }]);
-		assert.match(block(renderWorkspace(ws), "w3"), /editor_tab\(tab=SPEC\.md\)/);
+		recordStep(ws, 1, "looking for the bug", [
+			{ name: "edit", arguments: { path: "data.py", old: "q + p", new: "q * p" }, note: "edited data.py at line 7" },
+		]);
+		const screen = block(renderWorkspace(ws), "w2");
+		assert.match(screen, /s1\.0 +think looking for the bug/);
+		assert.match(screen, /s1\.1 +edit\(path=data\.py old=q \+ p new=q \* p\) → edited data\.py at line 7/);
 	});
 
 	test("journal_find filters what renders, and says how much it hid", async () => {
 		const { ws, ctx } = await fixture();
-		const { recordStep } = await import("./actions.ts");
 		for (let i = 1; i <= 6; i += 1) {
-			recordStep(ws, i, "", [
-				{ name: i % 2 ? "editor_goto" : "files_select", arguments: { n: i }, note: `did ${i}` },
-			]);
+			recordStep(ws, i, "", [{ name: i % 2 ? "read" : "edit", arguments: { n: i }, note: `did ${i}` }]);
 		}
-		assert.match(block(renderWorkspace(ws), "w3"), /6 operations/);
+		assert.match(block(renderWorkspace(ws), "w2"), /6 operations/);
 
-		await act(ws, ctx, "journal_find", { tool: "editor_goto" });
-		const screen = block(renderWorkspace(ws), "w3");
+		await act(ws, ctx, "journal_find", { tool: "edit" });
+		const screen = block(renderWorkspace(ws), "w2");
 		assert.match(screen, /3 match/);
-		assert.doesNotMatch(screen, /files_select/);
+		assert.doesNotMatch(screen, /read\(/);
 
 		await act(ws, ctx, "journal_find", {});
-		assert.match(block(renderWorkspace(ws), "w3"), /files_select/, "clearing the filter should bring it back");
+		assert.match(block(renderWorkspace(ws), "w2"), /read\(/, "clearing the filter should bring it back");
 	});
 
 	test("the rolling view reports the total, not just what fits", async () => {
 		const { ws, ctx } = await fixture();
-		const { recordStep } = await import("./actions.ts");
 		for (let i = 1; i <= 20; i += 1) {
-			recordStep(ws, i, "", [{ name: "editor_goto", arguments: { line: i }, note: `to line ${i}` }]);
+			recordStep(ws, i, "", [{ name: "read", arguments: { line: i }, note: `to line ${i}` }]);
 		}
 		await act(ws, ctx, "journal_find", { limit: 5 });
 
-		const screen = block(renderWorkspace(ws), "w3");
+		const screen = block(renderWorkspace(ws), "w2");
 		assert.match(screen, /20 operations/, "the total has to be visible, or a tail reads as everything");
 		assert.match(screen, /15 older/);
 		assert.equal(/to line 20/.test(screen), true);
@@ -261,84 +235,79 @@ describe("journal", () => {
 
 	test("journal_expand opens one entry's arguments", async () => {
 		const { ws, ctx } = await fixture();
-		const { recordStep } = await import("./actions.ts");
 		recordStep(ws, 3, "", [
-			{ name: "editor_replace", arguments: { old: "a".repeat(80), new: "b" }, note: "replaced 1 occurrence(s)" },
+			{ name: "write", arguments: { path: "x.py", content: "a".repeat(80) }, note: "wrote x.py" },
 		]);
-		assert.doesNotMatch(block(renderWorkspace(ws), "w3"), /args \{/);
+		assert.doesNotMatch(block(renderWorkspace(ws), "w2"), /args \{/);
 
 		await act(ws, ctx, "journal_expand", { entry: "s3.1" });
-		assert.match(block(renderWorkspace(ws), "w3"), /args \{"old":"a+"/);
+		assert.match(block(renderWorkspace(ws), "w2"), /args \{"path":"x\.py"/);
 	});
 });
 
-describe("window manager", () => {
+describe("window controls", () => {
 	test("resize changes what a window is allowed to spend, visibly", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "files_select", { name: "data.py" });
-		await act(ws, ctx, "files_open");
-		const editor = ws.windows.find((w) => w.app === "editor");
-		assert.ok(editor);
+		await act(ws, ctx, "read", { path: "data.py" });
+		const editor = windowOf(ws, "editor");
 
-		// Tight enough to actually clip a seven-line file, title bar allowance included.
-		await act(ws, ctx, "resize", { window: editor.id, tokens: 45 });
-		const small = block(renderWorkspace(ws), editor.id);
+		await act(ws, ctx, "resize", { window: editor, tokens: 45 });
+		const small = block(renderWorkspace(ws), editor);
 		assert.match(small, /~\d+\/45 tok/);
 		assert.match(small, /line\(s\) below/, "a tight budget should leave content out of view");
 
-		await act(ws, ctx, "resize", { window: editor.id, tokens: 900 });
-		const large = block(renderWorkspace(ws), editor.id);
+		await act(ws, ctx, "resize", { window: editor, tokens: 900 });
+		const large = block(renderWorkspace(ws), editor);
 		assert.match(large, /~\d+\/900 tok/);
 		assert.doesNotMatch(large, /line\(s\) below/);
 	});
 
 	test("scroll_window moves the visible range and says what is off it", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "files_select", { name: "data.py" });
-		await act(ws, ctx, "files_open");
-		const editor = ws.windows.find((w) => w.app === "editor");
-		assert.ok(editor);
-		await act(ws, ctx, "resize", { window: editor.id, tokens: 110 });
+		await act(ws, ctx, "read", { path: "data.py" });
+		const editor = windowOf(ws, "editor");
+		await act(ws, ctx, "resize", { window: editor, tokens: 110 });
 
-		await act(ws, ctx, "scroll_window", { window: editor.id, by: 3 });
-		const screen = block(renderWorkspace(ws), editor.id);
+		await act(ws, ctx, "scroll_window", { window: editor, by: 3 });
+		const screen = block(renderWorkspace(ws), editor);
 		assert.match(screen, /⋮ 3 line\(s\) above/);
 		assert.match(screen, /ln 4-/);
 	});
 
 	test("close removes a window from the context, and refuses the docked one", async () => {
 		const { ws, ctx } = await fixture();
-		assert.match(renderWorkspace(ws), /w2 files/);
-		await act(ws, ctx, "close", { window: "w2" });
-		assert.doesNotMatch(renderWorkspace(ws), /w2 files/);
+		await act(ws, ctx, "ls");
+		const files = windowOf(ws, "files");
+		assert.match(renderWorkspace(ws), new RegExp(`${files} files`));
+		await act(ws, ctx, "close", { window: files });
+		assert.doesNotMatch(renderWorkspace(ws), new RegExp(`${files} files`));
 
-		const note = await act(ws, ctx, "close", { window: "w3" });
+		const note = await act(ws, ctx, "close", { window: "w2" });
 		assert.match(note, /docked and cannot be closed/);
-		assert.match(renderWorkspace(ws), /w3 journal/, "the journal must survive being closed");
+		assert.match(renderWorkspace(ws), /w2 journal/, "the journal must survive being closed");
 	});
 
 	test("the screen budget decides how many windows are in the context at all", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "files_select", { name: "data.py" });
-		await act(ws, ctx, "files_open");
-		assert.match(renderWorkspace(ws), /w2 files/);
+		await act(ws, ctx, "ls");
+		await act(ws, ctx, "read", { path: "data.py" });
+		await act(ws, ctx, "sh", { command: "echo hi" });
 
 		await act(ws, ctx, "screen_budget", { tokens: 400 });
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /off screen/, "windows that no longer fit should be named, not vanish");
-		assert.match(screen, /w3 journal/, "docked windows are never packed out");
+		assert.match(screen, /w2 journal/, "docked windows are never packed out");
 	});
 
 	test("the idle warning appears only after nothing has changed for a while", async () => {
 		const { ws } = await fixture();
-		const { recordStep } = await import("./actions.ts");
-		recordStep(ws, 1, "", [{ name: "editor_replace", arguments: {}, note: "replaced 1 occurrence(s)" }]);
+		recordStep(ws, 1, "", [{ name: "edit", arguments: {}, note: "edited data.py" }]);
 		ws.data.step = 2;
 		assert.doesNotMatch(renderWorkspace(ws), /nothing has changed/);
 
-		// Navigation does not count as something changing.
+		// Reading and scrolling do not count as something changing.
 		for (let i = 2; i <= 6; i += 1) {
-			recordStep(ws, i, "", [{ name: "editor_tab", arguments: { tab: "x" }, note: "switched" }]);
+			recordStep(ws, i, "", [{ name: "read", arguments: { path: "x" }, note: "read x" }]);
 		}
 		ws.data.step = 6;
 		assert.match(renderWorkspace(ws), /nothing has changed in 5 steps/);

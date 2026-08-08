@@ -22,7 +22,7 @@ import { loadEnv } from "../src/env.ts";
 import { step } from "../src/loop.ts";
 import { allModels } from "../src/models.ts";
 import { push, Workspace, type WorkspaceConfig } from "../src/workspace.ts";
-import { runBaseline, runTests } from "./baseline.ts";
+import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);
 const EXERCISES = join(HERE, ".data", "python", "exercises", "practice");
@@ -35,7 +35,15 @@ interface Result {
 	steps: number;
 	cost: number;
 	peakInput: number;
+	usage: Usage;
 	note: string;
+}
+
+function addUsage(into: Usage, from: Usage): void {
+	into.fresh += from.fresh;
+	into.cacheRead += from.cacheRead;
+	into.cacheWrite += from.cacheWrite;
+	into.output += from.output;
 }
 
 function taskList(): string[] {
@@ -89,7 +97,7 @@ async function viewportAttempt(
 	existing: Workspace | undefined,
 	model: string,
 	provider: string,
-): Promise<{ ws: Workspace; steps: number; cost: number; peakInput: number }> {
+): Promise<{ ws: Workspace; steps: number; cost: number; peakInput: number; usage: Usage }> {
 	const ws =
 		existing ??
 		(await (async () => {
@@ -126,9 +134,14 @@ async function viewportAttempt(
 	let steps = 0;
 	let cost = 0;
 	let peakInput = 0;
+	const usage: Usage = { fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 	for (; steps < maxSteps; steps += 1) {
 		const report = await step(ws);
 		cost += report.usage?.cost.total ?? 0;
+		usage.fresh += report.usage?.input ?? 0;
+		usage.cacheRead += report.usage?.cacheRead ?? 0;
+		usage.cacheWrite += report.usage?.cacheWrite ?? 0;
+		usage.output += report.usage?.output ?? 0;
 		const input = (report.usage?.input ?? 0) + (report.usage?.cacheRead ?? 0) + (report.usage?.cacheWrite ?? 0);
 		peakInput = Math.max(peakInput, input);
 		if (report.finished || report.idle) {
@@ -136,7 +149,7 @@ async function viewportAttempt(
 			break;
 		}
 	}
-	return { ws, steps, cost, peakInput };
+	return { ws, steps, cost, peakInput, usage };
 }
 
 // -- main ---------------------------------------------------------------------
@@ -192,6 +205,7 @@ async function main(): Promise<void> {
 		let peakInput = 0;
 		let attempts = 0;
 		let note = "";
+		const usage: Usage = { fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 		let ws: Workspace | undefined;
 		const history: Message[] = [];
 
@@ -213,11 +227,13 @@ async function main(): Promise<void> {
 					steps += run.steps;
 					cost += run.cost;
 					peakInput = Math.max(peakInput, run.peakInput);
+					addUsage(usage, run.usage);
 				} else {
 					const run = await runBaseline(models, resolved as never, sandbox, history, message, maxSteps);
 					steps += run.steps;
 					cost += run.cost;
 					peakInput = Math.max(peakInput, run.finalInput);
+					addUsage(usage, run.usage);
 				}
 			} catch (error) {
 				note = `harness error: ${error instanceof Error ? error.message : String(error)}`;
@@ -231,7 +247,7 @@ async function main(): Promise<void> {
 			if (test.passed) break;
 		}
 
-		results.push({ task, passed1, passed, attempts, steps, cost, peakInput, note });
+		results.push({ task, passed1, passed, attempts, steps, cost, peakInput, usage, note });
 		console.log(
 			`${task.padEnd(15)} ${(passed1 ? "PASS" : "fail").padEnd(5)} ${(passed ? "PASS" : "FAIL").padEnd(6)} ` +
 				`${String(steps).padStart(5)}  ${String(peakInput).padStart(7)}  ${cost.toFixed(2).padStart(5)}  ${note.slice(0, 46)}`,
@@ -242,10 +258,19 @@ async function main(): Promise<void> {
 	const pass2 = results.filter((r) => r.passed).length;
 	const total = results.reduce((sum, r) => sum + r.cost, 0);
 	const peak = Math.max(0, ...results.map((r) => r.peakInput));
+	const all: Usage = { fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+	for (const r of results) addUsage(all, r.usage);
+	const steps = results.reduce((sum, r) => sum + r.steps, 0);
 	console.log("-".repeat(72));
 	console.log(
 		`${harness}: ${pass1}/${results.length} first try, ${pass2}/${results.length} with one retry · ` +
-			`$${total.toFixed(2)} · peak prompt ${peak} tok`,
+			`${steps} steps · $${total.toFixed(2)} · peak prompt ${peak} tok`,
+	);
+	// Cache misses, not prompt length, are usually what makes input expensive.
+	const billedIn = all.fresh + all.cacheRead + all.cacheWrite;
+	console.log(
+		`  input ${billedIn} tok = ${all.fresh} fresh + ${all.cacheWrite} cache-write + ${all.cacheRead} cache-read ` +
+			`(${((100 * all.cacheRead) / Math.max(1, billedIn)).toFixed(0)}% served from cache) · output ${all.output}`,
 	);
 	writeFileSync(join(outDir, "results.json"), `${JSON.stringify({ harness, model, results }, null, 2)}\n`);
 }

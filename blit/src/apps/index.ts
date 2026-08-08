@@ -23,9 +23,7 @@ import { chat } from "./chat.ts";
 import { editor } from "./editor.ts";
 import { files } from "./files.ts";
 import { journal } from "./journal.ts";
-import { notes } from "./notes.ts";
-import { shell } from "./shell.ts";
-import { web } from "./web.ts";
+import { terminal } from "./terminal.ts";
 
 export class AppError extends Error {}
 
@@ -71,19 +69,16 @@ const REGISTRY: Record<string, AppDef> = {
 	chat,
 	files,
 	editor,
+	terminal,
 	journal,
-	shell,
-	notes,
-	web,
 };
 
 /**
- * The apps a workspace may open. Restricting this is an experimental control,
- * not a convenience: leave `shell` in and a capable model will `cat` and patch
- * its way around the window system without ever opening an editor, which makes
- * "does the window get used" unanswerable.
+ * The apps a workspace may open. All of them, normally: a syscall opens whatever
+ * window its result belongs in, so an app that is not enabled is a capability
+ * the agent silently does not have.
  */
-export const DEFAULT_APPS = ["chat", "files", "editor", "journal"];
+export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "journal"];
 
 export const ALL_APPS = Object.keys(REGISTRY);
 

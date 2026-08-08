@@ -1,0 +1,92 @@
+/** terminal — command output, rendered.
+ *
+ * `sh` runs a command and the output lands here rather than coming back as a
+ * tool result. That difference is the whole design in one app: a transcript has
+ * to keep every command's output forever, because it has nowhere else to put
+ * it, while a window can be bounded, scrolled back through, and superseded by
+ * the next command.
+ *
+ * The shell was removed from an earlier version as an experimental control —
+ * with one available, a capable model would `cat` and patch its way around the
+ * window system without ever opening an editor. That control was protecting a
+ * mistaken premise. There is nothing to route around: using the shell *is*
+ * using a window, and its state is managed exactly like any other.
+ */
+
+import { spawn } from "node:child_process";
+import { existsSync, statSync } from "node:fs";
+import { push, type WindowState } from "../workspace.ts";
+import { stateString, type AppDef } from "./index.ts";
+
+const PWD_MARKER = "__viewport_pwd__";
+const DEFAULT_TIMEOUT = 120;
+
+function tilde(path: string): string {
+	const home = process.env.HOME;
+	return home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
+}
+
+function runBash(command: string, cwd: string, seconds: number): Promise<{ output: string; cwd: string; code: number }> {
+	// The marker survives a failing command, so `cd` still takes effect.
+	const script = `${command}\n__viewport_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__viewport_status`;
+	return new Promise((done) => {
+		const child = spawn("bash", ["-c", script], { cwd });
+		const chunks: Buffer[] = [];
+		let timedOut = false;
+		const timer = setTimeout(() => {
+			timedOut = true;
+			child.kill("SIGKILL");
+		}, seconds * 1000);
+		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.on("error", (error) => {
+			clearTimeout(timer);
+			done({ output: `viewport: failed to start bash: ${error.message}`, cwd, code: 127 });
+		});
+		child.on("close", (code) => {
+			clearTimeout(timer);
+			const raw = Buffer.concat(chunks).toString();
+			let output = raw;
+			let nextCwd = cwd;
+			const at = raw.lastIndexOf(PWD_MARKER);
+			if (at >= 0) {
+				nextCwd = raw.slice(at + PWD_MARKER.length).trim() || cwd;
+				output = raw.slice(0, at);
+			}
+			if (timedOut) output += `\n[killed after ${seconds}s]`;
+			done({ output: output.replace(/\n+$/, ""), cwd: nextCwd, code: code ?? 0 });
+		});
+	});
+}
+
+/** Run a command in this terminal, appending to its scrollback. */
+export async function runCommand(win: WindowState, command: string, seconds = DEFAULT_TIMEOUT): Promise<string> {
+	const cwd = stateString(win, "cwd", process.cwd());
+	push(win, `$ ${command}`);
+	const result = await runBash(command, cwd, seconds);
+	if (result.output) push(win, result.output);
+	if (result.code !== 0) push(win, `[exit ${result.code}]`);
+	win.state.cwd = result.cwd;
+	win.title = tilde(result.cwd);
+	win.scroll = 0;
+	const lines = result.output ? result.output.split("\n").length : 0;
+	return `exit ${result.code}, ${lines} line(s) of output`;
+}
+
+export const terminal: AppDef = {
+	name: "terminal",
+	summary: "command output; `sh` runs here and the scrollback stays until it falls out of the window",
+	defaults: { budget: 600, anchor: "bottom" },
+
+	open(arg, win, ctx) {
+		const cwd = arg?.trim() || ctx.workdir;
+		if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`not a directory: ${cwd}`);
+		win.state.cwd = cwd;
+		win.title = tilde(cwd);
+		push(win, `[terminal in ${tilde(cwd)}]`);
+	},
+
+	status(win) {
+		return tilde(stateString(win, "cwd"));
+	},
+};

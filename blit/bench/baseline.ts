@@ -127,12 +127,21 @@ function runTool(call: ToolCall, workdir: string, say: (text: string) => void): 
 	}
 }
 
+/** Billed tokens, split so a cache miss is distinguishable from a long prompt. */
+export interface Usage {
+	fresh: number;
+	cacheRead: number;
+	cacheWrite: number;
+	output: number;
+}
+
 export interface BaselineRun {
 	steps: number;
 	cost: number;
 	said: string[];
 	/** Tokens billed on the final turn — the transcript at its longest. */
 	finalInput: number;
+	usage: Usage;
 }
 
 /**
@@ -149,6 +158,7 @@ export async function runBaseline(
 	maxSteps: number,
 ): Promise<BaselineRun> {
 	const said: string[] = [];
+	const usage: Usage = { fresh: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
 	let cost = 0;
 	let steps = 0;
 	let finalInput = 0;
@@ -165,6 +175,10 @@ export async function runBaseline(
 			throw new Error(`baseline inference ${assistant.stopReason}: ${assistant.errorMessage ?? "no message"}`);
 		}
 		cost += assistant.usage?.cost.total ?? 0;
+		usage.fresh += assistant.usage?.input ?? 0;
+		usage.cacheRead += assistant.usage?.cacheRead ?? 0;
+		usage.cacheWrite += assistant.usage?.cacheWrite ?? 0;
+		usage.output += assistant.usage?.output ?? 0;
 		finalInput = (assistant.usage?.input ?? 0) + (assistant.usage?.cacheRead ?? 0) + (assistant.usage?.cacheWrite ?? 0);
 		history.push(assistant);
 
@@ -191,7 +205,7 @@ export async function runBaseline(
 			break;
 		}
 	}
-	return { steps, cost, said, finalInput };
+	return { steps, cost, said, finalInput, usage };
 }
 
 function toolResult(call: ToolCall, output: string): ToolResultMessage {
