@@ -68,7 +68,8 @@ export function captureFrame(
 	const onScreen = new Set(ws.onScreen().map((w) => w.id));
 	const windows: FrameWindow[] = ws.windows.map((win) => {
 		const view = slice(win);
-		const rendered = onScreen.has(win.id) || win.pinned;
+		// Must match `composited()`: docked windows are always in the prompt.
+		const rendered = onScreen.has(win.id) || win.pinned || win.dock;
 		const app = getApp(win.app);
 		const status = app.status(win);
 		return {
