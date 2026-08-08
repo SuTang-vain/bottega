@@ -21,7 +21,7 @@
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 
 export const WORKSPACES_DIRNAME = ".viewport";
@@ -137,7 +137,20 @@ export class Workspace {
 
 	// -- lifecycle -----------------------------------------------------------
 
+	/**
+	 * Where workspaces live, found by walking up from `cwd` the way git finds
+	 * `.git`. Without this, running the same command one directory deeper opens a
+	 * different, empty store — and says only that the workspace does not exist.
+	 */
 	static baseDir(cwd: string = process.cwd()): string {
+		let dir = resolve(cwd);
+		for (;;) {
+			const candidate = join(dir, WORKSPACES_DIRNAME);
+			if (existsSync(candidate)) return candidate;
+			const parent = dirname(dir);
+			if (parent === dir) break;
+			dir = parent;
+		}
 		return join(resolve(cwd), WORKSPACES_DIRNAME);
 	}
 

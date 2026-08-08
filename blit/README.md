@@ -60,10 +60,15 @@ pretending to a dimension that does not exist.
 cd viewport
 npm install
 npm link          # optional: puts `viewport` on your PATH
+cd ..
 ```
 
 Sources run on Node's built-in TypeScript stripping — no build step. Requires
-Node ≥ 24. `npm run check` typechecks.
+Node ≥ 24. `npm run check` typechecks. Without `npm link`, write
+`node viewport/src/cli.ts` wherever this README says `viewport`.
+
+Workspaces live in a `.viewport/` directory, found by walking up from the
+working directory the way git finds `.git`, so any path inside the repo works.
 
 Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
 (`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi).
