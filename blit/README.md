@@ -155,9 +155,14 @@ SPEC.md(16) [data.py]
 ─── screen · step 4 · 4 window(s) · ~1950/3000 tok budgeted · showing #1-#3 of 3 ───
 (windows above are ordered least-recently-changed first; `#N` is their place in the sequence)
 
-─── w3 journal · what I have done · 1 step(s) with changes · ~21/400 tok · docked ───
-s1 The bug is the + in line_total.
-    · w4: replaced 1 occurrence(s) in data.py
+─── w3 journal · what I have done · 6 ops · ~96/450 tok · docked ───
+── 6 operations · all in view (s1.0…s2.4) ──
+s1.0    think Reading the spec first.
+s1.1    files_select(name=SPEC.md) → selected SPEC.md
+s1.2    files_open() → opened SPEC.md (16 lines) in a new tab (w4)
+s2.1    files_select(name=data.py) → selected data.py
+s2.3    editor_replace(old=quantity + unit_price new=quantity * unit_price) → replaced 1 occurrence(s)
+s2.4    chat_say(text=Fixed the multiplication bug …) → sent to the user (40 chars)
 ```
 
 Every marker names the action that reaches it — `⋮ N line(s) above` means
@@ -174,7 +179,7 @@ its window looks like inside, what tools it contributes, and what they do.
 | `files` | a file manager with a selection cursor (`▸`); opening a file sends it to the editor |
 | `editor` | a multi-tab editor; background tabs peek under the tab bar |
 | `chat` | the conversation with the user; pinned, so the task is always on screen |
-| `journal` | what the agent has actually changed, written by the loop; docked, unclosable |
+| `journal` | every action it has taken, one elided line each, searchable; docked, unclosable |
 | `shell` | bash with its own cwd and scrollback |
 | `notes`, `web` | a scratchpad; a text-only browser |
 
