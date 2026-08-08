@@ -231,6 +231,26 @@ One lesson is worth stating on its own: **a global counter inside a per-window
 line couples every window**. Title bars first read `col N/M`; that `M` meant one
 `open` repainted the entire screen and reuse sat at 6%.
 
+## Tests
+
+The screen is deterministic text, so the apps can be tested the way a browser UI
+is tested through the DOM — dispatch a real tool call, then assert on what
+`renderWorkspace` produced.
+
+```sh
+cd viewport && npm test        # node --test, no framework
+```
+
+Every assertion is about **rendered output**, never internal state. An action
+that mutates a window without changing what the model sees has not happened, as
+far as the agent is concerned, and nearly every bug this harness has produced
+was that shape: an interface quietly doing something other than what it was
+asked, with the screen never saying so. So the suite checks that an edit reaches
+both the window and the disk, that a wrongly aimed edit leaves an `[error]` in
+the window and the file untouched, that `editor_peek` rejects the parameter it
+used to silently default, that a docked window refuses to close, and that the
+journal reports its total rather than only what fits.
+
 ## Tasks
 
 [`tasks/`](tasks/) holds five typical agentic tasks with machine checks — the
