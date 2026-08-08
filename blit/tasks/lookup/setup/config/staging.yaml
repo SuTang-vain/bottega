@@ -1,0 +1,4 @@
+server:
+  host: staging.internal
+  port: 8443
+  workers: 4

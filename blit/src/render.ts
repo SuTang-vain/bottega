@@ -1,0 +1,266 @@
+/** Rendering the workspace into the prompt.
+ *
+ * This module *is* the experiment. Everything the model sees each turn comes out
+ * of `renderWorkspace` — one snapshot of the visible windows — so the context is
+ * bounded by what the windows are allowed to spend, not by how long the agent
+ * has been working.
+ *
+ * The unit is the **token**, everywhere. A context is a one-dimensional
+ * sequence: there is no screen, so there are no rows to count and no width to
+ * clip against. A window declares a token budget; its content is filled in from
+ * its anchor until that budget is spent, and the rest stays in the buffer. The
+ * same rule applies to structure *inside* a window — an editor's peek at a
+ * background tab is a token allowance, not a line count.
+ */
+
+import { createHash } from "node:crypto";
+import type { Order, WindowState, Workspace } from "./workspace.ts";
+import { getApp } from "./apps/index.ts";
+
+/**
+ * Cheap, provider-agnostic token estimate.
+ *
+ * Everything here is budgeted with this, not with a real tokenizer, so the
+ * numbers are consistent with each other but only approximately right against
+ * any given model's billing.
+ */
+export function estimateTokens(text: string): number {
+	return Math.max(1, Math.ceil(text.length / 4));
+}
+
+/** What one line costs once its newline is counted. */
+export function lineCost(line: string): number {
+	return Math.max(1, Math.ceil((line.length + 1) / 4));
+}
+
+/** Fill lines from an array until `budget` tokens are spent. */
+export function takeWithin(lines: string[], budget: number): string[] {
+	const out: string[] = [];
+	let left = budget;
+	for (const line of lines) {
+		const cost = lineCost(line);
+		if (out.length && cost > left) break;
+		out.push(line);
+		left -= cost;
+	}
+	return out;
+}
+
+/** The slice of a window's buffer that is currently on screen. */
+export interface Slice {
+	lines: string[];
+	/** 1-based inclusive line numbers, for the title bar. */
+	from: number;
+	to: number;
+	total: number;
+	above: number;
+	below: number;
+	/** What the slice costs, in tokens. */
+	cost: number;
+}
+
+/** Fixed lines an app draws under the title bar; they spend the budget too. */
+export function chromeOf(win: WindowState): string[] {
+	return getApp(win.app).chrome?.(win) ?? [];
+}
+
+export function slice(win: WindowState): Slice {
+	const total = win.lines.length;
+	const chrome = chromeOf(win);
+	const overhead = chrome.reduce((sum, line) => sum + lineCost(line), 0) + TITLE_BAR_ALLOWANCE;
+	const budget = Math.max(MIN_CONTENT_TOKENS, win.budget - overhead);
+
+	let lines: string[];
+	let start: number;
+	if (win.anchor === "bottom") {
+		// Fill backwards from the tail, then flip: the newest content is what a
+		// log-shaped window is for.
+		const end = Math.max(0, total - win.scroll);
+		const taken = takeWithin(win.lines.slice(0, end).reverse(), budget).reverse();
+		start = end - taken.length;
+		lines = taken;
+	} else {
+		start = Math.max(0, Math.min(win.scroll, Math.max(0, total - 1)));
+		lines = takeWithin(win.lines.slice(start), budget);
+	}
+	const end = start + lines.length;
+	return {
+		lines,
+		from: total === 0 ? 0 : start + 1,
+		to: end,
+		total,
+		above: start,
+		below: Math.max(0, total - end),
+		cost: lines.reduce((sum, line) => sum + lineCost(line), 0),
+	};
+}
+
+/** Rough allowance for the title bar, so a window's budget covers its own chrome. */
+const TITLE_BAR_ALLOWANCE = 20;
+
+/** However tight the budget, a window shows something. */
+const MIN_CONTENT_TOKENS = 12;
+
+function titleBar(ws: Workspace, win: WindowState): string {
+	const app = getApp(win.app);
+	const view = slice(win);
+	const bits = [`${win.id} ${win.app}`];
+	if (!win.dock) {
+		// Position in the sequence. Deliberately not `N/M`: a total on every bar
+		// would make opening one window repaint all of them.
+		bits.push(`#${ws.sequence.findIndex((w) => w.id === win.id) + 1}`);
+	}
+	if (win.title) bits.push(win.title);
+	const status = app.status(win);
+	// Apps whose status *is* their title shouldn't say it twice.
+	if (status && status !== win.title) bits.push(status);
+	bits.push(view.total ? `ln ${view.from}-${view.to}/${view.total}` : "empty");
+	bits.push(`~${view.cost}/${win.budget} tok`);
+	if (win.dock) bits.push("docked");
+	else if (win.pinned) bits.push("pinned");
+	if (ws.data.focus === win.id) bits.push("FOCUS");
+	return `─── ${bits.join(" · ")} ───`;
+}
+
+/** One window as a block of text: title bar, the app's chrome, then content. */
+function renderWindow(ws: Workspace, win: WindowState): string[] {
+	const view = slice(win);
+	const out = [titleBar(ws, win), ...chromeOf(win)];
+	if (view.above) out.push(`⋮ ${view.above} line(s) above`);
+	out.push(...view.lines);
+	if (view.below) out.push(`⋮ ${view.below} line(s) below`);
+	return out;
+}
+
+function stub(win: WindowState): string {
+	return win.title ? `${win.id} ${win.app}(${win.title})` : `${win.id} ${win.app}`;
+}
+
+/** Windows in this turn's prompt: on screen, plus anything pinned or docked. */
+export function composited(ws: Workspace): WindowState[] {
+	const onScreen = new Set(ws.onScreen().map((w) => w.id));
+	return ws.windows.filter((win) => onScreen.has(win.id) || win.pinned || win.dock);
+}
+
+/**
+ * Paint order.
+ *
+ * A compositor may paint in any order it likes; what it must not do is disturb
+ * what is already correct. The same applies to a prompt: cached tokens are only
+ * reusable while they stay a byte-identical *prefix*. So the least recently
+ * damaged windows go first and freshly changed ones go last, where a change
+ * costs one cache miss instead of invalidating everything behind it.
+ *
+ * Docked windows are exempt — they are always last, by definition.
+ */
+export function paintOrder(ws: Workspace, windows: WindowState[], order: Order): WindowState[] {
+	if (order === "spatial") return windows;
+	const position = new Map(ws.windows.map((win, index) => [win.id, index]));
+	return [...windows].sort((a, b) => a.changedAt - b.changedAt || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+}
+
+/** The complete prompt body: everything the model sees this turn. */
+export function renderWorkspace(ws: Workspace): string {
+	const config = ws.data.config;
+	const visible = composited(ws);
+	const docked = visible.filter((win) => win.dock);
+	const packed = visible.filter((win) => !win.dock);
+	const onScreen = new Set(ws.onScreen().map((w) => w.id));
+	const offBefore = ws.sequence.filter((win, i) => i < ws.data.viewport.left && !visible.includes(win));
+	const offAfter = ws.sequence.filter((win) => !onScreen.has(win.id) && !visible.includes(win) && !offBefore.includes(win));
+
+	// Everything above the windows must be invariant across steps, or the whole
+	// body misses the cache on line one.
+	const parts: string[] = [`WORKSPACE · workdir ${config.workdir}`];
+	if (packed.length) parts.push(paintOrder(ws, packed, config.order ?? "stable").map((win) => renderWindow(ws, win).join("\n")).join("\n\n"));
+	else parts.push("(no windows — `open` one)");
+
+	// The volatile globals live after the stable window prefix.
+	const spent = visible.reduce((sum, win) => sum + win.budget, 0);
+	const status = [
+		`─── screen · step ${ws.data.step} · ${ws.windows.length} window(s) · ` +
+			`~${spent}/${ws.data.viewport.budget} tok budgeted · showing #${ws.sequence.length ? ws.data.viewport.left + 1 : 0}` +
+			`${onScreen.size > 1 ? `-#${ws.data.viewport.left + onScreen.size}` : ""} of ${ws.sequence.length} ───`,
+	];
+	if (offBefore.length) status.push(`↑ earlier, off screen: ${offBefore.map(stub).join(", ")}`);
+	if (offAfter.length) status.push(`↓ later, off screen: ${offAfter.map(stub).join(", ")}`);
+	if (config.order !== "spatial") {
+		status.push("(windows above are ordered least-recently-changed first; `#N` is their place in the sequence)");
+	}
+	// A navigation loop is invisible from the inside: every screen looks like a
+	// reasonable place to look next. Saying how long it has been since anything
+	// actually changed is the cheapest way to make it visible.
+	const idle = idleSteps(ws);
+	if (idle >= 3) {
+		status.push(
+			`! nothing has changed in ${idle} steps — you have been looking, not acting. ` +
+				`Make the next concrete change, or \`done\`.`,
+		);
+	}
+	parts.push(status.join("\n"));
+
+	// Docked last, always: the final thing read before deciding.
+	for (const win of docked) parts.push(renderWindow(ws, win).join("\n"));
+	return `${parts.join("\n\n").trimEnd()}\n`;
+}
+
+/** Steps since anything with consequences happened, per the journal. */
+function idleSteps(ws: Workspace): number {
+	const journal = ws.windows.find((win) => win.app === "journal");
+	if (!journal) return 0;
+	const last = journal.state.lastChangeStep;
+	if (typeof last !== "number") return ws.data.step;
+	return ws.data.step - last;
+}
+
+/**
+ * Record what each window rendered to, and stamp the ones that moved.
+ *
+ * Called right after the prompt for a step is built, so the next step's paint
+ * order reflects exactly what changed during this one.
+ */
+export function trackDamage(ws: Workspace, step: number): string[] {
+	const damaged: string[] = [];
+	for (const win of composited(ws)) {
+		const hash = createHash("sha1").update(renderWindow(ws, win).join("\n")).digest("hex").slice(0, 12);
+		if (hash === win.blockHash) continue;
+		win.blockHash = hash;
+		win.changedAt = step;
+		damaged.push(win.id);
+	}
+	return damaged;
+}
+
+// -- instrumentation ----------------------------------------------------------
+
+export interface CostRow {
+	id: string;
+	app: string;
+	visible: boolean;
+	budget: number;
+	buffered: number;
+	tokens: number;
+	bufferTokens: number;
+}
+
+/**
+ * What each window costs this turn, versus what its whole buffer would cost —
+ * i.e. what a message list would have kept.
+ */
+export function costs(ws: Workspace): { rows: CostRow[]; rendered: number; ifUnbounded: number } {
+	const shown = new Set(composited(ws).map((w) => w.id));
+	const rows = ws.windows.map((win) => ({
+		id: win.id,
+		app: win.app,
+		visible: shown.has(win.id),
+		budget: win.budget,
+		buffered: win.lines.length,
+		tokens: shown.has(win.id) ? estimateTokens(renderWindow(ws, win).join("\n")) : 0,
+		bufferTokens: estimateTokens(win.lines.join("\n")),
+	}));
+	return {
+		rows,
+		rendered: estimateTokens(renderWorkspace(ws)),
+		ifUnbounded: rows.reduce((sum, row) => sum + row.bufferTokens, 0),
+	};
+}

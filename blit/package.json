@@ -1,0 +1,26 @@
+{
+  "name": "viewport",
+  "version": "0.1.0",
+  "description": "An agent loop shaped like a scrollable tiling window manager: the context is a viewport onto a strip of app windows, not a message list",
+  "type": "module",
+  "license": "MIT",
+  "author": "Richard Chien <stdrc@outlook.com>",
+  "bin": {
+    "viewport": "src/cli.ts"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "viewport": "node src/cli.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "^0.82.1",
+    "@earendil-works/pi-tui": "^0.84.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.4",
+    "typescript": "^5.9.3"
+  }
+}

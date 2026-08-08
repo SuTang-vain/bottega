@@ -1,0 +1,4 @@
+server:
+  host: prod.internal
+  port: 8080
+  workers: 16

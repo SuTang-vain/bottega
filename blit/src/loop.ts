@@ -1,0 +1,198 @@
+/** One step of the loop.
+ *
+ * The whole point in ten lines:
+ *
+ *     render the workspace  ->  one inference  ->  apply the actions
+ *
+ * Nothing is appended to a history, because there is no history. The context
+ * handed to the model is always exactly one user message — this turn's
+ * screenshot — so the prompt cannot grow with time, only with screen size.
+ * Continuity lives in the windows: the tabs an editor holds open, the directory
+ * a file manager is sitting in, the conversation in the chat window.
+ */
+
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+	contentText,
+	isContextOverflow,
+	retryAssistantCall,
+	validateToolCall,
+	type AssistantMessage,
+	type Context,
+	type RetryPolicy,
+	type ToolCall,
+	type Usage,
+} from "@earendil-works/pi-ai";
+import { applyAction, recordStep, toolsFor } from "./actions.ts";
+import type { AppCtx } from "./apps/index.ts";
+import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
+import { systemPrompt } from "./prompt.ts";
+import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
+import { captureFrame, type Frame } from "./trajectory.ts";
+import { WorkspaceError, type Workspace } from "./workspace.ts";
+
+export interface AppliedAction {
+	name: string;
+	arguments: Record<string, unknown>;
+	note: string;
+}
+
+export interface StepReport {
+	step: number;
+	prompt: string;
+	promptTokens: number;
+	thinking: string;
+	text: string;
+	actions: AppliedAction[];
+	/** The agent called `done`. */
+	finished: boolean;
+	/** The agent produced no actions at all — also a yield, but an accidental one. */
+	idle: boolean;
+	/** Windows whose rendered block moved since the previous prompt. */
+	damaged: string[];
+	/** Estimated tokens this prompt shares, byte for byte, with the previous one. */
+	reusablePrefixTokens: number;
+	/** ... as a fraction of the whole prompt body. */
+	reusablePrefixShare: number;
+	usage?: Usage;
+}
+
+/** Length of the longest common prefix of two strings. */
+function commonPrefix(a: string, b: string): number {
+	const limit = Math.min(a.length, b.length);
+	let i = 0;
+	while (i < limit && a.charCodeAt(i) === b.charCodeAt(i)) i += 1;
+	return i;
+}
+
+function blocks(content: AssistantMessage["content"]): { text: string; thinking: string; calls: ToolCall[] } {
+	const parts = Array.isArray(content) ? content : [];
+	return {
+		// pi already knows how to flatten its own content blocks.
+		text: contentText(content),
+		thinking: parts
+			.filter((block) => block.type === "thinking")
+			.map((block) => ("thinking" in block ? block.thinking : ""))
+			.join("\n"),
+		calls: parts.filter((block): block is ToolCall => block.type === "toolCall"),
+	};
+}
+
+export async function step(ws: Workspace): Promise<StepReport> {
+	const config = ws.data.config;
+	const ctx: AppCtx = { workdir: config.workdir };
+	const tools = toolsFor(config.apps);
+	// How much of this prompt is byte-identical to the last one is the whole
+	// question the paint order exists to answer, so measure it directly rather
+	// than inferring it from which windows were marked damaged.
+	const previous = existsSync(ws.promptPath) ? readFileSync(ws.promptPath, "utf8") : "";
+	const prompt = renderWorkspace(ws);
+	writeFileSync(ws.promptPath, prompt);
+	const shared = commonPrefix(previous, prompt);
+	const stepNumber = ws.data.step + 1;
+	// Stamp what changed since the last prompt, so the next one paints it last.
+	const damaged = trackDamage(ws, stepNumber);
+	// Captured before anything is applied: this is the screen the model decided on.
+	const frame = captureFrame(ws, stepNumber);
+	frame.promptTokens = estimateTokens(prompt);
+	frame.systemTokens = estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined));
+
+	const script = config.provider === FAUX_PROVIDER ? (ws.shiftScript() ?? "") : "";
+	const { models, model } = resolveTarget(config, script);
+
+	const context: Context = {
+		systemPrompt: systemPrompt(config.apps, config.instructions ?? undefined),
+		// The entire context, every turn: one snapshot of the screen.
+		messages: [{ role: "user", content: prompt, timestamp: Date.now() }],
+		tools,
+	};
+	// A rate limit or a dropped connection should not end a conversation. pi
+	// classifies which failures are worth repeating and owns the backoff.
+	const retry: RetryPolicy = { enabled: config.retries > 0, maxRetries: config.retries, baseDelayMs: 1000 };
+	const assistant = await retryAssistantCall(
+		() =>
+			models.completeSimple(model, context, {
+				sessionId: `viewport:${ws.name}`,
+				...(config.thinking ? { reasoning: config.thinking } : {}),
+			}),
+		retry,
+		undefined,
+	);
+	if (assistant.stopReason === "error" || assistant.stopReason === "aborted") {
+		// Overflow is the one failure this design is supposed to prevent, so name it
+		// for what it is rather than reporting a generic provider error.
+		if (isContextOverflow(assistant, model.contextWindow)) {
+			throw new WorkspaceError(
+				`the screen no longer fits in ${model.contextWindow} tokens — lower the screen budget ` +
+					`(\`viewport set ${ws.name} --screen N\`) or shrink a window`,
+			);
+		}
+		// The workspace is untouched, so recovery is always: fix, then retry.
+		throw new WorkspaceError(
+			`inference ${assistant.stopReason}: ${assistant.errorMessage ?? "no error message from the provider"}`,
+		);
+	}
+
+	const { text, thinking, calls } = blocks(assistant.content);
+	const actions: AppliedAction[] = [];
+	let finished = false;
+
+	for (const call of calls) {
+		let args: Record<string, unknown>;
+		try {
+			args = validateToolCall(tools, call) as Record<string, unknown>;
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			actions.push({
+				name: call.name,
+				arguments: call.arguments as Record<string, unknown>,
+				note: `${call.name} rejected: ${message}`,
+			});
+			continue;
+		}
+		const result = await applyAction(ws, { ...call, arguments: args }, ctx);
+		actions.push({ name: call.name, arguments: args, note: result.note });
+		if (result.finished) finished = true;
+	}
+
+	recordStep(ws, stepNumber, text, actions);
+
+	ws.data.step = stepNumber;
+	if (finished) ws.data.finished = true;
+	ws.save();
+	if (assistant.usage) ws.recordUsage(assistant.usage);
+	ws.appendFrame({
+		...frame,
+		thinking,
+		text,
+		actions,
+		damaged,
+		reusablePrefixTokens: estimateTokens(prompt.slice(0, shared)),
+		reusablePrefixShare: prompt.length ? shared / prompt.length : 0,
+		...(assistant.usage
+			? {
+					usage: {
+						input: assistant.usage.input,
+						output: assistant.usage.output,
+						cacheRead: assistant.usage.cacheRead,
+						cost: assistant.usage.cost.total,
+					},
+				}
+			: {}),
+	} satisfies Frame);
+
+	return {
+		step: stepNumber,
+		prompt,
+		promptTokens: estimateTokens(prompt),
+		thinking,
+		text,
+		actions,
+		finished,
+		idle: calls.length === 0,
+		damaged,
+		reusablePrefixTokens: estimateTokens(prompt.slice(0, shared)),
+		reusablePrefixShare: prompt.length ? shared / prompt.length : 0,
+		usage: assistant.usage,
+	};
+}

@@ -1,0 +1,118 @@
+/** The app registry.
+ *
+ * An app owns a window. It decides three things, and the window manager decides
+ * nothing about any of them:
+ *
+ * - **what the window looks like inside** — `chrome` (fixed lines under the
+ *   title bar: a tab bar, a breadcrumb) and the scrollable buffer below it.
+ *   The WM hands the app a `rows` × `cols` budget; how the app spends it is the
+ *   app's own design problem, and it does not have to imitate a human GUI.
+ * - **what you can do to it** — the tools it contributes. These deliberately do
+ *   *not* take the object as a parameter: the object is whatever the UI says is
+ *   current (the focused window, its current tab, its selected entry). Whether
+ *   a model can hold that state in its head is the thing being tested.
+ * - **what it does with them** — `run`.
+ *
+ * Apps may also accept free-text `input` instead of tools, which is how the
+ * older TUI-shaped apps (shell, web, notes) work.
+ */
+
+import type { Tool } from "@earendil-works/pi-ai";
+import type { Anchor, WindowState, Workspace } from "../workspace.ts";
+import { chat } from "./chat.ts";
+import { editor } from "./editor.ts";
+import { files } from "./files.ts";
+import { journal } from "./journal.ts";
+import { notes } from "./notes.ts";
+import { shell } from "./shell.ts";
+import { web } from "./web.ts";
+
+export class AppError extends Error {}
+
+export interface AppCtx {
+	workdir: string;
+}
+
+/** What an app tool gets: the workspace, its own window, and the environment. */
+export interface RunCtx {
+	ws: Workspace;
+	win: WindowState;
+	env: AppCtx;
+	/**
+	 * Hand an object to another app by opening a window for it — how `files`
+	 * reaches the `editor`. Injected by the dispatcher, which owns placement.
+	 */
+	openWindow(app: string, arg?: string): Promise<WindowState>;
+}
+
+export interface AppDef {
+	name: string;
+	/** One line for the system prompt's app catalog. */
+	summary: string;
+	defaults: { budget: number; anchor: Anchor; pinned?: boolean; dock?: boolean };
+	/** Fill in a freshly created window (title, buffer, state). */
+	open(arg: string, win: WindowState, ctx: AppCtx): Promise<void> | void;
+	/** Short status for the title bar (cwd, path, tab count, ...). */
+	status(win: WindowState): string;
+	/**
+	 * Fixed lines under the title bar, outside the scroll region: the app's own
+	 * chrome. They spend the window's row budget like any other line.
+	 */
+	chrome?(win: WindowState): string[];
+	/** Tools this app contributes, named `<app>_<verb>`. */
+	tools?: Tool[];
+	run?(name: string, args: Record<string, unknown>, ctx: RunCtx): Promise<string> | string;
+	/** `verb <args> — what it does` lines, for apps driven by free text. */
+	verbs?: string[];
+	input?(text: string, win: WindowState, ctx: AppCtx): Promise<string> | string;
+}
+
+const REGISTRY: Record<string, AppDef> = {
+	chat,
+	files,
+	editor,
+	journal,
+	shell,
+	notes,
+	web,
+};
+
+/**
+ * The apps a workspace may open. Restricting this is an experimental control,
+ * not a convenience: leave `shell` in and a capable model will `cat` and patch
+ * its way around the window system without ever opening an editor, which makes
+ * "does the window get used" unanswerable.
+ */
+export const DEFAULT_APPS = ["chat", "files", "editor", "journal"];
+
+export const ALL_APPS = Object.keys(REGISTRY);
+
+export function getApp(name: string): AppDef {
+	const app = REGISTRY[name];
+	if (!app) throw new AppError(`unknown app '${name}' (available: ${ALL_APPS.join(", ")})`);
+	return app;
+}
+
+/** The app definitions a workspace is allowed to use, in catalog order. */
+export function enabledApps(names: string[]): AppDef[] {
+	return names.map(getApp);
+}
+
+/** Split a typed input into its verb and the rest (which may be multi-line). */
+export function splitVerb(text: string): { verb: string; rest: string } {
+	const trimmed = text.replace(/^\s+/, "");
+	const brk = trimmed.search(/[\s\n]/);
+	if (brk < 0) return { verb: trimmed, rest: "" };
+	return { verb: trimmed.slice(0, brk), rest: trimmed.slice(brk + 1).replace(/^[ \t]+/, "") };
+}
+
+/** Read a window's app-private state field. */
+export function stateString(win: WindowState, key: string, fallback = ""): string {
+	const value = win.state[key];
+	return typeof value === "string" ? value : fallback;
+}
+
+export function stateNumber(win: WindowState, key: string, fallback = 0): number {
+	const value = win.state[key];
+	return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
