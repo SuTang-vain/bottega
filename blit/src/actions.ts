@@ -13,7 +13,7 @@
 
 import { StringEnum, Type, type Tool, type ToolCall } from "@earendil-works/pi-ai";
 import { enabledApps, getApp, type AppCtx, type RunCtx } from "./apps/index.ts";
-import { appendHistory } from "./apps/journal.ts";
+import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { push, type Anchor, type WindowState, type Workspace } from "./workspace.ts";
 
@@ -376,27 +376,25 @@ export function isConsequential(name: string): boolean {
 }
 
 /**
- * Record a step where something happened.
+ * Record a step.
  *
- * The journal gets one line of what the agent said it was doing, then the
- * actions that changed something. Steps that only moved the view are not
- * recorded at all — which is deliberate, because the gap between the last
- * recorded step and the current one is then visible, and a long gap is exactly
- * the signal an agent stuck in a navigation loop needs.
+ * Everything is recorded, navigation included — the journal elides each entry
+ * rather than dropping it, so completeness is affordable and the agent decides
+ * what is worth expanding. `lastChangeStep` still only advances on actions with
+ * consequences, because that is what the idle warning is measuring: how long
+ * since anything actually happened, not how long since anything was looked at.
  */
 export function recordStep(
 	ws: Workspace,
 	step: number,
 	text: string,
-	actions: { name: string; note: string }[],
+	actions: { name: string; arguments?: Record<string, unknown>; note: string }[],
 ): void {
-	const changes = actions.filter((action) => isConsequential(action.name));
-	if (!changes.length) return;
-	const said = text.trim().split("\n")[0]?.trim();
-	const lines = [...(said ? [said] : []), ...changes.map((a) => `· ${a.note}`)];
+	if (!text.trim() && !actions.length) return;
+	const consequential = actions.some((action) => isConsequential(action.name));
 	for (const win of ws.windows) {
 		if (win.app !== "journal") continue;
-		appendHistory(win, step, lines);
-		win.state.lastChangeStep = step;
+		appendEntries(win, step, text, actions);
+		if (consequential) win.state.lastChangeStep = step;
 	}
 }

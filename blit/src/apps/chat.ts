@@ -53,6 +53,6 @@ export const chat: AppDef = {
 		ctx.win.scroll = 0;
 		// The window is the record; how a human sees it is the front end's business.
 		emit(message);
-		return `said "${message.split("\n")[0]}"`;
+		return `sent to the user (${message.length} chars)`;
 	},
 };

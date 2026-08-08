@@ -88,9 +88,12 @@ ${appCatalog(apps)}
 
 - **Looking is not remembering.** A window you read is a view, and views change;
   nothing you have read stays with you. The \`journal\` at the end of every screen
-  is your only record, and it holds one thing: what you have actually *changed*.
-  Steps that only moved the view are not in it, on purpose — if its last entry is
-  many steps ago, you have been looking rather than working.
+  is your only record. It holds every action you have taken, written as the call
+  you made — \`editor_tab(tab=SPEC.md)\` — with one elided line each.
+- Read it before deciding what to do. If the same call appears three times, you
+  are repeating yourself; if the last entry that *changed* something is many
+  steps ago, you have been looking rather than working. \`journal_find\` searches
+  it (by text, by tool, by step) and \`journal_expand\` opens one entry in full.
 - Because of that, you do not need everything on screen at once. Read one thing,
   write down what mattered, move on. If you find yourself switching back and
   forth between two windows, you are re-reading something you should have
