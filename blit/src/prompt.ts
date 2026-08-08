@@ -92,8 +92,12 @@ ${appCatalog(apps)}
   you made — \`editor_tab(tab=SPEC.md)\` — with one elided line each.
 - Read it before deciding what to do. If the same call appears three times, you
   are repeating yourself; if the last entry that *changed* something is many
-  steps ago, you have been looking rather than working. \`journal_find\` searches
-  it (by text, by tool, by step) and \`journal_expand\` opens one entry in full.
+  steps ago, you have been looking rather than working.
+- Four controls stack over it, and its header always says where you are — how
+  many operations there have been, which are in view, and how many are not:
+  \`journal_find\` filters (text, tool, step) and its \`limit\` sets how many recent
+  entries the view holds; \`resize\` decides how much of that renders;
+  \`scroll_window\` reaches the rest; \`journal_expand\` opens one entry in full.
 - Because of that, you do not need everything on screen at once. Read one thing,
   write down what mattered, move on. If you find yourself switching back and
   forth between two windows, you are re-reading something you should have
