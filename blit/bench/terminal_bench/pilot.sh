@@ -7,21 +7,22 @@
 # so a small task set finishes in one wall-clock window instead of three. Knobs:
 #
 #   TRIALS=N     attempts per task            (default 3)
-#   NCONC=N      trials in flight per agent   (default 5)
+#   NCONC=N      trials in flight per agent   (default 2)
 #   AGENT_PAR=0  run agents one at a time      (default 1: all agents at once)
 #   CONTEXT=N    context-window ceiling passed to every agent
 #   CSV=path     where metrics land
 #
-# Total containers in flight ≈ (agents running) × NCONC. All agents share one
-# OpenRouter key, so pushing NCONC and AGENT_PAR up together trades attribution
-# and rate-limit headroom for throughput; drop AGENT_PAR to 0 to isolate a
-# wedged or throttled harness.
+# Total containers in flight ≈ (agents running) × NCONC, and each runs a coding
+# agent in its own container — so this is bounded by RAM, not just cores. On a
+# 10-core / 16 GB machine, ~6 at once is the ceiling; 15 (3 agents × 5) drove
+# every trial to unknown_agent_error. The default (3 agents × 2 = 6) stays under
+# it. Drop AGENT_PAR to 0 to isolate a wedged or throttled harness.
 set -u
 TB="${1:?usage: pilot.sh <tb-checkout> \"<task ids>\" [model]}"
 TASKS="${2:?}"
 MODEL="${3:-anthropic/claude-opus-5}"
 TRIALS="${TRIALS:-3}"
-NCONC="${NCONC:-5}"
+NCONC="${NCONC:-2}"
 AGENT_PAR="${AGENT_PAR:-1}"
 CONTEXT="${CONTEXT:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
