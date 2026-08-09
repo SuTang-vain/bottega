@@ -35,9 +35,20 @@ INCLUDE = ("src", "package.json", "package-lock.json", "node_modules")
 
 
 def _dist_tarball() -> Path:
-    """Package the app — source and dependencies — into a gzip tarball, once."""
+    """Package the app — source and dependencies — into a gzip tarball.
+
+    terminal-bench runs trials concurrently, so several `ViewportAgent`s call
+    this at once. Writing the final path in place means one trial can
+    `copy_to_container` a half-written tarball another trial is still gzipping —
+    the copy succeeds, the archive is truncated, and the container dies at
+    startup with a missing dependency (`typebox`). So build into a
+    process-unique temp file and `os.replace` it into place: rename is atomic, so
+    every reader sees either the previous complete tarball or the new one, never
+    a partial. Rebuilt each call rather than cached, so a code edit always ships.
+    """
     out = CACHE / "viewport-dist.tar.gz"
     CACHE.mkdir(exist_ok=True)
+    tmp = CACHE / f"viewport-dist.{os.getpid()}.tmp.tar.gz"
 
     def strip(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
         if ".test." in Path(info.name).name:
@@ -46,12 +57,16 @@ def _dist_tarball() -> Path:
         info.uname = info.gname = "root"
         return info
 
-    with tarfile.open(out, "w:gz") as tar:
-        for name in INCLUDE:
-            path = PACKAGE_ROOT / name
-            if not path.exists():
-                raise FileNotFoundError(f"cannot package viewport: {path} is missing")
-            tar.add(path, arcname=name, filter=strip)
+    try:
+        with tarfile.open(tmp, "w:gz") as tar:
+            for name in INCLUDE:
+                path = PACKAGE_ROOT / name
+                if not path.exists():
+                    raise FileNotFoundError(f"cannot package viewport: {path} is missing")
+                tar.add(path, arcname=name, filter=strip)
+        os.replace(tmp, out)  # atomic: readers never see a partial archive
+    finally:
+        tmp.unlink(missing_ok=True)
     return out
 
 
