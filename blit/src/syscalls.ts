@@ -21,7 +21,7 @@
 import { isAbsolute, resolve } from "node:path";
 import { Type, type Tool } from "@earendil-works/pi-ai";
 import { applyEdit, showFile, writeFile } from "./apps/editor.ts";
-import { showDir } from "./apps/files.ts";
+import { grepFiles, showDir } from "./apps/files.ts";
 import { runCommand } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
@@ -62,6 +62,17 @@ export const SYSCALLS: Tool[] = [
 		description: "List a directory in the files window.",
 		parameters: Type.Object({
 			path: Type.Optional(Type.String({ description: "Directory; defaults to the working directory." })),
+		}),
+	},
+	{
+		name: "grep",
+		description:
+			"Search files for a pattern (a regular expression), recursively from a path. Matches appear in the files " +
+			"window as `file:line: text`, so you can scan them and then `read` the file at that line. `ls` returns " +
+			"the window to a directory listing.",
+		parameters: Type.Object({
+			pattern: Type.String({ description: "Regular expression to match against each line." }),
+			path: Type.Optional(Type.String({ description: "File or directory to search; defaults to the working directory." })),
 		}),
 	},
 	{
@@ -137,6 +148,13 @@ export async function runSyscall(
 		case "ls": {
 			const win = await windowFor(ws, "files", ctx, openWindow);
 			const note = showDir(win, args.path ? at(ctx, String(args.path)) : ctx.workdir, ctx.workdir);
+			ws.focus(win.id);
+			return { note, window: win };
+		}
+		case "grep": {
+			const win = await windowFor(ws, "files", ctx, openWindow);
+			const note = grepFiles(win, String(args.pattern ?? ""), args.path ? at(ctx, String(args.path)) : ctx.workdir, ctx.workdir);
+			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "sh": {

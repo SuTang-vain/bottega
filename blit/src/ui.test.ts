@@ -51,13 +51,14 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string 
 		provider: "faux",
 		model: "faux",
 		workdir,
-		apps: ["chat", "files", "editor", "terminal", "journal"],
+		apps: ["chat", "files", "editor", "terminal", "tasks", "journal"],
 		order: "stable",
 		retries: 0,
 	};
 	const ws = Workspace.create("ui", config, root);
 	const ctx: AppCtx = { workdir };
 	await openWindow(ws, "chat", "user", ctx);
+	await openWindow(ws, "tasks", "", ctx);
 	await openWindow(ws, "journal", "", ctx);
 	return { ws, ctx, workdir };
 }
@@ -184,6 +185,67 @@ describe("editing", () => {
 	});
 });
 
+describe("grep", () => {
+	test("grep renders matches into the files window, and ls switches back", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		await act(ws, ctx, "write", { path: "hook.sh", content: "install_backdoor\nother\n" });
+		const note = await act(ws, ctx, "grep", { pattern: "backdoor" });
+		assert.match(note, /1 match/);
+		const files = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(files, /hook\.sh:1: install_backdoor/);
+
+		await act(ws, ctx, "ls");
+		const listed = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(listed, /hook\.sh/);
+		assert.doesNotMatch(listed, /:1: install_backdoor/, "ls should leave match mode");
+	});
+
+	test("a pattern with no match says so rather than looking empty", async () => {
+		const { ws, ctx } = await fixture();
+		const note = await act(ws, ctx, "grep", { pattern: "zzznotfound" });
+		assert.match(note, /0 match/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "files")), /no match/);
+	});
+});
+
+describe("tasks", () => {
+	test("task_add creates project and task; task_update moves it through states", async () => {
+		const { ws, ctx } = await fixture();
+		const t = windowOf(ws, "tasks");
+		await act(ws, ctx, "task_add", { project: "fix", text: "kill hooks", acceptance: "none respawn after 60s" });
+		let w = block(renderWorkspace(ws), t);
+		assert.match(w, /fix/);
+		assert.match(w, /t1 ☐ kill hooks/);
+		assert.match(w, /none respawn after 60s/, "acceptance stays on screen");
+
+		await act(ws, ctx, "task_update", { task: "t1", status: "doing" });
+		assert.match(block(renderWorkspace(ws), t), /t1 ● kill hooks/);
+
+		await act(ws, ctx, "task_update", { task: "t1", status: "done", note: "re-checked, clean" });
+		const done = block(renderWorkspace(ws), t);
+		assert.match(done, /t1 ☑ kill hooks/);
+		assert.match(done, /✓ re-checked, clean/, "the how-verified note replaces the acceptance once done");
+	});
+
+	test("only one task is doing at a time", async () => {
+		const { ws, ctx } = await fixture();
+		const t = windowOf(ws, "tasks");
+		await act(ws, ctx, "task_add", { project: "p", text: "one" });
+		await act(ws, ctx, "task_add", { project: "p", text: "two" });
+		await act(ws, ctx, "task_update", { task: "t1", status: "doing" });
+		await act(ws, ctx, "task_update", { task: "t2", status: "doing" });
+		const w = block(renderWorkspace(ws), t);
+		assert.match(w, /t2 ● two/);
+		assert.match(w, /t1 ☐ one/, "starting t2 returns t1 to todo");
+	});
+
+	test("updating an unknown task fails visibly", async () => {
+		const { ws, ctx } = await fixture();
+		const note = await act(ws, ctx, "task_update", { task: "t9", status: "done" });
+		assert.match(note, /no task .t9./);
+	});
+});
+
 describe("chat", () => {
 	test("chat_say reaches the window the user reads and the one the agent reads", async () => {
 		const { ws, ctx } = await fixture();
@@ -198,7 +260,7 @@ describe("journal", () => {
 		recordStep(ws, 1, "looking for the bug", [
 			{ name: "edit", arguments: { path: "data.py", old: "q + p", new: "q * p" }, note: "edited data.py at line 7" },
 		]);
-		const screen = block(renderWorkspace(ws), "w2");
+		const screen = block(renderWorkspace(ws), windowOf(ws, "journal"));
 		assert.match(screen, /s1\.0 +think looking for the bug/);
 		assert.match(screen, /s1\.1 +edit\(path=data\.py old=q \+ p new=q \* p\) → edited data\.py at line 7/);
 	});
@@ -208,15 +270,15 @@ describe("journal", () => {
 		for (let i = 1; i <= 6; i += 1) {
 			recordStep(ws, i, "", [{ name: i % 2 ? "read" : "edit", arguments: { n: i }, note: `did ${i}` }]);
 		}
-		assert.match(block(renderWorkspace(ws), "w2"), /6 operations/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "journal")), /6 operations/);
 
 		await act(ws, ctx, "journal_find", { tool: "edit" });
-		const screen = block(renderWorkspace(ws), "w2");
+		const screen = block(renderWorkspace(ws), windowOf(ws, "journal"));
 		assert.match(screen, /3 match/);
 		assert.doesNotMatch(screen, /read\(/);
 
 		await act(ws, ctx, "journal_find", {});
-		assert.match(block(renderWorkspace(ws), "w2"), /read\(/, "clearing the filter should bring it back");
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "journal")), /read\(/, "clearing the filter should bring it back");
 	});
 
 	test("the rolling view reports the total, not just what fits", async () => {
@@ -226,7 +288,7 @@ describe("journal", () => {
 		}
 		await act(ws, ctx, "journal_find", { limit: 5 });
 
-		const screen = block(renderWorkspace(ws), "w2");
+		const screen = block(renderWorkspace(ws), windowOf(ws, "journal"));
 		assert.match(screen, /20 operations/, "the total has to be visible, or a tail reads as everything");
 		assert.match(screen, /15 older/);
 		assert.equal(/to line 20/.test(screen), true);
@@ -238,10 +300,10 @@ describe("journal", () => {
 		recordStep(ws, 3, "", [
 			{ name: "write", arguments: { path: "x.py", content: "a".repeat(80) }, note: "wrote x.py" },
 		]);
-		assert.doesNotMatch(block(renderWorkspace(ws), "w2"), /args \{/);
+		assert.doesNotMatch(block(renderWorkspace(ws), windowOf(ws, "journal")), /args \{/);
 
 		await act(ws, ctx, "journal_expand", { entry: "s3.1" });
-		assert.match(block(renderWorkspace(ws), "w2"), /args \{"path":"x\.py"/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "journal")), /args \{"path":"x\.py"/);
 	});
 });
 
@@ -293,25 +355,25 @@ describe("window controls", () => {
 		await act(ws, ctx, "close", { window: files });
 		assert.doesNotMatch(renderWorkspace(ws), new RegExp(`${files} files`));
 
-		const note = await act(ws, ctx, "close", { window: "w2" });
+		const jrn = windowOf(ws, "journal");
+		const note = await act(ws, ctx, "close", { window: jrn });
 		assert.match(note, /docked and cannot be closed/);
-		assert.match(renderWorkspace(ws), /w2 journal/, "the journal must survive being closed");
+		assert.match(renderWorkspace(ws), new RegExp(jrn + " journal"), "the journal must survive being closed");
 	});
 
-	test("the screen budget is shared across visible windows, never exceeded", async () => {
+	test("the screen budget caps the prompt, and raising it shows more of a big file", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "write", { path: "a.py", content: Array.from({ length: 400 }, (_, i) => `a ${i}`).join("\n") });
-		await act(ws, ctx, "sh", { command: "seq 1 400" });
+		// A file far larger than any budget here can show in full, so how much is
+		// rendered actually tracks the budget rather than the content running out.
+		await act(ws, ctx, "write", { path: "big.py", content: Array.from({ length: 4000 }, (_, i) => `line ${i} xxxxx`).join("\n") });
 
-		await act(ws, ctx, "screen_budget", { tokens: 3000 });
-		const rendered = estimateTokens(renderWorkspace(ws));
-		// The whole prompt (a big file + a long command) stays near the cap, not
-		// the tens of thousands its raw content would be.
-		assert.ok(rendered < 4500, `screen budget not honoured: ~${rendered} tok`);
+		await act(ws, ctx, "screen_budget", { tokens: 1500 });
+		const small = estimateTokens(renderWorkspace(ws));
+		assert.ok(small < 2500, `screen budget not honoured: ~${small} tok`);
 
-		await act(ws, ctx, "screen_budget", { tokens: 12000 });
-		const bigger = estimateTokens(renderWorkspace(ws));
-		assert.ok(bigger > rendered, "raising the budget should show more");
+		await act(ws, ctx, "screen_budget", { tokens: 10000 });
+		const big = estimateTokens(renderWorkspace(ws));
+		assert.ok(big > small + 2000, `raising the budget should show more: ${small} -> ${big}`);
 	});
 
 	test("the idle warning appears only after nothing has changed for a while", async () => {

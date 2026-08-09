@@ -23,6 +23,7 @@ import { chat } from "./chat.ts";
 import { editor } from "./editor.ts";
 import { files } from "./files.ts";
 import { journal } from "./journal.ts";
+import { tasks } from "./tasks.ts";
 import { terminal } from "./terminal.ts";
 
 export class AppError extends Error {}
@@ -70,6 +71,7 @@ const REGISTRY: Record<string, AppDef> = {
 	files,
 	editor,
 	terminal,
+	tasks,
 	journal,
 };
 
@@ -78,7 +80,7 @@ const REGISTRY: Record<string, AppDef> = {
  * window its result belongs in, so an app that is not enabled is a capability
  * the agent silently does not have.
  */
-export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "journal"];
+export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "tasks", "journal"];
 
 export const ALL_APPS = Object.keys(REGISTRY);
 

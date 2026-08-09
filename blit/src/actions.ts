@@ -281,6 +281,7 @@ const NAVIGATION = new Set([
 	"screen_budget",
 	"read",
 	"ls",
+	"grep",
 	"journal_find",
 	"journal_expand",
 ]);

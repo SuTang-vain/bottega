@@ -155,7 +155,8 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 		if (apps.includes("files")) await openWindow(ws, "files", "", ctxOf(ws));
 		// Docked, so it is never in the way; created up front, because an agent
 		// that has to open its own memory will not think to until too late.
-		if (apps.includes("journal")) await openWindow(ws, "journal", "", ctxOf(ws));
+		if (apps.includes("tasks")) await openWindow(ws, "tasks", "", ctxOf(ws));
+				if (apps.includes("journal")) await openWindow(ws, "journal", "", ctxOf(ws));
 	}
 	ws.save();
 	return ws;
