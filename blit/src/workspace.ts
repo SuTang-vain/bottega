@@ -34,7 +34,12 @@ export const WORKSPACES_DIRNAME = ".viewport";
  * whole files fit at once, which is where the agent saves steps; the workspace
  * still costs a small fraction of a 200k window, and the agent can raise it.
  */
-export const DEFAULT_SCREEN_BUDGET = 24_000;
+// Sized for a real context window (opus-5: ~256k), not a token miser's idea of
+// one. The point of a bound is to spend up to it when it helps, not to hoard far
+// beneath it; the dynamic allocator still hands each window only what it can use,
+// so a big budget is headroom, not a bill. ~200k leaves room for the system
+// prompt, tools, and output.
+export const DEFAULT_SCREEN_BUDGET = 200_000;
 
 /** How many sequence windows are shown at once by default. */
 export const DEFAULT_SLOTS = 5;
@@ -43,7 +48,9 @@ export const DEFAULT_SLOTS = 5;
 export const MIN_WINDOW_BUDGET = 300;
 
 /** No single window may exceed this, so one huge file cannot swallow the screen. */
-export const MAX_WINDOW_BUDGET = 12_000;
+// A single window may fill most of the screen when it is the only thing that
+// matters — a large file read in full — but not the whole of it.
+export const MAX_WINDOW_BUDGET = 96_000;
 
 /** Hard cap on a window's scrollback, in lines. Old lines fall off the top. */
 const MAX_BUFFER_LINES = 4000;

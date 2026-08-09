@@ -67,12 +67,14 @@ class ViewportAgent(AbstractInstalledAgent):
         model_name: str | None = None,
         steps: int = 60,
         screen: int | None = None,
+        context_window: int | None = None,
         **kwargs,
     ):
         super().__init__(**kwargs)
         self._model_name = model_name or os.environ.get("VIEWPORT_MODEL", "anthropic/claude-opus-5")
         self._steps = int(steps)
         self._screen = screen
+        self._context = int(context_window) if context_window else None
 
     @property
     def _env(self) -> dict[str, str]:
@@ -105,6 +107,7 @@ class ViewportAgent(AbstractInstalledAgent):
             "viewport solve "
             f"--provider openrouter --model {shlex.quote(self._model_name)} "
             f"--steps {self._steps} "
+            + (f"--context {self._context} " if self._context else "")
             + (f"--screen {self._screen} " if self._screen else "")
             + f"--workdir . {shlex.quote(instruction)}"
         )

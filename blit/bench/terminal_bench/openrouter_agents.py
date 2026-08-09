@@ -58,6 +58,10 @@ class ClaudeCodeOpenRouter(ClaudeCodeAgent):
     def name() -> str:
         return "claude-code-openrouter"
 
+    def __init__(self, model_name: str | None = None, context_window: int | None = None, *args, **kwargs):
+        super().__init__(model_name=model_name, *args, **kwargs)
+        self._context_window = int(context_window) if context_window else None
+
     @property
     def _install_agent_script_path(self) -> Path:
         return _stock_setup_script(self, ClaudeCodeAgent, "claude-code-setup.sh.j2")
@@ -68,7 +72,7 @@ class ClaudeCodeOpenRouter(ClaudeCodeAgent):
         model = self._model_name or os.environ.get("VIEWPORT_MODEL", "anthropic/claude-opus-5")
         # Only the auth token: with `ANTHROPIC_API_KEY` also set, the CLI prefers
         # it, ignores the custom base URL, and reports the model as nonexistent.
-        return {
+        env = {
             "ANTHROPIC_AUTH_TOKEN": key,
             "ANTHROPIC_BASE_URL": OPENROUTER_ANTHROPIC,
             # The stock adapter strips the vendor prefix; OpenRouter needs it.
@@ -79,6 +83,11 @@ class ClaudeCodeOpenRouter(ClaudeCodeAgent):
             "FORCE_AUTO_BACKGROUND_TASKS": "1",
             "ENABLE_BACKGROUND_TASKS": "1",
         }
+        if self._context_window:
+            # Cap the effective window: Claude Code auto-compacts past this. The
+            # value is in thousands of tokens (256000 -> "256").
+            env["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(self._context_window // 1000)
+        return env
 
 
 class CodexOpenRouter(CodexAgent):
@@ -122,10 +131,13 @@ class PiAgent(AbstractInstalledAgent):
     def name() -> str:
         return "pi"
 
-    def __init__(self, model_name: str | None = None, **kwargs):
+    def __init__(self, model_name: str | None = None, context_window: int | None = None, **kwargs):
         super().__init__(**kwargs)
         self._model_name = model_name or "anthropic/claude-opus-5"
         self._version = kwargs.get("version", "latest")
+        # pi compacts near the model's own context window and takes no override
+        # flag; recorded for parity of the call, applied when pi grows one.
+        self._context_window = int(context_window) if context_window else None
 
     @property
     def _env(self) -> dict[str, str]:

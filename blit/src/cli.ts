@@ -146,7 +146,15 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 		instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : (str(values, "instructions") ?? null),
 	};
 	const ws = Workspace.create(name, config, cwd);
-	ws.data.viewport.budget = num(values, "screen", ws.data.viewport.budget);
+	// --context is the whole context window to target (system prompt, tools and an
+	// output margin included); --screen sets the window budget directly. --context
+	// is how you match another agent's ceiling: it backs out the fixed overhead.
+	const CONTEXT_OVERHEAD = 8000;
+	if (str(values, "context")) {
+		ws.data.viewport.budget = Math.max(2000, num(values, "context", 200_000) - CONTEXT_OVERHEAD);
+	} else {
+		ws.data.viewport.budget = num(values, "screen", ws.data.viewport.budget);
+	}
 
 	// A workspace with no windows cannot be talked to. Open the chat the user
 	// speaks through, and a files window on the workdir as the way in.
@@ -174,6 +182,7 @@ const COMMANDS: Record<string, Command> = {
 			workdir: { type: "string" },
 			apps: { type: "string" },
 			screen: { type: "string" },
+			context: { type: "string" },
 			steps: { type: "string" },
 			verbose: { type: "boolean" },
 		},
@@ -198,6 +207,7 @@ const COMMANDS: Record<string, Command> = {
 			workdir: { type: "string" },
 			apps: { type: "string" },
 			screen: { type: "string" },
+			context: { type: "string" },
 			retries: { type: "string" },
 			steps: { type: "string" },
 			quiet: { type: "boolean" },
@@ -280,6 +290,7 @@ const COMMANDS: Record<string, Command> = {
 			workdir: { type: "string" },
 			order: { type: "string" },
 			screen: { type: "string" },
+			context: { type: "string" },
 			retries: { type: "string" },
 			apps: { type: "string" },
 			instructions: { type: "string" },

@@ -20,7 +20,7 @@ import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
 import { push, type Anchor, type WindowState, type Workspace } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
-const MAX_BUDGET = 20000;
+const MAX_BUDGET = 96_000;
 
 export interface ActionResult {
 	/** One line for the journal and the step report. */

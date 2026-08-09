@@ -10,6 +10,7 @@ TB="${1:?usage: pilot.sh <tb-checkout> \"<task ids>\" [model]}"
 TASKS="${2:?}"
 MODEL="${3:-anthropic/claude-opus-5}"
 TRIALS="${TRIALS:-3}"
+CONTEXT="${CONTEXT:-}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 
@@ -37,6 +38,7 @@ for entry in "${AGENTS[@]}"; do
   out=$(uv run tb run --dataset terminal-bench-core==0.1.1 \
     --agent-import-path "$import" \
     --agent-kwarg "model_name=$MODEL" \
+    ${CONTEXT:+--agent-kwarg "context_window=$CONTEXT"} \
     "${args[@]}" --n-attempts "$TRIALS" --n-concurrent 3 2>&1)
   # The final results.json is the truth; the progress bar shows transient 0%.
   run=$(echo "$out" | grep -oE "runs/[0-9_-]+/results.json" | tail -1)
