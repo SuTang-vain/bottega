@@ -11,6 +11,7 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
@@ -21,6 +22,7 @@ import { step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { costs, estimateTokens, renderWorkspace, slice } from "./render.ts";
+import { onSay } from "./apps/chat.ts";
 import { converse } from "./chat.ts";
 import { renderTraceHtml } from "./trace.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
@@ -123,7 +125,7 @@ function printStep(report: StepReport, verbose: boolean): void {
 // -- commands -----------------------------------------------------------------
 
 /** Create a workspace and open the windows a session cannot start without. */
-async function createWorkspace(name: string, values: Values): Promise<Workspace> {
+async function createWorkspace(name: string, values: Values, cwd?: string): Promise<Workspace> {
 	const provider = str(values, "provider");
 	if (!provider) throw new UsageError("--provider is required (`viewport models` lists what pi ships)");
 	const workdir = resolve(str(values, "workdir") ?? process.cwd());
@@ -143,7 +145,7 @@ async function createWorkspace(name: string, values: Values): Promise<Workspace>
 		retries: num(values, "retries", 3),
 		instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : (str(values, "instructions") ?? null),
 	};
-	const ws = Workspace.create(name, config);
+	const ws = Workspace.create(name, config, cwd);
 	ws.data.viewport.budget = num(values, "screen", ws.data.viewport.budget);
 
 	// A workspace with no windows cannot be talked to. Open the chat the user
@@ -181,6 +183,50 @@ const COMMANDS: Record<string, Command> = {
 				? Workspace.open(name)
 				: await createWorkspace(name, values);
 			await converse(ws, { maxSteps: num(values, "steps", 30), verbose: flag(values, "verbose") });
+		},
+	},
+
+	solve: {
+		summary: "one-shot: create a workspace, give it a task, run until it yields",
+		usage: "viewport solve --provider <id> --model <id> [--workdir dir] [--steps N] \"<task>\"",
+		options: {
+			provider: { type: "string" },
+			model: { type: "string" },
+			"base-url": { type: "string" },
+			thinking: { type: "string" },
+			workdir: { type: "string" },
+			apps: { type: "string" },
+			screen: { type: "string" },
+			retries: { type: "string" },
+			steps: { type: "string" },
+			quiet: { type: "boolean" },
+		},
+		async run(values, positionals) {
+			const task = positionals.join(" ").trim();
+			if (!task) throw new UsageError("give the task as a positional argument");
+			// The workspace lives outside the working directory, so a benchmark task
+			// never sees the harness's own state among its files.
+			const home = join(tmpdir(), `viewport-solve-${process.pid}`);
+			mkdirSync(home, { recursive: true });
+			const ws = await createWorkspace("solve", values, home);
+
+			const chat = ws.windows.find((win) => win.app === "chat");
+			if (!chat) throw new UsageError("this workspace has no chat window");
+			push(chat, `user: ${task}`);
+			chat.scroll = 0;
+			ws.save();
+
+			const quiet = flag(values, "quiet");
+			onSay((text) => console.log(`\n${text}\n`));
+			const limit = num(values, "steps", 40);
+			for (let i = 0; i < limit; i += 1) {
+				const report = await step(ws);
+				if (!quiet) {
+					for (const action of report.actions) console.log(`· ${action.name} → ${action.note}`);
+				}
+				if (report.finished || report.idle) return;
+			}
+			console.log(`(stopped after ${limit} steps)`);
 		},
 	},
 
