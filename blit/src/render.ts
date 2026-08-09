@@ -101,9 +101,13 @@ const TITLE_BAR_ALLOWANCE = 20;
 /** However tight the budget, a window shows something. */
 const MIN_CONTENT_TOKENS = 12;
 
-function titleBar(ws: Workspace, win: WindowState): string {
+/**
+ * The title bar. `range` is the single-buffer "ln from-to/total" — omitted for an
+ * app that owns its body (the editor holds several files, so one line range is a
+ * fiction); `cost` is what the body actually spent, whichever path produced it.
+ */
+function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice): string {
 	const app = getApp(win.app);
-	const view = slice(win);
 	const bits = [`${win.id} ${win.app}`];
 	if (!win.dock) {
 		// Position in the sequence. Deliberately not `N/M`: a total on every bar
@@ -114,8 +118,8 @@ function titleBar(ws: Workspace, win: WindowState): string {
 	const status = app.status(win);
 	// Apps whose status *is* their title shouldn't say it twice.
 	if (status && status !== win.title) bits.push(status);
-	bits.push(view.total ? `ln ${view.from}-${view.to}/${view.total}` : "empty");
-	bits.push(`~${view.cost}/${win.budget} tok`);
+	if (range) bits.push(range.total ? `ln ${range.from}-${range.to}/${range.total}` : "empty");
+	bits.push(`~${cost}/${win.budget} tok`);
 	if (win.dock) bits.push("docked");
 	else if (win.pinned) bits.push("pinned");
 	if (ws.data.focus === win.id) bits.push("FOCUS");
@@ -124,8 +128,17 @@ function titleBar(ws: Workspace, win: WindowState): string {
 
 /** One window as a block of text: title bar, the app's chrome, then content. */
 function renderWindow(ws: Workspace, win: WindowState): string[] {
+	const app = getApp(win.app);
+	// An app may own its whole body given the now-known budget — the editor lays
+	// out several files this way, each with a share, rather than one file and a
+	// sliver of the rest.
+	if (app.body) {
+		const lines = app.body(win);
+		const cost = lines.reduce((sum, line) => sum + lineCost(line), 0);
+		return [titleBar(ws, win, cost), ...lines];
+	}
 	const view = slice(win);
-	const out = [titleBar(ws, win), ...chromeOf(win)];
+	const out = [titleBar(ws, win, view.cost, view), ...chromeOf(win)];
 	if (view.above) out.push(`⋮ ${view.above} line(s) above`);
 	out.push(...view.lines);
 	if (view.below) out.push(`⋮ ${view.below} line(s) below`);

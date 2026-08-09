@@ -1,43 +1,62 @@
-/** editor — the files the agent has touched, rendered.
+/** editor — the files the agent has touched, all of them, rendered.
  *
  * This app contributes no tools. The agent does not open tabs or switch between
  * them; it calls `read`, `write` or `edit` with a path, and the OS puts the
- * result here. What the window shows afterwards — which file, which region — is
- * the OS's decision, and having somewhere to make that decision is the whole
- * point of a state layer.
+ * result here. What the window shows afterwards is the OS's decision, and having
+ * somewhere to make that decision is the whole point of a state layer.
  *
  * An earlier version made the agent navigate: `files_select`, `files_open`,
  * `editor_tab`, and only then an edit. It measured badly — twice the steps of a
- * plain message-list agent, with one benchmark failure spending ten steps
- * flipping between two tabs — for a reason that is obvious in hindsight. Cost
- * control belongs in the *render*, not in the *interaction*. Making the agent
- * walk to something saves no tokens; it only spends steps.
+ * plain message-list agent — for a reason obvious in hindsight. Cost control
+ * belongs in the *render*, not in the *interaction*.
  *
- *     ─── w4 editor · #3 · data.py · 3 tabs · ln 14-22/35 · ~180/900 tok ───
- *     data.py* main.py(18) SPEC.md(16)
- *      17│def line_total(quantity, unit_price):
- *      18│    return quantity * unit_price      ← where the last edit landed
+ * A later version kept every file it read but privileged the last one: that tab
+ * got the whole budget, the rest a 90-token sliver each. That is its own mistake.
+ * If the agent read two files, both are useful to it — there is no reason to show
+ * only the last. So the editor is a set of panes that *share* the window budget:
+ * every open file is shown, in full when the budget allows, and only clipped —
+ * fairly, each pane to its share — when it does not. The agent prunes what it no
+ * longer needs with `close`; the OS never silently drops a file to a sliver.
+ *
+ *     ─── w4 editor · #3 · 3 files · ~2380/2600 tok ───
+ *     [data.py]* ln 12-40/40
+ *      12│    return quantity * unit_price
+ *      …
+ *     [main.py] ln 1-38/38
+ *       1│import data
+ *      …
+ *     [SPEC.md] ln 1-30/45 (+15)
  */
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, relative } from "node:path";
-import { takeWithin } from "../render.ts";
+import { lineCost, takeWithin } from "../render.ts";
 import type { WindowState } from "../workspace.ts";
-import { stateNumber, type AppDef } from "./index.ts";
-
-/** Tokens of each background tab shown under the tab bar. */
-const DEFAULT_PEEK = 90;
-
-/** Tokens the current tab keeps whatever the peek settings say. */
-const MIN_CURRENT_TOKENS = 200;
+import { type AppDef } from "./index.ts";
 
 /** Lines of context shown above the region an operation touched. */
 const AROUND = 6;
+
+/**
+ * Per-pane ceiling, the editor's answer to a conventional agent's "read at most
+ * 1000 lines". No single file, however large, renders more than this — so one
+ * huge file cannot crowd out the others no matter how much budget is free.
+ */
+const MAX_PANE_LINES = 1000;
+const MAX_PANE_TOKENS = 8000;
+
+/** A pane never shrinks below this, so an open file always shows *something*. */
+const MIN_PANE_TOKENS = 24;
+
+/** Rough allowance the window keeps for its own title bar. */
+const TITLE_ALLOWANCE = 20;
 
 interface Tab {
 	path: string;
 	lines: string[];
 	scroll: number;
+	/** Share weight, 1 by default. Reserved for a future per-pane resize. */
+	weight?: number;
 }
 
 function tabs(win: WindowState): Tab[] {
@@ -52,7 +71,8 @@ function tabs(win: WindowState): Tab[] {
 function currentIndex(win: WindowState): number {
 	const list = tabs(win);
 	if (!list.length) return -1;
-	return Math.max(0, Math.min(list.length - 1, stateNumber(win, "current", 0)));
+	const raw = typeof win.state.current === "number" ? win.state.current : 0;
+	return Math.max(0, Math.min(list.length - 1, raw));
 }
 
 /** Shorten an absolute path against the workspace's working directory. */
@@ -61,27 +81,109 @@ export function relativeTo(workdir: string, path: string): string {
 	return rel && !rel.startsWith("..") ? rel : path;
 }
 
-/** Rebuild the visible buffer from the current tab. */
+/**
+ * One pane's rendered lines within a token budget: a header naming the file and
+ * the visible range, then its numbered content from the pane's scroll position,
+ * clipped to the per-pane line cap and to `budget`.
+ */
+function renderPane(tab: Tab, current: boolean, budget: number, scroll: number): string[] {
+	const total = tab.lines.length;
+	const width = String(Math.max(1, total)).length;
+	const from = Math.max(0, Math.min(scroll, Math.max(0, total - 1)));
+	const numbered = tab.lines
+		.slice(from, from + MAX_PANE_LINES)
+		.map((line, i) => `${String(from + i + 1).padStart(width)}│${line.replace(/\t/g, "    ")}`);
+	// The header always shows; the content takes whatever budget is left.
+	const shown = takeWithin(numbered, Math.max(0, budget - 2));
+	const rest = total - from - shown.length;
+	const header =
+		`[${basename(tab.path)}]${current ? "*" : ""} ` +
+		(total === 0 ? "empty" : `ln ${from + 1}-${from + shown.length}/${total}${rest > 0 ? ` (+${rest})` : ""}`);
+	return [header, ...shown];
+}
+
+/** Tokens a pane would spend to show itself in full, up to the per-pane cap. */
+function paneDemand(tab: Tab): number {
+	const width = String(Math.max(1, tab.lines.length)).length;
+	let cost = 4; // header
+	const cap = Math.min(tab.lines.length, MAX_PANE_LINES);
+	for (let i = 0; i < cap; i += 1) {
+		cost += lineCost(`${String(i + 1).padStart(width)}│${(tab.lines[i] ?? "").replace(/\t/g, "    ")}`);
+		if (cost >= MAX_PANE_TOKENS) return MAX_PANE_TOKENS;
+	}
+	return cost;
+}
+
+/**
+ * How much budget each pane gets, in order.
+ *
+ * The starting strategy is equal shares (weighted, so a future per-pane resize
+ * is a matter of setting `weight`): when the budget covers every pane's full
+ * demand, each gets it and all files show whole; when it does not, the shortfall
+ * is split in proportion to weight and clamped to what each pane can use, so no
+ * pane hoards budget another could spend. The single place to change how panes
+ * divide the window.
+ */
+function paneBudgets(list: Tab[], usable: number): number[] {
+	const want = list.map((tab) => Math.max(MIN_PANE_TOKENS, paneDemand(tab)));
+	if (want.reduce((a, b) => a + b, 0) <= usable) return want;
+
+	const weights = list.map((tab) => Math.max(1, tab.weight ?? 1));
+	const out = new Array(list.length).fill(0);
+	const settled = new Array(list.length).fill(false);
+	let pool = usable;
+	// Water-fill: hand out by weight, freeze any pane that hits its demand, and
+	// re-share the overflow until the pool is spent or everyone is satisfied.
+	for (let guard = 0; guard < list.length + 2; guard += 1) {
+		const active = list.map((_, i) => i).filter((i) => !settled[i]);
+		if (!active.length || pool <= 0) break;
+		const totalW = active.reduce((sum, i) => sum + weights[i], 0);
+		let overflowed = false;
+		for (const i of active) {
+			const share = (pool * weights[i]) / totalW;
+			if (share >= want[i]) {
+				out[i] = want[i];
+				settled[i] = true;
+				pool -= want[i];
+				overflowed = true;
+			}
+		}
+		if (!overflowed) {
+			for (const i of active) out[i] = Math.floor((pool * weights[i]) / totalW);
+			break;
+		}
+	}
+	return out.map((n, i) => Math.max(MIN_PANE_TOKENS, n));
+}
+
+/** Rebuild the flat buffer: every pane at its cap, for demand and scrollback. */
 function refresh(win: WindowState): void {
-	const tab = tabs(win)[currentIndex(win)];
-	if (!tab) {
+	const list = tabs(win);
+	if (!list.length) {
 		win.lines = ["(no file open)"];
 		win.title = "(empty)";
 		win.scroll = 0;
 		return;
 	}
-	const width = String(Math.max(1, tab.lines.length)).length;
-	win.lines = tab.lines.map((line, i) => `${String(i + 1).padStart(width)}│${line.replace(/\t/g, "    ")}`);
-	win.title = basename(tab.path);
-	win.scroll = Math.max(0, Math.min(tab.scroll, Math.max(0, tab.lines.length - 1)));
+	const index = currentIndex(win);
+	const flat: string[] = [];
+	for (let i = 0; i < list.length; i += 1) {
+		const tab = list[i] as Tab;
+		flat.push(...renderPane(tab, i === index, MAX_PANE_TOKENS, tab.scroll));
+	}
+	win.lines = flat;
+	win.title = basename((list[index] as Tab).path);
+	// The window's scroll tracks the current pane, so a generic `scroll_window`
+	// moves the file in focus while the others hold their own positions.
+	win.scroll = (list[index] as Tab).scroll;
 }
 
 /**
  * Show a file, at a line if one matters.
  *
- * Reading the same file twice reuses its tab instead of producing a second
- * copy. The state layer knows they are the same file; a transcript only knows
- * it received two blobs of text.
+ * Reading the same file twice reuses its pane instead of producing a second
+ * copy. The state layer knows they are the same file; a transcript only knows it
+ * received two blobs of text.
  */
 export function showFile(win: WindowState, path: string, line?: number): string {
 	if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`not a readable file: ${path}`);
@@ -132,16 +234,10 @@ export function applyEdit(win: WindowState, path: string, old: string, replaceme
 	return `edited ${basename(path)} at line ${line}${all && count > 1 ? ` and ${count - 1} more` : ""}`;
 }
 
-function peekBudget(win: WindowState, wanted: number, others: number): number {
-	if (wanted <= 0 || others <= 0) return 0;
-	const spare = win.budget - Math.max(MIN_CURRENT_TOKENS, Math.ceil(win.budget / 2));
-	return Math.max(0, Math.min(wanted, Math.floor(spare / others)));
-}
-
 export const editor: AppDef = {
 	name: "editor",
-	summary: "the files you have read or changed; the OS puts them here, you never open them yourself",
-	defaults: { budget: 900, anchor: "top" },
+	summary: "every file you have read or changed, shown together; the OS puts them here, you never open them yourself",
+	defaults: { budget: 2600, anchor: "top" },
 
 	open(_arg, win) {
 		win.state.tabs = [];
@@ -150,40 +246,34 @@ export const editor: AppDef = {
 	},
 
 	/**
-	 * The tab bar, plus a peek at every background file.
+	 * Every open file, each with a share of the budget.
 	 *
-	 * A human editor renders only the tab you are looking at, because a person
-	 * has one pair of eyes. Copying that failed in a real run: asked to check an
-	 * implementation against a spec, the agent could see only one of them and
-	 * spent eighteen steps flipping between the two.
+	 * A human editor renders only the tab you are looking at, because a person has
+	 * one pair of eyes. An agent does not: asked to check an implementation against
+	 * a spec, it needs both on screen at once, and an earlier build that showed one
+	 * spent eighteen steps flipping between them. So all panes render, sharing the
+	 * budget — full when it fits, fairly clipped when it does not.
 	 */
-	chrome(win) {
+	body(win) {
 		const list = tabs(win);
-		if (!list.length) return [];
+		if (!list.length) return ["(no file open)"];
+		const usable = Math.max(MIN_PANE_TOKENS * list.length, win.budget - TITLE_ALLOWANCE);
+		const budgets = paneBudgets(list, usable);
 		const index = currentIndex(win);
-		const bar = list
-			.map((tab, i) => (i === index ? `${basename(tab.path)}*` : `${basename(tab.path)}(${tab.lines.length})`))
-			.join(" ");
-
-		const others = list.filter((_, i) => i !== index);
-		const each = peekBudget(win, stateNumber(win, "peek", DEFAULT_PEEK), others.length);
-		if (each <= 0) return [bar];
-
-		const out = [bar];
-		for (const tab of others) {
-			const from = Math.max(0, Math.min(tab.scroll, Math.max(0, tab.lines.length - 1)));
-			const shown = takeWithin(tab.lines.slice(from), each);
-			const rest = tab.lines.length - from - shown.length;
-			out.push(
-				`┄ ${basename(tab.path)} ln ${from + 1}-${from + shown.length}/${tab.lines.length}${rest > 0 ? ` (+${rest} more)` : ""} ┄`,
-			);
-			for (const line of shown) out.push(`┄ ${line}`);
+		const out: string[] = [];
+		for (let i = 0; i < list.length; i += 1) {
+			const tab = list[i] as Tab;
+			// The focused pane follows the window's own scroll (so `scroll_window`
+			// moves it); the rest stay where they were last shown.
+			const scroll = i === index ? win.scroll : tab.scroll;
+			if (i > 0) out.push("");
+			out.push(...renderPane(tab, i === index, budgets[i] as number, scroll));
 		}
 		return out;
 	},
 
 	status(win) {
-		const list = tabs(win);
-		return list.length ? `${list.length} tab${list.length > 1 ? "s" : ""}` : "no files";
+		const n = tabs(win).length;
+		return n ? `${n} file${n > 1 ? "s" : ""}` : "no files";
 	},
 };

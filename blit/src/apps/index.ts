@@ -58,6 +58,14 @@ export interface AppDef {
 	 * chrome. They spend the window's row budget like any other line.
 	 */
 	chrome?(win: WindowState): string[];
+	/**
+	 * Fully own the window's body, given its now-known `budget`. When present, the
+	 * app lays out everything below the title bar itself and the generic
+	 * chrome-plus-single-buffer path is bypassed — this is how the editor shows
+	 * several files at once, each with its own share of the budget, instead of one
+	 * privileged file and a sliver of the rest. Called at render time.
+	 */
+	body?(win: WindowState): string[];
 	/** Tools this app contributes, named `<app>_<verb>`. */
 	tools?: Tool[];
 	run?(name: string, args: Record<string, unknown>, ctx: RunCtx): Promise<string> | string;

@@ -174,14 +174,16 @@ describe("editing", () => {
 		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /"apple", 3/);
 	});
 
-	test("a second file becomes a second tab, and the first still peeks", async () => {
+	test("a second file becomes a second pane, and both stay readable", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "SPEC.md" });
 		await act(ws, ctx, "read", { path: "data.py" });
 
 		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
-		assert.match(editor, /data\.py\*/, "the current tab is marked");
-		assert.match(editor, /┄ SPEC\.md/, "the background file should still be readable");
+		assert.match(editor, /\[data\.py\]\*/, "the current pane is marked");
+		assert.match(editor, /\[SPEC\.md\]/, "the earlier file is still a pane");
+		// Not a sliver: the earlier file's actual content renders, not just a header.
+		assert.match(editor, /quantity times price/, "the earlier file's content is shown, not a peek");
 	});
 });
 
@@ -312,11 +314,11 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		// A file longer than the old fixed 900-token budget could ever show.
 		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
-		const editor = windowOf(ws, "editor");
-		const bar = block(renderWorkspace(ws), editor).split("\n")[0] ?? "";
-		// It should be showing most of the file, not a 54-line sliver.
-		const shown = Number(/ln 1-(\d+)\/300/.exec(bar)?.[1] ?? 0);
-		assert.ok(shown >= 200, `editor only rendered ${shown}/300 lines: ${bar}`);
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		// It should be showing most of the file, not a 54-line sliver. The range now
+		// lives in the pane header, not the title bar.
+		const shown = Number(/ln 1-(\d+)\/300/.exec(editor)?.[1] ?? 0);
+		assert.ok(shown >= 200, `editor only rendered ${shown}/300 lines: ${editor}`);
 	});
 
 	test("resize pins a window to a fixed budget, and auto hands it back", async () => {
@@ -328,7 +330,7 @@ describe("window controls", () => {
 		assert.match(pinned, /pinned/);
 		const small = block(renderWorkspace(ws), editor);
 		assert.match(small, /~\d+\/300 tok/);
-		assert.match(small, /line\(s\) below/, "a small fixed budget should leave content out of view");
+		assert.match(small, /\(\+\d+\)/, "a small fixed budget should leave part of the file out of the pane");
 
 		const released = await act(ws, ctx, "resize", { window: editor, tokens: "auto" });
 		assert.match(released, /shares the budget again/);
@@ -343,8 +345,8 @@ describe("window controls", () => {
 
 		await act(ws, ctx, "scroll_window", { window: editor, by: 3 });
 		const screen = block(renderWorkspace(ws), editor);
-		assert.match(screen, /⋮ 3 line\(s\) above/);
-		assert.match(screen, /ln 4-/);
+		// The focused pane moved: its header now starts at line 4, not line 1.
+		assert.match(screen, /\[data\.py\]\* ln 4-/);
 	});
 
 	test("close removes a window from the context, and refuses the docked one", async () => {
