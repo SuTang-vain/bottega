@@ -51,7 +51,7 @@ for entry in "${AGENTS[@]}"; do
   " "$run"; else echo "$out" | grep -aE "Error running agent" | head -3; fi
   # Append every trial's metrics to the CSV, whatever the outcome.
   if [ -n "$run" ]; then
-    node "$HERE/collect.mjs" "$TB/$(dirname "$run")" "$label" >> "$CSV"
+    node "$HERE/collect.mjs" "$TB/$(dirname "$run")" "$label" 2>/dev/null >> "$CSV" && echo "  metrics: $(dirname "$run")"
   fi
   echo "  wall: $(( $(date +%s) - start ))s"
 done

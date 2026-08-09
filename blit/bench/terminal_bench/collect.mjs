@@ -34,16 +34,21 @@ function agentMetrics(text) {
   // viewport prints one JSON line.
   const vp = text.match(/VIEWPORT_RESULT (\{.*\})/);
   if (vp) { try { const j = JSON.parse(vp[1]);
-    return { steps: j.steps, in: j.input_tokens, out: j.output_tokens, cost: j.cost_usd, peak: j.peak_prompt_tokens }; } catch {}
+    return { steps: j.steps, in: j.input_tokens, out: j.output_tokens, cost: j.cost_usd, peak: j.peak_prompt_tokens, done_ms: "" }; } catch {}
   }
-  // Claude Code's final stream-json result line carries usage + cost + turns.
-  const cc = [...text.matchAll(/\{"type":"result"[^\n]*\}/g)].pop();
+  // Claude Code emits one big JSON object per turn; the final one has
+  // "type":"result" — anywhere in the object, not at the front, and the line is
+  // long, so scan candidate objects and pick the result-typed one.
+  const cc = [...text.matchAll(/\{"[^\n]*"type":"result"[^\n]*\}/g)].pop()
+          ?? [...text.matchAll(/\{[^\n]*"total_cost_usd"[^\n]*\}/g)].pop();
   if (cc) { try { const j = JSON.parse(cc[0]);
     const u = j.usage ?? {};
-    return { steps: j.num_turns ?? "", in: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
-             out: u.output_tokens ?? "", cost: j.total_cost_usd ?? "", peak: "" }; } catch {}
+    return { steps: j.num_turns ?? "",
+             in: (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0),
+             out: u.output_tokens ?? "", cost: j.total_cost_usd ?? "", peak: "",
+             done_ms: j.duration_ms ?? "" }; } catch {}
   }
-  return { steps: "", in: "", out: "", cost: "", peak: "" };
+  return { steps: "", in: "", out: "", cost: "", peak: "", done_ms: "" };
 }
 
 const results = JSON.parse(readFileSync(join(runDir, "results.json"), "utf8")).results;
@@ -54,6 +59,6 @@ for (const r of results) {
     agent, r.task_id, r.trial_name?.match(/(\d+-of-\d+)/)?.[1] ?? "",
     r.is_resolved ? "pass" : "fail", r.failure_mode,
     secs(r.agent_started_at, r.agent_ended_at), secs(r.test_started_at, r.test_ended_at),
-    m.steps, m.in, m.out, m.cost, m.peak,
+    m.steps, m.in, m.out, m.cost, m.peak, m.done_ms,
   ].join(","));
 }

@@ -223,7 +223,17 @@ const COMMANDS: Record<string, Command> = {
 			let steps = 0;
 			let outcome = "steps_exhausted";
 			for (let i = 0; i < limit; i += 1) {
-				const report = await step(ws);
+				let report: Awaited<ReturnType<typeof step>>;
+				try {
+					report = await step(ws);
+				} catch (error) {
+					// A single inference failure — a content filter, an exhausted
+					// retry budget on a rate limit — must not wedge the whole run.
+					// Record it and exit cleanly so the terminal's done-signal fires
+					// instead of the harness waiting out its timeout on a dead process.
+					outcome = `inference_error: ${error instanceof Error ? error.message : String(error)}`;
+					break;
+				}
 				steps = report.step;
 				if (!quiet) {
 					for (const action of report.actions) console.log(`· ${action.name} → ${action.note}`);

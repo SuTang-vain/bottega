@@ -69,3 +69,67 @@ viewport solve --provider openrouter --model <model> --steps 60 --workdir . '<in
 `solve` creates a workspace, posts the instruction into the chat window, and
 steps until the agent yields. The workspace itself lives in a temp directory, so
 a task never sees the harness's own state among its files.
+
+## First pilot (2026-08-09)
+
+Three harnesses, one model (claude-opus-5 via OpenRouter), three tasks, three
+trials each — 27 runs. Raw per-trial data in `pilot-2026-08-09.csv`.
+
+### Outcome (trials passed / 3)
+
+| task | viewport | claude-code | pi |
+| --- | --- | --- | --- |
+| fix-permissions | **3/3** | 2/3 | **3/3** |
+| nginx-request-logging | 0/3 | 0/3 | 0/3 |
+| password-recovery | 1/3 | 2/3 | 0/3 |
+
+Success rate is roughly level. nginx is 0/3 for everyone — viewport passed 7 of
+its 8 grading checks, missing one config-settings detail, so it is task
+difficulty, not a harness gap. password-recovery is poisoned: the task (recover
+a deleted file's password, then brute-force guesses) trips the upstream content
+filter, which is why pi went 0/3 and viewport 1/3 — nothing a harness controls.
+It is replaced in later pilots.
+
+### Context cost (viewport vs claude-code, same task, same model)
+
+| task | metric | viewport | claude-code | ratio |
+| --- | --- | --- | --- | --- |
+| fix-permissions | input tokens | **12.6k** | 94.7k | 7.5× |
+| | peak prompt | **483** | 9,500 | 20× |
+| | cache-write | **1.8k** | 31.8k | 18× |
+| | cost | **$0.034** | $0.059 | — |
+| nginx | input tokens | **45.5k** | 199k | 4.4× |
+| | peak prompt | **1,884** | 80,223 | 43× |
+| | cache-write | **16.6k** | 35k | 2× |
+| password | peak prompt | (poisoned) | 160,197 | — |
+
+pi emits no token data (its CLI does not print usage), so it is compared on
+outcome and wall time only; on those it tracks viewport.
+
+### What the pilot established
+
+- **The efficiency claim holds, and is large.** Same model, same work, same step
+  count — viewport uses 4–7× fewer input tokens and a 20–43× smaller peak prompt.
+  On password-recovery claude-code's prompt reached 160k, nearing opus-5's 200k
+  ceiling; viewport structurally cannot get there.
+- **Re-rendering every turn does not wreck the cache.** The earlier worry (a
+  screen that changes each step pays to re-cache it) does not show up: viewport's
+  hit rate is competitive (86% on fix-permissions vs claude's 66%), and its
+  cache-*write* — the part that actually costs — is 2–18× smaller in absolute
+  terms because the screen it re-caches is one to two orders of magnitude smaller.
+  This, not output savings, is why it is cheaper.
+- **Success rate is level, not ahead.** viewport's win is efficiency, not
+  correctness. Its one clear loss (password) was the content filter plus a crash
+  bug in `solve` that let one failed inference wedge the whole run (now fixed:
+  an inference error is recorded and the run exits cleanly instead of hanging
+  until the harness times out).
+
+### Two measurement bugs found and fixed
+
+- Terminal-Bench mis-labels Claude Code runs `agent_timeout` even when the agent
+  finished in seconds (`terminal_reason: "completed"`, `duration_api_ms` ~10s):
+  its stream-json output does not raise the done-signal tb waits for, so tb waits
+  out its own timeout. Real completion time is in the result line, not the wall.
+- The collector's regex looked for `^{"type":"result"`, but that field sits at
+  the *end* of Claude Code's long result object, so every token count read as
+  zero. Fixed to scan for the result object anywhere in the line.
