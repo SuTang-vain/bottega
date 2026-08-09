@@ -25,6 +25,10 @@ declare -a AGENTS=(
 args=()
 for t in $TASKS; do args+=(--task-id "$t"); done
 
+CSV="${CSV:-$REPO/viewport/bench/terminal_bench/pilot-metrics.csv}"
+echo "agent,task,trial,result,failure_mode,agent_wall_s,test_wall_s,steps,input_tok,output_tok,cost_usd,peak_prompt" > "$CSV"
+echo "metrics → $CSV"
+
 cd "$TB"
 for entry in "${AGENTS[@]}"; do
   label="${entry%%:*}"; import="${entry#*:}"
@@ -45,5 +49,9 @@ for entry in "${AGENTS[@]}"; do
       console.log('  '+task.padEnd(30)+pass+'/'+rs.length+' pass');
     }
   " "$run"; else echo "$out" | grep -aE "Error running agent" | head -3; fi
+  # Append every trial's metrics to the CSV, whatever the outcome.
+  if [ -n "$run" ]; then
+    node "$HERE/collect.mjs" "$TB/$(dirname "$run")" "$label" >> "$CSV"
+  fi
   echo "  wall: $(( $(date +%s) - start ))s"
 done

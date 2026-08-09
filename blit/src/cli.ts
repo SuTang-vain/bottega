@@ -219,14 +219,42 @@ const COMMANDS: Record<string, Command> = {
 			const quiet = flag(values, "quiet");
 			onSay((text) => console.log(`\n${text}\n`));
 			const limit = num(values, "steps", 40);
+
+			let steps = 0;
+			let outcome = "steps_exhausted";
 			for (let i = 0; i < limit; i += 1) {
 				const report = await step(ws);
+				steps = report.step;
 				if (!quiet) {
 					for (const action of report.actions) console.log(`· ${action.name} → ${action.note}`);
 				}
-				if (report.finished || report.idle) return;
+				if (report.finished) {
+					outcome = "done";
+					break;
+				}
+				if (report.idle) {
+					outcome = "idle";
+					break;
+				}
 			}
-			console.log(`(stopped after ${limit} steps)`);
+
+			// One machine-readable line, always — a benchmark harness reads token
+			// counts and step counts off stdout, and a run that yielded no line at
+			// all (a crash, a silent exhaustion) is indistinguishable from a hang.
+			const usage = ws.totalUsage();
+			const peak = Math.max(0, ...ws.frames<{ promptTokens?: number }>().map((f) => f.promptTokens ?? 0));
+			console.log(
+				`\nVIEWPORT_RESULT ${JSON.stringify({
+					outcome,
+					steps,
+					input_tokens: usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0,
+					output_tokens: usage?.output ?? 0,
+					cache_read: usage?.cacheRead ?? 0,
+					cache_write: usage?.cacheWrite ?? 0,
+					cost_usd: usage?.cost.total ?? 0,
+					peak_prompt_tokens: peak,
+				})}`,
+			);
 		},
 	},
 
