@@ -1,0 +1,8 @@
+#!/bin/bash
+# vanilla pi — the reference coding agent on the same LLM layer viewport uses.
+set -eu
+apt-get update -qq && apt-get install -y -qq curl ca-certificates >/dev/null
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash >/dev/null 2>&1
+export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"
+nvm install 22 >/dev/null 2>&1
+npm install -g @earendil-works/pi-coding-agent@{{ version }} >/dev/null 2>&1
