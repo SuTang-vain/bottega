@@ -31,19 +31,20 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, relative } from "node:path";
 import { lineCost, takeWithin } from "../render.ts";
-import type { WindowState } from "../workspace.ts";
+import { MAX_WINDOW_BUDGET, type WindowState } from "../workspace.ts";
 import { type AppDef } from "./index.ts";
 
 /** Lines of context shown above the region an operation touched. */
 const AROUND = 6;
 
 /**
- * Per-pane ceiling, the editor's answer to a conventional agent's "read at most
- * 1000 lines". No single file, however large, renders more than this — so one
- * huge file cannot crowd out the others no matter how much budget is free.
+ * A pane's flex-basis is its whole file. The only ceiling is the window itself:
+ * a single open file may fill the entire editor window (so a 20K-token file, read
+ * alone, shows in full), and no pane needs to ask for more than one window could
+ * ever hold. The read cap a conventional agent bakes in ("at most 1000 lines") is
+ * unnecessary here — the two-level budget already bounds what reaches the model.
  */
-const MAX_PANE_LINES = 1000;
-const MAX_PANE_TOKENS = 8000;
+const MAX_PANE_TOKENS = MAX_WINDOW_BUDGET;
 
 /** A pane never shrinks below this, so an open file always shows *something*. */
 const MIN_PANE_TOKENS = 24;
@@ -55,7 +56,7 @@ interface Tab {
 	path: string;
 	lines: string[];
 	scroll: number;
-	/** Share weight, 1 by default. Reserved for a future per-pane resize. */
+	/** flex-shrink weight, 1 by default. A future per-pane resize sets this. */
 	weight?: number;
 }
 
@@ -83,15 +84,18 @@ export function relativeTo(workdir: string, path: string): string {
 
 /**
  * One pane's rendered lines within a token budget: a header naming the file and
- * the visible range, then its numbered content from the pane's scroll position,
- * clipped to the per-pane line cap and to `budget`.
+ * the visible range, then its numbered content from the pane's scroll position.
+ * The token budget is the only limiter — a lone file in a large window renders in
+ * full; a squeezed one shows what its share allows, with the rest marked `(+N)`.
  */
 function renderPane(tab: Tab, current: boolean, budget: number, scroll: number): string[] {
 	const total = tab.lines.length;
 	const width = String(Math.max(1, total)).length;
 	const from = Math.max(0, Math.min(scroll, Math.max(0, total - 1)));
+	// A line costs at least one token, so no more than `budget` of them can ever
+	// fit — number only that many rather than the whole tail of a huge file.
 	const numbered = tab.lines
-		.slice(from, from + MAX_PANE_LINES)
+		.slice(from, from + Math.max(1, budget))
 		.map((line, i) => `${String(from + i + 1).padStart(width)}│${line.replace(/\t/g, "    ")}`);
 	// The header always shows; the content takes whatever budget is left.
 	const shown = takeWithin(numbered, Math.max(0, budget - 2));
@@ -102,12 +106,16 @@ function renderPane(tab: Tab, current: boolean, budget: number, scroll: number):
 	return [header, ...shown];
 }
 
-/** Tokens a pane would spend to show itself in full, up to the per-pane cap. */
+/**
+ * A pane's flex-basis: the tokens it would spend to show its whole file, capped
+ * at what a single window could ever hold. Summed across panes, this is the
+ * editor window's demand in the workspace-level water-fill — so the window grows
+ * to hold everything open, up to its own maximum.
+ */
 function paneDemand(tab: Tab): number {
 	const width = String(Math.max(1, tab.lines.length)).length;
 	let cost = 4; // header
-	const cap = Math.min(tab.lines.length, MAX_PANE_LINES);
-	for (let i = 0; i < cap; i += 1) {
+	for (let i = 0; i < tab.lines.length; i += 1) {
 		cost += lineCost(`${String(i + 1).padStart(width)}│${(tab.lines[i] ?? "").replace(/\t/g, "    ")}`);
 		if (cost >= MAX_PANE_TOKENS) return MAX_PANE_TOKENS;
 	}
