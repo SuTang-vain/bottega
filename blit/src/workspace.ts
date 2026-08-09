@@ -47,19 +47,28 @@ export const DEFAULT_SLOTS = 5;
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;
 
-/** No single window may exceed this, so one huge file cannot swallow the screen. */
-// A single window may fill most of the screen when it is the only thing that
-// matters — a large file read in full — but not the whole of it.
-export const MAX_WINDOW_BUDGET = 96_000;
+/**
+ * A safety ceiling on any single window, far above any real context window. It is
+ * *not* a policy limit: a window's real bound is the screen budget, applied by
+ * the allocator, so a lone editor may fill the whole context window when nothing
+ * else competes for it. This only stops a pathological demand (a gigabyte file)
+ * from producing an absurd buffer, and never bites in practice.
+ */
+export const MAX_WINDOW_BUDGET = 1_000_000;
 
 /** Hard cap on a window's scrollback, in lines. Old lines fall off the top. */
 const MAX_BUFFER_LINES = 4000;
 
 export class WorkspaceError extends Error {}
 
-/** Keep a window budget within the readable / non-dominating range. */
-export function clampBudget(tokens: number): number {
-	return Math.round(Math.min(MAX_WINDOW_BUDGET, Math.max(MIN_WINDOW_BUDGET, tokens)));
+/**
+ * Keep a window budget readable at the low end and sane at the high end. The high
+ * end is the screen budget itself — a window can grow to fill the whole context
+ * window, but not exceed it — with the safety ceiling as a backstop when no screen
+ * budget is passed.
+ */
+export function clampBudget(tokens: number, max: number = MAX_WINDOW_BUDGET): number {
+	return Math.round(Math.min(max, Math.max(MIN_WINDOW_BUDGET, tokens)));
 }
 
 /**
@@ -379,19 +388,22 @@ export class Workspace {
 	 * title bars are always the ones actually in force.
 	 *
 	 * Fixed windows take their fixed amount off the top; the rest is divided
-	 * among the dynamic windows in proportion to weight, clamped so none is
-	 * unreadably small or large enough to swallow the screen. The point is that
-	 * a lone editor expands to show a whole file instead of hoarding beneath a
-	 * dead limit — the same window is small when the screen is crowded and large
-	 * when it is not.
+	 * among the dynamic windows in proportion to weight, each capped at what it can
+	 * actually use and floored so none is unreadably small. A lone editor is *meant*
+	 * to fill the screen — that is the point, not a hazard — so the only ceiling is
+	 * the context window itself: the same window is small when the screen is crowded
+	 * and as large as the whole budget when nothing else competes.
 	 */
 	allocateBudgets(): void {
 		const onScreen = new Set(this.onScreen().map((w) => w.id));
 		const visible = this.data.windows.filter((win) => win.dock || win.pinned || onScreen.has(win.id));
 		const fixed = visible.filter((win) => win.fixed != null);
 		const dynamic = visible.filter((win) => win.fixed == null);
+		// The screen budget is every window's real ceiling: none can render more
+		// than the whole context window holds.
+		const screen = this.data.viewport.budget;
 
-		for (const win of fixed) win.budget = clampBudget(win.fixed ?? MIN_WINDOW_BUDGET);
+		for (const win of fixed) win.budget = clampBudget(win.fixed ?? MIN_WINDOW_BUDGET, screen);
 		const spent = fixed.reduce((sum, win) => sum + win.budget, 0);
 		let pool = Math.max(0, this.data.viewport.budget - spent);
 
@@ -420,7 +432,7 @@ export class Workspace {
 			if (handedOut < 1) break;
 			active = next;
 		}
-		for (const win of dynamic) win.budget = clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET);
+		for (const win of dynamic) win.budget = clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
 
 		// Off-screen windows keep a nominal budget so their title bars read sanely
 		// if inspected directly; they render nothing until visible.

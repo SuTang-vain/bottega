@@ -20,7 +20,6 @@ import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
 import { push, type Anchor, type WindowState, type Workspace } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
-const MAX_BUDGET = 96_000;
 
 export interface ActionResult {
 	/** One line for the journal and the step report. */
@@ -42,7 +41,10 @@ export function wmTools(): Tool[] {
 				"window large while others are open. Pass tokens as a number to pin, or 'auto' to share again.",
 			parameters: Type.Object({
 				window: windowArg,
-				tokens: Type.Union([Type.Number({ description: `${MIN_BUDGET}-${MAX_BUDGET}` }), Type.Literal("auto")]),
+				tokens: Type.Union([
+					Type.Number({ description: `at least ${MIN_BUDGET}, up to the whole screen budget` }),
+					Type.Literal("auto"),
+				]),
 			}),
 		},
 		{
@@ -131,7 +133,7 @@ export async function openWindow(
 		// and an explicit `tokens` at creation pins the window to that size.
 		budget: def.defaults.budget,
 		weight: def.defaults.budget,
-		fixed: size?.tokens ? clamp(size.tokens, MIN_BUDGET, MAX_BUDGET) : null,
+		fixed: size?.tokens ? clamp(size.tokens, MIN_BUDGET, ws.data.viewport.budget) : null,
 		anchor: def.defaults.anchor as Anchor,
 		scroll: 0,
 		pinned: def.defaults.pinned ?? false,
@@ -245,7 +247,9 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				}
 				const tokens = numberArg(args, "tokens");
 				if (tokens === undefined) throw new Error("resize needs a token budget, or 'auto' to share again");
-				win.fixed = clamp(tokens, MIN_BUDGET, MAX_BUDGET);
+				// The screen budget is the only ceiling — a window may be pinned as
+				// large as the whole context window, no smaller than readable.
+				win.fixed = clamp(tokens, MIN_BUDGET, ws.data.viewport.budget);
 				ws.allocateBudgets();
 				return { note: `${win.id} pinned to ~${win.budget} tokens; the rest share what's left` };
 			}
