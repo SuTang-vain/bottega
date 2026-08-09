@@ -200,6 +200,16 @@ export function renderWorkspace(ws: Workspace): string {
 				`Make the next concrete change, or \`done\`.`,
 		);
 	}
+	// A busier loop that idle misses: the same call made again and again with the
+	// same result. Each action "changes" something, so idle stays at zero, but the
+	// agent is circling. This is the failure that runs a task to the step cap.
+	const loop = stall(ws);
+	if (loop.repeats >= STALL_WARN) {
+		status.push(
+			`! \`${loop.label}\` has run ${loop.repeats} times with the same result — repeating it will not ` +
+				`change the outcome. Try a different approach, or if the task cannot be finished, \`done\` and say so.`,
+		);
+	}
 	parts.push(status.join("\n"));
 
 	// Docked last, always: the final thing read before deciding.
@@ -214,6 +224,46 @@ function idleSteps(ws: Workspace): number {
 	const last = journal.state.lastChangeStep;
 	if (typeof last !== "number") return ws.data.step;
 	return ws.data.step - last;
+}
+
+/** How many recent actions to look back over for a stall. */
+const STALL_WINDOW = 20;
+/** Identical repeats that earn a warning in the render… */
+export const STALL_WARN = 3;
+/** …and the count at which the loop gives up rather than run to the step cap. */
+export const STALL_STOP = 6;
+
+interface JournalEntry {
+	tool: string;
+	args: string;
+	note: string;
+}
+
+/**
+ * The most-repeated recent action and how many times it recurred *identically*.
+ *
+ * Identity is tool, arguments, and result together: re-running a test after a
+ * fix produces a different note (fail → pass) and does not count, but running
+ * the same command and getting the same output again does. That is the precise
+ * shape of a stall — motion without progress — and it is invisible to
+ * `idleSteps`, which only asks whether *something* changed, not whether the same
+ * nothing keeps happening.
+ */
+export function stall(ws: Workspace): { repeats: number; label: string } {
+	const journal = ws.windows.find((win) => win.app === "journal");
+	const all = (journal?.state.entries as JournalEntry[] | undefined) ?? [];
+	const recent = all.slice(-STALL_WINDOW);
+	const counts = new Map<string, { n: number; tool: string; args: string }>();
+	let best = { n: 0, tool: "", args: "" };
+	for (const entry of recent) {
+		const key = `${entry.tool} ${entry.args} ${entry.note}`;
+		const seen = counts.get(key) ?? { n: 0, tool: entry.tool, args: entry.args };
+		seen.n += 1;
+		counts.set(key, seen);
+		if (seen.n > best.n) best = seen;
+	}
+	const args = best.args.length > 48 ? `${best.args.slice(0, 47)}…` : best.args;
+	return { repeats: best.n, label: `${best.tool}(${args})` };
 }
 
 /**

@@ -21,7 +21,7 @@ import { loadEnv } from "./env.ts";
 import { step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
-import { costs, estimateTokens, renderWorkspace, slice } from "./render.ts";
+import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { onSay } from "./apps/chat.ts";
 import { converse } from "./chat.ts";
 import { renderTraceHtml } from "./trace.ts";
@@ -255,6 +255,15 @@ const COMMANDS: Record<string, Command> = {
 				}
 				if (report.idle) {
 					outcome = "idle";
+					break;
+				}
+				// The render has already warned the agent for several steps; if it is
+				// still repeating the same call with the same result, stop rather than
+				// burn the rest of the step budget circling. Better a clean early stop
+				// than a 60-step melt that fails anyway.
+				const loop = stall(ws);
+				if (loop.repeats >= STALL_STOP) {
+					outcome = `looping: ${loop.label} ×${loop.repeats}`;
 					break;
 				}
 			}

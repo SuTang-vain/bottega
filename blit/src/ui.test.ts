@@ -389,4 +389,29 @@ describe("window controls", () => {
 		ws.data.step = 6;
 		assert.match(renderWorkspace(ws), /nothing has changed in 5 steps/);
 	});
+
+	test("the stall warning catches a call repeated with the same result", async () => {
+		const { ws } = await fixture();
+		// A busy loop: each step runs a command and it *does* something (idle stays
+		// quiet), but it is the same command with the same output every time.
+		for (let i = 1; i <= 2; i += 1) {
+			recordStep(ws, i, "", [{ name: "sh", arguments: { cmd: "git push" }, note: "sh: fatal: auth failed" }]);
+		}
+		ws.data.step = 2;
+		assert.doesNotMatch(renderWorkspace(ws), /same result/);
+
+		recordStep(ws, 3, "", [{ name: "sh", arguments: { cmd: "git push" }, note: "sh: fatal: auth failed" }]);
+		ws.data.step = 3;
+		const warned = renderWorkspace(ws);
+		assert.match(warned, /has run 3 times with the same result/);
+		assert.match(warned, /git push/);
+
+		// A repeat that produces a *different* result is progress, not a stall.
+		const { ws: ws2 } = await fixture();
+		for (let i = 1; i <= 4; i += 1) {
+			recordStep(ws2, i, "", [{ name: "sh", arguments: { cmd: "pytest" }, note: `sh: ${i} passed` }]);
+		}
+		ws2.data.step = 4;
+		assert.doesNotMatch(renderWorkspace(ws2), /same result/);
+	});
 });
