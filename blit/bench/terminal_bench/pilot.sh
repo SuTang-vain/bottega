@@ -51,12 +51,17 @@ echo "agents=${#AGENTS[@]} trials=$TRIALS n-concurrent=$NCONC parallel-agents=$A
 run_agent() {
   local label="$1" import="$2" log="$WORK/$1.log" frag="$WORK/$1.csv"
   local start; start=$(date +%s)
+  # Each harness writes to its own output tree. tb names a run `<output>/<second>`,
+  # so agents started in the same second would otherwise collide on one directory
+  # and crash — separate output paths make concurrent runs independent.
+  local outdir="runs-$label"
   ( cd "$TB" && uv run tb run --dataset terminal-bench-core==0.1.1 \
+      --output-path "$outdir" \
       --agent-import-path "$import" \
       --agent-kwarg "model_name=$MODEL" \
       ${CONTEXT:+--agent-kwarg "context_window=$CONTEXT"} \
       "${args[@]}" --n-attempts "$TRIALS" --n-concurrent "$NCONC" ) > "$log" 2>&1
-  local run; run=$(grep -oE "runs/[0-9_-]+/results.json" "$log" | tail -1)
+  local run; run=$(grep -oE "runs-[a-z-]+/[0-9_-]+/results.json" "$log" | tail -1)
   {
     echo "════ $label ════"
     if [ -n "$run" ]; then
