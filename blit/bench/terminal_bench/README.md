@@ -133,3 +133,26 @@ outcome and wall time only; on those it tracks viewport.
 - The collector's regex looked for `^{"type":"result"`, but that field sits at
   the *end* of Claude Code's long result object, so every token count read as
   zero. Fixed to scan for the result object anywhere in the line.
+
+## Task selection: prefer behavioural grading
+
+Two of the first three pilot tasks could not be passed by a correct agent, which
+cost real time to discover:
+
+- **nginx-request-logging** grades by `re.search`-ing `benchmark-site.conf` for
+  `limit_req_zone ... rate=10r/s`. But nginx only accepts `limit_req_zone` in the
+  `http` block (the main `nginx.conf`); placing it in a `server` conf fails
+  `nginx -t`. So a correctly configured server puts it where the grader does not
+  look, and every agent — viewport and Claude Code alike — scores 7/8, failing
+  the one literal check. The task is unpassable without misconfiguring nginx.
+- **password-recovery** trips the upstream content filter (recover a deleted
+  password, then brute-force it), so runs fail on `content_filter`, not ability.
+
+Both are *literal* graders: they grep a specific file for exact strings, and
+collide with real-world constraints or safety filters. Prefer **behavioural**
+graders — run the program, hit the service, compare the output — which pass any
+agent that actually does the job. `scripts`-style heuristic: a test that uses
+`subprocess`/`os.popen`/`requests`/`import <subject>` and does *not* `re.search`
+a config file is usually clean. A vetted clean set (fix-permissions,
+fix-pandas-version, fix-git, configure-git-webserver, organization-json-generator,
+conda-env-conflict-resolution, …) is where comparison numbers should come from.

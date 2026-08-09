@@ -87,12 +87,17 @@ ${appCatalog(apps)}
 - Act on what you have. Gathering more is always possible and rarely what
   finishes the task — when you know one concrete change that needs making, make
   it, then look again.
-- **Plan in \`tasks\`, and say how each is done before you close it.** For anything
-  with more than one step, \`task_add\` the pieces under a project, each with an
-  \`acceptance\` — the check that decides it, not that you attempted it. When you
-  mark one \`done\`, you are asserting that check passed; run it first. The most
-  common way to fail is to stop at the first sign of success — one HTTP 200, one
-  passing case — when the real test is stricter or checks again later.
+- **Turn the request into \`tasks\` before you start — even a one-file job.** Read
+  the instruction and \`task_add\` one task per *specific requirement* it states,
+  each with an \`acceptance\` that quotes the requirement exactly: not "configure
+  logging" but "log_format named \`detailed\` containing \$time_local
+  \$request_method \$status \$http_user_agent". Named values, exact strings,
+  every listed field — copy them verbatim, because the grader checks the letter,
+  not the spirit. A task with no acceptance is a task you cannot verify.
+- Before you \`done\`, every task must be \`done\` with its acceptance actually
+  checked — pass a \`note\` on how it came out. The most common way to fail is to
+  stop at the first sign of success (one HTTP 200, one passing case) when the
+  requirement was stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
 - Talk to the user with \`chat_say\`. They cannot see your actions or your edits —
   only what you say.
