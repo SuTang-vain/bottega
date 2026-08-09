@@ -1,31 +1,18 @@
 #!/bin/bash
-# Install viewport into the task container.
-#
-# The source is carried in this script rather than fetched: the experiment is
-# not published anywhere, and a benchmark that depends on a private checkout
-# being reachable from inside a container is a benchmark that breaks quietly.
+# Install viewport, fully offline. node and the app are already in the container
+# (copied by the agent's perform_task); this only unpacks them. Nothing here may
+# touch the network — some tasks break it before the agent runs.
 set -eu
 
-apt-get update -qq
-apt-get install -y -qq curl ca-certificates >/dev/null
+mkdir -p /opt/node
+tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1
 
-curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.2/install.sh | bash >/dev/null 2>&1
-export NVM_DIR="$HOME/.nvm"
-. "$NVM_DIR/nvm.sh"
-nvm install 24 >/dev/null 2>&1
-nvm use 24 >/dev/null 2>&1
-
-# Never change directory: this script runs in the same shell the agent will be
-# started from, and a stray `cd` silently relocates the task.
 mkdir -p /opt/viewport
-echo '{{ payload }}' | base64 -d | tar xz -C /opt/viewport
-npm install --prefix /opt/viewport --omit=dev --silent >/dev/null 2>&1
+tar -xzf /opt/viewport-dist/viewport.tar.gz -C /opt/viewport
 
-# One entry point on PATH, with the node that was just installed.
-cat > /usr/local/bin/viewport <<EOF
+cat > /usr/local/bin/viewport <<'EOF'
 #!/bin/bash
-export NVM_DIR="\$HOME/.nvm"
-. "\$NVM_DIR/nvm.sh" >/dev/null 2>&1
-exec node /opt/viewport/src/cli.ts "\$@"
+export PATH="/opt/node/bin:$PATH"
+exec node --experimental-strip-types /opt/viewport/src/cli.ts "$@"
 EOF
 chmod +x /usr/local/bin/viewport
