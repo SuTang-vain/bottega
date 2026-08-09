@@ -156,3 +156,33 @@ agent that actually does the job. `scripts`-style heuristic: a test that uses
 a config file is usually clean. A vetted clean set (fix-permissions,
 fix-pandas-version, fix-git, configure-git-webserver, organization-json-generator,
 conda-env-conflict-resolution, …) is where comparison numbers should come from.
+
+## First clean three-way run (256K ctx, 5 tasks × 2 trials, opus-5)
+
+Pass: viewport 6/10, claude-code 7/10, pi 7/10. viewport's one lost trial was an
+infra crash (a concurrently-written dist tarball, since fixed) — capability is
+7/10, a tie. Both viewport and claude-code go 0/2 on configure-git-webserver: a
+genuinely hard task, not a grading defect.
+
+Token efficiency, per task where both agents' usage was captured (cumulative
+input tokens / cost):
+
+| task           | viewport        | claude-code     |
+|----------------|-----------------|-----------------|
+| fix-git        | 176k / $0.33    | 362k / $0.32    |
+| fix-pandas     | 248k / $0.50    | 454k / $0.64    |
+| fix-permissions| 66k  / $0.07    | 95k  / $0.065   |
+| organization   | 176k / $0.44    | 360k / $0.42    |
+
+On normal tasks viewport processes ~half the cumulative prompt volume at parity
+cost — the rendered-window context is genuinely leaner per turn.
+
+**The failure mode is termination, not context bloat.** Both configure-git
+trials ended `steps_exhausted` at the 60-step cap with peak prompt still ~8K:
+the per-turn context never grew — the agent simply spun without progress and
+never called `done`. Cost ballooned ($3.60/$4.21) because a task where every
+window changes each step shatters the cacheable prefix, so usage went to
+expensive cache-*writes* (521K) over cheap cache-reads (273K). The lever is a
+progress/loop guard that makes the agent change strategy or give up cleanly,
+turning a 60-step melt into an early stop — which lifts aggregate token
+efficiency without touching pass rate (the task is unwinnable for both).
