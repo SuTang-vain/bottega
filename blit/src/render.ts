@@ -161,6 +161,9 @@ export function paintOrder(ws: Workspace, windows: WindowState[], order: Order):
 
 /** The complete prompt body: everything the model sees this turn. */
 export function renderWorkspace(ws: Workspace): string {
+	// Budgets are shared out fresh each render, so the title bars and the slices
+	// below all reflect the same, current allocation.
+	ws.allocateBudgets();
 	const config = ws.data.config;
 	const visible = composited(ws);
 	const docked = visible.filter((win) => win.dock);
@@ -220,6 +223,7 @@ function idleSteps(ws: Workspace): number {
  * order reflects exactly what changed during this one.
  */
 export function trackDamage(ws: Workspace, step: number): string[] {
+	ws.allocateBudgets();
 	const damaged: string[] = [];
 	for (const win of composited(ws)) {
 		const hash = createHash("sha1").update(renderWindow(ws, win).join("\n")).digest("hex").slice(0, 12);

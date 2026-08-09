@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
 import type { AppCtx } from "./apps/index.ts";
-import { renderWorkspace } from "./render.ts";
+import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const FILES: Record<string, string> = {
@@ -246,20 +246,31 @@ describe("journal", () => {
 });
 
 describe("window controls", () => {
-	test("resize changes what a window is allowed to spend, visibly", async () => {
+	test("a lone editor expands to show a whole file without being resized", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "read", { path: "data.py" });
+		// A file longer than the old fixed 900-token budget could ever show.
+		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
+		const editor = windowOf(ws, "editor");
+		const bar = block(renderWorkspace(ws), editor).split("\n")[0] ?? "";
+		// It should be showing most of the file, not a 54-line sliver.
+		const shown = Number(/ln 1-(\d+)\/300/.exec(bar)?.[1] ?? 0);
+		assert.ok(shown >= 200, `editor only rendered ${shown}/300 lines: ${bar}`);
+	});
+
+	test("resize pins a window to a fixed budget, and auto hands it back", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
 		const editor = windowOf(ws, "editor");
 
-		await act(ws, ctx, "resize", { window: editor, tokens: 45 });
+		const pinned = await act(ws, ctx, "resize", { window: editor, tokens: 300 });
+		assert.match(pinned, /pinned/);
 		const small = block(renderWorkspace(ws), editor);
-		assert.match(small, /~\d+\/45 tok/);
-		assert.match(small, /line\(s\) below/, "a tight budget should leave content out of view");
+		assert.match(small, /~\d+\/300 tok/);
+		assert.match(small, /line\(s\) below/, "a small fixed budget should leave content out of view");
 
-		await act(ws, ctx, "resize", { window: editor, tokens: 900 });
-		const large = block(renderWorkspace(ws), editor);
-		assert.match(large, /~\d+\/900 tok/);
-		assert.doesNotMatch(large, /line\(s\) below/);
+		const released = await act(ws, ctx, "resize", { window: editor, tokens: "auto" });
+		assert.match(released, /shares the budget again/);
+		assert.doesNotMatch(block(renderWorkspace(ws), editor), /~\d+\/300 tok/, "it should no longer be pinned to 300");
 	});
 
 	test("scroll_window moves the visible range and says what is off it", async () => {
@@ -287,16 +298,20 @@ describe("window controls", () => {
 		assert.match(renderWorkspace(ws), /w2 journal/, "the journal must survive being closed");
 	});
 
-	test("the screen budget decides how many windows are in the context at all", async () => {
+	test("the screen budget is shared across visible windows, never exceeded", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "ls");
-		await act(ws, ctx, "read", { path: "data.py" });
-		await act(ws, ctx, "sh", { command: "echo hi" });
+		await act(ws, ctx, "write", { path: "a.py", content: Array.from({ length: 400 }, (_, i) => `a ${i}`).join("\n") });
+		await act(ws, ctx, "sh", { command: "seq 1 400" });
 
-		await act(ws, ctx, "screen_budget", { tokens: 400 });
-		const screen = renderWorkspace(ws);
-		assert.match(screen, /off screen/, "windows that no longer fit should be named, not vanish");
-		assert.match(screen, /w2 journal/, "docked windows are never packed out");
+		await act(ws, ctx, "screen_budget", { tokens: 3000 });
+		const rendered = estimateTokens(renderWorkspace(ws));
+		// The whole prompt (a big file + a long command) stays near the cap, not
+		// the tens of thousands its raw content would be.
+		assert.ok(rendered < 4500, `screen budget not honoured: ~${rendered} tok`);
+
+		await act(ws, ctx, "screen_budget", { tokens: 12000 });
+		const bigger = estimateTokens(renderWorkspace(ws));
+		assert.ok(bigger > rendered, "raising the budget should show more");
 	});
 
 	test("the idle warning appears only after nothing has changed for a while", async () => {

@@ -37,11 +37,12 @@ export function wmTools(): Tool[] {
 		{
 			name: "resize",
 			description:
-				"Set how many tokens of a window reach you each turn. Bigger means more of it and less of everything " +
-				"else, since the screen has a budget too.",
+				"Pin a window to a fixed token budget instead of its share of the screen. Windows normally size " +
+				"themselves — a lone editor already expands to fill the screen — so reach for this only to hold one " +
+				"window large while others are open. Pass tokens as a number to pin, or 'auto' to share again.",
 			parameters: Type.Object({
 				window: windowArg,
-				tokens: Type.Number({ description: `Token budget, ${MIN_BUDGET}-${MAX_BUDGET}.` }),
+				tokens: Type.Union([Type.Number({ description: `${MIN_BUDGET}-${MAX_BUDGET}` }), Type.Literal("auto")]),
 			}),
 		},
 		{
@@ -126,7 +127,11 @@ export async function openWindow(
 		id: ws.newId(),
 		app,
 		title: "",
-		budget: size?.tokens ? clamp(size.tokens, MIN_BUDGET, MAX_BUDGET) : def.defaults.budget,
+		// budget is recomputed every render; weight seeds from the app default,
+		// and an explicit `tokens` at creation pins the window to that size.
+		budget: def.defaults.budget,
+		weight: def.defaults.budget,
+		fixed: size?.tokens ? clamp(size.tokens, MIN_BUDGET, MAX_BUDGET) : null,
 		anchor: def.defaults.anchor as Anchor,
 		scroll: 0,
 		pinned: def.defaults.pinned ?? false,
@@ -230,17 +235,19 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 			}
 			case "resize": {
 				const win = ws.target(stringArg(args, "window"));
+				// `auto` (or 0) hands the window back to the shared budget; a number
+				// pins it to that size, taking its share off the top.
+				const raw = stringArg(args, "tokens") ?? numberArg(args, "tokens");
+				if (raw === "auto" || raw === 0) {
+					win.fixed = null;
+					ws.allocateBudgets();
+					return { note: `${win.id} shares the budget again (~${win.budget} tokens now)` };
+				}
 				const tokens = numberArg(args, "tokens");
-				if (tokens === undefined) throw new Error("resize needs a token budget");
-				win.budget = clamp(tokens, MIN_BUDGET, MAX_BUDGET);
-				// Packing reserves a window's whole budget whether it uses it or not, so
-				// growing one can push others off. Say so rather than let it happen quietly.
-				return {
-					note:
-						`${win.id} now gets ~${win.budget} tokens ` +
-						`(${ws.onScreen().length} of ${ws.sequence.length} window(s) now fit in the ` +
-						`~${ws.data.viewport.budget}-token screen)`,
-				};
+				if (tokens === undefined) throw new Error("resize needs a token budget, or 'auto' to share again");
+				win.fixed = clamp(tokens, MIN_BUDGET, MAX_BUDGET);
+				ws.allocateBudgets();
+				return { note: `${win.id} pinned to ~${win.budget} tokens; the rest share what's left` };
 			}
 			case "screen_budget": {
 				const tokens = clamp(numberArg(args, "tokens") ?? ws.data.viewport.budget, 200, 200_000);

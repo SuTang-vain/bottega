@@ -65,6 +65,7 @@ export function captureFrame(
 	ws: Workspace,
 	step: number,
 ): Omit<Frame, "thinking" | "text" | "actions" | "usage" | "damaged" | "reusablePrefixTokens" | "reusablePrefixShare"> {
+	ws.allocateBudgets();
 	const onScreen = new Set(ws.onScreen().map((w) => w.id));
 	const windows: FrameWindow[] = ws.windows.map((win) => {
 		const view = slice(win);

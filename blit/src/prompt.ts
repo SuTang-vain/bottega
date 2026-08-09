@@ -55,16 +55,20 @@ position, not the order they appear in. Also:
   [error] ...               an action on that window was rejected; read it
                             before retrying, the same call will fail again
 
-Your windows form a sequence, and the screen holds as many as fit in its token
-budget. The rest are not closed — they keep everything — they are just not
-rendered, and cost nothing until you come back to them with \`focus\`.
+Your windows form a sequence; the screen shows a few of them at a time and the
+rest are not closed — they keep everything, they are just not rendered, and cost
+nothing until you \`focus\` them again. The windows on screen **share a token
+budget**, so each one sizes itself to what it holds: a single open file expands
+to show all of it, and windows shrink as more open. You do not have to arrange
+this.
 
 # Managing your own context
 
-You will rarely need to. \`resize\` gives a window more or fewer tokens,
-\`scroll_window\` reaches content that is out of view, \`close\` discards a window
-you are finished with, and \`screen_budget\` sets the total. Use them when a
-window is too small to show what you need, not as a matter of routine.
+You will rarely need to. \`scroll_window\` reaches content out of view, \`close\`
+discards a window you are done with, \`resize\` pins one window to a fixed size
+when you want it held large while others are open (\`auto\` gives it back to the
+shared budget), and \`screen_budget\` changes the total. Reach for these when a
+window is too small to show what you need — not as a matter of routine.
 
 # Apps
 

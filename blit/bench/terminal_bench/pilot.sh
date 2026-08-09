@@ -19,7 +19,6 @@ declare -a AGENTS=(
   "viewport:viewport_agent:ViewportAgent"
   "claude-code:openrouter_agents:ClaudeCodeOpenRouter"
   "pi:openrouter_agents:PiAgent"
-  "kimi:openrouter_agents:KimiAgent"
 )
 
 args=()
@@ -30,9 +29,15 @@ for entry in "${AGENTS[@]}"; do
   label="${entry%%:*}"; import="${entry#*:}"
   echo "════ $label ════"
   start=$(date +%s)
-  uv run tb run --dataset terminal-bench-core==0.1.1 \
+  out=$(uv run tb run --dataset terminal-bench-core==0.1.1 \
     --agent-import-path "$import" \
     --agent-kwarg "model_name=$MODEL" \
-    "${args[@]}" --n-concurrent 2 2>&1 | grep -E "Accuracy|Resolved|Error running agent" | head -8
+    "${args[@]}" --n-concurrent 2 2>&1)
+  # The final results.json is the truth; the progress bar shows transient 0%.
+  run=$(echo "$out" | grep -oE "runs/[0-9_-]+/results.json" | tail -1)
+  [ -n "$run" ] && node -e "
+    const j=require('$TB/'+process.argv[1]);
+    for (const r of j.results) console.log('  '+r.task_id.padEnd(32)+(r.is_resolved?'PASS':'FAIL'));
+  " "$run" || echo "$out" | grep -aE "Error running agent" | head -3
   echo "  wall: $(( $(date +%s) - start ))s"
 done

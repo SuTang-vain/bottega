@@ -140,47 +140,10 @@ class PiAgent(AbstractInstalledAgent):
             "pi -p --provider openrouter "
             f"--model {shlex.quote(self._model_name)} "
             "--no-session --no-extensions --no-skills --no-context-files "
-            f"-- {shlex.quote(instruction)}"
+            f"{shlex.quote(instruction)}"
         )
         return [
             TerminalCommand(
                 command=command, min_timeout_sec=0.0, max_timeout_sec=float("inf"), block=True, append_enter=True
-            )
-        ]
-
-
-class KimiAgent(AbstractInstalledAgent):
-    """Kimi Code CLI, routed through OpenRouter by its own provider catalog."""
-
-    @staticmethod
-    def name() -> str:
-        return "kimi"
-
-    def __init__(self, model_name: str | None = None, **kwargs):
-        super().__init__(**kwargs)
-        self._model_name = model_name or "anthropic/claude-opus-5"
-        self._version = kwargs.get("version", "1.49.0")
-
-    @property
-    def _env(self) -> dict[str, str]:
-        return {"OPENROUTER_API_KEY": os.environ["OPENROUTER_API_KEY"]}
-
-    @property
-    def _install_agent_script_path(self) -> Path:
-        return self._get_templated_script_path("kimi_setup.sh.j2")
-
-    def _get_template_variables(self) -> dict[str, str]:
-        return {"version": self.version or "1.49.0", "model": self._model_name}
-
-    def _run_agent_commands(self, instruction: str) -> list[TerminalCommand]:
-        # `--prompt` refuses to combine with `--yolo`/`--auto`; in prompt mode it
-        # runs unattended anyway.
-        return [
-            TerminalCommand(
-                command=f'export PATH="$HOME/.kimi-code/bin:$PATH" && kimi -p {shlex.quote(instruction)}',
-                min_timeout_sec=0.0,
-                max_timeout_sec=float("inf"),
-                block=True,
-                append_enter=True,
             )
         ]

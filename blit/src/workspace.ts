@@ -26,13 +26,44 @@ import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 
 export const WORKSPACES_DIRNAME = ".viewport";
 
-/** Tokens of window content a screen shows by default. */
-export const DEFAULT_SCREEN_BUDGET = 3000;
+/**
+ * Total tokens of window content a screen shows by default.
+ *
+ * Generous on purpose. The context is bounded — this is the bound — but the
+ * point of a bound is to spend up to it, not to hoard beneath it. At ~24k a few
+ * whole files fit at once, which is where the agent saves steps; the workspace
+ * still costs a small fraction of a 200k window, and the agent can raise it.
+ */
+export const DEFAULT_SCREEN_BUDGET = 24_000;
+
+/** How many sequence windows are shown at once by default. */
+export const DEFAULT_SLOTS = 5;
+
+/** No visible window is rendered smaller than this, however many are open. */
+export const MIN_WINDOW_BUDGET = 300;
+
+/** No single window may exceed this, so one huge file cannot swallow the screen. */
+export const MAX_WINDOW_BUDGET = 12_000;
 
 /** Hard cap on a window's scrollback, in lines. Old lines fall off the top. */
 const MAX_BUFFER_LINES = 4000;
 
 export class WorkspaceError extends Error {}
+
+/** Keep a window budget within the readable / non-dominating range. */
+export function clampBudget(tokens: number): number {
+	return Math.round(Math.min(MAX_WINDOW_BUDGET, Math.max(MIN_WINDOW_BUDGET, tokens)));
+}
+
+/**
+ * Tokens a window would need to render its whole buffer — its demand in the
+ * budget water-fill. Approximate (buffer only, ignoring app chrome) and kept in
+ * this module so allocation does not have to reach into rendering, plus a little
+ * headroom so a window that just fits is not left one line short.*/
+function demand(win: WindowState): number {
+	const content = win.lines.reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length + 1) / 4)), 0);
+	return content + 40;
+}
 
 /** Which end of the buffer a window sticks to when new content arrives. */
 export type Anchor = "top" | "bottom";
@@ -67,14 +98,27 @@ export interface WindowState {
 	/** Short subtitle in the title bar: a path, a URL, a task name. */
 	title: string;
 	/**
-	 * How much of this window reaches the model, in tokens.
-	 *
-	 * Not rows, and not characters. The context is a one-dimensional sequence,
-	 * so the only real constraint on a window is how much of the budget it
-	 * spends; a line of code and a line of prose are not the same size, and
-	 * pretending they are (a "20-row window") makes the budget meaningless.
+	 * Effective token budget: how much of this window reaches the model this
+	 * turn. It is *computed* before every render (see `allocateBudgets`), not
+	 * stored — a fixed per-window budget left a workspace using a fraction of the
+	 * context it was given, an editor showing 54 lines of an 800-line file and
+	 * making the agent scroll for the rest. Which is spent steps, for nothing.
 	 */
 	budget: number;
+	/**
+	 * The window's share of the context budget, relative to the other visible
+	 * windows. An editor weighs more than a chat because seeing a whole file is
+	 * worth more than seeing the whole conversation. Only meaningful when the
+	 * window is not `fixed`.
+	 */
+	weight: number;
+	/**
+	 * When set, the window keeps exactly this many tokens regardless of what else
+	 * is on screen — the agent pinned it with `resize`. It stops sharing and
+	 * starts taking: a large fixed window crowds out the dynamic ones, which is
+	 * the cost of pinning.
+	 */
+	fixed: number | null;
 	anchor: Anchor;
 	/** Lines scrolled away from the anchor. 0 = follow the anchor. */
 	scroll: number;
@@ -105,8 +149,13 @@ export interface WorkspaceData {
 	config: WorkspaceConfig;
 	/** The sequence, in order. */
 	windows: WindowState[];
-	/** A sliding window over the sequence: from `left`, for as many tokens as fit. */
-	viewport: { left: number; budget: number };
+	/**
+	 * `left` is where the on-screen run of the sequence starts; `budget` is the
+	 * total token budget shared out across everything visible; `slots` caps how
+	 * many sequence windows are shown at once, so no one window is starved when
+	 * many are open.
+	 */
+	viewport: { left: number; budget: number; slots: number };
 	focus: string | null;
 	step: number;
 	nextWindow: number;
@@ -161,7 +210,7 @@ export class Workspace {
 		const ws = new Workspace(root, {
 			config,
 			windows: [],
-			viewport: { left: 0, budget: DEFAULT_SCREEN_BUDGET },
+			viewport: { left: 0, budget: DEFAULT_SCREEN_BUDGET, slots: DEFAULT_SLOTS },
 			focus: null,
 			step: 0,
 			nextWindow: 1,
@@ -184,8 +233,12 @@ export class Workspace {
 		// letting `undefined` leak into geometry or sort keys.
 		data.config.order ??= "stable";
 		data.config.retries ??= 3;
+		data.viewport.slots ??= DEFAULT_SLOTS;
 		for (const win of data.windows) {
 			win.dock ??= false;
+			// weight seeds from whatever fixed budget the window used to carry.
+			win.weight ??= (win as { budget?: number }).budget ?? 300;
+			win.fixed ??= null;
 			win.blockHash ??= "";
 			win.changedAt ??= 0;
 		}
@@ -272,32 +325,22 @@ export class Workspace {
 	}
 
 	/**
-	 * Windows currently on screen: packed from `left` until the budget is spent.
+	 * Windows currently on screen: up to `slots` of the sequence, from `left`,
+	 * plus any pinned window that sits earlier.
 	 *
-	 * Packing uses each window's declared `budget`, not what it happens to render
-	 * this turn, so what fits does not flicker as content changes — the same
-	 * reason a tiling WM packs by column width rather than by how full a window
-	 * looks. At least one window always fits, however big it is.
+	 * By count, not by budget — the budget is shared out across whatever is
+	 * visible (see `allocateBudgets`), so it cannot also decide what is visible
+	 * without chasing its own tail. A tiling WM shows a fixed number of columns
+	 * and lets them share the width; this is that, with tokens for width.
 	 */
 	onScreen(): WindowState[] {
 		const seq = this.sequence;
+		if (!seq.length) return [];
 		const start = Math.min(Math.max(0, this.data.viewport.left), Math.max(0, seq.length - 1));
-		const pinnedElsewhere = seq
-			.filter((win, i) => win.pinned && i < start)
-			.reduce((sum, win) => sum + win.budget, 0);
-		let left = Math.max(0, this.data.viewport.budget - this.dockedBudget() - pinnedElsewhere);
-		const out: WindowState[] = [];
-		for (let i = start; i < seq.length; i += 1) {
-			const win = seq[i] as WindowState;
-			if (out.length && win.budget > left) break;
-			out.push(win);
-			left -= win.budget;
-		}
-		return out;
-	}
-
-	private dockedBudget(): number {
-		return this.docked.reduce((sum, win) => sum + win.budget, 0);
+		const run = seq.slice(start, start + Math.max(1, this.data.viewport.slots));
+		// A pinned window earlier in the sequence stays on screen too.
+		const pinnedBefore = seq.slice(0, start).filter((win) => win.pinned);
+		return [...pinnedBefore, ...run];
 	}
 
 	/** Focus a window, scrolling the sequence until it is on screen. */
@@ -321,6 +364,62 @@ export class Workspace {
 	clampViewport(): void {
 		const max = Math.max(0, this.sequence.length - 1);
 		this.data.viewport.left = Math.min(max, Math.max(0, this.data.viewport.left));
+	}
+
+	/**
+	 * Share the context budget across the visible windows, writing each one's
+	 * effective `budget`. Called before every render, so the numbers on the
+	 * title bars are always the ones actually in force.
+	 *
+	 * Fixed windows take their fixed amount off the top; the rest is divided
+	 * among the dynamic windows in proportion to weight, clamped so none is
+	 * unreadably small or large enough to swallow the screen. The point is that
+	 * a lone editor expands to show a whole file instead of hoarding beneath a
+	 * dead limit — the same window is small when the screen is crowded and large
+	 * when it is not.
+	 */
+	allocateBudgets(): void {
+		const onScreen = new Set(this.onScreen().map((w) => w.id));
+		const visible = this.data.windows.filter((win) => win.dock || win.pinned || onScreen.has(win.id));
+		const fixed = visible.filter((win) => win.fixed != null);
+		const dynamic = visible.filter((win) => win.fixed == null);
+
+		for (const win of fixed) win.budget = clampBudget(win.fixed ?? MIN_WINDOW_BUDGET);
+		const spent = fixed.reduce((sum, win) => sum + win.budget, 0);
+		let pool = Math.max(0, this.data.viewport.budget - spent);
+
+		// Water-filling: hand out the pool in proportion to weight, but never more
+		// than a window can actually use — a three-line chat does not need an
+		// editor's worth of tokens, and the surplus should fill the editor. Cap at
+		// demand, return the overflow, repeat until nobody wants more.
+		const want = new Map(dynamic.map((win) => [win.id, Math.max(MIN_WINDOW_BUDGET, demand(win))]));
+		const budget = new Map(dynamic.map((win) => [win.id, 0]));
+		let active = [...dynamic];
+		while (pool > 1 && active.length) {
+			const totalWeight = active.reduce((sum, win) => sum + Math.max(1, win.weight), 0);
+			let handedOut = 0;
+			const next: WindowState[] = [];
+			for (const win of active) {
+				const share = (pool * Math.max(1, win.weight)) / totalWeight;
+				const current = budget.get(win.id) ?? 0;
+				const ceiling = want.get(win.id) ?? MIN_WINDOW_BUDGET;
+				const take = Math.min(share, ceiling - current);
+				budget.set(win.id, current + take);
+				handedOut += take;
+				if (current + take < ceiling - 1) next.push(win);
+			}
+			pool -= handedOut;
+			// No progress (everyone capped) — stop rather than spin.
+			if (handedOut < 1) break;
+			active = next;
+		}
+		for (const win of dynamic) win.budget = clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET);
+
+		// Off-screen windows keep a nominal budget so their title bars read sanely
+		// if inspected directly; they render nothing until visible.
+		for (const win of this.data.windows) {
+			if (!visible.includes(win)) win.budget = clampBudget(win.weight);
+		}
 	}
 
 	// -- usage ---------------------------------------------------------------
