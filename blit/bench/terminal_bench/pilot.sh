@@ -9,6 +9,7 @@ set -u
 TB="${1:?usage: pilot.sh <tb-checkout> \"<task ids>\" [model]}"
 TASKS="${2:?}"
 MODEL="${3:-anthropic/claude-opus-5}"
+TRIALS="${TRIALS:-3}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 REPO="$(cd "$HERE/../../.." && pwd)"
 
@@ -32,12 +33,17 @@ for entry in "${AGENTS[@]}"; do
   out=$(uv run tb run --dataset terminal-bench-core==0.1.1 \
     --agent-import-path "$import" \
     --agent-kwarg "model_name=$MODEL" \
-    "${args[@]}" --n-concurrent 2 2>&1)
+    "${args[@]}" --n-attempts "$TRIALS" --n-concurrent 3 2>&1)
   # The final results.json is the truth; the progress bar shows transient 0%.
   run=$(echo "$out" | grep -oE "runs/[0-9_-]+/results.json" | tail -1)
-  [ -n "$run" ] && node -e "
+  if [ -n "$run" ]; then node -e "
     const j=require('$TB/'+process.argv[1]);
-    for (const r of j.results) console.log('  '+r.task_id.padEnd(32)+(r.is_resolved?'PASS':'FAIL'));
-  " "$run" || echo "$out" | grep -aE "Error running agent" | head -3
+    const by={};
+    for (const r of j.results){ (by[r.task_id]??=[]).push(r); }
+    for (const [task,rs] of Object.entries(by)){
+      const pass=rs.filter(r=>r.is_resolved).length;
+      console.log('  '+task.padEnd(30)+pass+'/'+rs.length+' pass');
+    }
+  " "$run"; else echo "$out" | grep -aE "Error running agent" | head -3; fi
   echo "  wall: $(( $(date +%s) - start ))s"
 done
