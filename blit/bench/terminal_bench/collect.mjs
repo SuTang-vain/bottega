@@ -51,10 +51,21 @@ function agentMetrics(text) {
   return { steps: "", in: "", out: "", cost: "", peak: "", done_ms: "" };
 }
 
+/** viewport's durable result file, if the run left one — immune to tmux truncation. */
+function resultFile(taskId) {
+  const path = globSync(join(runDir, taskId, "*", "sessions", "viewport-result.json"))[0];
+  if (!path || !existsSync(path)) return null;
+  try {
+    const j = JSON.parse(readFileSync(path, "utf8"));
+    return { steps: j.steps, in: j.input_tokens, out: j.output_tokens, cost: j.cost_usd, peak: j.peak_prompt_tokens, done_ms: "" };
+  } catch { return null; }
+}
+
 const results = JSON.parse(readFileSync(join(runDir, "results.json"), "utf8")).results;
 for (const r of results) {
   const castDir = globSync(join(runDir, r.task_id, "*", "sessions", "agent.cast"))[0] ?? "";
-  const m = agentMetrics(castText(castDir));
+  // Prefer the file viewport persisted; fall back to scraping the scrollback.
+  const m = resultFile(r.task_id) ?? agentMetrics(castText(castDir));
   console.log([
     agent, r.task_id, r.trial_name?.match(/(\d+-of-\d+)/)?.[1] ?? "",
     r.is_resolved ? "pass" : "fail", r.failure_mode,

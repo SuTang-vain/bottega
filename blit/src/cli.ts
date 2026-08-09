@@ -273,8 +273,7 @@ const COMMANDS: Record<string, Command> = {
 			// all (a crash, a silent exhaustion) is indistinguishable from a hang.
 			const usage = ws.totalUsage();
 			const peak = Math.max(0, ...ws.frames<{ promptTokens?: number }>().map((f) => f.promptTokens ?? 0));
-			console.log(
-				`\nVIEWPORT_RESULT ${JSON.stringify({
+			const result = {
 					outcome,
 					steps,
 					input_tokens: usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0,
@@ -283,8 +282,19 @@ const COMMANDS: Record<string, Command> = {
 					cache_write: usage?.cacheWrite ?? 0,
 					cost_usd: usage?.cost.total ?? 0,
 					peak_prompt_tokens: peak,
-				})}`,
-			);
+				};
+				console.log(`\nVIEWPORT_RESULT ${JSON.stringify(result)}`);
+				// stdout reaches a harness through a terminal it captures by scrollback,
+				// which truncates on a long or timed-out run — so also persist the result
+				// to a file when asked, where it survives whatever the pane kept.
+				const resultFile = process.env.VIEWPORT_RESULT_FILE;
+				if (resultFile) {
+					try {
+						writeFileSync(resultFile, JSON.stringify(result));
+					} catch {
+						// A convenience for analysis; never fail the run over it.
+					}
+				}
 		},
 	},
 

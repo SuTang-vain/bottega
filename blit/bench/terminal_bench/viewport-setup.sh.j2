@@ -10,9 +10,13 @@ tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1
 mkdir -p /opt/viewport
 tar -xzf /opt/viewport-dist/viewport.tar.gz -C /opt/viewport
 
+mkdir -p /logs
 cat > /usr/local/bin/viewport <<'EOF'
 #!/bin/bash
 export PATH="/opt/node/bin:$PATH"
+# Persist the result where it survives a truncated or timed-out tmux capture;
+# /logs is copied back into the trial's sessions/ directory.
+export VIEWPORT_RESULT_FILE="/logs/viewport-result.json"
 exec node --experimental-strip-types /opt/viewport/src/cli.ts "$@"
 EOF
 chmod +x /usr/local/bin/viewport
