@@ -78,9 +78,22 @@ function expanded(win: WindowState): string[] {
 	return Array.isArray(value) ? (value as string[]) : [];
 }
 
+/**
+ * Shorten to `limit`, saying how much was left out.
+ *
+ * A bare `…` tells the reader that something was cut but not whether it was a
+ * word or a thousand lines, and the difference matters: `content=import sys…`
+ * looks like a small file. Naming the remainder turns an ambiguous fragment into
+ * a fact about the call — and for a whole-file `write`, that fact is the size of
+ * what was just re-emitted.
+ */
 function elide(text: string, limit = SUMMARY): string {
 	const flat = text.replace(/\s+/g, " ").trim();
-	return flat.length <= limit ? flat : `${flat.slice(0, limit - 1)}…`;
+	if (flat.length <= limit) return flat;
+	const lines = text.split("\n").length;
+	// Lines are the unit for anything multi-line; characters for a long one-liner.
+	const rest = lines > 1 ? `+${lines} lines` : `+${flat.length - limit + 1} chars`;
+	return `${flat.slice(0, Math.max(0, limit - 1))}…${rest}`;
 }
 
 /**
