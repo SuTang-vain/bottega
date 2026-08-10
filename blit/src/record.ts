@@ -1,0 +1,110 @@
+/** Recording a trajectory: one self-contained snapshot per step.
+ *
+ * Because this harness's context is a single rendered screen each turn, a
+ * trajectory is just a sequence of (screen, response, actions, cost) — far
+ * simpler to record and replay than an accumulating transcript. Three shapes for
+ * three jobs, all under one directory:
+ *
+ *   trace.jsonl            one line per step, structured, no prose — for analysis
+ *   steps/NNNN.prompt.txt  the whole context that step, i.e. the raw request
+ *   steps/NNNN.response.md the model's thinking, text and tool calls
+ *
+ * The diff between one `prompt.txt` and the next *is* the window-manager state
+ * change, readable with any `diff`. Plain files are the source of truth; when
+ * VIEWPORT_TRACE_GIT=1 a commit per step is layered on for free `git diff` /
+ * `git log`, but nothing depends on git being present.
+ *
+ * Enabled by pointing VIEWPORT_TRACE_DIR at a directory — the benchmark points it
+ * at /logs so the trajectory is copied out of the container. Unset, this is a
+ * no-op, and it can never fail a run. (This is the recorder; the viewer that
+ * turns a recording into an animated page lives in trace.ts.)
+ */
+
+import { execFileSync } from "node:child_process";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export interface StepTrace {
+	step: number;
+	/** The full rendered screen — everything the model saw this turn. */
+	prompt: string;
+	thinking: string;
+	text: string;
+	calls: { name: string; arguments: unknown }[];
+	actions: { name: string; note: string }[];
+	usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; cost: number };
+	/** Wall time of the model call, milliseconds. */
+	ms: number;
+	/** Window ids whose rendered block moved since the previous screen. */
+	damaged: string[];
+	/** Fraction of the prompt byte-identical to the previous one. */
+	prefixShare: number;
+	promptTokens: number;
+}
+
+/** Dirs already initialised this process, so setup runs once each. */
+const ready = new Set<string>();
+
+function git(dir: string, args: string[]): void {
+	try {
+		execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+	} catch {
+		// git is a convenience layer; its absence must not disturb the run.
+	}
+}
+
+function ensure(dir: string, useGit: boolean): void {
+	if (ready.has(dir)) return;
+	ready.add(dir);
+	mkdirSync(join(dir, "steps"), { recursive: true });
+	if (useGit && !existsSync(join(dir, ".git"))) {
+		git(dir, ["init", "-q"]);
+		git(dir, ["config", "user.email", "trace@viewport"]);
+		git(dir, ["config", "user.name", "viewport"]);
+	}
+}
+
+/** Record one step to the configured trace dir, or do nothing if there is none. */
+export function traceStep(t: StepTrace): void {
+	const dir = process.env.VIEWPORT_TRACE_DIR;
+	if (!dir) return;
+	const useGit = process.env.VIEWPORT_TRACE_GIT === "1";
+	try {
+		ensure(dir, useGit);
+		const pad = String(t.step).padStart(4, "0");
+		writeFileSync(join(dir, "steps", `${pad}.prompt.txt`), t.prompt);
+
+		const response =
+			(t.thinking ? `## thinking\n\n${t.thinking}\n\n` : "") +
+			(t.text ? `## text\n\n${t.text}\n\n` : "") +
+			(t.calls.length
+				? `## calls\n\n${t.calls.map((c) => `- ${c.name}(${JSON.stringify(c.arguments)})`).join("\n")}\n`
+				: "");
+		writeFileSync(join(dir, "steps", `${pad}.response.md`), response || "(no output)\n");
+
+		const record = {
+			step: t.step,
+			prompt_tokens: t.promptTokens,
+			in: t.usage?.input ?? null,
+			out: t.usage?.output ?? null,
+			cache_read: t.usage?.cacheRead ?? null,
+			cache_write: t.usage?.cacheWrite ?? null,
+			cost: t.usage?.cost ?? null,
+			ms: t.ms,
+			prefix_share: Number(t.prefixShare.toFixed(4)),
+			damaged: t.damaged,
+			actions: t.actions.map((a) => ({ tool: a.name, note: a.note })),
+			calls: t.calls.map((c) => ({ name: c.name, arguments: c.arguments })),
+		};
+		appendFileSync(join(dir, "trace.jsonl"), `${JSON.stringify(record)}\n`);
+
+		if (useGit) {
+			git(dir, ["add", "-A"]);
+			const summary = t.actions.map((a) => a.name).join(" ") || "(no actions)";
+			const cost = t.usage ? ` · $${t.usage.cost.toFixed(4)}` : "";
+			git(dir, ["commit", "-q", "-m", `step ${t.step} · ${summary}${cost}`]);
+		}
+	} catch {
+		// A trajectory is worth having but never worth crashing a run over.
+	}
+}

@@ -28,7 +28,7 @@ import type { AppCtx } from "./apps/index.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
-import { traceStep } from "./trace.ts";
+import { traceStep } from "./record.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import { WorkspaceError, type Workspace } from "./workspace.ts";
 
