@@ -67,25 +67,57 @@ export function resolveTarget(config: WorkspaceConfig, script = ""): Target {
 
 // -- faux provider ------------------------------------------------------------
 
+/** One recorded turn, in the shape the trajectory recorder and `replay` speak. */
+export interface FauxTurn {
+	thinking?: string;
+	text?: string;
+	calls?: { name: string; arguments?: unknown }[];
+}
+
+/** Serialise a turn as the single `json:` line `parseFauxScript` reads back. */
+export function fauxTurnLine(turn: FauxTurn): string {
+	// JSON escapes newlines, so a turn is always exactly one line — which is what
+	// lets a whole trajectory be a file of one-line-per-step scripts.
+	return `json: ${JSON.stringify(turn)}`;
+}
+
 /**
  * Parse one scripted turn. Recognised lines:
  *
  *     think: I should look around first
  *     text: opening a shell
  *     action: open {"app": "shell"}
+ *     json: {"thinking": "...", "text": "...", "calls": [{"name": "open", "arguments": {}}]}
  *
  * `action:` is spelled that way because that is what the tools are here.
+ *
+ * The first three are for humans to write. `json:` is the lossless form the
+ * trajectory recorder emits and `viewport replay` consumes: the line-oriented
+ * spellings eat leading whitespace, which is fine for a hand-written script and
+ * fatal for a replay meant to reproduce a recording byte for byte.
  */
 export function parseFauxScript(text: string): FauxContentBlock[] {
 	const blocks: FauxContentBlock[] = [];
 	for (const line of text.split(/\r?\n/)) {
-		const match = /^\s*(think|text|action|tool_call):\s*(.*)$/.exec(line);
+		const match = /^\s*(think|text|action|tool_call|json):\s*(.*)$/.exec(line);
 		if (!match) continue;
 		const [, kind, rest = ""] = match;
 		if (kind === "think") {
 			blocks.push(fauxThinking(rest));
 		} else if (kind === "text") {
 			blocks.push(fauxText(rest));
+		} else if (kind === "json") {
+			let turn: FauxTurn;
+			try {
+				turn = parseJsonWithRepair<FauxTurn>(rest);
+			} catch (error) {
+				throw new ModelError(`faux script: 'json:' turn is not valid JSON: ${rest} (${String(error)})`);
+			}
+			if (turn.thinking) blocks.push(fauxThinking(turn.thinking));
+			if (turn.text) blocks.push(fauxText(turn.text));
+			for (const call of turn.calls ?? []) {
+				blocks.push(fauxToolCall(call.name, (call.arguments ?? {}) as Record<string, unknown>));
+			}
 		} else {
 			const space = rest.indexOf(" ");
 			const name = space < 0 ? rest : rest.slice(0, space);

@@ -1,0 +1,218 @@
+/** Replaying a recorded trajectory, offline and deterministically.
+ *
+ * A recording (see record.ts) holds everything a run was: the task and config in
+ * `meta.json`, the model's turns in `script.txt`, and the screen it saw at each
+ * step in `steps/NNNN.prompt.txt`. Because this harness's context is a pure
+ * function of the workspace and the working directory — one rendered screen, no
+ * accumulating transcript, no clock in the render — feeding those same turns back
+ * through the offline `faux` provider must reproduce those same screens.
+ *
+ * That makes a trajectory a **regression fixture**. Replay an expensive run
+ * against changed rendering code and the diff tells you, for free and with no API
+ * key, exactly which step the change first altered and by how much:
+ *
+ *     viewport replay ./trajectory --from ./task-fixture
+ *
+ * Divergence is the signal, not the failure: a render change is *supposed* to
+ * diverge, and the report says where. What it cannot promise is a run whose
+ * actions read the outside world — a `sh` that prints a timestamp, a pid or a
+ * temp path will differ on principle, and that shows up as a divergence like any
+ * other.
+ *
+ * The one difference that is never interesting is the working directory itself:
+ * the screen names it, and a replay cannot occupy the recorded path (it was a
+ * container's, or it is still in use). So the scratch copy keeps the recorded
+ * directory's *name*, and the recorded path is substituted back in before
+ * comparing — including in the replay's own trajectory, whose whole purpose is
+ * to be diffed against the recording.
+ */
+
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { bootstrapWorkspace } from "./actions.ts";
+import { commonPrefix, step } from "./loop.ts";
+import { FAUX_PROVIDER } from "./models.ts";
+import { TRACE_META, TRACE_SCRIPT, TRACE_STEPS, type RunMeta } from "./record.ts";
+import { push, WorkspaceError, type Order, type WorkspaceConfig } from "./workspace.ts";
+
+/** How one replayed step compared with the one it was replaying. */
+export interface ReplayStep {
+	step: number;
+	/** The replayed screen is byte-identical to the recorded one. */
+	identical: boolean;
+	/** No recorded screen to compare against (the recording was shorter). */
+	unchecked: boolean;
+	/** Fraction of the recorded screen reproduced before the first difference. */
+	sharedShare: number;
+	/** 1-based line of the first difference, or null when identical. */
+	line: number | null;
+	actions: string[];
+}
+
+export interface ReplayReport {
+	/** The recording that was replayed. */
+	dir: string;
+	/** Where the replay wrote its own trajectory, for a line-by-line `diff -r`. */
+	out: string;
+	/** The scratch working directory the replayed actions ran against. */
+	workdir: string;
+	meta: RunMeta;
+	steps: ReplayStep[];
+	/** The first step whose screen differed, or null if the replay was exact. */
+	firstDivergence: number | null;
+	/** Why the replay stopped: `done`, `idle`, `script_exhausted`, `steps`. */
+	outcome: string;
+}
+
+export interface ReplayOptions {
+	/** The recording directory: the one holding meta.json and script.txt. */
+	dir: string;
+	/** Run the replayed actions against this directory (mutated in place). */
+	workdir?: string;
+	/** ...or against a throwaway copy of this one, leaving the original alone. */
+	from?: string;
+	/** Where to write the replay's own trajectory. Default: a temp directory. */
+	out?: string;
+	/** Stop after this many steps. Default: however many the recording has. */
+	steps?: number;
+	onStep?: (result: ReplayStep) => void;
+}
+
+/** 1-based line number of the first difference, or null if the two agree. */
+function firstDifferentLine(a: string, b: string): number | null {
+	const left = a.split("\n");
+	const right = b.split("\n");
+	for (let i = 0; i < Math.max(left.length, right.length); i += 1) {
+		if (left[i] !== right[i]) return i + 1;
+	}
+	return null;
+}
+
+export function readMeta(dir: string): RunMeta {
+	const path = join(dir, TRACE_META);
+	if (!existsSync(path)) {
+		throw new WorkspaceError(
+			`${path} not found — this recording predates \`meta.json\`, so there is nothing ` +
+				`describing the run to rebuild it from. Re-record it to replay it.`,
+		);
+	}
+	return JSON.parse(readFileSync(path, "utf8")) as RunMeta;
+}
+
+/** The recorded turns, one faux-provider script per step. */
+export function readScript(dir: string): string[] {
+	const path = join(dir, TRACE_SCRIPT);
+	if (!existsSync(path)) throw new WorkspaceError(`${path} not found — nothing to replay`);
+	return readFileSync(path, "utf8")
+		.split("\n")
+		.filter((line) => line.trim());
+}
+
+/** The screen recorded at a step, or undefined if the recording has none. */
+function recordedPrompt(dir: string, stepNumber: number): string | undefined {
+	const path = join(dir, TRACE_STEPS, `${String(stepNumber).padStart(4, "0")}.prompt.txt`);
+	return existsSync(path) ? readFileSync(path, "utf8") : undefined;
+}
+
+export async function replayTrace(options: ReplayOptions): Promise<ReplayReport> {
+	const { dir } = options;
+	const meta = readMeta(dir);
+	const script = readScript(dir);
+	if (!options.workdir && !options.from) {
+		throw new WorkspaceError(
+			"replay needs a working directory: --from <dir> to copy a pristine tree into a " +
+				"scratch copy, or --workdir <dir> to run against one in place",
+		);
+	}
+
+	// Everything the replay touches lives under one scratch root, so a replay can
+	// never write into the recording it is being compared against.
+	const home = mkdtempSync(join(tmpdir(), "viewport-replay-"));
+	let workdir = options.workdir ?? "";
+	if (options.from) {
+		if (!existsSync(options.from)) throw new WorkspaceError(`--from ${options.from} does not exist`);
+		// Same name as the recorded directory: the files window renders it, so a
+		// copy called anything else diverges on the first screen for no reason.
+		workdir = join(home, basename(meta.workdir) || "workdir");
+		cpSync(options.from, workdir, { recursive: true });
+	}
+	const out = options.out ?? join(home, "trajectory");
+	mkdirSync(out, { recursive: true });
+
+	const config: WorkspaceConfig = {
+		provider: FAUX_PROVIDER,
+		model: FAUX_PROVIDER,
+		baseUrl: null,
+		// The recorded turns already *are* the model's output; asking the offline
+		// provider to think would only add blocks the recording does not have.
+		thinking: null,
+		workdir,
+		apps: meta.apps,
+		order: meta.order as Order,
+		retries: 0,
+		instructions: meta.instructions,
+	};
+	const ws = await bootstrapWorkspace("replay", config, { budget: meta.screenBudget, cwd: home });
+
+	// The task reaches the agent exactly as `solve` posts it, because the first
+	// recorded screen contains that chat window and must match it.
+	const chat = ws.windows.find((win) => win.app === "chat");
+	if (chat) {
+		push(chat, `user: ${meta.task}`);
+		chat.scroll = 0;
+	}
+	ws.save();
+	for (const turn of script) ws.pushScript(turn);
+
+	const limit = Math.min(options.steps ?? script.length, script.length);
+	const steps: ReplayStep[] = [];
+	let firstDivergence: number | null = null;
+	let outcome = limit < script.length ? "steps" : "script_exhausted";
+
+	// The replay records a trajectory of its own, in the same shape, so the two
+	// directories can be compared with any `diff -r` and not just through this
+	// report. Restored afterwards: a replay run inside a recorded run must not
+	// hijack the outer recording.
+	const outerTrace = process.env.VIEWPORT_TRACE_DIR;
+	const outerGit = process.env.VIEWPORT_TRACE_GIT;
+	process.env.VIEWPORT_TRACE_DIR = out;
+	delete process.env.VIEWPORT_TRACE_GIT;
+	try {
+		for (let i = 0; i < limit; i += 1) {
+			const report = await step(ws);
+			// Put the recorded path back, so the only differences left are real ones.
+			const replayed = workdir === meta.workdir ? report.prompt : report.prompt.split(workdir).join(meta.workdir);
+			if (replayed !== report.prompt) {
+				writeFileSync(join(out, TRACE_STEPS, `${String(report.step).padStart(4, "0")}.prompt.txt`), replayed);
+			}
+			const recorded = recordedPrompt(dir, report.step);
+			const shared = recorded ? commonPrefix(recorded, replayed) : 0;
+			const result: ReplayStep = {
+				step: report.step,
+				identical: recorded !== undefined && recorded === replayed,
+				unchecked: recorded === undefined,
+				sharedShare: recorded?.length ? shared / recorded.length : 0,
+				line: recorded === undefined || recorded === replayed ? null : firstDifferentLine(recorded, replayed),
+				actions: report.actions.map((action) => action.name),
+			};
+			steps.push(result);
+			if (!result.identical && !result.unchecked && firstDivergence === null) firstDivergence = result.step;
+			options.onStep?.(result);
+			if (report.finished) {
+				outcome = "done";
+				break;
+			}
+			if (report.idle) {
+				outcome = "idle";
+				break;
+			}
+		}
+	} finally {
+		if (outerTrace === undefined) delete process.env.VIEWPORT_TRACE_DIR;
+		else process.env.VIEWPORT_TRACE_DIR = outerTrace;
+		if (outerGit !== undefined) process.env.VIEWPORT_TRACE_GIT = outerGit;
+	}
+
+	return { dir, out, workdir, meta, steps, firstDivergence, outcome };
+}

@@ -145,19 +145,22 @@ function paneBudgets(list: Tab[], usable: number): number[] {
 	for (let guard = 0; guard < list.length + 2; guard += 1) {
 		const active = list.map((_, i) => i).filter((i) => !settled[i]);
 		if (!active.length || pool <= 0) break;
-		const totalW = active.reduce((sum, i) => sum + weights[i], 0);
+		// `active` indexes `list`, so every lookup below is in range; the defaults
+		// are only here to satisfy the checker's index rule.
+		const totalW = active.reduce((sum, i) => sum + (weights[i] ?? 1), 0);
 		let overflowed = false;
 		for (const i of active) {
-			const share = (pool * weights[i]) / totalW;
-			if (share >= want[i]) {
-				out[i] = want[i];
+			const demand = want[i] ?? 0;
+			const share = (pool * (weights[i] ?? 1)) / totalW;
+			if (share >= demand) {
+				out[i] = demand;
 				settled[i] = true;
-				pool -= want[i];
+				pool -= demand;
 				overflowed = true;
 			}
 		}
 		if (!overflowed) {
-			for (const i of active) out[i] = Math.floor((pool * weights[i]) / totalW);
+			for (const i of active) out[i] = Math.floor((pool * (weights[i] ?? 1)) / totalW);
 			break;
 		}
 	}

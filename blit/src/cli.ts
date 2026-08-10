@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { applyAction, openWindow, toolsFor } from "./actions.ts";
+import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions.ts";
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { loadEnv } from "./env.ts";
 import { step, type StepReport } from "./loop.ts";
@@ -24,9 +24,18 @@ import { systemPrompt } from "./prompt.ts";
 import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { onSay } from "./apps/chat.ts";
 import { converse } from "./chat.ts";
+import { traceMeta } from "./record.ts";
+import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
-import { push, Workspace, WorkspaceError, type Order, type WorkspaceConfig } from "./workspace.ts";
+import {
+	DEFAULT_SCREEN_BUDGET,
+	push,
+	Workspace,
+	WorkspaceError,
+	type Order,
+	type WorkspaceConfig,
+} from "./workspace.ts";
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const ORDERS = ["stable", "spatial"] as const;
@@ -145,29 +154,15 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 		retries: num(values, "retries", 3),
 		instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : (str(values, "instructions") ?? null),
 	};
-	const ws = Workspace.create(name, config, cwd);
 	// --context is the whole context window to target (system prompt, tools and an
 	// output margin included); --screen sets the window budget directly. --context
 	// is how you match another agent's ceiling: it backs out the fixed overhead.
 	const CONTEXT_OVERHEAD = 8000;
-	if (str(values, "context")) {
-		ws.data.viewport.budget = Math.max(2000, num(values, "context", 200_000) - CONTEXT_OVERHEAD);
-	} else {
-		ws.data.viewport.budget = num(values, "screen", ws.data.viewport.budget);
-	}
+	const budget = str(values, "context")
+		? Math.max(2000, num(values, "context", 200_000) - CONTEXT_OVERHEAD)
+		: num(values, "screen", DEFAULT_SCREEN_BUDGET);
 
-	// A workspace with no windows cannot be talked to. Open the chat the user
-	// speaks through, and a files window on the workdir as the way in.
-	if (!flag(values, "bare")) {
-		if (apps.includes("chat")) await openWindow(ws, "chat", "user", ctxOf(ws));
-		if (apps.includes("files")) await openWindow(ws, "files", "", ctxOf(ws));
-		// Docked, so it is never in the way; created up front, because an agent
-		// that has to open its own memory will not think to until too late.
-		if (apps.includes("tasks")) await openWindow(ws, "tasks", "", ctxOf(ws));
-				if (apps.includes("journal")) await openWindow(ws, "journal", "", ctxOf(ws));
-	}
-	ws.save();
-	return ws;
+	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }
 
 const COMMANDS: Record<string, Command> = {
@@ -226,6 +221,22 @@ const COMMANDS: Record<string, Command> = {
 			push(chat, `user: ${task}`);
 			chat.scroll = 0;
 			ws.save();
+
+			// Stamp the recording with what this run is, before the first step, so
+			// `viewport replay` can rebuild this workspace later. A no-op unless a
+			// trace directory is configured.
+			const cfg = ws.data.config;
+			traceMeta({
+				task,
+				provider: cfg.provider,
+				model: cfg.model,
+				thinking: cfg.thinking ?? null,
+				apps: cfg.apps,
+				order: cfg.order,
+				screenBudget: ws.data.viewport.budget,
+				instructions: cfg.instructions ?? null,
+				workdir: cfg.workdir,
+			});
 
 			const quiet = flag(values, "quiet");
 			onSay((text) => console.log(`\n${text}\n`));
@@ -451,6 +462,48 @@ const COMMANDS: Record<string, Command> = {
 			writeFileSync(out, renderTraceHtml({ name: ws.name, config: ws.data.config }, [...frames, final]));
 			console.log(`wrote ${out} (${frames.length + 1} frames)`);
 			if (flag(values, "open")) spawnSync("open", [out]);
+		},
+	},
+
+	replay: {
+		summary: "re-run a recorded trajectory offline and diff it against the recording",
+		usage: "viewport replay <trace-dir> (--from <pristine-dir> | --workdir <dir>) [--out dir] [--steps N]",
+		options: {
+			from: { type: "string" },
+			workdir: { type: "string" },
+			out: { type: "string" },
+			steps: { type: "string" },
+		},
+		async run(values, positionals) {
+			const dir = positionals[0];
+			if (!dir) throw new UsageError("missing <trace-dir> argument (the directory holding meta.json)");
+			const report = await replayTrace({
+				dir: resolve(dir),
+				...(str(values, "from") ? { from: resolve(str(values, "from") as string) } : {}),
+				...(str(values, "workdir") ? { workdir: resolve(str(values, "workdir") as string) } : {}),
+				...(str(values, "out") ? { out: resolve(str(values, "out") as string) } : {}),
+				...(str(values, "steps") ? { steps: num(values, "steps", 0) } : {}),
+				onStep(result) {
+					const label = result.unchecked
+						? "· not in the recording"
+						: result.identical
+							? "✓ identical"
+							: `✗ diverged at line ${result.line} (${(result.sharedShare * 100).toFixed(1)}% shared)`;
+					console.log(`  step ${String(result.step).padStart(3)}  ${label}  ${result.actions.join(" ")}`);
+				},
+			});
+			const diverged = report.steps.filter((s) => !s.identical && !s.unchecked).length;
+			console.log(`\nrecording ${report.dir}`);
+			console.log(`  recorded by ${report.meta.commit ?? "(unknown commit)"} on ${report.meta.started}`);
+			console.log(`  workdir ${report.workdir}`);
+			console.log(`  replay  ${report.out}`);
+			console.log(
+				diverged === 0
+					? `\n${report.steps.length} step(s) reproduced exactly (${report.outcome})`
+					: `\n${diverged} of ${report.steps.length} step(s) diverged, first at step ${report.firstDivergence} (${report.outcome})` +
+							`\n  diff -ru ${join(report.dir, "steps")} ${join(report.out, "steps")}`,
+			);
+			if (diverged > 0) process.exitCode = 1;
 		},
 	},
 

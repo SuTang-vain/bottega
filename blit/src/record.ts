@@ -5,9 +5,16 @@
  * simpler to record and replay than an accumulating transcript. Three shapes for
  * three jobs, all under one directory:
  *
+ *   meta.json              what this run was: task, config, harness commit
  *   trace.jsonl            one line per step, structured, no prose — for analysis
  *   steps/NNNN.prompt.txt  the whole context that step, i.e. the raw request
  *   steps/NNNN.response.md the model's thinking, text and tool calls
+ *   script.txt             one faux-provider turn per line — the replay script
+ *
+ * `meta.json` + `script.txt` are what make a recording re-runnable: `viewport
+ * replay` rebuilds the workspace from the metadata and feeds the script back
+ * through the offline provider, so a trajectory becomes a regression fixture
+ * that needs no API key. See replay.ts.
  *
  * The diff between one `prompt.txt` and the next *is* the window-manager state
  * change, readable with any `diff`. Plain files are the source of truth; when
@@ -23,6 +30,31 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fauxTurnLine } from "./models.ts";
+
+/** The file names a recording is made of, shared with the replayer. */
+export const TRACE_META = "meta.json";
+export const TRACE_STEPS = "steps";
+export const TRACE_JSONL = "trace.jsonl";
+export const TRACE_SCRIPT = "script.txt";
+
+/** What a run was, recorded once at its start so a recording is self-describing. */
+export interface RunMeta {
+	/** The task as it was posted into the chat window. */
+	task: string;
+	provider: string;
+	model: string | null;
+	thinking: string | null;
+	apps: string[];
+	order: string;
+	screenBudget: number;
+	instructions: string | null;
+	/** The original working directory — a label; replay is given its own. */
+	workdir: string;
+	started: string;
+	/** The harness commit that produced this recording, when git can say. */
+	commit: string | null;
+}
 
 export interface StepTrace {
 	step: number;
@@ -53,10 +85,40 @@ function git(dir: string, args: string[]): void {
 	}
 }
 
+/** The harness's own commit, so a divergence is attributable to a code change. */
+function harnessCommit(): string | null {
+	try {
+		return execFileSync("git", ["rev-parse", "HEAD"], {
+			cwd: import.meta.dirname,
+			encoding: "utf8",
+			stdio: ["ignore", "pipe", "ignore"],
+		}).trim();
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Record what this run *is*, once, before the first step. Without it a
+ * recording is a pile of screens no one can re-run: replay needs the task, the
+ * app set and the screen budget to rebuild the workspace that produced them.
+ */
+export function traceMeta(meta: Omit<RunMeta, "started" | "commit">): void {
+	const dir = process.env.VIEWPORT_TRACE_DIR;
+	if (!dir) return;
+	try {
+		ensure(dir, process.env.VIEWPORT_TRACE_GIT === "1");
+		const full: RunMeta = { ...meta, started: new Date().toISOString(), commit: harnessCommit() };
+		writeFileSync(join(dir, TRACE_META), `${JSON.stringify(full, null, 2)}\n`);
+	} catch {
+		// Same contract as traceStep: a trajectory never fails a run.
+	}
+}
+
 function ensure(dir: string, useGit: boolean): void {
 	if (ready.has(dir)) return;
 	ready.add(dir);
-	mkdirSync(join(dir, "steps"), { recursive: true });
+	mkdirSync(join(dir, TRACE_STEPS), { recursive: true });
 	if (useGit && !existsSync(join(dir, ".git"))) {
 		git(dir, ["init", "-q"]);
 		git(dir, ["config", "user.email", "trace@viewport"]);
@@ -72,7 +134,7 @@ export function traceStep(t: StepTrace): void {
 	try {
 		ensure(dir, useGit);
 		const pad = String(t.step).padStart(4, "0");
-		writeFileSync(join(dir, "steps", `${pad}.prompt.txt`), t.prompt);
+		writeFileSync(join(dir, TRACE_STEPS, `${pad}.prompt.txt`), t.prompt);
 
 		const response =
 			(t.thinking ? `## thinking\n\n${t.thinking}\n\n` : "") +
@@ -80,7 +142,15 @@ export function traceStep(t: StepTrace): void {
 			(t.calls.length
 				? `## calls\n\n${t.calls.map((c) => `- ${c.name}(${JSON.stringify(c.arguments)})`).join("\n")}\n`
 				: "");
-		writeFileSync(join(dir, "steps", `${pad}.response.md`), response || "(no output)\n");
+		writeFileSync(join(dir, TRACE_STEPS, `${pad}.response.md`), response || "(no output)\n");
+
+		// The same turn in the one shape that can be fed back in. Kept out of
+		// trace.jsonl deliberately: that file stays prose-free so it loads as a
+		// dataframe, while this one stays a script the faux provider can read.
+		appendFileSync(
+			join(dir, TRACE_SCRIPT),
+			`${fauxTurnLine({ thinking: t.thinking, text: t.text, calls: t.calls })}\n`,
+		);
 
 		const record = {
 			step: t.step,
@@ -96,7 +166,7 @@ export function traceStep(t: StepTrace): void {
 			actions: t.actions.map((a) => ({ tool: a.name, note: a.note })),
 			calls: t.calls.map((c) => ({ name: c.name, arguments: c.arguments })),
 		};
-		appendFileSync(join(dir, "trace.jsonl"), `${JSON.stringify(record)}\n`);
+		appendFileSync(join(dir, TRACE_JSONL), `${JSON.stringify(record)}\n`);
 
 		if (useGit) {
 			git(dir, ["add", "-A"]);

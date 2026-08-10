@@ -17,7 +17,7 @@ import { enabledApps, getApp, type AppCtx, type RunCtx } from "./apps/index.ts";
 import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
-import { push, type Anchor, type WindowState, type Workspace } from "./workspace.ts";
+import { push, Workspace, type Anchor, type WindowState, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
 
@@ -109,6 +109,37 @@ function stringArg(args: Record<string, unknown>, name: string): string | undefi
 
 function clamp(value: number, lo: number, hi: number): number {
 	return Math.min(hi, Math.max(lo, Math.round(value)));
+}
+
+/**
+ * Create a workspace and open the windows every run starts with.
+ *
+ * This lives here, next to `openWindow`, because two callers must agree on it
+ * exactly: the CLI that starts a real run, and `replay`, which rebuilds the
+ * workspace a recording started from. If they drift by one window, every
+ * replayed step diverges at the first screen and the comparison is worthless.
+ */
+export async function bootstrapWorkspace(
+	name: string,
+	config: WorkspaceConfig,
+	options: { budget?: number; cwd?: string; bare?: boolean } = {},
+): Promise<Workspace> {
+	const ws = Workspace.create(name, config, options.cwd);
+	if (options.budget !== undefined) ws.data.viewport.budget = options.budget;
+
+	// A workspace with no windows cannot be talked to. Open the chat the user
+	// speaks through, and a files window on the workdir as the way in.
+	if (!options.bare) {
+		const ctx: AppCtx = { workdir: config.workdir };
+		if (config.apps.includes("chat")) await openWindow(ws, "chat", "user", ctx);
+		if (config.apps.includes("files")) await openWindow(ws, "files", "", ctx);
+		// Docked, so it is never in the way; created up front, because an agent
+		// that has to open its own memory will not think to until too late.
+		if (config.apps.includes("tasks")) await openWindow(ws, "tasks", "", ctx);
+		if (config.apps.includes("journal")) await openWindow(ws, "journal", "", ctx);
+	}
+	ws.save();
+	return ws;
 }
 
 /** Create and place a window. */

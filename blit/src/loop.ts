@@ -59,7 +59,7 @@ export interface StepReport {
 }
 
 /** Length of the longest common prefix of two strings. */
-function commonPrefix(a: string, b: string): number {
+export function commonPrefix(a: string, b: string): number {
 	const limit = Math.min(a.length, b.length);
 	let i = 0;
 	while (i < limit && a.charCodeAt(i) === b.charCodeAt(i)) i += 1;
