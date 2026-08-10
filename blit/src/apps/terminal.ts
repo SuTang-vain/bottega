@@ -99,7 +99,7 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 export const terminal: AppDef = {
 	name: "terminal",
 	summary: "command output; `sh` runs here and the scrollback stays until it falls out of the window",
-	defaults: { budget: 600, anchor: "bottom" },
+	defaults: { budget: 600, anchor: "bottom", volatile: true },
 
 	open(arg, win, ctx) {
 		const cwd = arg?.trim() || ctx.workdir;

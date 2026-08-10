@@ -482,6 +482,18 @@ describe("window controls", () => {
 		assert.ok(big > small + 2000, `raising the budget should show more: ${small} -> ${big}`);
 	});
 
+	test("the terminal paints behind the editor, however recently each changed", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		// Touch the terminal last, so damage ordering alone would put it first.
+		await act(ws, ctx, "sh", { command: "echo hello" });
+
+		const screen = renderWorkspace(ws);
+		const terminal = screen.indexOf(`─── ${windowOf(ws, "terminal")} `);
+		const editor = screen.indexOf(`─── ${windowOf(ws, "editor")} `);
+		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
+	});
+
 	test("the idle warning appears only after nothing has changed for a while", async () => {
 		const { ws } = await fixture();
 		recordStep(ws, 1, "", [{ name: "edit", arguments: {}, note: "edited data.py" }]);

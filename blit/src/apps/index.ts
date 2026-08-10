@@ -48,7 +48,15 @@ export interface AppDef {
 	name: string;
 	/** One line for the system prompt's app catalog. */
 	summary: string;
-	defaults: { budget: number; anchor: Anchor; pinned?: boolean; dock?: boolean };
+	/**
+	 * `volatile` marks a window that changes by its nature rather than by
+	 * circumstance — a log that grows on every action. Damage tracking can only
+	 * notice such a window changed *after* it did, and by then it has already
+	 * pushed everything behind it down. A window manager does not discover that
+	 * the console is noisy; it docks the console at the bottom and lets the
+	 * document above it stay put.
+	 */
+	defaults: { budget: number; anchor: Anchor; pinned?: boolean; dock?: boolean; volatile?: boolean };
 	/** Fill in a freshly created window (title, buffer, state). */
 	open(arg: string, win: WindowState, ctx: AppCtx): Promise<void> | void;
 	/** Short status for the title bar (cwd, path, tab count, ...). */

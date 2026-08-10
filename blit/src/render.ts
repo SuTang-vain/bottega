@@ -169,7 +169,19 @@ export function composited(ws: Workspace): WindowState[] {
 export function paintOrder(ws: Workspace, windows: WindowState[], order: Order): WindowState[] {
 	if (order === "spatial") return windows;
 	const position = new Map(ws.windows.map((win, index) => [win.id, index]));
-	return [...windows].sort((a, b) => a.changedAt - b.changedAt || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+	// A window that changes by its nature — a terminal, growing on every command —
+	// sorts behind the ones that change by circumstance, whatever the damage
+	// record says this turn. Damage can only notice such a window moved *after*
+	// it moved, and by then it has already displaced everything behind it. This
+	// is the console docked at the bottom of an IDE: not a judgement about how
+	// noisy it has been lately, a decision about where noise belongs.
+	const rank = (win: WindowState): number => (getApp(win.app).defaults.volatile ? 1 : 0);
+	return [...windows].sort(
+		(a, b) =>
+			rank(a) - rank(b) ||
+			a.changedAt - b.changedAt ||
+			(position.get(a.id) ?? 0) - (position.get(b.id) ?? 0),
+	);
 }
 
 /** The complete prompt body: everything the model sees this turn. */
