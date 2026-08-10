@@ -1,0 +1,1213 @@
+{
+ "tasks": [
+  "chess-best-move",
+  "cobol-modernization",
+  "fix-git",
+  "kv-store-grpc",
+  "multi-source-data-merger",
+  "nginx-request-logging",
+  "openssl-selfsigned-cert",
+  "polyglot-c-py",
+  "prove-plus-comm",
+  "sqlite-with-gcov"
+ ],
+ "rounds": [
+  1,
+  2,
+  3
+ ],
+ "by_round": {
+  "viewport": [
+   {
+    "passed": 9,
+    "n": 10,
+    "cost": 13.88,
+    "steps": 171
+   },
+   {
+    "passed": 9,
+    "n": 10,
+    "cost": 20.61,
+    "steps": 178
+   },
+   {
+    "passed": 10,
+    "n": 10,
+    "cost": 17.43,
+    "steps": 183
+   }
+  ],
+  "claude-code": [
+   {
+    "passed": 8,
+    "n": 10,
+    "cost": 7.59,
+    "steps": 165
+   },
+   {
+    "passed": 8,
+    "n": 10,
+    "cost": 4.13,
+    "steps": 123
+   },
+   {
+    "passed": 8,
+    "n": 10,
+    "cost": 6.37,
+    "steps": 130
+   }
+  ],
+  "pi": [
+   {
+    "passed": 8,
+    "n": 10,
+    "cost": 0.23,
+    "steps": 73
+   },
+   {
+    "passed": 8,
+    "n": 10,
+    "cost": 0.29,
+    "steps": 85
+   },
+   {
+    "passed": 8,
+    "n": 10,
+    "cost": 0.34,
+    "steps": 94
+   }
+  ]
+ },
+ "grid": [
+  {
+   "task": "chess-best-move",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 33,
+       "cost": 6.19,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 40,
+       "cost": 8.65,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 32,
+       "cost": 6.41,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 33,
+     "cost_med": 6.411,
+     "fresh": 66,
+     "cr": 179648,
+     "cw": 901523,
+     "out": 24969,
+     "peak": 50947
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 14,
+       "cost": 0.57,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 3,
+       "cost": 0.2,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 3,
+       "cost": 0.33,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 2,
+     "n": 3,
+     "steps_med": 3,
+     "cost_med": 0.333,
+     "fresh": 6,
+     "cr": 87653,
+     "cw": 13636,
+     "out": 8198,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 8,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 8,
+       "cost": 0.03,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 8,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 8,
+     "cost_med": 0.023,
+     "fresh": 7020,
+     "cr": 17623,
+     "cw": 247,
+     "out": 4308,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "cobol-modernization",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 20,
+       "cost": 1.71,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 28,
+       "cost": 3.36,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 32,
+       "cost": 4.2,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 28,
+     "cost_med": 3.361,
+     "fresh": 56,
+     "cr": 157192,
+     "cw": 442508,
+     "out": 20662,
+     "peak": 12108
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 36,
+       "cost": 3.31,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 19,
+       "cost": 0.86,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 28,
+       "cost": 2.29,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 28,
+     "cost_med": 2.293,
+     "fresh": 54,
+     "cr": 1429779,
+     "cw": 61132,
+     "out": 47817,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 8,
+       "cost": 0.05,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 11,
+       "cost": 0.06,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 15,
+       "cost": 0.1,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 11,
+     "cost_med": 0.059,
+     "fresh": 45795,
+     "cr": 27206,
+     "cw": 562,
+     "out": 5964,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "fix-git",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 11,
+       "cost": 0.35,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 10,
+       "cost": 0.24,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 14,
+       "cost": 0.54,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 11,
+     "cost_med": 0.348,
+     "fresh": 22,
+     "cr": 61754,
+     "cw": 41328,
+     "out": 2367,
+     "peak": 3257
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 11,
+       "cost": 0.34,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 10,
+       "cost": 0.31,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 9,
+       "cost": 0.29,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 10,
+     "cost_med": 0.308,
+     "fresh": 20,
+     "cr": 327480,
+     "cw": 11928,
+     "out": 2773,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 9,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 8,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 8,
+     "cost_med": 0.017,
+     "fresh": 11297,
+     "cr": 22510,
+     "cw": 5267,
+     "out": 1837,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "kv-store-grpc",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 18,
+       "cost": 0.79,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 24,
+       "cost": 4.5,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 21,
+       "cost": 1.21,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 21,
+     "cost_med": 1.215,
+     "fresh": 42,
+     "cr": 117894,
+     "cw": 151515,
+     "out": 8337,
+     "peak": 7258
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": false,
+       "steps": 11,
+       "cost": 0.27,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 9,
+       "cost": 0.26,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 8,
+       "cost": 0.21,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 1,
+     "n": 3,
+     "steps_med": 9,
+     "cost_med": 0.257,
+     "fresh": 18,
+     "cr": 283185,
+     "cw": 6545,
+     "out": 2855,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": false,
+       "steps": 6,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 8,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 7,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 0,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.012,
+     "fresh": 6778,
+     "cr": 16503,
+     "cw": 464,
+     "out": 1391,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "multi-source-data-merger",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.31,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.36,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.3,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.313,
+     "fresh": 14,
+     "cr": 39298,
+     "cw": 32584,
+     "out": 4227,
+     "peak": 3778
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 10,
+       "cost": 0.27,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.24,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.27,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.269,
+     "fresh": 12,
+     "cr": 186658,
+     "cw": 10757,
+     "out": 4347,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 5,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 5,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 5,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 5,
+     "cost_med": 0.017,
+     "fresh": 7502,
+     "cr": 11102,
+     "cw": 2783,
+     "out": 2878,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "nginx-request-logging",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 10,
+       "cost": 0.41,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.31,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.25,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.312,
+     "fresh": 14,
+     "cr": 39298,
+     "cw": 31048,
+     "out": 4053,
+     "peak": 3171
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 13,
+       "cost": 0.35,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 13,
+       "cost": 0.33,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 11,
+       "cost": 0.29,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 13,
+     "cost_med": 0.332,
+     "fresh": 24,
+     "cr": 385116,
+     "cw": 8086,
+     "out": 3329,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 6,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 5,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 6,
+     "cost_med": 0.011,
+     "fresh": 4356,
+     "cr": 15190,
+     "cw": 1408,
+     "out": 1473,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "openssl-selfsigned-cert",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.33,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.3,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.29,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.301,
+     "fresh": 14,
+     "cr": 39298,
+     "cw": 28016,
+     "out": 4452,
+     "peak": 3069
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 9,
+       "cost": 0.31,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.25,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.26,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.264,
+     "fresh": 14,
+     "cr": 215452,
+     "cw": 7699,
+     "out": 4308,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 6,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.02,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 5,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 6,
+     "cost_med": 0.022,
+     "fresh": 12567,
+     "cr": 14450,
+     "cw": 569,
+     "out": 2525,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "polyglot-c-py",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": false,
+       "steps": 40,
+       "cost": 2.51,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 30,
+       "cost": 1.77,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 36,
+       "cost": 2.89,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 1,
+     "n": 3,
+     "steps_med": 36,
+     "cost_med": 2.514,
+     "fresh": 72,
+     "cr": 202104,
+     "cw": 279623,
+     "out": 25116,
+     "peak": 8624
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": false,
+       "steps": 22,
+       "cost": 0.87,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 16,
+       "cost": 0.78,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 23,
+       "cost": 1.18,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 0,
+     "n": 3,
+     "steps_med": 22,
+     "cost_med": 0.867,
+     "fresh": 44,
+     "cr": 855465,
+     "cw": 22484,
+     "out": 13655,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": false,
+       "steps": 8,
+       "cost": 0.04,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 9,
+       "cost": 0.05,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": false,
+       "steps": 14,
+       "cost": 0.07,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 0,
+     "n": 3,
+     "steps_med": 9,
+     "cost_med": 0.051,
+     "fresh": 15353,
+     "cr": 19934,
+     "cw": 239,
+     "out": 10531,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "prove-plus-comm",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.17,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.14,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 6,
+       "cost": 0.12,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.137,
+     "fresh": 14,
+     "cr": 33684,
+     "cw": 10486,
+     "out": 1791,
+     "peak": 1152
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.18,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 8,
+       "cost": 0.15,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 7,
+       "cost": 0.18,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 7,
+     "cost_med": 0.179,
+     "fresh": 12,
+     "cr": 178922,
+     "cw": 7474,
+     "out": 1851,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 5,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 4,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 4,
+       "cost": 0.01,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 4,
+     "cost_med": 0.006,
+     "fresh": 2129,
+     "cr": 9232,
+     "cw": 2314,
+     "out": 737,
+     "peak": 0
+    }
+   }
+  },
+  {
+   "task": "sqlite-with-gcov",
+   "agents": {
+    "viewport": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 18,
+       "cost": 1.11,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 18,
+       "cost": 0.98,
+       "outcome": "done",
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 21,
+       "cost": 1.21,
+       "outcome": "done",
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 18,
+     "cost_med": 1.11,
+     "fresh": 36,
+     "cr": 101052,
+     "cw": 144341,
+     "out": 6259,
+     "peak": 6636
+    },
+    "claude-code": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 32,
+       "cost": 1.12,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 31,
+       "cost": 0.76,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 27,
+       "cost": 1.06,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 31,
+     "cost_med": 1.064,
+     "fresh": 46,
+     "cr": 1018121,
+     "cw": 29792,
+     "out": 13070,
+     "peak": 0
+    },
+    "pi": {
+     "runs": [
+      {
+       "passed": true,
+       "steps": 14,
+       "cost": 0.04,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 19,
+       "cost": 0.05,
+       "outcome": null,
+       "exception": null
+      },
+      {
+       "passed": true,
+       "steps": 21,
+       "cost": 0.07,
+       "outcome": null,
+       "exception": null
+      }
+     ],
+     "passes": 3,
+     "n": 3,
+     "steps_med": 19,
+     "cost_med": 0.054,
+     "fresh": 40644,
+     "cr": 78401,
+     "cw": 8280,
+     "out": 3463,
+     "peak": 0
+    }
+   }
+  }
+ ],
+ "totals": {
+  "viewport": {
+   "passed": 28,
+   "n": 30,
+   "steps": 532,
+   "fresh": 1064,
+   "cr": 2943435,
+   "cw": 6279467,
+   "out": 447599,
+   "cost": 51.91
+  },
+  "claude-code": {
+   "passed": 24,
+   "n": 30,
+   "steps": 418,
+   "fresh": 768,
+   "cr": 15569921,
+   "cw": 498579,
+   "out": 287588,
+   "cost": 18.09
+  },
+  "pi": {
+   "passed": 24,
+   "n": 30,
+   "steps": 252,
+   "fresh": 483630,
+   "cr": 711093,
+   "cw": 72238,
+   "out": 110285,
+   "cost": 0.86
+  }
+ },
+ "tools": {
+  "sh": 506,
+  "task_update": 101,
+  "task_add": 84,
+  "write": 47,
+  "done": 30,
+  "read": 25,
+  "edit": 24,
+  "journal_find": 3
+ },
+ "calls_per_step": 1.54,
+ "flips": [
+  "chess-best-move",
+  "kv-store-grpc",
+  "polyglot-c-py"
+ ],
+ "trials": 90,
+ "jobs": [
+  "0810-122409-viewport",
+  "0810-122409-claude-code",
+  "0810-122409-pi",
+  "0810-130345-viewport",
+  "0810-130345-claude-code",
+  "0810-130345-pi",
+  "0810-135910-viewport",
+  "0810-135910-claude-code",
+  "0810-135910-pi"
+ ]
+}

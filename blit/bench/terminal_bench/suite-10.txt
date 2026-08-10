@@ -1,0 +1,27 @@
+# Ten tasks for the three-way comparison, run whole three times, pass@1 each.
+#
+# Chosen so the set can show a difference rather than just a number:
+#
+#   four that discriminated before — viewport's step count or verdict differed
+#   from the other two harnesses (chess, cobol, kv-store, polyglot)
+#
+#   four that every harness passes cheaply — a floor, so a regression is visible
+#   (fix-git, prove-plus-comm, openssl-selfsigned-cert, multi-source-data-merger)
+#
+#   two mid-weight, broader in kind (nginx-request-logging, sqlite-with-gcov)
+#
+# All ten already have measured data for all three harnesses, all grade cleanly,
+# and none is content-filtered or unfinishable under emulation. Fixed on purpose.
+
+chess-best-move
+cobol-modernization
+kv-store-grpc
+polyglot-c-py
+
+fix-git
+prove-plus-comm
+openssl-selfsigned-cert
+multi-source-data-merger
+
+nginx-request-logging
+sqlite-with-gcov
