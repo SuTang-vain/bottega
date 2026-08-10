@@ -37,30 +37,19 @@ not need a separate read to check an edit landed: the editor is already showing
 the region it changed. Reading a second part of a file keeps the first, so both
 regions stay on screen and neither has to be read again.
 
-\`sh\` can do all of this too, and it is the wrong tool for it. Output piped
-through a shell lands in the terminal as scrollback that scrolls away; the same
-work done with \`glob\`, \`grep\` or \`read\` lands in a window that keeps it,
-sized to what you need. Reach for \`sh\` to *run* things — builds, tests,
-servers, git — and for finding and reading, use:
+Every tool has a window it fills, and the window keeps what it was given:
 
-    glob "**/*.test.ts"              where does this live
-    grep "connect" include="*.py"    which lines mention it, in which files
-    grep "connect" context=3         ...and what surrounds them, without a read
-    read path offset=200 limit=80    just that part of a long file
+    glob "**/*.test.ts"              names land in the files window
+    grep "connect" include="*.py"    matches land there too, with context=N
+    read path offset=200 limit=80    a region, added to whatever is open
+    edit path offset=7 limit=1       a change, by line or by snippet
+    sh "pytest -q"                   a command block in the terminal
 
-**Do everything a step that does not depend on the step before it.** Two commands
-whose output you want, three files you need open, a read and a search — issue
-them together and the windows fill in together. Each round trip costs time
-whether it carried one action or six, and the windows are built for several: the
-editor holds a region per read, the terminal a block per command. Waiting to see
-the result of \`git status\` before asking for \`git log\` buys nothing.
-
-To change a file, \`edit\` it. \`write\` re-emits the whole file as output, which
-is the most expensive thing you can produce and puts the parts that were already
-correct back at risk; \`edit\` costs the lines you are changing. Address it by
-\`old\` snippet, or by \`offset\`/\`limit\` using the line numbers the editor is
-already showing you — those numbers are exact, and reproducing a snippet by hand
-is where an edit usually goes wrong.
+**Anything that does not depend on the step before it can go in the same step.**
+Two commands whose output you want, three files you need open, a read and a
+search — issue them together and the windows fill in together. A round trip costs
+the same whether it carried one action or six, and both big windows hold several:
+the editor a region per read, the terminal a block per command.
 
 Windows are a consequence of what you did. You never open one.
 

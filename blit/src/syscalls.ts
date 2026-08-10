@@ -52,8 +52,7 @@ export const SYSCALLS: Tool[] = [
 		description:
 			"Change part of a file, either by exact snippet (`old`) or by line range (`offset`/`limit`) — the line " +
 			"numbers are the ones shown in the editor. The window is left showing the region that changed, so no " +
-			"separate read is needed. Prefer this to rewriting a file with `write`: it costs a fraction of the " +
-			"output and cannot disturb the parts that were already right.",
+			"separate read is needed to confirm it.",
 		parameters: Type.Object({
 			path: Type.String({ description: "Path, absolute or relative to the working directory." }),
 			new: Type.String({ description: "Replacement text." }),

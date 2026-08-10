@@ -316,11 +316,29 @@ export function showFile(win: WindowState, path: string, offset?: number, limit?
 }
 
 /** Write a file and show it. Creating and overwriting are the same operation. */
+/**
+ * Write a file and show it. Creating and overwriting are the same operation.
+ *
+ * Overwriting reports what moved, not just how long the result is. An agent that
+ * rewrites a file — which is a reasonable thing to do, and the thing models do
+ * most — otherwise has no way to know whether it changed three lines or
+ * accidentally dropped thirty, short of reading the file back. Naming the delta
+ * is the same courtesy an editor's gutter pays a person.
+ */
 export function writeFile(win: WindowState, path: string, content: string): string {
+	const existed = existsSync(path);
+	const before = existed ? readFileSync(path, "utf8").split("\n") : [];
 	mkdirSync(dirname(path), { recursive: true });
 	writeFileSync(path, content);
 	showFile(win, path);
-	return `wrote ${basename(path)}, ${content.split("\n").length} lines`;
+	const after = content.split("\n");
+	if (!existed) return `created ${basename(path)}, ${after.length} lines`;
+	const kept = new Set(before);
+	const added = after.filter((line) => !kept.has(line)).length;
+	const present = new Set(after);
+	const removed = before.filter((line) => !present.has(line)).length;
+	const delta = added || removed ? ` (+${added} −${removed})` : " (unchanged)";
+	return `wrote ${basename(path)}, ${after.length} lines${delta}`;
 }
 
 /**

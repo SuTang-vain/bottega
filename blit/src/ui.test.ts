@@ -201,6 +201,19 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.match(scoped, /1 file/);
 	});
 
+	test("overwriting a file says what moved, not just how long the result is", async () => {
+		const { ws, ctx } = await fixture();
+		const created = await act(ws, ctx, "write", { path: "new.py", content: "a\nb\n" });
+		assert.match(created, /created new\.py, 3 lines/);
+
+		const body = FILES["data.py"] as string;
+		const changed = await act(ws, ctx, "write", { path: "data.py", content: body.replace("q + p", "q * p") });
+		assert.match(changed, /\(\+1 −1\)/, "a one-line change should report as one line moved");
+
+		const same = await act(ws, ctx, "write", { path: "data.py", content: body.replace("q + p", "q * p") });
+		assert.match(same, /unchanged/, "rewriting identical content should say so");
+	});
+
 	test("edit can address lines instead of exact text", async () => {
 		const { ws, ctx, workdir } = await fixture();
 		// The line numbers are what the editor shows; the exact bytes are what the
