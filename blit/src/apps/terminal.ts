@@ -15,6 +15,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { lineCost } from "../render.ts";
 import { push, type WindowState } from "../workspace.ts";
 import { stateString, type AppDef } from "./index.ts";
 
@@ -82,6 +83,24 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 	});
 }
 
+interface Run {
+	command: string;
+	output: string[];
+	code: number;
+}
+
+function runs(win: WindowState): Run[] {
+	const value = win.state.runs;
+	if (!Array.isArray(value)) {
+		win.state.runs = [];
+		return win.state.runs as Run[];
+	}
+	return value as Run[];
+}
+
+/** Keep this many commands' text; older ones survive only as their summary line. */
+const KEEP_RUNS = 40;
+
 /** Run a command in this terminal, appending to its scrollback. */
 export async function runCommand(win: WindowState, command: string, seconds = DEFAULT_TIMEOUT): Promise<string> {
 	const cwd = stateString(win, "cwd", process.cwd());
@@ -89,6 +108,16 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 	const result = await runBash(command, cwd, seconds);
 	if (result.output) push(win, result.output);
 	if (result.code !== 0) push(win, `[exit ${result.code}]`);
+
+	// Kept as commands, not just as text. A terminal that only knows its bytes can
+	// offer the model the last N of them; one that knows where each command began
+	// can show the recent ones whole and fold the rest to a line — which is how a
+	// person reads a terminal, scanning the commands and opening the one that
+	// matters. This is the editor's regions applied to the other big window.
+	const list = runs(win);
+	list.push({ command, output: result.output ? result.output.split("\n") : [], code: result.code });
+	if (list.length > KEEP_RUNS) list.splice(0, list.length - KEEP_RUNS);
+
 	win.state.cwd = result.cwd;
 	win.title = tilde(result.cwd);
 	win.scroll = 0;
@@ -110,6 +139,46 @@ export const terminal: AppDef = {
 	},
 
 	status(win) {
-		return tilde(stateString(win, "cwd"));
+		const n = runs(win).length;
+		// The title already carries the directory; this says how much history the
+		// window is holding, which is the part the agent cannot otherwise see.
+		return n ? `${n} command(s)` : tilde(stateString(win, "cwd"));
+	},
+
+	/**
+	 * The recent commands in full, the older ones as one line each.
+	 *
+	 * A byte-tail spends its budget on whatever happened to be last, which after a
+	 * build is a thousand lines of compiler chatter and after a `ls` is nothing.
+	 * Spending it per *command* keeps what the agent is working on whole and still
+	 * says what came before — `$ pytest -q → exit 1, 340 lines` is enough to
+	 * remember having run it, and enough to decide to scroll back for it.
+	 */
+	body(win) {
+		const list = runs(win);
+		if (!list.length) return win.lines.slice(-40);
+
+		const budget = Math.max(60, win.budget - 8);
+		const rendered: string[][] = [];
+		let spent = 0;
+		// Newest first while deciding what fits; printed oldest first, because that
+		// is the order things happened in and the order the model reads.
+		for (let i = list.length - 1; i >= 0; i -= 1) {
+			const run = list[i] as Run;
+			const head = `$ ${run.command}`;
+			const tail = run.code === 0 ? "" : `[exit ${run.code}]`;
+			const full = [head, ...run.output, ...(tail ? [tail] : [])];
+			const fullCost = full.reduce((sum, line) => sum + lineCost(line), 0);
+			const summary = `${head}  → exit ${run.code}, ${run.output.length} line(s)`;
+			const summaryCost = lineCost(summary);
+			if (spent + fullCost <= budget) {
+				rendered.unshift(full);
+				spent += fullCost;
+			} else if (spent + summaryCost <= budget) {
+				rendered.unshift([summary]);
+				spent += summaryCost;
+			} else break;
+		}
+		return rendered.flatMap((block, i) => (i ? ["", ...block] : block));
 	},
 };

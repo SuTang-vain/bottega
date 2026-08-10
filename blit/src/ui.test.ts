@@ -482,6 +482,25 @@ describe("window controls", () => {
 		assert.ok(big > small + 2000, `raising the budget should show more: ${small} -> ${big}`);
 	});
 
+	test("the terminal folds old commands to a line instead of dropping them", async () => {
+		const { ws, ctx } = await fixture();
+		const terminal = () => {
+			const win = ws.windows.find((w) => w.app === "terminal");
+			assert.ok(win);
+			return win;
+		};
+		// One noisy command, then a small one. The noisy output cannot fit whole.
+		await act(ws, ctx, "sh", { command: "seq 1 400" });
+		await act(ws, ctx, "sh", { command: "echo LATEST" });
+		await act(ws, ctx, "resize", { window: terminal().id, tokens: 120 });
+
+		const block_ = block(renderWorkspace(ws), terminal().id);
+		assert.match(block_, /LATEST/, "the newest command must be shown whole");
+		// The older one survives as a summary: still there, no longer expensive.
+		assert.match(block_, /\$ seq 1 400\s+→ exit 0, \d+ line\(s\)/, "the older command was dropped, not folded");
+		assert.doesNotMatch(block_, /^ *200$/m, "the folded command's output should not still be rendered");
+	});
+
 	test("the terminal paints behind the editor, however recently each changed", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py" });
