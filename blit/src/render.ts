@@ -269,7 +269,7 @@ export function stall(ws: Workspace): { repeats: number; label: string } {
 	const counts = new Map<string, { n: number; tool: string; args: string }>();
 	let best = { n: 0, tool: "", args: "" };
 	for (const entry of recent) {
-		const key = `${entry.tool} ${entry.args} ${entry.note}`;
+		const key = JSON.stringify([entry.tool, entry.args, entry.note]);
 		const seen = counts.get(key) ?? { n: 0, tool: entry.tool, args: entry.args };
 		seen.n += 1;
 		counts.set(key, seen);

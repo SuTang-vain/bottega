@@ -1,7 +1,5 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-viewport,caffe-cifar-10,caffe-cifar-10__Np84kmS,fail,reward=0.0,AgentTimeoutError,,,None,None,None,None,
-viewport,configure-git-webserver,configure-git-webserver__j3pCZGh,fail,reward=0.0,,done,22,225059,6167,102212,0.97301975,5366
-viewport,nginx-request-logging,nginx-request-logging__4sopUr2,pass,reward=1.0,,done,11,90507,4419,51106,0.38225675000000003,3363
-viewport,pytorch-model-recovery,pytorch-model-recovery__Afo6BKH,fail,,NonZeroAgentExitCodeError,,,None,None,None,None,
-viewport,raman-fitting,raman-fitting__GqqH3yk,fail,reward=0.0,,done,25,305607,17280,116150,1.67411875,7492
-viewport,vulnerable-secret,vulnerable-secret__h4Qr64Y,fail,reward=0.0,,inference_error: inference error: Provider finish_reason: content_filter,0,0,0,0,0.0,0
+viewport,chess-best-move,chess-best-move__QWBH5Ti,pass,reward=1.0,,done,18,233257,5981,83628,1.12647525,10839
+viewport,constraints-scheduling,constraints-scheduling__8p3rxzJ,pass,reward=1.0,,done,8,80495,4508,37168,0.40205775,3677
+viewport,multi-source-data-merger,multi-source-data-merger__8iGcHkh,pass,reward=1.0,,done,8,73717,4739,37168,0.36547025,4262
+viewport,sqlite-with-gcov,sqlite-with-gcov__98fSqtt,pass,reward=1.0,,done,27,326754,6517,125442,1.4837785000000001,6807
