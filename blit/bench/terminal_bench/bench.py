@@ -50,6 +50,37 @@ AGENTS: dict[str, str] = {
     "pi": "pi",
 }
 
+# Everything is pointed at OpenRouter so the weights, the provider and the rate
+# limits are shared and the only thing left to differ is the scaffold. `--model`
+# is given as OpenRouter names it (`anthropic/claude-opus-5`); the agents
+# disagree about how to be told, so each is told in its own dialect.
+OPENROUTER_BASE = "https://openrouter.ai/api"
+
+
+def agent_model(label: str, model: str) -> str:
+    """`--model` in the spelling this agent's adapter parses."""
+    # These split a leading `provider/` off to pick an API key and a client.
+    if label in ("viewport", "pi"):
+        return f"openrouter/{model}"
+    # Claude Code and Codex reach OpenRouter by base URL instead, and want the
+    # model name exactly as the endpoint knows it.
+    return model
+
+
+def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
+    """Per-agent environment, so each finds OpenRouter its own way."""
+    key = keys.get("OPENROUTER_API_KEY")
+    if not key:
+        return {}
+    if label == "claude-code":
+        # The base URL must stop at `/api`: the CLI appends `/v1/messages`
+        # itself, and `/api/v1` becomes `/api/v1/v1/…`, a 404 HTML page that is
+        # reported as "the selected model may not exist".
+        return {"ANTHROPIC_BASE_URL": OPENROUTER_BASE, "ANTHROPIC_API_KEY": key}
+    if label == "codex":
+        return {"OPENAI_BASE_URL": f"{OPENROUTER_BASE}/v1", "OPENAI_API_KEY": key}
+    return {}
+
 # Leave the OS and everything else a working machine is doing some room. Every
 # trial is a container sized by its task's declared memory, and overcommitting is
 # how a night of runs turns into `unknown_agent_error` and grader timeouts.
@@ -260,7 +291,7 @@ def run_agent(
         "harbor", "run",
         "--dataset", DATASET,
         "--agent", AGENTS[label],
-        "--model", model,
+        "--model", agent_model(label, model),
         "--n-attempts", str(trials),
         "--n-concurrent", str(concurrency),
         "--jobs-dir", str(jobs_dir),
@@ -269,7 +300,7 @@ def run_agent(
     for task in tasks:
         cmd += ["--include-task-name", task]
 
-    env = {**os.environ, **keys, "PYTHONPATH": str(HERE)}
+    env = {**os.environ, **keys, **agent_env(label, keys), "PYTHONPATH": str(HERE)}
     started = datetime.now()
     proc = subprocess.run(cmd, cwd=HERE, env=env, capture_output=True, text=True)
     out.wall_s = int((datetime.now() - started).total_seconds())
@@ -408,8 +439,8 @@ def main() -> None:
     ap.add_argument("--agents", default="viewport,claude-code",
                     help="comma-separated subset of: " + ", ".join(AGENTS))
     ap.add_argument("--trials", type=int, default=1, help="attempts per task")
-    ap.add_argument("--model", default="openrouter/anthropic/claude-opus-5",
-                    help="provider/model, identical for every harness")
+    ap.add_argument("--model", default="anthropic/claude-opus-5",
+                    help="the model as OpenRouter names it, identical for every harness")
     ap.add_argument("--concurrency", type=int, default=0,
                     help="trials in flight per agent (0 = derive from declared task memory)")
     ap.add_argument("--sequential", action="store_true", help="run agents one at a time")
