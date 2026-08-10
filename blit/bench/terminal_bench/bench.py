@@ -43,11 +43,16 @@ TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
 
 # Each harness, in the order the report lists them. viewport is ours, by import
 # path; the rest are Harbor's own, so the only variable is the harness.
+# All by import path, including the two that Harbor ships: the stock adapters
+# install themselves over the network inside every trial's container, which on
+# these emulated images costs minutes to tens of minutes each time and is thrown
+# away with the container. `offline_agents` subclasses them to upload a cached
+# artifact instead, exactly as viewport's adapter does, and changes nothing else.
 AGENTS: dict[str, str] = {
     "viewport": "viewport_agent:ViewportAgent",
-    "claude-code": "claude-code",
+    "claude-code": "offline_agents:ClaudeCodeOffline",
+    "pi": "offline_agents:PiOffline",
     "codex": "codex",
-    "pi": "pi",
 }
 
 # Everything is pointed at OpenRouter so the weights, the provider and the rate

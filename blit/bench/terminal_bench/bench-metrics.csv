@@ -1,2 +1,2 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-viewport,fix-git,fix-git__rtfhivJ,pass,reward=1.0,,done,9,74963,2201,36568,0.31325525000000004,3461
+pi,fix-git,fix-git__WBoMHxb,pass,reward=1.0,,,,36251,2067,26142,0.01873755,

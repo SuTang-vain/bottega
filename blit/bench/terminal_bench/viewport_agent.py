@@ -123,7 +123,12 @@ class ViewportAgent(BaseInstalledAgent):
     def __init__(
         self,
         *args,
-        steps: int = 60,
+        # Not a budget — a backstop against a runaway process. What actually ends
+        # a run is the agent calling `done`, the stall guard catching a repeat, or
+        # Harbor's own `agent.timeout_sec`. A low cap here adds nothing except a
+        # way to truncate a task that was going to finish, and `steps_exhausted`
+        # reads exactly like an incapable harness. cobol-modernization needed 49.
+        steps: int = 1000,
         screen: int | None = None,
         context_window: int | None = None,
         **kwargs,

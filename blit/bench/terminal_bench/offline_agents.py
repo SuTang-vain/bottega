@@ -1,0 +1,87 @@
+"""Harbor's built-in agents, installed offline.
+
+Harbor gives every trial a fresh container and destroys it afterwards, so
+whatever an agent installs is installed *again* on the next trial. That is fine
+when the install is a file copy and ruinous when it is a network install running
+under emulation, which is what the built-in agents do:
+
+    pi           `nvm` fetches node, then `npm install -g` the agent   4.5–8 min
+    claude-code  downloads a linux-x64 binary and runs its installer   17–24 min
+                                                                       (timed out)
+
+viewport's own adapter takes 9–17 seconds for the same job, because it uploads a
+tarball and unpacks it. There is nothing special about viewport in that — it is
+just the only one written for a machine where the containers are emulated. So
+these subclasses replace `install()` with the same trick, and change nothing
+else: same class, same flags, same command line, same everything Harbor measures.
+
+The artifacts are fetched once by `fetch-agents.sh` into `.cache/`:
+
+    claude-linux-x64          the released binary, straight from downloads.claude.ai
+    node-pi-linux-x64.tar.gz  node with `pi` installed into it, built in a container
+
+Without this, a three-harness comparison spends more wall time installing agents
+than running them, and claude-code cannot be measured here at all.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import override
+
+from harbor.agents.installed.claude_code import ClaudeCode
+from harbor.agents.installed.pi import Pi
+from harbor.environments.base import BaseEnvironment
+
+CACHE = Path(__file__).resolve().parent / ".cache"
+CLAUDE_BINARY = CACHE / "claude-linux-x64"
+PI_BUNDLE = CACHE / "node-pi-linux-x64.tar.gz"
+
+HINT = "run bench/terminal_bench/fetch-agents.sh first"
+
+
+class ClaudeCodeOffline(ClaudeCode):
+    """Claude Code, installed by uploading the released binary."""
+
+    @override
+    async def install(self, environment: BaseEnvironment) -> None:
+        if not CLAUDE_BINARY.exists():
+            raise FileNotFoundError(f"{CLAUDE_BINARY} missing — {HINT}")
+        await environment.upload_file(CLAUDE_BINARY, "/usr/local/bin/claude")
+        # The bootstrap script the stock install runs also puts the binary on
+        # PATH under ~/.local/bin and appends to .bashrc; /usr/local/bin is
+        # already on PATH for every shell, so the link is all that is needed.
+        await self.exec_as_root(
+            environment,
+            command="chmod 755 /usr/local/bin/claude && claude --version",
+        )
+
+
+class PiOffline(Pi):
+    """pi, installed by unpacking a node that already contains it."""
+
+    @override
+    async def install(self, environment: BaseEnvironment) -> None:
+        if not PI_BUNDLE.exists():
+            raise FileNotFoundError(f"{PI_BUNDLE} missing — {HINT}")
+        await self.exec_as_root(environment, command="mkdir -p /opt/pi-dist /opt/node")
+        await environment.upload_file(PI_BUNDLE, "/opt/pi-dist/node-pi.tar.gz")
+        await self.exec_as_root(
+            environment,
+            command=(
+                "set -eu; "
+                "tar -xzf /opt/pi-dist/node-pi.tar.gz -C /opt --strip-components=0; "
+                "ln -sf /opt/node/bin/node /usr/local/bin/node; "
+                "ln -sf /opt/node/bin/npm /usr/local/bin/npm; "
+                "ln -sf /opt/node/bin/pi /usr/local/bin/pi; "
+                "pi --version"
+            ),
+        )
+        # The stock adapter sources ~/.nvm/nvm.sh before every command, since that
+        # is where its own install puts node. Ours is on PATH already, so give
+        # that line something harmless to source rather than override every
+        # command builder in the class.
+        await self.exec_as_agent(
+            environment,
+            command='mkdir -p ~/.nvm && printf "%s\\n" "# node is on PATH already" > ~/.nvm/nvm.sh',
+        )
