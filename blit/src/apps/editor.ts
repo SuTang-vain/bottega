@@ -330,19 +330,84 @@ export function writeFile(win: WindowState, path: string, content: string): stri
  * earning its keep: the OS knows where the edit landed, so the agent does not
  * spend a step navigating there to confirm it.
  */
+/** The line the replacement landed on, and how the window should show it. */
+function afterEdit(win: WindowState, path: string, line: number, replacement: string): void {
+	const span = replacement.split("\n").length + AROUND * 2;
+	showFile(win, path, Math.max(1, line - AROUND), span);
+}
+
+/**
+ * Replace lines `offset`..`offset+limit-1` with `replacement`.
+ *
+ * The counterpart of `read offset/limit`, and for the same reason. An edit
+ * matched by exact text asks the agent to reproduce, character for character,
+ * something it is only *looking at* — while the line numbers beside it are
+ * unambiguous and already on screen. Getting the snippet slightly wrong throws,
+ * and a throw pushes the agent back to rewriting the whole file, which costs an
+ * order of magnitude more output and risks the parts that were already right.
+ * Across the suite that is exactly what happened: 122 whole-file writes against
+ * 23 edits, one 27-line file rewritten 52 times.
+ */
+export function replaceLines(
+	win: WindowState,
+	path: string,
+	offset: number,
+	limit: number,
+	replacement: string,
+): string {
+	if (!existsSync(path)) throw new Error(`not a file: ${path}`);
+	const lines = readFileSync(path, "utf8").split("\n");
+	const from = Math.max(0, offset - 1);
+	if (from >= lines.length) {
+		throw new Error(`${basename(path)} has ${lines.length} lines; there is no line ${offset}`);
+	}
+	const count = Math.max(0, Math.min(limit, lines.length - from));
+	const next = [...lines.slice(0, from), ...replacement.split("\n"), ...lines.slice(from + count)];
+	writeFileSync(path, next.join("\n"));
+	afterEdit(win, path, offset, replacement);
+	const added = replacement.split("\n").length;
+	return `replaced ${count} line(s) at ${offset} with ${added} in ${basename(path)}`;
+}
+
 export function applyEdit(win: WindowState, path: string, old: string, replacement: string, all: boolean): string {
 	if (!existsSync(path)) throw new Error(`not a file: ${path}`);
 	const body = readFileSync(path, "utf8");
 	const count = old ? body.split(old).length - 1 : 0;
-	if (count === 0) throw new Error(`that text is not in ${basename(path)}`);
+	if (count === 0) {
+		// A miss used to say only that the text was absent, and the cheapest way
+		// out of that is to rewrite the file. Point at the closest thing actually
+		// there, with its line number, so the next move is a corrected edit.
+		throw new Error(`that text is not in ${basename(path)}${nearestHint(body, old)}`);
+	}
 	if (count > 1 && !all) throw new Error(`that text occurs ${count} times in ${basename(path)}; add context or set all`);
 
 	const next = all ? body.split(old).join(replacement) : body.replace(old, replacement);
 	writeFileSync(path, next);
 	const line = body.slice(0, body.indexOf(old)).split("\n").length;
-	const span = replacement.split("\n").length + AROUND * 2;
-	showFile(win, path, Math.max(1, line - AROUND), span);
+	afterEdit(win, path, line, replacement);
 	return `edited ${basename(path)} at line ${line}${all && count > 1 ? ` and ${count - 1} more` : ""}`;
+}
+
+/** The line in `body` most like `wanted`, named so a failed edit can be fixed. */
+function nearestHint(body: string, wanted: string): string {
+	const target = wanted.trim().split("\n")[0]?.trim() ?? "";
+	if (target.length < 3) return "";
+	const lines = body.split("\n");
+	let best = { score: 0, at: -1 };
+	for (let i = 0; i < lines.length; i += 1) {
+		const line = (lines[i] ?? "").trim();
+		if (!line) continue;
+		// Longest shared run of characters from the start, either direction —
+		// cheap, and enough to find "the line you meant" for a whitespace or
+		// one-token difference.
+		let shared = 0;
+		while (shared < line.length && shared < target.length && line[shared] === target[shared]) shared += 1;
+		const score = shared / Math.max(line.length, target.length);
+		if (score > best.score) best = { score, at: i };
+	}
+	if (best.score < 0.5 || best.at < 0) return "";
+	const shown = (lines[best.at] ?? "").trim().slice(0, 90);
+	return `. Line ${best.at + 1} is the closest: ${JSON.stringify(shown)} — edit by line with offset/limit if that is the one`;
 }
 
 export const editor: AppDef = {

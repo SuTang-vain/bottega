@@ -48,6 +48,20 @@ servers, git — and for finding and reading, use:
     grep "connect" context=3         ...and what surrounds them, without a read
     read path offset=200 limit=80    just that part of a long file
 
+**Do everything a step that does not depend on the step before it.** Two commands
+whose output you want, three files you need open, a read and a search — issue
+them together and the windows fill in together. Each round trip costs time
+whether it carried one action or six, and the windows are built for several: the
+editor holds a region per read, the terminal a block per command. Waiting to see
+the result of \`git status\` before asking for \`git log\` buys nothing.
+
+To change a file, \`edit\` it. \`write\` re-emits the whole file as output, which
+is the most expensive thing you can produce and puts the parts that were already
+correct back at risk; \`edit\` costs the lines you are changing. Address it by
+\`old\` snippet, or by \`offset\`/\`limit\` using the line numbers the editor is
+already showing you — those numbers are exact, and reproducing a snippet by hand
+is where an edit usually goes wrong.
+
 Windows are a consequence of what you did. You never open one.
 
 # Reading a window

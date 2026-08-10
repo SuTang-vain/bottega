@@ -201,6 +201,38 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.match(scoped, /1 file/);
 	});
 
+	test("edit can address lines instead of exact text", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		// The line numbers are what the editor shows; the exact bytes are what the
+		// agent would have to reproduce. Addressing by line is the cheaper contract.
+		await act(ws, ctx, "edit", { path: "data.py", offset: 7, limit: 1, new: "    return q * p" });
+
+		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \* p/);
+		assert.doesNotMatch(readFileSync(join(workdir, "data.py"), "utf8"), /return q \+ p/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \* p/);
+	});
+
+	test("a replacement can be longer or shorter than what it replaces", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		const note = await act(ws, ctx, "edit", { path: "data.py", offset: 1, limit: 4, new: "ITEMS = []" });
+		const body = readFileSync(join(workdir, "data.py"), "utf8").split("\n");
+
+		assert.equal(body[0], "ITEMS = []");
+		assert.equal(body[1], "", "the line after the replaced range must survive");
+		assert.match(body[2] ?? "", /def line_total/);
+		assert.match(note, /replaced 4 line\(s\) at 1 with 1/);
+	});
+
+	test("a missed snippet names the closest line, rather than sending the agent back to write", async () => {
+		const { ws, ctx } = await fixture();
+		// A near miss — the real line has spaces around the `+`.
+		const note = await act(ws, ctx, "edit", { path: "data.py", old: "return q+p", new: "return q * p" });
+
+		assert.match(note, /not in data\.py/);
+		assert.match(note, /Line 7 is the closest/, "the near miss was not pointed at");
+		assert.match(note, /return q \+ p/, "the actual text was not quoted back");
+	});
+
 	test("ls shows a directory", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "ls");
