@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
+import { onSay } from "./apps/chat.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
@@ -294,6 +295,23 @@ describe("tasks", () => {
 });
 
 describe("chat", () => {
+	test("done delivers its summary, so finishing costs one step and not two", async () => {
+		const { ws, ctx } = await fixture();
+		const heard: string[] = [];
+		onSay((text) => heard.push(text));
+
+		const result = await applyAction(
+			ws,
+			{ type: "toolCall", id: "t", name: "done", arguments: { summary: "renamed the column and reran the tests" } },
+			ctx,
+		);
+
+		assert.ok(result.finished, "done must end the turn");
+		assert.deepEqual(heard, ["renamed the column and reran the tests"], "the user never heard the summary");
+		// And it is in the chat window, where the next screen shows it.
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "chat")), /renamed the column/);
+	});
+
 	test("chat_say reaches the window the user reads and the one the agent reads", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "chat_say", { text: "the total was wrong" });

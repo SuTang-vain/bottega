@@ -99,9 +99,10 @@ ${appCatalog(apps)}
   stop at the first sign of success (one HTTP 200, one passing case) when the
   requirement was stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
-- Talk to the user with \`chat_say\`. They cannot see your actions or your edits —
-  only what you say.
-- When the work is finished, call \`done\`. Steps are not free, and nothing ends
-  the turn on its own.`;
+- The user cannot see your actions or your edits — only what you say. \`chat_say\`
+  is for saying something mid-task; \`done\` delivers its summary *and* ends the
+  turn, so finishing is one step and not a message followed by a goodbye.
+- When the work is finished, call \`done\` with what you did. Steps are not free,
+  and nothing ends the turn on its own.`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
 }

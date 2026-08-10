@@ -14,6 +14,7 @@
 
 import { Type, type Tool, type ToolCall } from "@earendil-works/pi-ai";
 import { enabledApps, getApp, type AppCtx, type RunCtx } from "./apps/index.ts";
+import { sayToUser } from "./apps/chat.ts";
 import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
@@ -78,9 +79,11 @@ export function wmTools(): Tool[] {
 		{
 			name: "done",
 			description:
-				"Yield the turn back to the user. Say what you need to say with `chat_say` first — `done` is not a " +
-				"message, it just ends your turn.",
-			parameters: Type.Object({ summary: Type.String({ description: "One line: what you did or what you need." }) }),
+				"End your turn and hand `summary` to the user — it is delivered as your message, so there is no " +
+				"need to `chat_say` the same thing first. Use `chat_say` only to say something mid-task.",
+			parameters: Type.Object({
+				summary: Type.String({ description: "What you did, or what you need. This is what the user reads." }),
+			}),
 		},
 	];
 }
@@ -291,7 +294,20 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				return { note: `screen budget is ~${tokens} tokens (${ws.onScreen().length} window(s) fit)` };
 			}
 			case "done": {
-				return { note: `done: ${stringArg(args, "summary") ?? ""}`, finished: true };
+				// The summary *is* the message. Requiring `chat_say` first cost a whole
+				// step at the end of most runs — the agent said its piece in one turn
+				// and ended the turn in the next, because ending and speaking were two
+				// tools. Nobody says goodbye and then separately hangs up.
+				const summary = (stringArg(args, "summary") ?? "").trim();
+				if (summary) {
+					const chat = ws.windows.find((win) => win.app === "chat");
+					if (chat) {
+						push(chat, `agent: ${summary}`);
+						chat.scroll = 0;
+						sayToUser(summary);
+					}
+				}
+				return { note: `done: ${summary}`, finished: true };
 			}
 			default:
 				return { note: `unknown action '${call.name}'` };
