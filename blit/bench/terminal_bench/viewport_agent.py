@@ -240,6 +240,45 @@ class ViewportAgent(BaseInstalledAgent):
             env=env,
         )
 
+    def _result_from_trajectory(self) -> dict | None:
+        """Rebuild the run summary by adding up the per-step trace.
+
+        Same shape as `viewport-result.json`, so the caller cannot tell which
+        source it got. `outcome` says `killed`, because a trajectory that exists
+        without a summary is precisely a run that did not reach its own ending.
+        """
+        trace = self.logs_dir / TRACE_DIR / "trace.jsonl"
+        if not trace.exists():
+            return None
+        steps = 0
+        totals = dict.fromkeys(("in", "out", "cache_read", "cache_write"), 0)
+        cost = 0.0
+        peak = 0
+        try:
+            for line in trace.read_text().splitlines():
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                steps += 1
+                for key in totals:
+                    totals[key] += row.get(key) or 0
+                cost += row.get("cost") or 0.0
+                peak = max(peak, row.get("prompt_tokens") or 0)
+        except (json.JSONDecodeError, OSError):
+            return None
+        if not steps:
+            return None
+        return {
+            "outcome": "killed",
+            "steps": steps,
+            "input_tokens": totals["in"] + totals["cache_read"] + totals["cache_write"],
+            "output_tokens": totals["out"],
+            "cache_read": totals["cache_read"],
+            "cache_write": totals["cache_write"],
+            "cost_usd": cost,
+            "peak_prompt_tokens": peak,
+        }
+
     @override
     def populate_context_post_run(self, context: AgentContext) -> None:
         """Read the run's own result file, synced back from the container.
@@ -248,11 +287,19 @@ class ViewportAgent(BaseInstalledAgent):
         capture and a timed-out trial — the case where the numbers matter most.
         """
         result_file = self.logs_dir / RESULT_FILE
-        if not result_file.exists():
-            return
-        try:
-            result = json.loads(result_file.read_text())
-        except (json.JSONDecodeError, OSError):
+        result: dict | None = None
+        if result_file.exists():
+            try:
+                result = json.loads(result_file.read_text())
+            except (json.JSONDecodeError, OSError):
+                result = None
+        if result is None:
+            # The summary is written when `solve` returns, so a trial killed by
+            # the agent timeout leaves none — and that is exactly the trial whose
+            # numbers matter, since it is the expensive one. The trajectory is
+            # written a step at a time, so add up what it recorded instead.
+            result = self._result_from_trajectory()
+        if result is None:
             return
 
         context.n_input_tokens = result.get("input_tokens")
