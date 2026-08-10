@@ -35,6 +35,19 @@ export interface FrameWindow {
 	lines: string[];
 	/** What this window contributed to this turn's prompt. */
 	tokens: number;
+	/** Its share when budgets are divided — the flex weight. */
+	weight: number;
+	/** Pinned to a size by `resize`, or null when it shares. */
+	fixed: number | null;
+	/** The step at which this window's rendered block last moved. */
+	changedAt: number;
+	/**
+	 * What the app is holding, in its own terms — the editor's open regions, the
+	 * terminal's command count, the tasks still open. The geometry says how big a
+	 * window is; this says what is *in* it, which is the part a person watching
+	 * the run actually wants to follow.
+	 */
+	holding: string;
 }
 
 export interface FrameAction {
@@ -89,6 +102,10 @@ export function captureFrame(
 			to: view.to,
 			lines: rendered ? view.lines : [],
 			tokens: rendered ? estimateTokens(view.lines.join("\n")) : 0,
+			weight: win.weight,
+			fixed: win.fixed,
+			changedAt: win.changedAt,
+			holding: status,
 		};
 	});
 	return {

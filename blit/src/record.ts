@@ -37,6 +37,7 @@ export const TRACE_META = "meta.json";
 export const TRACE_STEPS = "steps";
 export const TRACE_JSONL = "trace.jsonl";
 export const TRACE_SCRIPT = "script.txt";
+export const TRACE_FRAMES = "frames.jsonl";
 
 /** What a run was, recorded once at its start so a recording is self-describing. */
 export interface RunMeta {
@@ -72,6 +73,17 @@ export interface StepTrace {
 	/** Fraction of the prompt byte-identical to the previous one. */
 	prefixShare: number;
 	promptTokens: number;
+	/**
+	 * The whole window manager at the moment of the decision — every window, on
+	 * screen or not, with its geometry, budget and what its app is holding.
+	 *
+	 * The rendered prompt is only the *projection* of this: the windows that fit,
+	 * clipped to what the budget allowed. Watching a run through the projection
+	 * alone cannot show a window being pushed off the strip, a buffer growing
+	 * behind one, or a budget being reallocated — which is most of what the state
+	 * layer actually does.
+	 */
+	frame?: unknown;
 }
 
 /** Dirs already initialised this process, so setup runs once each. */
@@ -167,6 +179,13 @@ export function traceStep(t: StepTrace): void {
 			calls: t.calls.map((c) => ({ name: c.name, arguments: c.arguments })),
 		};
 		appendFileSync(join(dir, TRACE_JSONL), `${JSON.stringify(record)}\n`);
+
+		// The full state, in its own file: it is an order of magnitude larger than
+		// the analysis line and nobody loading trace.jsonl as a dataframe wants it
+		// there. Same directory, so it leaves the container with everything else.
+		if (t.frame !== undefined) {
+			appendFileSync(join(dir, TRACE_FRAMES), `${JSON.stringify(t.frame)}\n`);
+		}
 
 		if (useGit) {
 			git(dir, ["add", "-A"]);

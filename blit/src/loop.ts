@@ -257,6 +257,27 @@ export async function step(ws: Workspace): Promise<StepReport> {
 		damaged,
 		prefixShare: prompt.length ? shared / prompt.length : 0,
 		promptTokens: estimateTokens(prompt),
+		// The same frame the workspace keeps, so a trajectory carried out of a
+		// container can be replayed *and* watched, not just measured.
+		frame: {
+			...frame,
+			thinking,
+			text,
+			actions,
+			damaged,
+			reusablePrefixTokens: estimateTokens(prompt.slice(0, shared)),
+			reusablePrefixShare: prompt.length ? shared / prompt.length : 0,
+			...(assistant.usage
+				? {
+						usage: {
+							input: assistant.usage.input,
+							output: assistant.usage.output,
+							cacheRead: assistant.usage.cacheRead,
+							cost: assistant.usage.cost.total,
+						},
+					}
+				: {}),
+		},
 	});
 
 	return {

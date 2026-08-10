@@ -27,6 +27,8 @@ import { converse } from "./chat.ts";
 import { traceMeta } from "./record.ts";
 import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
+import { findRuns, readRun } from "./watch.ts";
+import { renderIndexHtml, renderRunHtml, type IndexRow } from "./watch-html.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import {
 	DEFAULT_SCREEN_BUDGET,
@@ -94,6 +96,23 @@ function readText(values: Values, positional?: string): string {
 	if (file) return readFileSync(file, "utf8");
 	if (!process.stdin.isTTY) return readFileSync(0, "utf8");
 	throw new UsageError("provide text via a positional arg, --text, --file, or stdin");
+}
+
+/** PASS/FAIL for a recorded trial, from the harness's own result file. */
+function verdictOf(trajectoryDir: string): string {
+	try {
+		// <trial>/agent/trajectory -> <trial>/result.json
+		const result = resolve(trajectoryDir, "..", "..", "result.json");
+		if (!existsSync(result)) return "—";
+		const data = JSON.parse(readFileSync(result, "utf8")) as {
+			verifier_result?: { rewards?: Record<string, number> };
+		};
+		const rewards = data.verifier_result?.rewards;
+		if (!rewards) return "—";
+		return Object.values(rewards).every((v) => Number(v) >= 1) ? "PASS" : "FAIL";
+	} catch {
+		return "—";
+	}
 }
 
 function ctxOf(ws: Workspace): AppCtx {
@@ -478,6 +497,57 @@ const COMMANDS: Record<string, Command> = {
 							`\n  diff -ru ${join(report.dir, "steps")} ${join(report.out, "steps")}`,
 			);
 			if (diverged > 0) process.exitCode = 1;
+		},
+	},
+
+	watch: {
+		summary: "replay recorded runs as the window manager, step by step, in a browser",
+		usage: "viewport watch <trajectory-dir> [--out FILE] [--open]  |  viewport watch --all <jobs-dir> [--out DIR]",
+		options: { out: { type: "string" }, open: { type: "boolean" }, all: { type: "boolean" } },
+		run(values, positionals) {
+			const target = positionals[0];
+			if (!target) throw new UsageError("missing <trajectory-dir> (or --all <jobs-dir>)");
+
+			if (flag(values, "all")) {
+				// A whole tree of runs: one page each, plus an index over them. Written
+				// as files rather than served, because these are read long after the
+				// containers that produced them are gone.
+				const out = resolve(str(values, "out") ?? "watch");
+				mkdirSync(out, { recursive: true });
+				const rows: IndexRow[] = [];
+				for (const found of findRuns(resolve(target))) {
+					const agent = ["viewport", "claude-code", "pi", "codex"].find((a) => found.job.endsWith(a)) ?? "viewport";
+					const run = readRun(found.dir, { agent, job: found.job, trial: found.trial });
+					if (!run.steps.length) continue;
+					const name = `${found.job}__${found.trial}.html`;
+					writeFileSync(join(out, name), renderRunHtml(run, "index.html"));
+					const verdict = verdictOf(found.dir);
+					rows.push({
+						href: name,
+						task: run.task,
+						agent,
+						job: found.job,
+						trial: found.trial,
+						steps: run.steps.length,
+						cost: run.totalCost,
+						verdict,
+						peak: Math.max(0, ...run.steps.map((s) => s.screenTokens)),
+					});
+				}
+				const index = join(out, "index.html");
+				writeFileSync(index, renderIndexHtml(rows));
+				console.log(`wrote ${rows.length} run page(s) → ${index}`);
+				if (flag(values, "open")) spawnSync("open", [index]);
+				return;
+			}
+
+			const dir = resolve(target);
+			const run = readRun(dir);
+			if (!run.steps.length) throw new WorkspaceError(`no recorded steps under ${dir}`);
+			const out = resolve(str(values, "out") ?? "watch.html");
+			writeFileSync(out, renderRunHtml(run));
+			console.log(`wrote ${out} (${run.steps.length} steps)`);
+			if (flag(values, "open")) spawnSync("open", [out]);
 		},
 	},
 
