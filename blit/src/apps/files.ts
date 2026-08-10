@@ -66,7 +66,83 @@ export function showDir(win: WindowState, path: string, root: string): string {
 const GREP_CAP = 300;
 const SKIP = new Set([".git", "node_modules", ".cache", "__pycache__"]);
 
-export function grepFiles(win: WindowState, pattern: string, path: string, root: string): string {
+// Glob to regexp, for the shapes an agent actually types: `*.py`, `src/**`,
+// and `**` followed by a slash and a name. Written as a line comment because
+// the patterns themselves would close a block one.
+function globToRe(glob: string): RegExp {
+	let out = "";
+	for (let i = 0; i < glob.length; i += 1) {
+		const ch = glob[i] as string;
+		if (ch === "*") {
+			if (glob[i + 1] === "*") {
+				// `**/` spans directories; a trailing `**` spans the rest.
+				out += glob[i + 2] === "/" ? "(?:.*/)?" : ".*";
+				i += glob[i + 2] === "/" ? 2 : 1;
+			} else out += "[^/]*";
+		} else if (ch === "?") out += "[^/]";
+		else out += ch.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+	}
+	// A bare `*.py` should match at any depth, the way every shell and agent tool
+	// treats it — otherwise the filter silently matches nothing below the root.
+	const anchored = glob.includes("/") ? out : `(?:.*/)?${out}`;
+	return new RegExp(`^${anchored}$`);
+}
+
+/** Files under `path`, depth-first, skipping the directories nobody means to search. */
+function walkFiles(path: string, onFile: (p: string) => boolean): void {
+	const visit = (p: string): boolean => {
+		let stat;
+		try {
+			stat = statSync(p);
+		} catch {
+			return true;
+		}
+		if (stat.isDirectory()) {
+			if (SKIP.has(basename(p))) return true;
+			let names: string[];
+			try {
+				names = readdirSync(p).sort();
+			} catch {
+				return true;
+			}
+			for (const name of names) {
+				if (name.startsWith(".") && name !== ".env") continue;
+				if (!visit(join(p, name))) return false;
+			}
+			return true;
+		}
+		if (!stat.isFile() || stat.size > 2_000_000) return true;
+		return onFile(p);
+	};
+	visit(path);
+}
+
+export interface GrepOptions {
+	/** Lines of context on each side of a match, as `grep -C`. */
+	context?: number;
+	/** Only search files whose path matches this glob, as `grep --include`. */
+	include?: string;
+	/** `lines` (default), `files` — just the names, `count` — just the totals. */
+	mode?: "lines" | "files" | "count";
+}
+
+/**
+ * Search files, in the shape the model already knows.
+ *
+ * The first version took a pattern and a path and nothing else, so an agent that
+ * wanted `grep -rn foo --include=*.py -A3` — which is what agents type, because
+ * it is what they were trained on — could not say it, and dropped to `sh`
+ * instead. Every such drop is a round trip the window manager never sees and
+ * cannot lay out. Matching the conventional surface is not a concession; it is
+ * how the results end up somewhere the harness can render them.
+ */
+export function grepFiles(
+	win: WindowState,
+	pattern: string,
+	path: string,
+	root: string,
+	options: GrepOptions = {},
+): string {
 	if (!existsSync(path)) throw new Error(`no such path: ${path}`);
 	let re: RegExp;
 	try {
@@ -74,44 +150,88 @@ export function grepFiles(win: WindowState, pattern: string, path: string, root:
 	} catch {
 		re = new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
 	}
-	const hits: string[] = [];
+	const include = options.include ? globToRe(options.include) : null;
+	const around = Math.max(0, Math.min(options.context ?? 0, 20));
+	const mode = options.mode ?? "lines";
+
+	const out: string[] = [];
+	const perFile: { rel: string; n: number }[] = [];
 	let scanned = 0;
-	const walk = (p: string): void => {
-		if (hits.length >= GREP_CAP) return;
-		const stat = statSync(p);
-		if (stat.isDirectory()) {
-			if (SKIP.has(basename(p))) return;
-			for (const name of readdirSync(p)) {
-				if (name.startsWith(".") && name !== ".env") continue;
-				walk(join(p, name));
-				if (hits.length >= GREP_CAP) return;
-			}
-			return;
-		}
-		if (!stat.isFile() || stat.size > 2_000_000) return;
-		scanned += 1;
+	let matches = 0;
+
+	walkFiles(path, (p) => {
+		const rel = relative(root, p) || basename(p);
+		if (include && !include.test(rel)) return true;
 		let body: string;
 		try {
 			body = readFileSync(p, "utf8");
 		} catch {
-			return;
+			return true;
 		}
-		if (body.indexOf(String.fromCharCode(0)) >= 0) return; // binary
-		const rel = relative(root, p) || basename(p);
-		body.split("\n").forEach((line, i) => {
-			if (hits.length < GREP_CAP && re.test(line)) hits.push(`${rel}:${i + 1}: ${line.trim().slice(0, 200)}`);
+		if (body.indexOf(String.fromCharCode(0)) >= 0) return true; // binary
+		scanned += 1;
+		const lines = body.split("\n");
+		const hit: number[] = [];
+		lines.forEach((line, i) => {
+			if (re.test(line)) hit.push(i);
 		});
-	};
-	walk(path);
+		if (!hit.length) return true;
+		matches += hit.length;
+		perFile.push({ rel, n: hit.length });
+		if (mode !== "lines") return out.length < GREP_CAP;
+
+		// Context turns "there is a match at line 40" into "here is what line 40
+		// is inside", which is the read the agent would otherwise spend a step on.
+		const wanted = new Set<number>();
+		for (const i of hit) for (let j = i - around; j <= i + around; j += 1) if (j >= 0 && j < lines.length) wanted.add(j);
+		let previous = -2;
+		for (const i of [...wanted].sort((a, b) => a - b)) {
+			if (out.length >= GREP_CAP) break;
+			if (around && previous >= 0 && i > previous + 1) out.push("--");
+			const marker = hit.includes(i) ? ":" : "-";
+			out.push(`${rel}:${i + 1}${marker} ${lines[i]?.trim().slice(0, 200) ?? ""}`);
+			previous = i;
+		}
+		return out.length < GREP_CAP;
+	});
 
 	win.state.mode = "match";
 	win.state.cwd = statSync(path).isDirectory() ? path : dirname(path);
 	win.state.root = root;
-	win.title = `grep "${pattern}"`;
-	const capped = hits.length >= GREP_CAP;
-	replaceBuffer(win, hits.length ? hits.join("\n") : `(no match for "${pattern}" in ${scanned} file(s))`);
+	const flags = [options.include ? `--include ${options.include}` : "", around ? `-C${around}` : ""].filter(Boolean);
+	win.title = `grep "${pattern}"${flags.length ? ` ${flags.join(" ")}` : ""}`;
+
+	let body: string;
+	if (!matches) body = `(no match for "${pattern}" in ${scanned} file(s))`;
+	else if (mode === "files") body = perFile.map((f) => f.rel).join("\n");
+	else if (mode === "count") body = perFile.map((f) => `${f.rel}: ${f.n}`).join("\n");
+	else body = out.join("\n");
+	const capped = out.length >= GREP_CAP;
+	replaceBuffer(win, body);
 	win.scroll = 0;
-	return `${hits.length}${capped ? "+" : ""} match(es) for "${pattern}" across ${scanned} file(s); \`ls\` returns to the listing`;
+	return (
+		`${matches}${capped ? "+" : ""} match(es) in ${perFile.length} of ${scanned} file(s)` +
+		`; \`ls\` returns to the listing`
+	);
+}
+
+/** Files whose path matches a glob — the "where does this live" question. */
+export function globFiles(win: WindowState, glob: string, path: string, root: string): string {
+	if (!existsSync(path)) throw new Error(`no such path: ${path}`);
+	const re = globToRe(glob);
+	const found: string[] = [];
+	walkFiles(path, (p) => {
+		const rel = relative(root, p) || basename(p);
+		if (re.test(rel)) found.push(rel);
+		return found.length < GREP_CAP;
+	});
+	win.state.mode = "match";
+	win.state.cwd = statSync(path).isDirectory() ? path : dirname(path);
+	win.state.root = root;
+	win.title = `glob "${glob}"`;
+	replaceBuffer(win, found.length ? found.join("\n") : `(no file matching "${glob}")`);
+	win.scroll = 0;
+	return `${found.length} file(s) matching "${glob}"; \`ls\` returns to the listing`;
 }
 
 export const files: AppDef = {

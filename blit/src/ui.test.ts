@@ -160,6 +160,47 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.doesNotMatch(editor, /line\(s\) not shown/);
 	});
 
+	test("grep shows the lines around a match, so finding is not a separate read", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "grep", { pattern: "line_total", context: 2 });
+		const files = block(renderWorkspace(ws), windowOf(ws, "files"));
+
+		assert.match(files, /data\.py:6: def line_total/, "the match itself");
+		// The two lines on each side, which is what the agent would have read next.
+		assert.match(files, /data\.py:7- return q \+ p/);
+		assert.match(files, /data\.py:4- \]/);
+	});
+
+	test("grep can be told which files to search, and to report only names or counts", async () => {
+		const { ws, ctx } = await fixture();
+		const all = await act(ws, ctx, "grep", { pattern: "ITEMS" });
+		assert.match(all, /2 of 3 file/, "data.py and main.py both mention ITEMS");
+
+		const only = await act(ws, ctx, "grep", { pattern: "ITEMS", include: "main.py" });
+		assert.match(only, /1 of 1 file/);
+		assert.doesNotMatch(block(renderWorkspace(ws), windowOf(ws, "files")), /data\.py/);
+
+		await act(ws, ctx, "grep", { pattern: "ITEMS", mode: "files" });
+		const names = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(names, /data\.py/);
+		assert.doesNotMatch(names, /ITEMS = \[/, "'files' mode lists names, not lines");
+	});
+
+	test("glob finds files by path, at any depth", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		mkdirSync(join(workdir, "pkg", "inner"), { recursive: true });
+		writeFileSync(join(workdir, "pkg", "inner", "deep.py"), "x = 1\n");
+
+		await act(ws, ctx, "glob", { pattern: "*.py" });
+		const found = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(found, /data\.py/);
+		assert.match(found, /pkg\/inner\/deep\.py/, "a bare *.py must reach nested files");
+		assert.doesNotMatch(found, /SPEC\.md/);
+
+		const scoped = await act(ws, ctx, "glob", { pattern: "pkg/**" });
+		assert.match(scoped, /1 file/);
+	});
+
 	test("ls shows a directory", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "ls");
