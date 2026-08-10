@@ -81,19 +81,26 @@ def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
         return {"OPENAI_BASE_URL": f"{OPENROUTER_BASE}/v1", "OPENAI_API_KEY": key}
     return {}
 
-# Leave the OS and everything else a working machine is doing some room. Every
-# trial is a container sized by its task's declared memory, and overcommitting is
-# how a night of runs turns into `unknown_agent_error` and grader timeouts.
-MEMORY_HEADROOM = 0.55
+# Leave the VM's own overhead some room. Every trial is a container sized by its
+# task's declared memory, and overcommitting is how a night of runs turns into
+# `unknown_agent_error` and grader timeouts. The fraction is of what Docker has,
+# not of the host — on this machine the VM was given half the box until it was
+# raised, and the host's own headroom is the VM's business, not ours.
+MEMORY_HEADROOM = 0.7
 
 
 # ──────────────────────────── screening tasks ───────────────────────────
 
 
-# Tasks that produce no signal about the harness, and why. Empty for 2.0: the
-# dataset ships an `oracle` agent that verifies every task is solvable, which is
-# what made this list necessary in the first place. Add back only with evidence.
-KNOWN_BAD: dict[str, str] = {}
+# Tasks that produce no signal about the harness, and why. Short for 2.0: the
+# dataset ships an `oracle` agent that verifies every task is solvable, so the
+# broken-grader entries this list used to hold are gone. Add only with evidence.
+KNOWN_BAD: dict[str, str] = {
+    # Observed 2026-08-09: viewport got `finish_reason: content_filter` on step 0,
+    # zero tokens spent. The 0.1.1 set had the same problem under a different name
+    # (password-recovery). Nothing a harness controls.
+    "crack-7z-hash": "the model provider's content filter rejects the task",
+}
 
 
 @dataclass
@@ -105,6 +112,7 @@ class TaskInfo:
     cpus: int = 1
     agent_timeout_s: float = 900.0
     expert_min: float = 0.0
+    image: str = ""
     bad: str = ""
 
     @property
@@ -164,6 +172,7 @@ def survey_tasks() -> list[TaskInfo]:
                 cpus=int(env.get("cpus", 1) or 1),
                 agent_timeout_s=float(data.get("agent", {}).get("timeout_sec", 900.0)),
                 expert_min=float(meta.get("expert_time_estimate_min", 0) or 0),
+                image=str(env.get("docker_image", "")),
                 bad=KNOWN_BAD.get(path.name, ""),
             )
         )
@@ -213,6 +222,33 @@ def container_ceiling(tasks: list[TaskInfo]) -> int:
     by_memory = int(memory_mb * MEMORY_HEADROOM) // max(heaviest_mem, 1)
     by_cpu = max(1, cpus - 2) // max(heaviest_cpu, 1)
     return max(1, min(by_memory, by_cpu))
+
+
+def prepull_images(tasks: list[TaskInfo]) -> None:
+    """Fetch every selected task's image before any trial starts.
+
+    A trial's environment has to be up within the task's `build_timeout_sec`, and
+    a cold pull competing with three other cold pulls does not make it: running
+    four fresh tasks at once, the two smaller images landed and `prove-plus-comm`
+    died on `EnvironmentStartTimeoutError` after 600s — an infrastructure failure
+    that looks exactly like a task failure in the results. Pulling serially up
+    front costs the same bandwidth once and takes it off the clock.
+    """
+    missing = []
+    for task in tasks:
+        if not task.image:
+            continue
+        present = subprocess.run(
+            ["docker", "image", "inspect", task.image],
+            capture_output=True, text=True,
+        )
+        if present.returncode != 0:
+            missing.append(task.image)
+    for i, image in enumerate(dict.fromkeys(missing), start=1):
+        print(f"  pulling {i}/{len(set(missing))}: {image}")
+        pull = subprocess.run(["docker", "pull", "-q", image], capture_output=True, text=True)
+        if pull.returncode != 0:
+            print(f"    ! pull failed: {(pull.stderr or '').strip().splitlines()[-1:] or ''}")
 
 
 def print_task_table(tasks: list[TaskInfo]) -> None:
@@ -282,6 +318,8 @@ def run_agent(
     keys: dict[str, str],
     jobs_dir: Path,
     stamp: str,
+    setup_timeout_x: float,
+    timeout_x: float,
 ) -> AgentRun:
     """One harness end to end, into its own job. Never raises — a failure is
     recorded on the AgentRun so the other harnesses still report."""
@@ -296,6 +334,16 @@ def run_agent(
         "--n-concurrent", str(concurrency),
         "--jobs-dir", str(jobs_dir),
         "--job-name", job_name,
+        # Harbor's built-in agents install themselves over the network *inside*
+        # the trial container, and the 2.0 images are amd64 — so on an Apple
+        # Silicon host that `npm install -g` runs emulated and blows the default
+        # 360s. viewport installs offline from an uploaded tarball and never
+        # needs this, which is exactly why it must be granted: otherwise the
+        # comparison measures install strategy, not harness.
+        "--agent-setup-timeout-multiplier", str(setup_timeout_x),
+        # Everything else stretches too: the task authors' timeouts assume the
+        # image runs natively, and here every instruction is translated.
+        "--timeout-multiplier", str(timeout_x),
     ]
     for task in tasks:
         cmd += ["--include-task-name", task]
@@ -453,6 +501,14 @@ def main() -> None:
     ap.add_argument("--category", default="", help="restrict --pick, e.g. debugging,security")
     ap.add_argument("--dry-run", action="store_true",
                     help="resolve the plan and print it without starting any container")
+    ap.add_argument("--no-prepull", action="store_true",
+                    help="do not fetch task images up front (they then race the start timeout)")
+    ap.add_argument("--timeout-x", type=float, default=2.0,
+                    help="multiplier on every task timeout; the 2.0 images are amd64 and "
+                         "run emulated here, so the authors' budgets are optimistic")
+    ap.add_argument("--setup-timeout-x", type=float, default=4.0,
+                    help="multiplier on agent setup time; the built-in agents npm-install "
+                         "themselves inside an emulated container and blow the 360s default")
     args = ap.parse_args()
 
     catalog = survey_tasks()
@@ -533,12 +589,15 @@ def main() -> None:
         return
 
     keys = api_key()
+    if not args.no_prepull:
+        prepull_images(selected)
     jobs_dir = Path(args.jobs_dir)
     stamp = datetime.now().strftime("%m%d-%H%M%S")
 
     def go(label: str) -> AgentRun:
         return run_agent(label, args.tasks, args.trials, concurrency,
-                         args.model, keys, jobs_dir, stamp)
+                         args.model, keys, jobs_dir, stamp,
+                         args.setup_timeout_x, args.timeout_x)
 
     if args.sequential:
         runs = [go(label) for label in labels]
