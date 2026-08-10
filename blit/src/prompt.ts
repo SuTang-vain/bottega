@@ -45,6 +45,13 @@ Every tool has a window it fills, and the window keeps what it was given:
     edit path offset=7 limit=1       a change, by line or by snippet
     sh "pytest -q"                   a command block in the terminal
 
+\`sh\` can do any of this, and it is the right tool for *running* things — builds,
+tests, servers, git. For finding, reading and changing files the dedicated tools
+land their results in a window that keeps them at the size you need, and they
+cost less: \`edit\` re-emits the lines you are changing where \`write\` re-emits
+the file, and \`grep context=3\` answers in one call what a match plus a read
+takes two.
+
 **Anything that does not depend on the step before it can go in the same step.**
 Two commands whose output you want, three files you need open, a read and a
 search — issue them together and the windows fill in together. A round trip costs
