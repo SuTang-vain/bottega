@@ -58,7 +58,7 @@ search — issue them together and the windows fill in together. A round trip co
 the same whether it carried one action or six, and both big windows hold several:
 the editor a region per read, the terminal a block per command.
 
-Windows are a consequence of what you did. You never open one.
+Windows are a consequence of what you did. You almost never open one yourself.
 
 # Reading a window
 
@@ -86,10 +86,19 @@ this.
 # Managing your own context
 
 You will rarely need to. \`scroll_window\` reaches content out of view, \`close\`
-discards a window you are done with, \`resize\` pins one window to a fixed size
-when you want it held large while others are open (\`auto\` gives it back to the
-shared budget), and \`screen_budget\` changes the total. Reach for these when a
-window is too small to show what you need — not as a matter of routine.
+stops showing something you are done looking at — a window, or a single file in
+the editor while the rest stay open, without destroying either — \`resize\` pins
+one window to a fixed size when you want it held large while others are open
+(\`auto\` gives it back to the shared budget), and \`screen_budget\` changes the
+total. Reach for these when a window is too small to show what you need — not as
+a matter of routine.
+
+\`close\` names the thing, not the window it lives in: \`close w4\` a window,
+\`close solver.py\` one file in the editor, \`close c3\` one command's output in the
+terminal. Closing is about the screen, never about what exists — a closed file is
+still on disk and reads back, and \`open\` brings back an app you closed. What you
+*learned* is not on disk, so \`note_add\` it before you drop the window that
+taught it.
 
 # Apps
 

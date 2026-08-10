@@ -23,6 +23,7 @@ import { chat } from "./chat.ts";
 import { editor } from "./editor.ts";
 import { files } from "./files.ts";
 import { journal } from "./journal.ts";
+import { notes_app } from "./notes.ts";
 import { tasks } from "./tasks.ts";
 import { terminal } from "./terminal.ts";
 
@@ -74,6 +75,20 @@ export interface AppDef {
 	 * privileged file and a sliver of the rest. Called at render time.
 	 */
 	body?(win: WindowState): string[];
+	/**
+	 * Close one thing *inside* this window — a file in the editor, a note. Return
+	 * a note when `target` was this app's, `undefined` when it was not, so the
+	 * dispatcher can keep asking the other windows.
+	 *
+	 * `close` is one verb for everything closable, the way ⌘W closes whatever is
+	 * in front of you rather than asking which window it lives in.
+	 *
+	 * It is only ever about *rendering*: a closed file is still on disk, a closed
+	 * window can be opened again. Anything an app can lose for good — forgetting a
+	 * note — is a different operation and needs its own tool, however convenient it
+	 * would be to spell it the same way.
+	 */
+	close?(target: string, win: WindowState, ctx: AppCtx): string | undefined;
 	/** Tools this app contributes, named `<app>_<verb>`. */
 	tools?: Tool[];
 	run?(name: string, args: Record<string, unknown>, ctx: RunCtx): Promise<string> | string;
@@ -87,6 +102,7 @@ const REGISTRY: Record<string, AppDef> = {
 	files,
 	editor,
 	terminal,
+	notes: notes_app,
 	tasks,
 	journal,
 };
@@ -96,7 +112,7 @@ const REGISTRY: Record<string, AppDef> = {
  * window its result belongs in, so an app that is not enabled is a capability
  * the agent silently does not have.
  */
-export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "tasks", "journal"];
+export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"];
 
 export const ALL_APPS = Object.keys(REGISTRY);
 

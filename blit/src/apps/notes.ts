@@ -1,0 +1,142 @@
+/** notes — what the agent has learned, kept after the window that taught it.
+ *
+ * The other two memories on screen answer different questions. `tasks` is what
+ * is meant to happen and how it will be checked; `journal` is what happened,
+ * elided to one line each and rolling off as it grows. Neither holds a *fact*.
+ *
+ * That gap is what makes closing anything expensive. A window is the only place
+ * a file's contents exist, so shutting one is forgetting — and an agent that
+ * cannot afford to forget cannot afford to close, which is why ten files pile up
+ * in the editor sharing one budget between them, and why the shell keeps
+ * winning: `cat` shows you a file and costs nothing afterwards, while `read`
+ * commits an editor pane for the rest of the run.
+ *
+ * A person working across a dozen files does not keep them all open. They write
+ * down the part that matters — "the config lives in settings/base.py", "the API
+ * returns a list, not an object", "line 340 is the bug" — and close the file.
+ * These are those notes: short, deliberate, never elided, and removable when
+ * they stop being true.
+ *
+ * Docked, so a fact does not scroll away. Cheap on purpose: one line each, and
+ * the agent decides what earns one.
+ */
+
+import { Type, type Tool } from "@earendil-works/pi-ai";
+import { replaceBuffer, type WindowState } from "../workspace.ts";
+import { type AppDef } from "./index.ts";
+
+interface Note {
+	id: string;
+	text: string;
+	/** Where it came from, when the agent bothers to say — a path, a command. */
+	source: string;
+}
+
+function notes(win: WindowState): Note[] {
+	const value = win.state.notes;
+	if (!Array.isArray(value)) {
+		win.state.notes = [];
+		return win.state.notes as Note[];
+	}
+	return value as Note[];
+}
+
+function redraw(win: WindowState): void {
+	const all = notes(win);
+	if (!all.length) {
+		replaceBuffer(win, "(nothing noted yet)");
+		return;
+	}
+	replaceBuffer(win, all.map((n) => `${n.id}  ${n.text}${n.source ? `  — ${n.source}` : ""}`).join("\n"));
+	win.scroll = 0;
+}
+
+const TOOLS: Tool[] = [
+	{
+		name: "note_add",
+		description:
+			"Write down something you have learned, so it survives the window that taught it. A note stays on " +
+			"screen for the rest of the run and is never shortened. This is what makes closing a file safe: keep " +
+			"the finding, drop the file. Give a `source` — a path, a command — when it helps you go back.",
+		parameters: Type.Object({
+			text: Type.String({ description: "The finding, in one line." }),
+			source: Type.Optional(Type.String({ description: "Where it came from, e.g. 'src/db.py:41'." })),
+		}),
+	},
+	{
+		name: "note_update",
+		description:
+			"Replace a note you already have, when what you knew got sharper or turned out to be only half true. " +
+			"Amending keeps its place; removing and re-adding does not.",
+		parameters: Type.Object({
+			note: Type.String({ description: "Note id, e.g. 'n2'." }),
+			text: Type.String({ description: "What you now know, in one line." }),
+			source: Type.Optional(Type.String({ description: "Where it came from." })),
+		}),
+	},
+	{
+		name: "note_remove",
+		description:
+			"Forget a note: it was wrong, or it stopped being true. This is not `close` — `close` stops showing " +
+			"something that still exists, and a note that is no longer on screen is a note you no longer have.",
+		parameters: Type.Object({ note: Type.String({ description: "Note id, e.g. 'n2'." }) }),
+	},
+];
+
+export const notes_app: AppDef = {
+	name: "notes",
+	summary: "what you have learned — findings that outlive the windows they came from; docked",
+	defaults: { budget: 400, anchor: "top", dock: true },
+	tools: TOOLS,
+
+	open(_arg, win) {
+		win.state.notes = [];
+		win.state.nextId = 1;
+		win.title = "what I have learned";
+		redraw(win);
+	},
+
+	status(win) {
+		const n = notes(win).length;
+		return n ? `${n} note${n > 1 ? "s" : ""}` : "empty";
+	},
+
+	run(name, args, ctx) {
+		const win = ctx.win;
+		const all = notes(win);
+
+		if (name === "note_add") {
+			const text = String(args.text ?? "").trim();
+			if (!text) throw new Error("note needs some text");
+			const next = typeof win.state.nextId === "number" ? win.state.nextId : all.length + 1;
+			const id = `n${next}`;
+			win.state.nextId = next + 1;
+			all.push({ id, text, source: String(args.source ?? "").trim() });
+			redraw(win);
+			return `noted ${id}`;
+		}
+
+		if (name === "note_update") {
+			const id = String(args.note ?? "").trim();
+			const note = all.find((n) => n.id === id);
+			if (!note) throw new Error(`no note '${id}' (have: ${all.map((n) => n.id).join(", ") || "none"})`);
+			const text = String(args.text ?? "").trim();
+			if (!text) throw new Error("note_update needs some text");
+			note.text = text;
+			if (args.source !== undefined) note.source = String(args.source ?? "").trim();
+			redraw(win);
+			return `updated ${id}`;
+		}
+
+		if (name === "note_remove") {
+			const id = String(args.note ?? "").trim();
+			const at = all.findIndex((n) => n.id === id);
+			if (at < 0) throw new Error(`no note '${id}' (have: ${all.map((n) => n.id).join(", ") || "none"})`);
+			all.splice(at, 1);
+			redraw(win);
+			return `forgot ${id} (${all.length} left)`;
+		}
+
+		throw new Error(`notes: unknown tool '${name}'`);
+	},
+};

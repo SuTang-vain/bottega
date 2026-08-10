@@ -315,7 +315,27 @@ export function showFile(win: WindowState, path: string, offset?: number, limit?
 	return `${basename(path)}, ${shown} of ${total} lines${where}`;
 }
 
-/** Write a file and show it. Creating and overwriting are the same operation. */
+/**
+ * Stop showing a file. Its regions go; the file on disk is untouched.
+ *
+ * Without this the only way to reclaim editor space was to close the whole
+ * window, taking every open file with it — so nothing was ever closed, ten files
+ * accumulated sharing one budget, and the shell kept winning because `cat` costs
+ * nothing after you have read it while `read` commits a pane for the rest of the
+ * run. Note what the file taught you, then drop it.
+ */
+function closeFile(win: WindowState, path: string): string | undefined {
+	const list = tabs(win);
+	const at = list.findIndex((tab) => tab.path === path || basename(tab.path) === basename(path));
+	if (at < 0) return undefined;
+	const [gone] = list.splice(at, 1);
+	win.state.current = 0;
+	refresh(win);
+	return list.length
+		? `closed ${basename(gone?.path ?? path)}; ${list.length} file(s) still open`
+		: `closed ${basename(gone?.path ?? path)}; the editor is empty`;
+}
+
 /**
  * Write a file and show it. Creating and overwriting are the same operation.
  *
@@ -437,6 +457,10 @@ export const editor: AppDef = {
 		win.state.tabs = [];
 		win.state.current = 0;
 		refresh(win);
+	},
+
+	close(target, win) {
+		return closeFile(win, target);
 	},
 
 	/**

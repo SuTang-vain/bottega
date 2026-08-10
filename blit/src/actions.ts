@@ -60,9 +60,25 @@ export function wmTools(): Tool[] {
 		{
 			name: "close",
 			description:
-				"Close a window you are finished with. Its state is gone; anything you still need, read again. Docked " +
-				"windows cannot be closed.",
-			parameters: Type.Object({ window: Type.String({ description: "Window id." }) }),
+				"Stop showing something, and stop paying for it: a window id, or one file open in the editor (the " +
+				"others stay). Nothing is destroyed — the file is still on disk and can be read again — but you will " +
+				"not be looking at it, so `note_add` anything you learned from it first. Docked windows cannot be closed.",
+			parameters: Type.Object({
+				target: Type.String({
+					description: "A window id ('w4'), or a file open in the editor ('solver.py').",
+				}),
+			}),
+		},
+		{
+			name: "open",
+			description:
+				"Open an app's window. Reading, writing or running something already opens the window its result " +
+				"belongs in, so this is for the rest: getting back one you closed, or a second terminal to leave a " +
+				"server running in. `arg` is the app's starting point — a directory for a terminal or a file list.",
+			parameters: Type.Object({
+				app: Type.String({ description: "App name." }),
+				arg: Type.Optional(Type.String({ description: "Where it should start, if the app takes one." })),
+			}),
 		},
 		{
 			name: "focus",
@@ -136,8 +152,9 @@ export async function bootstrapWorkspace(
 		const ctx: AppCtx = { workdir: config.workdir };
 		if (config.apps.includes("chat")) await openWindow(ws, "chat", "user", ctx);
 		if (config.apps.includes("files")) await openWindow(ws, "files", "", ctx);
-		// Docked, so it is never in the way; created up front, because an agent
+		// Docked, so they are never in the way; created up front, because an agent
 		// that has to open its own memory will not think to until too late.
+		if (config.apps.includes("notes")) await openWindow(ws, "notes", "", ctx);
 		if (config.apps.includes("tasks")) await openWindow(ws, "tasks", "", ctx);
 		if (config.apps.includes("journal")) await openWindow(ws, "journal", "", ctx);
 	}
@@ -184,15 +201,21 @@ export async function openWindow(
 }
 
 /**
- * Which window an app tool addresses. Only `chat` and `journal` still have
- * tools, and there is one of each, so this rarely has to choose.
+ * Which window an app tool addresses, opening one if the app has none.
+ *
+ * Every syscall already opens the window its result belongs in — `read` on a
+ * file the agent has never touched does not fail for want of an editor. An app
+ * tool is the same kind of act, so it gets the same rule: writing a note opens
+ * the notes window. Failing with "no notes window is open" would be asking the
+ * agent to manage a window in order to be allowed to use it, which is the exact
+ * mistake an earlier version of this harness measured badly for.
  */
-function addressee(ws: Workspace, app: string): WindowState {
+async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<WindowState> {
 	const focused = ws.focused();
 	if (focused?.app === app) return focused;
 	const candidates = ws.windows.filter((win) => win.app === app);
 	if (candidates.length === 1) return candidates[0] as WindowState;
-	if (!candidates.length) throw new Error(`no ${app} window is open`);
+	if (!candidates.length) return await openWindow(ws, app, "", ctx);
 	throw new Error(`several ${app} windows are open (${candidates.map((win) => win.id).join(", ")}) — \`focus\` one`);
 }
 
@@ -233,7 +256,7 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 
 		const owner = ownerOf(apps, call.name);
 		if (owner) {
-			const win = addressee(ws, owner);
+			const win = await addressee(ws, owner, ctx);
 			const def = getApp(owner);
 			const runCtx: RunCtx = {
 				ws,
@@ -254,11 +277,38 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 
 		switch (call.name) {
 			case "close": {
-				const id = stringArg(args, "window") ?? "";
-				const win = ws.find(id);
-				if (win.dock) return { note: `${id} is docked and cannot be closed` };
-				ws.remove(id);
-				return { note: `closed ${id} ${win.app}` };
+				// One verb for everything closable, resolved by what was named rather
+				// than by where it lives — ⌘W, not a per-app `_close` tool. A window
+				// id closes the window; anything else is offered to the windows that
+				// hold nameable things of their own (an editor's files), so an editor
+				// holding six files is not all-or-nothing.
+				const target = (stringArg(args, "target") ?? stringArg(args, "window") ?? "").trim();
+				if (!target) throw new Error("close needs a target: a window id, or a file open in the editor");
+
+				const win = ws.windows.find((w) => w.id === target);
+				if (win) {
+					if (win.dock) return { note: `${target} is docked and cannot be closed` };
+					ws.remove(target);
+					return { note: `closed ${target} ${win.app}` };
+				}
+
+				for (const candidate of ws.windows) {
+					const note = getApp(candidate.app).close?.(target, candidate, ctx);
+					if (note) return { note: `${candidate.id}: ${note}` };
+				}
+				const open = ws.windows.map((w) => `${w.id} ${w.app}`).join(", ");
+				throw new Error(`nothing called '${target}' is open (windows: ${open})`);
+			}
+			case "open": {
+				const app = (stringArg(args, "app") ?? "").trim();
+				if (!apps.includes(app)) throw new Error(`no app '${app}' (have: ${apps.join(", ")})`);
+				const existing = ws.windows.filter((win) => win.app === app).length;
+				const win = await openWindow(ws, app, stringArg(args, "arg"), ctx);
+				// A docked app is a singleton, so this is how the agent gets one back
+				// — and saying which happened matters: an empty second notes window
+				// would look like the notes had been lost.
+				const already = existing > 0 && win.dock;
+				return { note: already ? `${win.id} ${app} is already open` : `opened ${win.id} ${app}` };
 			}
 			case "focus": {
 				const id = stringArg(args, "window") ?? "";

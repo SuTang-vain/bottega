@@ -84,6 +84,8 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 }
 
 interface Run {
+	/** `c3` — what `close` names when the agent is done with this output. */
+	id: string;
 	command: string;
 	output: string[];
 	code: number;
@@ -95,6 +97,10 @@ function runs(win: WindowState): Run[] {
 		win.state.runs = [];
 		return win.state.runs as Run[];
 	}
+	// Tolerate a workspace saved before runs were addressable.
+	(value as Run[]).forEach((run, i) => {
+		if (!run.id) run.id = `c${i + 1}`;
+	});
 	return value as Run[];
 }
 
@@ -115,7 +121,9 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 	// person reads a terminal, scanning the commands and opening the one that
 	// matters. This is the editor's regions applied to the other big window.
 	const list = runs(win);
-	list.push({ command, output: result.output ? result.output.split("\n") : [], code: result.code });
+	const n = typeof win.state.nextRun === "number" ? win.state.nextRun : list.length + 1;
+	win.state.nextRun = n + 1;
+	list.push({ id: `c${n}`, command, output: result.output ? result.output.split("\n") : [], code: result.code });
 	if (list.length > KEEP_RUNS) list.splice(0, list.length - KEEP_RUNS);
 
 	win.state.cwd = result.cwd;
@@ -129,6 +137,19 @@ export const terminal: AppDef = {
 	name: "terminal",
 	summary: "command output; `sh` runs here and the scrollback stays until it falls out of the window",
 	defaults: { budget: 600, anchor: "bottom", volatile: true },
+
+	/**
+	 * Drop one command's output. Same shape as closing a file in the editor: the
+	 * window holds several things, and the newest one being a thousand lines of
+	 * build log should not cost the agent everything it ran before it.
+	 */
+	close(target, win) {
+		const list = runs(win);
+		const at = list.findIndex((run) => run.id === target);
+		if (at < 0) return undefined;
+		const [gone] = list.splice(at, 1);
+		return `closed ${target} ($ ${gone?.command ?? ""}); ${list.length} command(s) still in the scrollback`;
+	},
 
 	open(arg, win, ctx) {
 		const cwd = arg?.trim() || ctx.workdir;
@@ -156,7 +177,9 @@ export const terminal: AppDef = {
 	 */
 	body(win) {
 		const list = runs(win);
-		if (!list.length) return win.lines.slice(-40);
+		// Once anything has run, the run list is the terminal — falling back to the
+		// raw buffer here would put back the output the agent just closed.
+		if (!list.length) return typeof win.state.nextRun === "number" ? ["[scrollback cleared]"] : win.lines.slice(-40);
 
 		const budget = Math.max(60, win.budget - 8);
 		const rendered: string[][] = [];
@@ -165,7 +188,7 @@ export const terminal: AppDef = {
 		// is the order things happened in and the order the model reads.
 		for (let i = list.length - 1; i >= 0; i -= 1) {
 			const run = list[i] as Run;
-			const head = `$ ${run.command}`;
+			const head = `${run.id} $ ${run.command}`;
 			const tail = run.code === 0 ? "" : `[exit ${run.code}]`;
 			const full = [head, ...run.output, ...(tail ? [tail] : [])];
 			const fullCost = full.reduce((sum, line) => sum + lineCost(line), 0);

@@ -52,13 +52,14 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string 
 		provider: "faux",
 		model: "faux",
 		workdir,
-		apps: ["chat", "files", "editor", "terminal", "tasks", "journal"],
+		apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
 		order: "stable",
 		retries: 0,
 	};
 	const ws = Workspace.create("ui", config, root);
 	const ctx: AppCtx = { workdir };
 	await openWindow(ws, "chat", "user", ctx);
+	await openWindow(ws, "notes", "", ctx);
 	await openWindow(ws, "tasks", "", ctx);
 	await openWindow(ws, "journal", "", ctx);
 	return { ws, ctx, workdir };
@@ -498,16 +499,127 @@ describe("window controls", () => {
 		assert.match(screen, /\[data\.py\]\* ln 4-/);
 	});
 
+	test("one file can be closed without taking the others with it", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		await act(ws, ctx, "read", { path: "main.py" });
+		await act(ws, ctx, "read", { path: "SPEC.md" });
+		const editor = windowOf(ws, "editor");
+		assert.match(block(renderWorkspace(ws), editor), /data\.py/);
+
+		const note = await act(ws, ctx, "close", { target: "data.py" });
+
+		const shown = block(renderWorkspace(ws), editor);
+		assert.doesNotMatch(shown, /\[data\.py\]/, "the closed file is still rendered");
+		assert.match(shown, /\[main\.py\]/, "closing one file took another with it");
+		assert.match(shown, /\[SPEC\.md\]/);
+		assert.match(note, /2 file\(s\) still open/);
+		// The window itself survives — this is a tab closing, not the editor.
+		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 1);
+	});
+
+	test("a note outlives the window that taught it", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		await act(ws, ctx, "note_add", { text: "line_total multiplies, it does not add", source: "data.py:7" });
+		await act(ws, ctx, "close", { target: "data.py" });
+
+		// The file is gone from the screen; what it taught is not. Without this the
+		// only safe move is to keep every file open, which is why nothing was ever
+		// closed and ten of them ended up sharing one budget.
+		const screen = renderWorkspace(ws);
+		assert.doesNotMatch(screen, /def line_total/, "the file content should be gone");
+		const notes = block(screen, windowOf(ws, "notes"));
+		assert.match(notes, /line_total multiplies/);
+		assert.match(notes, /data\.py:7/);
+	});
+
+	test("a note can be dropped once it stops mattering", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "note_add", { text: "first" });
+		const second = await act(ws, ctx, "note_add", { text: "second" });
+		assert.match(second, /noted n2/);
+		const gone = await act(ws, ctx, "note_remove", { note: "n1" });
+
+		assert.match(gone, /1 left/);
+		const notes = block(renderWorkspace(ws), windowOf(ws, "notes"));
+		assert.doesNotMatch(notes, /first/);
+		assert.match(notes, /second/);
+	});
+
+	test("closing hides, it never destroys — a closed file reads back", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		await act(ws, ctx, "close", { target: "data.py" });
+		assert.doesNotMatch(renderWorkspace(ws), /def line_total/);
+
+		// The distinction the tool set has to keep: `close` is about what is on
+		// screen, and forgetting a note is about what exists. Spelling them the
+		// same way would make one of them a lie.
+		await act(ws, ctx, "read", { path: "data.py" });
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /def line_total/);
+
+		const missing = await act(ws, ctx, "close", { target: "nowhere.py" });
+		assert.match(missing, /nothing called 'nowhere\.py'/);
+	});
+
+	test("one command's output can be closed, and the rest of the scrollback stays", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "sh", { command: "echo FIRST_RUN" });
+		await act(ws, ctx, "sh", { command: "echo SECOND_RUN" });
+		const term = windowOf(ws, "terminal");
+		assert.match(block(renderWorkspace(ws), term), /c1 \$ echo FIRST_RUN/);
+
+		// The same problem the editor had: the window holds several things, and one
+		// huge build log should not cost the agent everything it ran before it.
+		const note = await act(ws, ctx, "close", { target: "c1" });
+		assert.match(note, /1 command\(s\) still/);
+		const shown = block(renderWorkspace(ws), term);
+		assert.doesNotMatch(shown, /FIRST_RUN/);
+		assert.match(shown, /SECOND_RUN/);
+	});
+
+	test("a note can be amended without losing its place", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "note_add", { text: "the API returns a list" });
+		await act(ws, ctx, "note_add", { text: "tests live in t/" });
+		await act(ws, ctx, "note_update", { note: "n1", text: "the API returns a list of dicts keyed by id" });
+
+		const notes = block(renderWorkspace(ws), windowOf(ws, "notes"));
+		assert.match(notes, /n1 {2}the API returns a list of dicts keyed by id/);
+		// Amending is not remove-then-add: n1 is still the first line.
+		assert.ok(notes.indexOf("n1") < notes.indexOf("n2"), "the amended note moved");
+	});
+
+	test("an app tool opens its own window, and `open` brings one back explicitly", async () => {
+		const { ws, ctx } = await fixture();
+		const term = await act(ws, ctx, "open", { app: "terminal" });
+		assert.match(term, /opened w\d+ terminal/);
+
+		// Closing the files window and asking for it again: an app whose contents
+		// live elsewhere may be closed, so there has to be a way back that is not
+		// "happen to trigger a read".
+		await act(ws, ctx, "ls");
+		const files = windowOf(ws, "files");
+		await act(ws, ctx, "close", { target: files });
+		assert.doesNotMatch(renderWorkspace(ws), new RegExp(`${files} files`));
+		assert.match(await act(ws, ctx, "open", { app: "files" }), /opened w\d+ files/);
+
+		// A docked singleton says so rather than handing back an empty second one.
+		assert.match(await act(ws, ctx, "open", { app: "notes" }), /already open/);
+		assert.match(await act(ws, ctx, "open", { app: "nope" }), /no app 'nope'/);
+	});
+
 	test("close removes a window from the context, and refuses the docked one", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "ls");
 		const files = windowOf(ws, "files");
 		assert.match(renderWorkspace(ws), new RegExp(`${files} files`));
-		await act(ws, ctx, "close", { window: files });
+		await act(ws, ctx, "close", { target: files });
 		assert.doesNotMatch(renderWorkspace(ws), new RegExp(`${files} files`));
 
 		const jrn = windowOf(ws, "journal");
-		const note = await act(ws, ctx, "close", { window: jrn });
+		const note = await act(ws, ctx, "close", { target: jrn });
 		assert.match(note, /docked and cannot be closed/);
 		assert.match(renderWorkspace(ws), new RegExp(jrn + " journal"), "the journal must survive being closed");
 	});
