@@ -1,7 +1,7 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-claude-code,cobol-modernization,cobol-modernization__TALuwZn,fail,reward=0.0,AgentTimeoutError,,,4001421,74731,3897957,4.4637835,
-claude-code,fix-git,fix-git__e54Yvvp,pass,reward=1.0,,,,338092,3711,325726,0.3329005,
-claude-code,kv-store-grpc,kv-store-grpc__ABCrFEm,fail,reward=0.0,,,,290995,2931,281075,0.27579000000000004,
-claude-code,openssl-selfsigned-cert,openssl-selfsigned-cert__yVmKZuv,pass,reward=1.0,,,,297374,4421,286183,0.32353775,
-claude-code,polyglot-c-py,polyglot-c-py__wp7ax5T,fail,reward=0.0,,,,548241,17992,526950,0.8463112500000001,
-claude-code,prove-plus-comm,prove-plus-comm__z6nSB2D,pass,reward=1.0,,,,154934,1742,147446,0.1640605,
+viewport,cobol-modernization,cobol-modernization__H7yTQii,pass,reward=1.0,,done,15,200893,8091,69690,1.0571012499999999,6789
+viewport,fix-git,fix-git__5uY7QP4,pass,reward=1.0,,done,10,84243,2704,41814,0.35366325,3700
+viewport,kv-store-grpc,kv-store-grpc__NCLzQo9,pass,reward=1.0,,done,18,180632,6487,78982,0.8369335,5477
+viewport,openssl-selfsigned-cert,openssl-selfsigned-cert__zdxHTup,pass,reward=1.0,,done,11,93369,4820,46460,0.4368837499999999,3155
+viewport,polyglot-c-py,polyglot-c-py__4rL5G8D,fail,reward=0.0,,done,95,1387537,65900,436724,7.808205749999998,10479
+viewport,prove-plus-comm,prove-plus-comm__LvFPYir,pass,reward=1.0,,done,8,49892,2307,32522,0.18247850000000002,1177

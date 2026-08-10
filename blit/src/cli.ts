@@ -692,11 +692,17 @@ async function main(): Promise<void> {
 		console.log(command.usage);
 		return;
 	}
+	// Everything after a bare `--` is text, never flags. A task instruction is
+	// prose — markdown, often — and one that opens with a bullet made the parser
+	// reject it as an unknown option, killing the run before its first step. Node
+	// keeps the `--` in the positionals, so drop it back out.
 	const { values, positionals } = parseArgs({
 		args: argv.slice(1),
 		options: command.options ?? {},
 		allowPositionals: true,
 	});
+	const literal = positionals.indexOf("--");
+	if (literal >= 0) positionals.splice(literal, 1);
 	loadEnv();
 	await command.run(values as Values, positionals);
 }

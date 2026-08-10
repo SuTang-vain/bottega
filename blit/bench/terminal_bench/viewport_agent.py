@@ -206,7 +206,11 @@ class ViewportAgent(BaseInstalledAgent):
             f"--steps {self._steps} "
             + (f"--context {self._context} " if self._context else "")
             + (f"--screen {self._screen} " if self._screen else "")
-            + f"--workdir . {shlex.quote(instruction)}"
+            # `--` before the instruction: task instructions are markdown, and one
+            # of them opens with a bullet. Without this the argument parser reads
+            # the leading `-` as an unknown option and the run dies before its
+            # first step, which looks like an agent that did nothing.
+            + f"--workdir . -- {shlex.quote(instruction)}"
         )
 
     @override
