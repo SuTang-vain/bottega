@@ -101,10 +101,12 @@ MEMORY_HEADROOM = 0.7
 # dataset ships an `oracle` agent that verifies every task is solvable, so the
 # broken-grader entries this list used to hold are gone. Add only with evidence.
 KNOWN_BAD: dict[str, str] = {
-    # Observed 2026-08-09: viewport got `finish_reason: content_filter` on step 0,
-    # zero tokens spent. The 0.1.1 set had the same problem under a different name
-    # (password-recovery). Nothing a harness controls.
+    # Observed 2026-08-09/10: `finish_reason: content_filter` on step 0, zero
+    # tokens spent. Both are extract-the-secret tasks, and the 0.1.1 set had the
+    # same problem under a third name (password-recovery). Nothing a harness
+    # controls, and nothing that distinguishes one from another.
     "crack-7z-hash": "the model provider's content filter rejects the task",
+    "vulnerable-secret": "the model provider's content filter rejects the task",
 }
 
 
@@ -118,6 +120,8 @@ class TaskInfo:
     agent_timeout_s: float = 900.0
     expert_min: float = 0.0
     image: str = ""
+    # Size of the task image in GB, once it has been pulled locally; 0 if unknown.
+    image_gb: float = 0.0
     bad: str = ""
 
     @property
@@ -129,16 +133,22 @@ class TaskInfo:
     def weight(self) -> float:
         """Roughly what this task costs to run here, in units of the cheapest one.
 
-        Unlike 0.1.1, nothing has to be inferred from Dockerfiles: the task
-        declares its memory, its CPUs and how long it is allowed to take, and the
-        authors' expert-time estimate says how much work it is. Those are the
-        cost.
+        Unlike 0.1.1, most of this is declared rather than inferred: the task says
+        its memory, its CPUs and how long it is allowed to take, and the authors'
+        expert-time estimate says how much work it is.
+
+        Image size is the one thing it does not declare, and it dominates the
+        first run of a task: `pytorch-model-recovery` asks for the same 2 GB and
+        900s as everything else and then pulls 8.5 GB, which is more than every
+        other image in the set combined. Counted at a tenth of a point per GB, so
+        it breaks ties without swamping the rest.
         """
         return (
             self.memory_mb / 2048
             + self.cpus
             + self.agent_timeout_s / 900
             + self.expert_min / 60
+            + self.image_gb / 10
         )
 
 
@@ -153,10 +163,31 @@ def _memory_mb(raw: object) -> int:
     return int(value * {"G": 1024, "M": 1, "K": 1 / 1024, "": 1}[match.group(2).upper()])
 
 
+def local_image_sizes() -> dict[str, float]:
+    """Sizes in GB of the task images already pulled, so weight can count them."""
+    try:
+        out = subprocess.run(
+            ["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}\t{{.Size}}"],
+            capture_output=True, text=True, check=True, timeout=30,
+        )
+    except Exception:
+        return {}
+    sizes: dict[str, float] = {}
+    for line in out.stdout.splitlines():
+        name, _, size = line.partition("\t")
+        match = re.fullmatch(r"\s*([\d.]+)\s*([KMGT]?)B\s*", size, re.I)
+        if not match:
+            continue
+        scale = {"K": 1 / 1024 / 1024, "M": 1 / 1024, "G": 1.0, "T": 1024.0, "": 1 / 1024 / 1024 / 1024}
+        sizes[name] = float(match.group(1)) * scale[match.group(2).upper()]
+    return sizes
+
+
 def survey_tasks() -> list[TaskInfo]:
     """Every task in the downloaded dataset, with what its own metadata declares."""
     if not TASKS_DIR.is_dir():
         return []
+    sizes = local_image_sizes()
     out: list[TaskInfo] = []
     for path in sorted(p for p in TASKS_DIR.iterdir() if p.is_dir()):
         config = path / "task.toml"
@@ -178,6 +209,7 @@ def survey_tasks() -> list[TaskInfo]:
                 agent_timeout_s=float(data.get("agent", {}).get("timeout_sec", 900.0)),
                 expert_min=float(meta.get("expert_time_estimate_min", 0) or 0),
                 image=str(env.get("docker_image", "")),
+                image_gb=sizes.get(str(env.get("docker_image", "")), 0.0),
                 bad=KNOWN_BAD.get(path.name, ""),
             )
         )
