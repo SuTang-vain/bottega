@@ -1,0 +1,4 @@
+agent,task,trial,resolved,failure_mode,outcome,steps,in_tok,out_tok,cost,peak
+viewport,chess-best-move,1-of-1,fail,unknown_agent_error,,,,,,
+claude-code,chess-best-move,1-of-1,fail,unknown_agent_error,,,,,,
+pi,chess-best-move,1-of-1,fail,unknown_agent_error,,,,,,

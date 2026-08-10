@@ -28,6 +28,7 @@ import type { AppCtx } from "./apps/index.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
+import { traceStep } from "./trace.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import { WorkspaceError, type Workspace } from "./workspace.ts";
 
@@ -109,6 +110,7 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	// A rate limit or a dropped connection should not end a conversation. pi
 	// classifies which failures are worth repeating and owns the backoff.
 	const retry: RetryPolicy = { enabled: config.retries > 0, maxRetries: config.retries, baseDelayMs: 1000 };
+	const callStarted = Date.now();
 	const assistant = await retryAssistantCall(
 		() =>
 			models.completeSimple(model, context, {
@@ -180,6 +182,30 @@ export async function step(ws: Workspace): Promise<StepReport> {
 				}
 			: {}),
 	} satisfies Frame);
+
+	// The trajectory: the screen the model saw, what it did, and what it cost —
+	// one self-contained record per step. A no-op unless a trace dir is configured.
+	traceStep({
+		step: stepNumber,
+		prompt,
+		thinking,
+		text,
+		calls: calls.map((c) => ({ name: c.name, arguments: c.arguments })),
+		actions: actions.map((a) => ({ name: a.name, note: a.note })),
+		usage: assistant.usage
+			? {
+					input: assistant.usage.input,
+					output: assistant.usage.output,
+					cacheRead: assistant.usage.cacheRead,
+					cacheWrite: assistant.usage.cacheWrite,
+					cost: assistant.usage.cost.total,
+				}
+			: undefined,
+		ms: Date.now() - callStarted,
+		damaged,
+		prefixShare: prompt.length ? shared / prompt.length : 0,
+		promptTokens: estimateTokens(prompt),
+	});
 
 	return {
 		step: stepNumber,

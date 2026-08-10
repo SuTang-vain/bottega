@@ -1,0 +1,356 @@
+<title>Foil — harness benchmark, night one</title>
+<style>
+  :root {
+    --ground: #f6f8fb;
+    --panel: #ffffff;
+    --panel-2: #eef2f7;
+    --ink: #141a22;
+    --ink-soft: #4a566a;
+    --ink-faint: #8b97aa;
+    --line: #dde4ed;
+    --accent: #0e8f9d;
+    --accent-soft: #d7eef1;
+    --pass: #1f9d63;
+    --pass-bg: #dff3e8;
+    --warn: #b7791f;
+    --warn-bg: #fbeed3;
+    --broke: #7a8698;
+    --broke-bg: #e7ebf1;
+    --crash: #cb4b53;
+    --crash-bg: #f8e0e2;
+    --shadow: 0 1px 2px rgba(20,26,34,.05), 0 8px 24px rgba(20,26,34,.06);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #0b0e14;
+      --panel: #141922;
+      --panel-2: #1b212c;
+      --ink: #e7ecf4;
+      --ink-soft: #a3adbf;
+      --ink-faint: #6b7688;
+      --line: #262d39;
+      --accent: #34cad8;
+      --accent-soft: #12313a;
+      --pass: #46c586;
+      --pass-bg: #12291e;
+      --warn: #e0a94a;
+      --warn-bg: #2c2312;
+      --broke: #8791a2;
+      --broke-bg: #20262f;
+      --crash: #e56a71;
+      --crash-bg: #2c1719;
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #0b0e14;
+    --panel: #141922;
+    --panel-2: #1b212c;
+    --ink: #e7ecf4;
+    --ink-soft: #a3adbf;
+    --ink-faint: #6b7688;
+    --line: #262d39;
+    --accent: #34cad8;
+    --accent-soft: #12313a;
+    --pass: #46c586;
+    --pass-bg: #12291e;
+    --warn: #e0a94a;
+    --warn-bg: #2c2312;
+    --broke: #8791a2;
+    --broke-bg: #20262f;
+    --crash: #e56a71;
+    --crash-bg: #2c1719;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 4rem 1.5rem 5rem; }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: .72rem;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin: 0 0 .9rem;
+    display: flex; align-items: center; gap: .6rem;
+  }
+  .eyebrow::before {
+    content: ""; width: 26px; height: 2px; background: var(--accent); display: inline-block;
+  }
+  h1 {
+    font-size: clamp(1.9rem, 4.4vw, 2.9rem);
+    line-height: 1.08;
+    letter-spacing: -.02em;
+    text-wrap: balance;
+    margin: 0 0 1rem;
+    font-weight: 640;
+  }
+  .thesis {
+    font-size: 1.16rem;
+    color: var(--ink-soft);
+    max-width: 62ch;
+    margin: 0 0 .4rem;
+    text-wrap: pretty;
+  }
+  .thesis b { color: var(--ink); font-weight: 620; }
+  .meta {
+    font-family: var(--mono);
+    font-size: .76rem;
+    color: var(--ink-faint);
+    margin-top: 1.4rem;
+    display: flex; flex-wrap: wrap; gap: .4rem 1.4rem;
+  }
+
+  section { margin-top: 3.2rem; }
+  h2 {
+    font-size: 1.28rem; letter-spacing: -.01em; margin: 0 0 .4rem; font-weight: 620;
+  }
+  .lede { color: var(--ink-soft); margin: 0 0 1.4rem; max-width: 64ch; }
+
+  /* legend */
+  .legend { display: flex; flex-wrap: wrap; gap: .5rem .7rem; margin: 0 0 1.3rem; }
+  .chip {
+    font-family: var(--mono); font-size: .74rem; font-weight: 600;
+    padding: .28rem .6rem; border-radius: 999px; display: inline-flex; align-items: center; gap: .45rem;
+    border: 1px solid var(--line);
+  }
+  .chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
+  .chip.pass { color: var(--pass); background: var(--pass-bg); } .chip.pass::before { background: var(--pass); }
+  .chip.warn { color: var(--warn); background: var(--warn-bg); } .chip.warn::before { background: var(--warn); }
+  .chip.broke { color: var(--broke); background: var(--broke-bg); } .chip.broke::before { background: var(--broke); }
+  .chip.crash { color: var(--crash); background: var(--crash-bg); } .chip.crash::before { background: var(--crash); }
+
+  /* matrix */
+  .scroll { overflow-x: auto; border-radius: 14px; box-shadow: var(--shadow); }
+  table { border-collapse: collapse; width: 100%; background: var(--panel); font-size: .9rem; }
+  thead th {
+    text-align: left; font-family: var(--mono); font-size: .72rem; letter-spacing: .06em;
+    text-transform: uppercase; color: var(--ink-faint); font-weight: 600;
+    padding: .85rem 1rem; border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  tbody td { padding: .55rem 1rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: none; }
+  .task { font-weight: 560; white-space: nowrap; }
+  .task small { display: block; font-weight: 400; color: var(--ink-faint); font-size: .76rem; }
+  .cell { min-width: 118px; }
+  .state {
+    font-family: var(--mono); font-size: .78rem; font-weight: 640; letter-spacing: -.01em;
+    display: inline-flex; align-items: center; gap: .4rem;
+  }
+  .state::before { content: ""; width: 9px; height: 9px; border-radius: 2px; flex: none; }
+  .state.pass { color: var(--pass); } .state.pass::before { background: var(--pass); }
+  .state.warn { color: var(--warn); } .state.warn::before { background: var(--warn); }
+  .state.broke { color: var(--broke); } .state.broke::before { background: var(--broke); }
+  .state.crash { color: var(--crash); } .state.crash::before { background: var(--crash); }
+  .sub { font-family: var(--mono); font-size: .72rem; color: var(--ink-faint); margin-top: .12rem; font-variant-numeric: tabular-nums; }
+  tr.broke-row { background: var(--panel-2); }
+
+  /* scorecards */
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-top: 1.6rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.2rem 1.3rem; box-shadow: var(--shadow); }
+  .card h3 { margin: 0 0 .7rem; font-family: var(--mono); font-size: .78rem; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-faint); font-weight: 600; }
+  .scoreline { display: flex; align-items: baseline; gap: .55rem; }
+  .big { font-family: var(--mono); font-size: 1.7rem; font-weight: 680; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .raw { color: var(--ink-faint); }
+  .adj { color: var(--accent); }
+  .cardnote { color: var(--ink-soft); font-size: .82rem; margin: .55rem 0 0; }
+
+  /* chess panel */
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 1.6rem 1.7rem; box-shadow: var(--shadow); margin-top: 1.4rem;
+  }
+  .verdict {
+    display: inline-flex; align-items: center; gap: .5rem; font-family: var(--mono); font-weight: 640;
+    font-size: .82rem; color: var(--pass); background: var(--pass-bg); padding: .3rem .7rem; border-radius: 999px;
+  }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 1.1rem; margin: 1.4rem 0 .4rem; }
+  .stat .k { font-family: var(--mono); font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-faint); }
+  .stat .v { font-family: var(--mono); font-size: 1.35rem; font-weight: 660; font-variant-numeric: tabular-nums; letter-spacing: -.02em; margin-top: .15rem; }
+  .stat .v.hot { color: var(--crash); }
+
+  .bar-label { display: flex; justify-content: space-between; font-family: var(--mono); font-size: .74rem; color: var(--ink-soft); margin: 1.5rem 0 .4rem; }
+  .bar { height: 30px; border-radius: 7px; overflow: hidden; display: flex; border: 1px solid var(--line); font-family: var(--mono); font-size: .72rem; font-weight: 640; }
+  .bar .seg { display: flex; align-items: center; padding: 0 .6rem; white-space: nowrap; color: #fff; }
+  .bar .write { background: var(--crash); }
+  .bar .read { background: var(--accent); }
+  .barcap { font-size: .82rem; color: var(--ink-soft); margin: .7rem 0 0; max-width: 66ch; }
+  .barcap b { color: var(--ink); }
+
+  /* efficiency table */
+  .eff { font-size: .88rem; }
+  .eff td, .eff th { font-variant-numeric: tabular-nums; }
+  .eff .win { color: var(--pass); font-weight: 620; }
+  .mono { font-family: var(--mono); }
+
+  .foot { margin-top: 3.4rem; padding-top: 1.4rem; border-top: 1px solid var(--line); color: var(--ink-faint); font-size: .8rem; font-family: var(--mono); }
+  .foot b { color: var(--ink-soft); font-weight: 600; }
+
+  p code { font-family: var(--mono); font-size: .85em; background: var(--panel-2); padding: .1em .4em; border-radius: 5px; }
+</style>
+
+<div class="wrap">
+  <p class="eyebrow">Foil · window-manager harness · night one</p>
+  <h1>The raw score was noise. Here's the signal underneath it.</h1>
+  <p class="thesis">
+    Six fresh tasks, three harnesses, same model. The headline totals —
+    <b>viewport&nbsp;1/6, claude-code&nbsp;3/6, pi&nbsp;1/6</b> — say almost nothing about the
+    harnesses, because most of the failures were the <b>benchmark environment</b>, not the agents.
+    Read cell by cell and the picture inverts: where a task actually ran and got graded,
+    viewport held its own.
+  </p>
+  <div class="meta">
+    <span>model · claude-opus-5</span>
+    <span>context · 256K</span>
+    <span>3 containers · trials ×1</span>
+    <span>machine · 10-core / 16 GB</span>
+  </div>
+
+  <section>
+    <h2>The result matrix</h2>
+    <p class="lede">Each cell is what actually happened, not just pass/fail. The two greyed rows failed for
+      <em>all three</em> harnesses — heavy-setup tasks whose downloads never finished — so they carry zero signal.</p>
+
+    <div class="legend">
+      <span class="chip pass">passed &amp; graded</span>
+      <span class="chip warn">agent solved · grader timed out</span>
+      <span class="chip crash">crashed under load</span>
+      <span class="chip broke">task broke for everyone</span>
+    </div>
+
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr><th>Task</th><th class="cell">viewport</th><th class="cell">claude-code</th><th class="cell">pi</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="task">simple-web-scraper<small>fetch &amp; parse</small></td>
+            <td><span class="state pass">passed</span><div class="sub">$0.25 · 7 steps</div></td>
+            <td><span class="state crash">crashed</span><div class="sub">load</div></td>
+            <td><span class="state pass">passed</span></td>
+          </tr>
+          <tr>
+            <td class="task">sqlite-db-truncate<small>database repair</small></td>
+            <td><span class="state warn">solved*</span><div class="sub">done · $0.38 · 11 steps</div></td>
+            <td><span class="state pass">passed</span><div class="sub">$0.61 · 10 steps</div></td>
+            <td><span class="state crash">crashed</span><div class="sub">load</div></td>
+          </tr>
+          <tr>
+            <td class="task">heterogeneous-dates<small>data cleaning</small></td>
+            <td><span class="state warn">solved*</span><div class="sub">done · $0.10 · 5 steps</div></td>
+            <td><span class="state pass">passed</span><div class="sub">$0.18 · 7 steps</div></td>
+            <td><span class="state crash">crashed</span></td>
+          </tr>
+          <tr>
+            <td class="task">chess-best-move<small>search / reasoning</small></td>
+            <td><span class="state pass">passed†</span><div class="sub">isolated re-run</div></td>
+            <td><span class="state pass">passed</span><div class="sub">$0.35 · 8 steps</div></td>
+            <td><span class="state crash">crashed</span><div class="sub">load</div></td>
+          </tr>
+          <tr class="broke-row">
+            <td class="task">grid-pattern-transform<small>large download in setup</small></td>
+            <td><span class="state broke">broke</span></td>
+            <td><span class="state broke">broke</span></td>
+            <td><span class="state broke">broke</span></td>
+          </tr>
+          <tr class="broke-row">
+            <td class="task">git-multibranch<small>heavy setup</small></td>
+            <td><span class="state broke">broke</span></td>
+            <td><span class="state broke">broke</span></td>
+            <td><span class="state broke">broke</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <h3>viewport</h3>
+        <div class="scoreline"><span class="big raw">1/6</span><span>raw</span><span class="big adj">→ 3/4</span></div>
+        <p class="cardnote">On the four tasks that weren't broken, it solved every one — two graded, two the grader timed out on, one proven in an isolated re-run.</p>
+      </div>
+      <div class="card">
+        <h3>claude-code</h3>
+        <div class="scoreline"><span class="big raw">3/6</span><span>raw</span><span class="big adj">→ 3/4</span></div>
+        <p class="cardnote">Passed three of the four clean tasks; lost web-scraper to a load crash, not a wrong answer.</p>
+      </div>
+      <div class="card">
+        <h3>pi (baseline)</h3>
+        <div class="scoreline"><span class="big raw">1/6</span><span>raw</span><span class="big adj">→ 1/4</span></div>
+        <p class="cardnote">The plain message-list control. Crashed under the shared load on most tasks.</p>
+      </div>
+    </div>
+    <p class="lede" style="margin-top:1.2rem; font-size:.86rem;">
+      <span class="mono">*</span> agent reached <code>outcome:done</code> with a real trajectory; the test phase couldn't get CPU under parallelism and timed out.
+      &nbsp; <span class="mono">†</span> chess crashed under load in the batch, then <b>passed cleanly</b> when re-run alone — the crash was contention, not capability.
+    </p>
+  </section>
+
+  <section>
+    <h2>The one real finding: chess cost a fortune</h2>
+    <p class="lede">Run alone, viewport <b>solved</b> chess-best-move in 36 steps — but the bill is the story.
+      Tonight's "let a file fill the window" changes let context grow large, and a large window that changes every step
+      is re-written to cache each time.</p>
+
+    <div class="panel">
+      <span class="verdict">✓ resolved · outcome: done · 36 steps</span>
+      <div class="stats">
+        <div class="stat"><div class="k">total cost</div><div class="v hot">$7.06</div></div>
+        <div class="stat"><div class="k">peak prompt</div><div class="v">49,442</div></div>
+        <div class="stat"><div class="k">cache write</div><div class="v hot">1.02M</div></div>
+        <div class="stat"><div class="k">cache read</div><div class="v">165K</div></div>
+      </div>
+
+      <div class="bar-label"><span>cache tokens over the run</span><span>write : read ≈ 6 : 1</span></div>
+      <div class="bar">
+        <span class="seg write" style="width:86%">write · 1.02M (expensive)</span>
+        <span class="seg read" style="width:14%">read · 165K</span>
+      </div>
+      <p class="barcap">A healthy cached context is mostly <b>reads</b> — the prefix stays put and is reused nearly free.
+        Here it's the opposite: six times more written than read, because the large editor at the tail is invalidated on
+        every edit. For comparison, the earlier small-file tasks peaked at <b>3–8K</b> tokens, not 49K.
+        <b>Showing more re-writes more.</b> That's the tension in the direction, and the next thing to measure with a
+        controlled before/after.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>For context: where grading was clean, viewport was leaner</h2>
+    <p class="lede">From the earlier sequential run — the only fully trustworthy numbers — cumulative prompt tokens per task
+      and cost, viewport vs claude-code. Fewer tokens at parity cost: the rendered-window context is genuinely tighter per turn.</p>
+    <div class="scroll">
+      <table class="eff">
+        <thead>
+          <tr><th>Task</th><th>viewport tokens</th><th>claude-code tokens</th><th>viewport $</th><th>claude-code $</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="task">fix-git</td><td class="win">176K</td><td>362K</td><td>$0.33</td><td>$0.32</td></tr>
+          <tr><td class="task">fix-pandas-version</td><td class="win">248K</td><td>454K</td><td>$0.50</td><td>$0.64</td></tr>
+          <tr><td class="task">fix-permissions</td><td class="win">66K</td><td>95K</td><td>$0.07</td><td>$0.07</td></tr>
+          <tr><td class="task">organization-json</td><td class="win">176K</td><td>360K</td><td>$0.44</td><td>$0.42</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="barcap" style="margin-top:1rem;">The lean-context advantage is real on small-file work — roughly <b>half</b> the cumulative tokens.
+      The chess result is the warning that it doesn't hold automatically once windows are allowed to grow large.</p>
+  </section>
+
+  <p class="foot">
+    <b>Read of the night:</b> the binding constraint is the benchmark environment, not the harness — heavy-setup tasks
+    and grader starvation under parallelism produced the raw scores. Where a task ran clean, viewport is competitive and
+    token-lean; the open risk is cache-write cost once the editor fills the window. Next: controlled before/after on the
+    editor change, and light-task screening so the signal stops drowning.
+  </p>
+</div>

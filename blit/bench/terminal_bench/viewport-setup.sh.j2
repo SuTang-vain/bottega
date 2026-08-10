@@ -14,9 +14,12 @@ mkdir -p /logs
 cat > /usr/local/bin/viewport <<'EOF'
 #!/bin/bash
 export PATH="/opt/node/bin:$PATH"
-# Persist the result where it survives a truncated or timed-out tmux capture;
-# /logs is copied back into the trial's sessions/ directory.
+# /logs is copied back into the trial's sessions/, so anything written there
+# survives the container. The result summary (survives a truncated tmux capture)
+# and the full trajectory — every step's screen, response, actions and cost — so
+# an expensive run can be analysed and replayed afterwards without re-running.
 export VIEWPORT_RESULT_FILE="/logs/viewport-result.json"
+export VIEWPORT_TRACE_DIR="/logs/trajectory"
 exec node --experimental-strip-types /opt/viewport/src/cli.ts "$@"
 EOF
 chmod +x /usr/local/bin/viewport
