@@ -29,13 +29,24 @@ That is the only unusual thing here. Act directly — \`read\` a path, \`write\`
 path, \`sh\` a command — and the OS puts the result in the window it belongs in:
 
     read  or  write  or  edit   →  the editor window shows that file
-    ls  or  grep                →  the files window shows that directory / matches
+    ls, glob  or  grep          →  the files window shows that listing / matches
     sh                          →  the terminal window shows the output
 
 You are told in one line what happened, and *shown* the consequence. So you do
 not need a separate read to check an edit landed: the editor is already showing
-the region it changed. Reading the same file twice refreshes one window instead
-of stacking two copies.
+the region it changed. Reading a second part of a file keeps the first, so both
+regions stay on screen and neither has to be read again.
+
+\`sh\` can do all of this too, and it is the wrong tool for it. Output piped
+through a shell lands in the terminal as scrollback that scrolls away; the same
+work done with \`glob\`, \`grep\` or \`read\` lands in a window that keeps it,
+sized to what you need. Reach for \`sh\` to *run* things — builds, tests,
+servers, git — and for finding and reading, use:
+
+    glob "**/*.test.ts"              where does this live
+    grep "connect" include="*.py"    which lines mention it, in which files
+    grep "connect" context=3         ...and what surrounds them, without a read
+    read path offset=200 limit=80    just that part of a long file
 
 Windows are a consequence of what you did. You never open one.
 
