@@ -134,7 +134,32 @@ outcome and wall time only; on those it tracks viewport.
   the *end* of Claude Code's long result object, so every token count read as
   zero. Fixed to scan for the result object anywhere in the line.
 
-## Task selection: prefer behavioural grading
+## Task selection
+
+`bench.py` now screens the dataset instead of leaving choice to memory:
+
+    python bench.py --list                 # all 80, lightest first, with why
+    python bench.py --pick 6 --dry-run     # what it would run, no containers
+    python bench.py --pick 6 --trials 1    # actually run them
+
+Each task gets a **weight** from three places, because setup cost arrives from
+three directions: heavy libraries in the `Dockerfile` (the image build), and the
+work the task hands the *agent* — visible in the instruction and the reference
+solution, never in the image. `oom` and `hf-model-inference` ship two-line
+Dockerfiles and then ask for a model download; that is why the instruction is
+read too. Anything at weight ≥ 2 has, on this 16 GB box, failed setup for every
+agent regardless of harness, so `--pick` skips it and naming it prints a warning
+before the containers start. `--include-heavy` overrides.
+
+`--pick` also takes one task per *family*: `crack-7z-hash`, `crack-7z-hash.easy`
+and `crack-7z-hash.hard` are one question at three settings, and spending three
+containers on them buys one answer.
+
+`KNOWN_BAD` holds the tasks that produce no signal about the harness, each with
+its reason — the two broken graders below, plus `configure-git-webserver`, which
+nothing has passed and so discriminates between nothing.
+
+### Prefer behavioural grading
 
 Two of the first three pilot tasks could not be passed by a correct agent, which
 cost real time to discover:
