@@ -20,8 +20,8 @@
 
 import { isAbsolute, resolve } from "node:path";
 import { Type, type Tool } from "@earendil-works/pi-ai";
-import { applyEdit, showFile, writeFile } from "./apps/editor.ts";
-import { grepFiles, showDir } from "./apps/files.ts";
+import { applyEdit, replaceLines, showFile, writeFile } from "./apps/editor.ts";
+import { globFiles, grepFiles, showDir } from "./apps/files.ts";
 import { runCommand } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
@@ -50,13 +50,17 @@ export const SYSCALLS: Tool[] = [
 	{
 		name: "edit",
 		description:
-			"Replace an exact snippet in a file. The editor window is left showing the region that changed, so you " +
-			"do not need a separate read to check it.",
+			"Change part of a file, either by exact snippet (`old`) or by line range (`offset`/`limit`) — the line " +
+			"numbers are the ones shown in the editor. The window is left showing the region that changed, so no " +
+			"separate read is needed to confirm it. Costs the lines you are changing, where `write` costs the whole " +
+			"file, so it is the cheaper way to make a small change to a large one.",
 		parameters: Type.Object({
 			path: Type.String({ description: "Path, absolute or relative to the working directory." }),
-			old: Type.String({ description: "Exact text to replace; must occur once unless `all` is set." }),
 			new: Type.String({ description: "Replacement text." }),
-			all: Type.Optional(Type.Boolean({ description: "Replace every occurrence." })),
+			old: Type.Optional(Type.String({ description: "Exact text to replace; must occur once unless `all` is set." })),
+			offset: Type.Optional(Type.Number({ description: "First line to replace (1-based), instead of `old`." })),
+			limit: Type.Optional(Type.Number({ description: "How many lines from `offset` to replace. Default 1." })),
+			all: Type.Optional(Type.Boolean({ description: "With `old`: replace every occurrence." })),
 		}),
 	},
 	{
@@ -69,12 +73,29 @@ export const SYSCALLS: Tool[] = [
 	{
 		name: "grep",
 		description:
-			"Search files for a pattern (a regular expression), recursively from a path. Matches appear in the files " +
-			"window as `file:line: text`, so you can scan them and then `read` the file at that line. `ls` returns " +
-			"the window to a directory listing.",
+			"Search files for a regular expression, recursively from a path. Results appear in the files window as " +
+			"`file:line: text` and stay there, so you can scan them and `read` what matters. Use `context` to see " +
+			"the surrounding lines instead of spending a read on them. `ls` returns the window to a listing.",
 		parameters: Type.Object({
 			pattern: Type.String({ description: "Regular expression to match against each line." }),
 			path: Type.Optional(Type.String({ description: "File or directory to search; defaults to the working directory." })),
+			include: Type.Optional(Type.String({ description: "Only search paths matching this glob, e.g. '*.py'." })),
+			context: Type.Optional(Type.Number({ description: "Lines of context on each side of a match, like grep -C." })),
+			mode: Type.Optional(
+				Type.Union([Type.Literal("lines"), Type.Literal("files"), Type.Literal("count")], {
+					description: "'lines' (default), 'files' for names only, 'count' for per-file totals.",
+				}),
+			),
+		}),
+	},
+	{
+		name: "glob",
+		description:
+			"Find files by path pattern — `**/*.test.ts`, `src/**`, `*.py`. The names appear in the files window. " +
+			"Use this to locate a file; use `grep` to search inside them.",
+		parameters: Type.Object({
+			pattern: Type.String({ description: "Glob pattern matched against paths relative to the working directory." }),
+			path: Type.Optional(Type.String({ description: "Directory to search under; defaults to the working directory." })),
 		}),
 	},
 	{
@@ -138,13 +159,13 @@ export async function runSyscall(
 		}
 		case "edit": {
 			const win = await windowFor(ws, "editor", ctx, openWindow);
-			const note = applyEdit(
-				win,
-				at(ctx, String(args.path)),
-				String(args.old ?? ""),
-				String(args.new ?? ""),
-				args.all === true,
-			);
+			const path = at(ctx, String(args.path));
+			const replacement = String(args.new ?? "");
+			const byLine = typeof args.offset === "number";
+			if (byLine && args.old) throw new Error("edit takes either `old` or `offset`/`limit`, not both");
+			const note = byLine
+				? replaceLines(win, path, args.offset as number, typeof args.limit === "number" ? args.limit : 1, replacement)
+				: applyEdit(win, path, String(args.old ?? ""), replacement, args.all === true);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
@@ -156,7 +177,29 @@ export async function runSyscall(
 		}
 		case "grep": {
 			const win = await windowFor(ws, "files", ctx, openWindow);
-			const note = grepFiles(win, String(args.pattern ?? ""), args.path ? at(ctx, String(args.path)) : ctx.workdir, ctx.workdir);
+			const mode = args.mode === "files" || args.mode === "count" ? args.mode : undefined;
+			const note = grepFiles(
+				win,
+				String(args.pattern ?? ""),
+				args.path ? at(ctx, String(args.path)) : ctx.workdir,
+				ctx.workdir,
+				{
+					...(typeof args.context === "number" ? { context: args.context } : {}),
+					...(args.include ? { include: String(args.include) } : {}),
+					...(mode ? { mode } : {}),
+				},
+			);
+			ws.focus(win.id);
+			return { note, window: win };
+		}
+		case "glob": {
+			const win = await windowFor(ws, "files", ctx, openWindow);
+			const note = globFiles(
+				win,
+				String(args.pattern ?? ""),
+				args.path ? at(ctx, String(args.path)) : ctx.workdir,
+				ctx.workdir,
+			);
 			ws.focus(win.id);
 			return { note, window: win };
 		}

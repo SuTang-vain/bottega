@@ -1,0 +1,36 @@
+# The 20-task working set: everything here is easy or medium, grades cleanly, and
+# finishes on this machine. Fixed on purpose — a set that changes between runs
+# cannot show whether a harness change helped.
+#
+# Excluded, with reasons, so the exclusions stay honest:
+#   crack-7z-hash, vulnerable-secret   the provider's content filter rejects them
+#   caffe-cifar-10                     CIFAR training does not finish under emulation
+#   configure-git-webserver            hard, and 0/3 for every harness so far
+#   *-model-*, hf-*, mteb-*            multi-GB images and runtime model downloads
+#   extract-elf, git-leak-recovery,    same shape as the two filtered tasks above;
+#   sanitize-git-repo, break-filter-*  likely to trip the filter, untested
+#
+# The first twelve have measured baselines on this harness, so a change can be
+# compared per task. The last eight are unseen, so a change cannot be tuned to them.
+
+fix-git
+prove-plus-comm
+openssl-selfsigned-cert
+cobol-modernization
+kv-store-grpc
+polyglot-c-py
+nginx-request-logging
+raman-fitting
+chess-best-move
+constraints-scheduling
+multi-source-data-merger
+sqlite-with-gcov
+
+tune-mjcf
+db-wal-recovery
+regex-log
+large-scale-text-editing
+build-cython-ext
+largest-eigenval
+pypi-server
+query-optimize

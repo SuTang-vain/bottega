@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
+import { onSay } from "./apps/chat.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
@@ -159,6 +160,92 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.doesNotMatch(editor, /line\(s\) not shown/);
 	});
 
+	test("grep shows the lines around a match, so finding is not a separate read", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "grep", { pattern: "line_total", context: 2 });
+		const files = block(renderWorkspace(ws), windowOf(ws, "files"));
+
+		assert.match(files, /data\.py:6: def line_total/, "the match itself");
+		// The two lines on each side, which is what the agent would have read next.
+		assert.match(files, /data\.py:7- return q \+ p/);
+		assert.match(files, /data\.py:4- \]/);
+	});
+
+	test("grep can be told which files to search, and to report only names or counts", async () => {
+		const { ws, ctx } = await fixture();
+		const all = await act(ws, ctx, "grep", { pattern: "ITEMS" });
+		assert.match(all, /2 of 3 file/, "data.py and main.py both mention ITEMS");
+
+		const only = await act(ws, ctx, "grep", { pattern: "ITEMS", include: "main.py" });
+		assert.match(only, /1 of 1 file/);
+		assert.doesNotMatch(block(renderWorkspace(ws), windowOf(ws, "files")), /data\.py/);
+
+		await act(ws, ctx, "grep", { pattern: "ITEMS", mode: "files" });
+		const names = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(names, /data\.py/);
+		assert.doesNotMatch(names, /ITEMS = \[/, "'files' mode lists names, not lines");
+	});
+
+	test("glob finds files by path, at any depth", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		mkdirSync(join(workdir, "pkg", "inner"), { recursive: true });
+		writeFileSync(join(workdir, "pkg", "inner", "deep.py"), "x = 1\n");
+
+		await act(ws, ctx, "glob", { pattern: "*.py" });
+		const found = block(renderWorkspace(ws), windowOf(ws, "files"));
+		assert.match(found, /data\.py/);
+		assert.match(found, /pkg\/inner\/deep\.py/, "a bare *.py must reach nested files");
+		assert.doesNotMatch(found, /SPEC\.md/);
+
+		const scoped = await act(ws, ctx, "glob", { pattern: "pkg/**" });
+		assert.match(scoped, /1 file/);
+	});
+
+	test("overwriting a file says what moved, not just how long the result is", async () => {
+		const { ws, ctx } = await fixture();
+		const created = await act(ws, ctx, "write", { path: "new.py", content: "a\nb\n" });
+		assert.match(created, /created new\.py, 3 lines/);
+
+		const body = FILES["data.py"] as string;
+		const changed = await act(ws, ctx, "write", { path: "data.py", content: body.replace("q + p", "q * p") });
+		assert.match(changed, /\(\+1 −1\)/, "a one-line change should report as one line moved");
+
+		const same = await act(ws, ctx, "write", { path: "data.py", content: body.replace("q + p", "q * p") });
+		assert.match(same, /unchanged/, "rewriting identical content should say so");
+	});
+
+	test("edit can address lines instead of exact text", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		// The line numbers are what the editor shows; the exact bytes are what the
+		// agent would have to reproduce. Addressing by line is the cheaper contract.
+		await act(ws, ctx, "edit", { path: "data.py", offset: 7, limit: 1, new: "    return q * p" });
+
+		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \* p/);
+		assert.doesNotMatch(readFileSync(join(workdir, "data.py"), "utf8"), /return q \+ p/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \* p/);
+	});
+
+	test("a replacement can be longer or shorter than what it replaces", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		const note = await act(ws, ctx, "edit", { path: "data.py", offset: 1, limit: 4, new: "ITEMS = []" });
+		const body = readFileSync(join(workdir, "data.py"), "utf8").split("\n");
+
+		assert.equal(body[0], "ITEMS = []");
+		assert.equal(body[1], "", "the line after the replaced range must survive");
+		assert.match(body[2] ?? "", /def line_total/);
+		assert.match(note, /replaced 4 line\(s\) at 1 with 1/);
+	});
+
+	test("a missed snippet names the closest line, rather than sending the agent back to write", async () => {
+		const { ws, ctx } = await fixture();
+		// A near miss — the real line has spaces around the `+`.
+		const note = await act(ws, ctx, "edit", { path: "data.py", old: "return q+p", new: "return q * p" });
+
+		assert.match(note, /not in data\.py/);
+		assert.match(note, /Line 7 is the closest/, "the near miss was not pointed at");
+		assert.match(note, /return q \+ p/, "the actual text was not quoted back");
+	});
+
 	test("ls shows a directory", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "ls");
@@ -294,6 +381,23 @@ describe("tasks", () => {
 });
 
 describe("chat", () => {
+	test("done delivers its summary, so finishing costs one step and not two", async () => {
+		const { ws, ctx } = await fixture();
+		const heard: string[] = [];
+		onSay((text) => heard.push(text));
+
+		const result = await applyAction(
+			ws,
+			{ type: "toolCall", id: "t", name: "done", arguments: { summary: "renamed the column and reran the tests" } },
+			ctx,
+		);
+
+		assert.ok(result.finished, "done must end the turn");
+		assert.deepEqual(heard, ["renamed the column and reran the tests"], "the user never heard the summary");
+		// And it is in the chat window, where the next screen shows it.
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "chat")), /renamed the column/);
+	});
+
 	test("chat_say reaches the window the user reads and the one the agent reads", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "chat_say", { text: "the total was wrong" });
@@ -421,6 +525,37 @@ describe("window controls", () => {
 		await act(ws, ctx, "screen_budget", { tokens: 10000 });
 		const big = estimateTokens(renderWorkspace(ws));
 		assert.ok(big > small + 2000, `raising the budget should show more: ${small} -> ${big}`);
+	});
+
+	test("the terminal folds old commands to a line instead of dropping them", async () => {
+		const { ws, ctx } = await fixture();
+		const terminal = () => {
+			const win = ws.windows.find((w) => w.app === "terminal");
+			assert.ok(win);
+			return win;
+		};
+		// One noisy command, then a small one. The noisy output cannot fit whole.
+		await act(ws, ctx, "sh", { command: "seq 1 400" });
+		await act(ws, ctx, "sh", { command: "echo LATEST" });
+		await act(ws, ctx, "resize", { window: terminal().id, tokens: 120 });
+
+		const block_ = block(renderWorkspace(ws), terminal().id);
+		assert.match(block_, /LATEST/, "the newest command must be shown whole");
+		// The older one survives as a summary: still there, no longer expensive.
+		assert.match(block_, /\$ seq 1 400\s+→ exit 0, \d+ line\(s\)/, "the older command was dropped, not folded");
+		assert.doesNotMatch(block_, /^ *200$/m, "the folded command's output should not still be rendered");
+	});
+
+	test("the terminal paints behind the editor, however recently each changed", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		// Touch the terminal last, so damage ordering alone would put it first.
+		await act(ws, ctx, "sh", { command: "echo hello" });
+
+		const screen = renderWorkspace(ws);
+		const terminal = screen.indexOf(`─── ${windowOf(ws, "terminal")} `);
+		const editor = screen.indexOf(`─── ${windowOf(ws, "editor")} `);
+		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
 	});
 
 	test("the idle warning appears only after nothing has changed for a while", async () => {

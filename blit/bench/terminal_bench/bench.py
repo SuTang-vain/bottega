@@ -532,6 +532,8 @@ def main() -> None:
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--csv", default=str(HERE / "bench-metrics.csv"))
     ap.add_argument("--list", action="store_true", help="print the dataset's tasks and exit")
+    ap.add_argument("--suite", metavar="FILE", nargs="?", const=str(HERE / "suite-20.txt"),
+                    help="run the task list in FILE (default: suite-20.txt), one id per line")
     ap.add_argument("--pick", type=int, default=0, metavar="N",
                     help="choose the N cheapest tasks instead of naming them")
     ap.add_argument("--difficulty", default="", help="restrict --pick, e.g. easy,medium")
@@ -564,6 +566,14 @@ def main() -> None:
     unknown = [a for a in labels if a not in AGENTS]
     if unknown:
         sys.exit(f"unknown agent(s): {', '.join(unknown)}. Known: {', '.join(AGENTS)}")
+
+    if args.suite:
+        path = Path(args.suite)
+        if not path.exists():
+            sys.exit(f"no such suite file: {path}")
+        named = [ln.strip() for ln in path.read_text().splitlines()]
+        args.tasks += [ln for ln in named if ln and not ln.startswith("#")]
+        print(f"suite {path.name}: {len(args.tasks)} tasks")
 
     if args.pick:
         want_diff = {d.strip() for d in args.difficulty.split(",") if d.strip()}

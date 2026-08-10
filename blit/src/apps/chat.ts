@@ -21,6 +21,11 @@ export function onSay(sink: (message: string) => void): void {
 	emit = sink;
 }
 
+/** Deliver a message to the user from outside the chat app — `done` uses this. */
+export function sayToUser(message: string): void {
+	emit(message);
+}
+
 const TOOLS: Tool[] = [
 	{
 		name: "chat_say",

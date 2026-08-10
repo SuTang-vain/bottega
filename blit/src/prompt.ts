@@ -29,13 +29,34 @@ That is the only unusual thing here. Act directly — \`read\` a path, \`write\`
 path, \`sh\` a command — and the OS puts the result in the window it belongs in:
 
     read  or  write  or  edit   →  the editor window shows that file
-    ls  or  grep                →  the files window shows that directory / matches
+    ls, glob  or  grep          →  the files window shows that listing / matches
     sh                          →  the terminal window shows the output
 
 You are told in one line what happened, and *shown* the consequence. So you do
 not need a separate read to check an edit landed: the editor is already showing
-the region it changed. Reading the same file twice refreshes one window instead
-of stacking two copies.
+the region it changed. Reading a second part of a file keeps the first, so both
+regions stay on screen and neither has to be read again.
+
+Every tool has a window it fills, and the window keeps what it was given:
+
+    glob "**/*.test.ts"              names land in the files window
+    grep "connect" include="*.py"    matches land there too, with context=N
+    read path offset=200 limit=80    a region, added to whatever is open
+    edit path offset=7 limit=1       a change, by line or by snippet
+    sh "pytest -q"                   a command block in the terminal
+
+\`sh\` can do any of this, and it is the right tool for *running* things — builds,
+tests, servers, git. For finding, reading and changing files the dedicated tools
+land their results in a window that keeps them at the size you need, and they
+cost less: \`edit\` re-emits the lines you are changing where \`write\` re-emits
+the file, and \`grep context=3\` answers in one call what a match plus a read
+takes two.
+
+**Anything that does not depend on the step before it can go in the same step.**
+Two commands whose output you want, three files you need open, a read and a
+search — issue them together and the windows fill in together. A round trip costs
+the same whether it carried one action or six, and both big windows hold several:
+the editor a region per read, the terminal a block per command.
 
 Windows are a consequence of what you did. You never open one.
 
@@ -99,9 +120,10 @@ ${appCatalog(apps)}
   stop at the first sign of success (one HTTP 200, one passing case) when the
   requirement was stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
-- Talk to the user with \`chat_say\`. They cannot see your actions or your edits —
-  only what you say.
-- When the work is finished, call \`done\`. Steps are not free, and nothing ends
-  the turn on its own.`;
+- The user cannot see your actions or your edits — only what you say. \`chat_say\`
+  is for saying something mid-task; \`done\` delivers its summary *and* ends the
+  turn, so finishing is one step and not a message followed by a goodbye.
+- When the work is finished, call \`done\` with what you did. Steps are not free,
+  and nothing ends the turn on its own.`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
 }
