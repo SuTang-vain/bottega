@@ -30,20 +30,17 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 	// The marker survives a failing command, so `cd` still takes effect.
 	const script = `${command}\n__viewport_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__viewport_status`;
 	return new Promise((done) => {
-		const child = spawn("bash", ["-c", script], { cwd });
+		// Its own process group, so a command that starts a server can be killed
+		// along with what it started. Killing only bash leaves the child holding
+		// this pipe open, and then `close` never fires.
+		const child = spawn("bash", ["-c", script], { cwd, detached: true });
 		const chunks: Buffer[] = [];
 		let timedOut = false;
-		const timer = setTimeout(() => {
-			timedOut = true;
-			child.kill("SIGKILL");
-		}, seconds * 1000);
-		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-		child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			done({ output: `viewport: failed to start bash: ${error.message}`, cwd, code: 127 });
-		});
-		child.on("close", (code) => {
+		let settled = false;
+
+		const finish = (code: number) => {
+			if (settled) return;
+			settled = true;
 			clearTimeout(timer);
 			const raw = Buffer.concat(chunks).toString();
 			let output = raw;
@@ -54,8 +51,34 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 				output = raw.slice(0, at);
 			}
 			if (timedOut) output += `\n[killed after ${seconds}s]`;
-			done({ output: output.replace(/\n+$/, ""), cwd: nextCwd, code: code ?? 0 });
+			done({ output: output.replace(/\n+$/, ""), cwd: nextCwd, code });
+		};
+
+		const timer = setTimeout(() => {
+			timedOut = true;
+			try {
+				// Negative pid: the whole group, not just bash.
+				if (child.pid) process.kill(-child.pid, "SIGKILL");
+			} catch {
+				// Already gone, or no permission to signal the group — either way
+				// the timeout still has to end this call.
+			}
+			// Resolve now rather than waiting for `close`. A surviving grandchild
+			// that inherited stdout keeps the stream open indefinitely, and a step
+			// that never returns costs the entire run: one blocking command burned
+			// 28 minutes of a 30-minute budget before this was fixed.
+			finish(124);
+		}, seconds * 1000);
+
+		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.on("error", (error) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			done({ output: `viewport: failed to start bash: ${error.message}`, cwd, code: 127 });
 		});
+		child.on("close", (code) => finish(code ?? 0));
 	});
 }
 

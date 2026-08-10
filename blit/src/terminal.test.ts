@@ -1,0 +1,84 @@
+/** The terminal's timeout has to end the call, not just the process.
+ *
+ *     node --test src/terminal.test.ts
+ *
+ * A command that starts something and leaves it running — a server, a watcher —
+ * is ordinary agent behaviour, and it used to cost the whole run: killing bash
+ * left the grandchild holding the pipe, `close` never fired, and the step waited
+ * forever. On kv-store-grpc that burned 28 of a 30-minute budget in one call.
+ */
+
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { applyAction, openWindow } from "./actions.ts";
+import type { AppCtx } from "./apps/index.ts";
+import { Workspace, type WorkspaceConfig } from "./workspace.ts";
+
+const roots: string[] = [];
+
+async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
+	const root = mkdtempSync(join(tmpdir(), "viewport-sh-"));
+	roots.push(root);
+	const config: WorkspaceConfig = {
+		provider: "faux",
+		model: "faux",
+		workdir: root,
+		apps: ["terminal"],
+		order: "stable",
+		retries: 0,
+	};
+	const ws = Workspace.create("sh", config, root);
+	const ctx: AppCtx = { workdir: root };
+	await openWindow(ws, "terminal", "", ctx);
+	return { ws, ctx };
+}
+
+async function sh(ws: Workspace, ctx: AppCtx, command: string, timeout?: number): Promise<string> {
+	const args: Record<string, unknown> = { command };
+	if (timeout !== undefined) args.timeout_seconds = timeout;
+	const result = await applyAction(ws, { type: "toolCall", id: "t", name: "sh", arguments: args }, ctx);
+	return result.note;
+}
+
+after(() => {
+	for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+describe("sh", () => {
+	test("returns at the timeout even when a child outlives the shell", async () => {
+		const { ws, ctx } = await fixture();
+		const started = Date.now();
+		// `sleep` inherits stdout and survives a kill aimed at bash alone, so the
+		// stream stays open and `close` never arrives. The call must end anyway.
+		const note = await sh(ws, ctx, "sleep 300 & echo started; wait", 3);
+		const elapsed = (Date.now() - started) / 1000;
+
+		assert.ok(elapsed < 20, `waited ${elapsed.toFixed(1)}s instead of timing out at 3s`);
+		assert.match(note, /exit 124/);
+	});
+
+	test("the killed command says so on screen", async () => {
+		const { ws, ctx } = await fixture();
+		await sh(ws, ctx, "sleep 300 & echo started; wait", 3);
+		const terminal = ws.windows.find((win) => win.app === "terminal");
+		assert.ok(terminal);
+		assert.match(terminal.lines.join("\n"), /killed after 3s/);
+	});
+
+	test("an ordinary command is unaffected", async () => {
+		const { ws, ctx } = await fixture();
+		assert.match(await sh(ws, ctx, "echo hello", 10), /exit 0/);
+	});
+
+	test("a failing command still reports its status, and `cd` still takes effect", async () => {
+		const { ws, ctx } = await fixture();
+		assert.match(await sh(ws, ctx, "false", 10), /exit 1/);
+		await sh(ws, ctx, "mkdir -p sub && cd sub", 10);
+		assert.match(await sh(ws, ctx, "basename $PWD", 10), /exit 0/);
+		const terminal = ws.windows.find((win) => win.app === "terminal");
+		assert.match(terminal?.lines.join("\n") ?? "", /sub/);
+	});
+});
