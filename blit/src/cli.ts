@@ -18,7 +18,7 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions.ts";
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { loadEnv } from "./env.ts";
-import { step, type StepReport } from "./loop.ts";
+import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
@@ -242,42 +242,13 @@ const COMMANDS: Record<string, Command> = {
 			onSay((text) => console.log(`\n${text}\n`));
 			const limit = num(values, "steps", 40);
 
-			let steps = 0;
-			let outcome = "steps_exhausted";
-			for (let i = 0; i < limit; i += 1) {
-				let report: Awaited<ReturnType<typeof step>>;
-				try {
-					report = await step(ws);
-				} catch (error) {
-					// A single inference failure — a content filter, an exhausted
-					// retry budget on a rate limit — must not wedge the whole run.
-					// Record it and exit cleanly so the terminal's done-signal fires
-					// instead of the harness waiting out its timeout on a dead process.
-					outcome = `inference_error: ${error instanceof Error ? error.message : String(error)}`;
-					break;
-				}
-				steps = report.step;
-				if (!quiet) {
+			const { steps, outcome } = await runSession(ws, {
+				limit,
+				onStep(report) {
+					if (quiet) return;
 					for (const action of report.actions) console.log(`· ${action.name} → ${action.note}`);
-				}
-				if (report.finished) {
-					outcome = "done";
-					break;
-				}
-				if (report.idle) {
-					outcome = "idle";
-					break;
-				}
-				// The render has already warned the agent for several steps; if it is
-				// still repeating the same call with the same result, stop rather than
-				// burn the rest of the step budget circling. Better a clean early stop
-				// than a 60-step melt that fails anyway.
-				const loop = stall(ws);
-				if (loop.repeats >= STALL_STOP) {
-					outcome = `looping: ${loop.label} ×${loop.repeats}`;
-					break;
-				}
-			}
+				},
+			});
 
 			// One machine-readable line, always — a benchmark harness reads token
 			// counts and step counts off stdout, and a run that yielded no line at
@@ -467,6 +438,9 @@ const COMMANDS: Record<string, Command> = {
 
 	replay: {
 		summary: "re-run a recorded trajectory offline and diff it against the recording",
+		// --workdir at the *recorded* path is what makes a replay byte-exact: the
+		// screen and the agent's own commands both name the directory, and no
+		// amount of translating a different path recovers an elided one.
 		usage: "viewport replay <trace-dir> (--from <pristine-dir> | --workdir <dir>) [--out dir] [--steps N]",
 		options: {
 			from: { type: "string" },

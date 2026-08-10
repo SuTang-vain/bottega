@@ -27,7 +27,7 @@ import { applyAction, recordStep, toolsFor } from "./actions.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
-import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
+import { estimateTokens, renderWorkspace, stall, STALL_STOP, trackDamage } from "./render.ts";
 import { traceStep } from "./record.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import { WorkspaceError, type Workspace } from "./workspace.ts";
@@ -77,6 +77,58 @@ function blocks(content: AssistantMessage["content"]): { text: string; thinking:
 			.join("\n"),
 		calls: parts.filter((block): block is ToolCall => block.type === "toolCall"),
 	};
+}
+
+export interface SessionResult {
+	/** The last step actually taken. */
+	steps: number;
+	/** Why the session ended: `done`, `idle`, `steps_exhausted`, `looping: …`, `inference_error: …`. */
+	outcome: string;
+}
+
+/**
+ * Step until the agent yields, the budget runs out, or it starts circling.
+ *
+ * This lives here rather than in the CLI because *when a run ends* is a property
+ * of the harness, not of one command — and because the two failure modes it
+ * handles are the expensive ones. An inference error must not wedge the run: a
+ * benchmark waits out its whole timeout on a dead process, so the loop exits
+ * cleanly and lets the caller report. And a stalled agent must not spend its
+ * remaining budget: the render has already warned it for several steps, so if it
+ * is still repeating one call with one result, stop. Better a clean early stop
+ * than a 60-step melt that fails anyway.
+ */
+export async function runSession(
+	ws: Workspace,
+	options: { limit: number; onStep?: (report: StepReport) => void },
+): Promise<SessionResult> {
+	let steps = 0;
+	let outcome = "steps_exhausted";
+	for (let i = 0; i < options.limit; i += 1) {
+		let report: StepReport;
+		try {
+			report = await step(ws);
+		} catch (error) {
+			outcome = `inference_error: ${error instanceof Error ? error.message : String(error)}`;
+			break;
+		}
+		steps = report.step;
+		options.onStep?.(report);
+		if (report.finished) {
+			outcome = "done";
+			break;
+		}
+		if (report.idle) {
+			outcome = "idle";
+			break;
+		}
+		const loop = stall(ws);
+		if (loop.repeats >= STALL_STOP) {
+			outcome = `looping: ${loop.label} ×${loop.repeats}`;
+			break;
+		}
+	}
+	return { steps, outcome };
 }
 
 export async function step(ws: Workspace): Promise<StepReport> {

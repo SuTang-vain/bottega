@@ -1,50 +1,77 @@
-"""Terminal-Bench adapter for viewport.
+"""Harbor adapter for viewport.
 
 Terminal-Bench exists to compare *harnesses*: the agent is pluggable, the tasks
-and the grading are not, and Claude Code is a first-class adapter. So this is the
-only way to put this experiment next to it on equal terms — identical tasks,
-identical containers, identical scoring, and (pointing both at OpenRouter) an
-identical model underneath.
+and the grading are not, and Claude Code, Codex and pi are all first-class
+built-in agents. So this is the only way to put this experiment next to them on
+equal terms — identical tasks, identical containers, identical scoring, and
+(pointing everything at OpenRouter) an identical model underneath.
+
+Harbor takes a custom agent as an import path, exactly as terminal-bench 0.2 did:
+
+    harbor run --dataset terminal-bench@2.0 \
+        --agent viewport_agent:ViewportAgent --model openrouter/anthropic/claude-opus-5
 
 Everything is installed **offline**. The task base images ship no node, and some
-tasks break the network before the agent runs (cron-broken-network cuts egress
-in an init script), so a runtime `nvm`/`npm` download is not an option. Instead
-the node runtime and the whole app (source *and* node_modules) are copied into
-the container as tarballs via `copy_to_container`, and the setup script only
-unpacks them. Nothing touches the network, and nothing is base64'd through the
-shell (a 20 MB payload would blow past ARG_MAX).
+tasks break the network before the agent runs (cron-broken-network cuts egress in
+an init script), so a runtime `nvm`/`npm` download is not an option. Instead the
+node runtime and the whole app (source *and* node_modules) are uploaded as
+tarballs and the install only unpacks them. Nothing touches the network, and
+nothing is base64'd through a shell (a 20 MB payload would blow past ARG_MAX).
+
+Everything written under `/logs/agent` in the container is synced back to
+`self.logs_dir` on the host after the run, which is how the result summary and
+the whole trajectory survive the container — including when the trial times out.
 """
 
+from __future__ import annotations
+
+import json
 import os
 import shlex
 import tarfile
 import tempfile
 from pathlib import Path
+from typing import override
 
-from terminal_bench.agents.installed_agents.abstract_installed_agent import (
-    AbstractInstalledAgent,
-)
-from terminal_bench.terminal.models import TerminalCommand
+from harbor.agents.installed.base import BaseInstalledAgent
+from harbor.environments.base import BaseEnvironment
+from harbor.models.agent.context import AgentContext
 
 # viewport/ — three levels up from bench/terminal_bench/viewport_agent.py
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(__file__).resolve().parent / ".cache"
-# A pinned linux-arm64 node, cached by bench/terminal_bench/fetch-node.sh.
-NODE_TARBALL = CACHE / "node-linux-arm64.tar.gz"
 INCLUDE = ("src", "package.json", "package-lock.json", "node_modules")
+
+# The container's architecture is not the host's: the Terminal-Bench 2.0 task
+# images are linux/amd64, so on an Apple Silicon host they run emulated and need
+# an x64 node. Ask the container what it is rather than assuming — a mismatch
+# fails as a bare `exit 127: cannot execute: required file not found`, which
+# looks like a missing binary and is not.
+NODE_BY_MACHINE = {
+    "x86_64": "node-linux-x64.tar.gz",
+    "amd64": "node-linux-x64.tar.gz",
+    "aarch64": "node-linux-arm64.tar.gz",
+    "arm64": "node-linux-arm64.tar.gz",
+}
+
+# Where the agent writes inside the container. Harbor downloads this whole
+# directory to the host after the run, so anything here survives the trial.
+AGENT_LOGS = "/logs/agent"
+RESULT_FILE = "viewport-result.json"
+TRACE_DIR = "trajectory"
 
 
 def _dist_tarball() -> Path:
     """Package the app — source and dependencies — into a gzip tarball.
 
-    terminal-bench runs trials concurrently, so several `ViewportAgent`s call
-    this at once. Writing the final path in place means one trial can
-    `copy_to_container` a half-written tarball another trial is still gzipping —
-    the copy succeeds, the archive is truncated, and the container dies at
-    startup with a missing dependency (`typebox`). So build into a
-    process-unique temp file and `os.replace` it into place: rename is atomic, so
-    every reader sees either the previous complete tarball or the new one, never
-    a partial. Rebuilt each call rather than cached, so a code edit always ships.
+    Harbor runs trials concurrently, so several `ViewportAgent`s call this at
+    once. Writing the final path in place means one trial can upload a
+    half-written tarball another trial is still gzipping — the upload succeeds,
+    the archive is truncated, and the container dies at startup with a missing
+    dependency. So build into a process-unique temp file and `os.replace` it into
+    place: rename is atomic, so every reader sees either the previous complete
+    tarball or the new one, never a partial. Rebuilt each call rather than
+    cached, so a code edit always ships.
     """
     out = CACHE / "viewport-dist.tar.gz"
     CACHE.mkdir(exist_ok=True)
@@ -70,68 +97,164 @@ def _dist_tarball() -> Path:
     return out
 
 
-class ViewportAgent(AbstractInstalledAgent):
+# The launcher, written into the container. It is a file rather than a long
+# `env A=B node ...` command line so that the trajectory and result paths are
+# fixed in one place and cannot drift between install and run.
+LAUNCHER = f"""#!/bin/bash
+export PATH="/opt/node/bin:$PATH"
+# {AGENT_LOGS} is synced back to the host, so anything written here survives the
+# container: the result summary (which outlives a truncated console capture) and
+# the full trajectory — every step's screen, response, actions and cost — so an
+# expensive run can be analysed and replayed afterwards without re-running it.
+export VIEWPORT_RESULT_FILE="{AGENT_LOGS}/{RESULT_FILE}"
+export VIEWPORT_TRACE_DIR="{AGENT_LOGS}/{TRACE_DIR}"
+exec node --experimental-strip-types /opt/viewport/src/cli.ts "$@"
+"""
+
+
+class ViewportAgent(BaseInstalledAgent):
     """viewport, driven non-interactively by `viewport solve`."""
 
     @staticmethod
+    @override
     def name() -> str:
         return "viewport"
 
     def __init__(
         self,
-        model_name: str | None = None,
+        *args,
         steps: int = 60,
         screen: int | None = None,
         context_window: int | None = None,
         **kwargs,
     ):
-        super().__init__(**kwargs)
-        self._model_name = model_name or os.environ.get("VIEWPORT_MODEL", "anthropic/claude-opus-5")
+        super().__init__(*args, **kwargs)
         self._steps = int(steps)
-        self._screen = screen
+        self._screen = int(screen) if screen else None
         self._context = int(context_window) if context_window else None
 
-    @property
-    def _env(self) -> dict[str, str]:
-        return {"OPENROUTER_API_KEY": os.environ["OPENROUTER_API_KEY"]}
+    @override
+    def get_version_command(self) -> str | None:
+        # viewport ships no version command, and a package version would say
+        # nothing anyway: what identifies a build here is the commit, which the
+        # trajectory's meta.json already records.
+        return None
 
-    @property
-    def _install_agent_script_path(self) -> Path:
-        return self._get_templated_script_path("viewport-setup.sh.j2")
-
-    def _get_template_variables(self) -> dict[str, str]:
-        return {"version": self.version or "local"}
-
-    def perform_task(self, instruction, session, logging_dir=None):
-        # Copy node and the app in before the setup script runs, so the script
-        # only has to unpack them — no network, whatever state the task left it in.
-        if not NODE_TARBALL.exists():
-            raise FileNotFoundError(
-                f"{NODE_TARBALL} missing — run bench/terminal_bench/fetch-node.sh first"
+    async def _node_tarball(self, environment: BaseEnvironment) -> Path:
+        """The node build that will actually run in *this* container."""
+        result = await self.exec_as_root(environment, command="uname -m")
+        machine = (result.stdout or "").strip().splitlines()[-1].strip()
+        name = NODE_BY_MACHINE.get(machine)
+        if name is None:
+            raise RuntimeError(
+                f"no cached node for container architecture {machine!r} "
+                f"(known: {', '.join(sorted(set(NODE_BY_MACHINE)))})"
             )
-        session.copy_to_container(
-            NODE_TARBALL, container_dir="/opt/node-dist", container_filename="node.tar.gz"
-        )
-        session.copy_to_container(
-            _dist_tarball(), container_dir="/opt/viewport-dist", container_filename="viewport.tar.gz"
-        )
-        return super().perform_task(instruction, session, logging_dir)
+        tarball = CACHE / name
+        if not tarball.exists():
+            raise FileNotFoundError(
+                f"{tarball} missing — run bench/terminal_bench/fetch-node.sh first"
+            )
+        return tarball
 
-    def _run_agent_commands(self, instruction: str) -> list[TerminalCommand]:
-        command = (
+    @override
+    async def install(self, environment: BaseEnvironment) -> None:
+        node_tarball = await self._node_tarball(environment)
+        await self.exec_as_root(
+            environment,
+            command=f"mkdir -p /opt/node-dist /opt/viewport-dist /opt/node /opt/viewport {AGENT_LOGS}",
+        )
+        # Upload before unpacking: the install must not need the network, whatever
+        # state the task's own setup left it in.
+        await environment.upload_file(node_tarball, "/opt/node-dist/node.tar.gz")
+        await environment.upload_file(_dist_tarball(), "/opt/viewport-dist/viewport.tar.gz")
+
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as handle:
+            handle.write(LAUNCHER)
+            launcher = Path(handle.name)
+        try:
+            await environment.upload_file(launcher, "/usr/local/bin/viewport")
+        finally:
+            launcher.unlink(missing_ok=True)
+
+        await self.exec_as_root(
+            environment,
+            command=(
+                "set -eu; "
+                "tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1; "
+                "tar -xzf /opt/viewport-dist/viewport.tar.gz -C /opt/viewport; "
+                "chmod +x /usr/local/bin/viewport; "
+                f"chmod 777 {AGENT_LOGS}"
+            ),
+        )
+
+    def _solve_command(self, instruction: str) -> str:
+        if not self.model_name or "/" not in self.model_name:
+            raise ValueError(
+                f"model must be 'provider/model', got {self.model_name!r} "
+                "(e.g. openrouter/anthropic/claude-opus-5)"
+            )
+        provider, model = self.model_name.split("/", 1)
+        return (
             "viewport solve "
-            f"--provider openrouter --model {shlex.quote(self._model_name)} "
+            f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
             f"--steps {self._steps} "
             + (f"--context {self._context} " if self._context else "")
             + (f"--screen {self._screen} " if self._screen else "")
             + f"--workdir . {shlex.quote(instruction)}"
         )
-        return [
-            TerminalCommand(
-                command=command,
-                min_timeout_sec=0.0,
-                max_timeout_sec=float("inf"),
-                block=True,
-                append_enter=True,
-            )
-        ]
+
+    @override
+    async def run(
+        self,
+        instruction: str,
+        environment: BaseEnvironment,
+        context: AgentContext,
+    ) -> None:
+        provider = (self.model_name or "").split("/", 1)[0]
+        # Only the key the chosen provider needs, so a missing unrelated key is
+        # never the reason a run fails.
+        wanted = {
+            "openrouter": ["OPENROUTER_API_KEY"],
+            "anthropic": ["ANTHROPIC_API_KEY"],
+            "openai": ["OPENAI_API_KEY"],
+            "google": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+        }.get(provider, [])
+        env = {key: os.environ[key] for key in wanted if os.environ.get(key)}
+        if wanted and not env:
+            raise ValueError(f"provider '{provider}' needs one of {wanted} in the environment")
+
+        command = self._solve_command(self.render_instruction(instruction))
+        await self.exec_as_agent(
+            environment,
+            command=f"{command} 2>&1 | tee {AGENT_LOGS}/viewport.log",
+            env=env,
+        )
+
+    @override
+    def populate_context_post_run(self, context: AgentContext) -> None:
+        """Read the run's own result file, synced back from the container.
+
+        Preferred over parsing the console because it survives a truncated
+        capture and a timed-out trial — the case where the numbers matter most.
+        """
+        result_file = self.logs_dir / RESULT_FILE
+        if not result_file.exists():
+            return
+        try:
+            result = json.loads(result_file.read_text())
+        except (json.JSONDecodeError, OSError):
+            return
+
+        context.n_input_tokens = result.get("input_tokens")
+        context.n_output_tokens = result.get("output_tokens")
+        context.n_cache_tokens = result.get("cache_read")
+        context.cost_usd = result.get("cost_usd")
+        # The harness-specific numbers Harbor has no field for, kept alongside so
+        # a comparison can ask why a run cost what it did, not just how much.
+        context.metadata = {
+            "outcome": result.get("outcome"),
+            "steps": result.get("steps"),
+            "cache_write": result.get("cache_write"),
+            "peak_prompt_tokens": result.get("peak_prompt_tokens"),
+        }

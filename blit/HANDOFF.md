@@ -95,40 +95,54 @@ Recording lives in the loop, costs a few file writes/step, can never fail a run.
 Viewer (`trace.ts`) restored after a clobber. Deterministic replay (②) and a
 scrubbing viewer (③) are the remaining pieces of the plan.
 
-## Benchmarking (the pipeline)
+## Benchmarking (the pipeline) — now Harbor / Terminal-Bench 2.0
 
-- Framework: **`tb` CLI (terminal-bench 0.2.18)** with dataset
-  **`terminal-bench-core==0.1.1`** (80 tasks, the pinned "launch" set). This IS
-  Terminal-Bench proper — "core" is its own hand-crafted task set, not a subset.
-- `bench/terminal_bench/bench.py` — the **Python driver** (replaces the fragile bash
-  `pilot.sh`). Validates task ids against the dataset cache before launching (a bad id
-  crashes tb at startup for every agent), gives each harness its own `runs-<label>/`
-  output tree (avoids same-second timestamp collisions), reads metrics from files
-  (prefers the durable `viewport-result.json`), guards a concurrency ceiling. Usage:
-  `python bench.py --list` / `python bench.py -t <id> --trials 1 [--sequential]`.
-- Agent adapters in `bench/terminal_bench/`: `viewport_agent.py` (ViewportAgent,
-  offline node+app tarballs copied into the container, atomic tarball build),
-  `openrouter_agents.py` (ClaudeCodeOpenRouter, PiAgent, CodexOpenRouter — all pointed
-  at OpenRouter so the only variable is the harness). All three use the same model
-  (`anthropic/claude-opus-5`) at 256k context.
-- viewport persists `viewport-result.json` (aggregate) + the trajectory to `/logs`
-  so a timed-out or truncated trial is still analysable.
+**Migrated 2026-08-09.** The old `tb` 0.2.18 + `terminal-bench-core==0.1.1` setup
+is gone; nothing was kept for compatibility.
 
-**Hard-won operational facts about THIS machine (10-core / 16 GB):**
-- **~6 containers is the ceiling.** 15 (3 agents × 5) drove every trial to
-  `unknown_agent_error` (OOM). Even 6 starves the *grader* (tasks the agent SOLVED
-  get `test_timeout`). The only fully clean data all night came from **3 containers**
-  (3 agents parallel × 1 trial each, or sequential at n-concurrent 3).
-- **Screen tasks by `task.yaml` metadata** (`difficulty`, `category`) before running.
-  Avoid heavy-setup tasks (model-training, `build-*-qemu`, anything with a large
-  download — grid-pattern-transform, hf-model, eval-mteb, cartpole, pytorch, oom,
-  reshard, train-fasttext) — they fail setup on this box for *all* agents.
-- **Known-bad tasks (zero diagnostic value):** nginx-request-logging (grader greps a
-  file for a directive nginx only accepts elsewhere → unpassable), password-recovery
-  (content filter), configure-git-webserver (genuinely hard, 0/2 for both viewport and
-  claude-code).
+- Framework: **Harbor 0.20.0** (`uv tool install harbor`), dataset
+  **`terminal-bench@2.0`** (89 tasks, 4E/55M/30H, 16 categories).
+- Custom agents load by **import path** — `--agent viewport_agent:ViewportAgent` —
+  exactly like tb's `--agent-import-path`, despite the migration doc only
+  mentioning subclassing. Only `viewport_agent.py` remains; claude-code, codex
+  and pi are **built into Harbor**, so there are no comparison adapters left to
+  maintain (`openrouter_agents.py`, `pilot.sh`, the `.j2` setup scripts and
+  `collect.mjs` were all deleted).
+- Harbor **records tokens and cost per trial itself** (`AgentContext`), so the
+  scrape-the-asciinema-recording collector is gone. `viewport_agent` fills that
+  context from its own `viewport-result.json` in `populate_context_post_run`,
+  and puts steps/outcome/peak/cache-write in `context.metadata`.
+- `bench/terminal_bench/bench.py` rewritten for Harbor: screens tasks from
+  `task.toml`, computes concurrency, runs each harness into its own job, reads
+  `result.json`. `--list` / `--pick N` / `--dry-run` / `-t <id>`.
+- Output tree: `jobs/<job>/result.json` (job stats only — **`trial_results` is
+  empty there**; the per-trial `TrialResult` lives at
+  `jobs/<job>/<task>__<id>/result.json`).
+- `/logs/agent` in the container is synced back to the host trial dir, which is
+  how `viewport-result.json` and the whole `trajectory/` survive the container.
 
-## What we actually know about viewport vs Claude Code
+**Hard-won operational facts (corrected this session):**
+- **The 2.0 task images are `linux/amd64`.** On this Apple Silicon box every
+  trial runs *emulated* — slower wall clock, tighter effective timeouts. The
+  offline install must therefore pick node by the **container's** `uname -m`,
+  not the host's; a mismatch fails as `exit 127: cannot execute: required file
+  not found`, which looks like a missing binary and is a missing ELF interpreter.
+  `fetch-node.sh` now caches both arm64 and x64.
+- **The "16 GB machine" was wrong.** The host has **32 GB**; *Docker Desktop's VM*
+  is given **15.7 GB**, and that is what bounds containers. `bench.py` reads
+  `docker info` and bounds concurrency by memory *and* by CPU (holding back two
+  cores), because CPU starvation is what made graders time out on tasks the agent
+  had actually solved.
+- Task weight now comes from what the task **declares** (memory, cpus,
+  `agent.timeout_sec`, `expert_time_estimate_min`) instead of grepping
+  Dockerfiles. `--pick` takes one task per family and never picks two settings of
+  the same question.
+- `KNOWN_BAD` is **empty** for 2.0 on purpose: the dataset ships an **oracle**
+  agent that verifies each task is solvable, which is what made 0.1.1's broken
+  graders (nginx-request-logging, password-recovery) so expensive. Re-populate
+  only with evidence.
+
+## What we knew about viewport vs Claude Code (all of it on core 0.1.1 — historical)
 
 - **On small-file tasks viewport is token-lean**: ~half claude-code's cumulative
   prompt tokens at parity cost (fix-git 176k vs 362k, organization 176k vs 360k,
@@ -145,40 +159,32 @@ scrubbing viewer (③) are the remaining pieces of the plan.
   cache-write on edit-heavy tasks — a large editor at the tail is invalidated every
   edit. **Needs a controlled before/after (pre-editor commit vs now) on chess.**
 
-## Terminal-Bench 2.0 — the migration question (OPEN, undecided)
+## Terminal-Bench 2.0 — RESOLVED
 
-TB 2.0 is a **separate framework**, not a dataset bump:
-- Repo `laude-institute/terminal-bench-2`; harness is **Harbor** (`harbor run
-  --dataset terminal-bench@2.0 --agent ...`); 89 tasks (4E/55M/30H, 16 categories);
-  ships an **oracle** agent that verifies each task is solvable (higher grading bar —
-  directly addresses our broken-grading pain).
-- `head` in our tb registry is NOT V2 — it's just the old core line's `main` branch.
-- Migrating = install Harbor + **rewrite the agent adapters for Harbor's interface** +
-  re-verify the offline-node/tarball install in Harbor's container model. Real work.
-- **Unresolved sub-question:** does Harbor support custom/pluggable agents the way tb's
-  `--agent-import-path` does? Check this first — it decides feasibility.
-
-**My recommendation (not yet accepted):** keep iterating the harness on core 0.1.1
-(reproducible, infra ready) while viewport itself is still changing fast; make the
-Harbor/TB2.0 port an explicit later milestone once viewport stabilizes. The user
-leans toward "use the maintained latest" — so if leaderboard-comparable numbers are
-the priority, port now instead.
+Ported. The open question ("does Harbor support custom agents?") is answered:
+**yes, by import path**, so the port cost one adapter rewrite and deleted more
+code than it added. See the benchmarking section above for what changed.
 
 ## TODO / action items (in rough priority order)
 
-1. **Decide: port to Harbor/TB2.0 now, or keep iterating on tb/core 0.1.1.** Gate the
-   port on confirming Harbor supports custom agents.
-2. **Run one real trajectory** on a deliberately-chosen light+clean task (e.g.
-   `openssl-selfsigned-cert`, security/medium) — the earlier attempt crashed on the
-   clobber bug, now fixed. Confirm the recording looks right on real data.
+1. **Finish validating the pipeline end to end on 2.0.** One `fix-git` run got
+   all the way through install → solve → trajectory → verifier; extend that to a
+   multi-task, multi-harness run (`bench.py --pick 4 --agents viewport,claude-code`)
+   and confirm the report/CSV numbers are right.
+2. **Re-establish the viewport vs claude-code comparison on 2.0.** Every number
+   in "What we actually know" below was measured on core 0.1.1 and is now
+   *historical* — the tasks, images and graders all changed.
 3. **Controlled before/after on the editor "fill the window" change** (chess, old
-   commit vs now) to quantify the cache-write cost — turn the hypothesis into a number.
-   Consider a mitigation: cap the *frequently-edited* editor even when budget allows,
-   trading some fullness for cache stability.
-4. **Validate the stall guard** behaviorally on a task that actually loops.
-5. **Build tracing ② (faux-script deterministic replay)** and **③ (scrubbing viewer)**.
-6. **Add light-task screening to bench.py** from `task.yaml` metadata, so selection is
-   principled, not manual.
+   commit vs now) to quantify the cache-write cost. Now cheaper to do honestly:
+   `viewport replay` can diff the *rendering* offline, and only the cost question
+   needs a real run.
+4. **Validate the stall guard** behaviourally. `runSession` is now extracted from
+   the CLI into `loop.ts`, so the stop path is testable offline with a scripted
+   faux run — the mechanism can be proven without a $4 melt; the *threshold*
+   still needs real data.
+5. **Build tracing ③ (scrubbing viewer)**. ② (deterministic replay) is done.
+6. Consider whether the emulation penalty (amd64 under QEMU) distorts
+   comparisons enough to warrant running the benchmark on an x86 box.
 
 ## Working-with-the-user notes (I kept getting these wrong)
 

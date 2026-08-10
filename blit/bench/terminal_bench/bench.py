@@ -1,27 +1,24 @@
 #!/usr/bin/env python3
-"""Run one task set through every harness, and put the numbers side by side.
+"""Run one task set through every harness on Harbor, and put the numbers side by side.
 
-This replaces the earlier bash pilot. Shell made three avoidable mistakes in one
-night — task ids that did not exist crashed every agent at startup, output
-directories collided when two runs began the same second, and metric collection
-depended on scraping a terminal scrollback that truncates. Each is a class of bug
-Python removes: ids are validated before anything launches, every harness gets its
-own output tree, and results come from files (preferring the durable one viewport
-now writes) rather than parsed console text.
+Harbor (Terminal-Bench 2.0) replaced the old `tb` driver, and took three of this
+script's jobs with it: it ships claude-code, codex and pi as built-in agents, so
+there are no comparison adapters left to maintain; it records tokens and cost per
+trial itself, so nothing has to be scraped out of a console recording; and its
+tasks declare the memory and CPU they need, so the container ceiling on this
+machine is now *computed* rather than learned by exhausting the box.
 
-    # list what the pinned dataset actually contains, heaviest last
+    # what the dataset holds, cheapest first, and why
     python bench.py --list
 
-    # let it choose: the six lightest tasks that grade cleanly on this box
-    python bench.py --pick 6 --trials 1
+    # let it choose, and show the plan without starting anything
+    python bench.py --pick 4 --dry-run
 
-    # three harnesses, two named tasks, one trial each, all at once
-    python bench.py -t chess-best-move -t fix-git --trials 1
+    # three harnesses, four tasks, one trial each
+    python bench.py --pick 4 --agents viewport,claude-code,codex
 
-Concurrency is bounded on purpose: every trial runs a full coding agent in its own
-container, so the limit is RAM, not cores. On a 16 GB machine ~6 containers is the
-ceiling (15 drove every trial to unknown_agent_error); the default keeps the
-agents-in-parallel times per-agent-concurrency product at or under it.
+Only viewport needs a local adapter (`viewport_agent.py`), which Harbor loads by
+import path exactly as the old driver did.
 """
 
 from __future__ import annotations
@@ -32,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -39,63 +37,32 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-DATASET = "terminal-bench-core==0.1.1"
+DATASET = "terminal-bench@2.0"
+# Where `harbor datasets download` put the tasks, read for screening only.
+TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
 
-# Each harness, in the order the report lists them, mapped to its adapter class.
+# Each harness, in the order the report lists them. viewport is ours, by import
+# path; the rest are Harbor's own, so the only variable is the harness.
 AGENTS: dict[str, str] = {
     "viewport": "viewport_agent:ViewportAgent",
-    "claude-code": "openrouter_agents:ClaudeCodeOpenRouter",
-    "pi": "openrouter_agents:PiAgent",
+    "claude-code": "claude-code",
+    "codex": "codex",
+    "pi": "pi",
 }
 
-# Total containers in flight = (agents run in parallel) x (per-agent concurrency).
-# Above this, trials starve — the test phase that grades a solution cannot get CPU
-# and times out, or the box runs out of memory. Override with --max-containers.
-DEFAULT_MAX_CONTAINERS = 6
-
-
-def dataset_cache() -> Path:
-    """Where the pinned dataset unpacks its tasks, e.g. .../terminal-bench-core/0.1.1."""
-    name, _, version = DATASET.partition("==")
-    return Path.home() / ".cache" / "terminal-bench" / name / version
-
-
-def available_tasks() -> list[str]:
-    """Task ids the pinned dataset actually contains — the truth for validation."""
-    cache = dataset_cache()
-    if not cache.is_dir():
-        return []
-    return sorted(p.name for p in cache.iterdir() if p.is_dir())
+# Leave the OS and everything else a working machine is doing some room. Every
+# trial is a container sized by its task's declared memory, and overcommitting is
+# how a night of runs turns into `unknown_agent_error` and grader timeouts.
+MEMORY_HEADROOM = 0.55
 
 
 # ──────────────────────────── screening tasks ───────────────────────────
-#
-# Not every task in the set is worth spending a container on. Two kinds are not:
-# the ones whose *setup* exhausts this box (a model download, a kernel build) and
-# so fail for every agent regardless of harness, and the handful whose grading is
-# broken, which cost the same and tell you nothing. Both were learned the
-# expensive way; encode them so task choice stops being folklore.
 
-# Tasks that produce no signal about the harness, and why.
-KNOWN_BAD: dict[str, str] = {
-    "nginx-request-logging": "grader greps a config file for a directive nginx only accepts elsewhere — unpassable",
-    "password-recovery": "trips the model provider's content filter",
-    "configure-git-webserver": "no discrimination — 0/2 for every harness measured so far",
-}
 
-# Libraries and downloads whose weight lands on this machine. Found in three
-# places, because the cost arrives from three directions: the image build
-# (Dockerfile), and what the task asks the *agent* to fetch at run time — which
-# shows up in the instruction and in the reference solution, never in the image.
-HEAVY = re.compile(
-    r"\b(torch|tensorflow|transformers|huggingface|hugging face|hf_hub|qemu|cuda|nvidia"
-    r"|scikit-learn|sklearn|datasets|fasttext|mteb|gym|opencv|numpy|pandas)\b",
-    re.I,
-)
-FETCH = re.compile(r"\b(wget|curl)\b", re.I)
-
-# Above this, expect the task to fail setup rather than measure a harness.
-HEAVY_THRESHOLD = 2.0
+# Tasks that produce no signal about the harness, and why. Empty for 2.0: the
+# dataset ships an `oracle` agent that verifies every task is solvable, which is
+# what made this list necessary in the first place. Add back only with evidence.
+KNOWN_BAD: dict[str, str] = {}
 
 
 @dataclass
@@ -103,78 +70,150 @@ class TaskInfo:
     id: str
     difficulty: str = "?"
     category: str = "?"
-    agent_timeout: float = 360.0
-    weight: float = 0.0
-    signals: str = ""
+    memory_mb: int = 2048
+    cpus: int = 1
+    agent_timeout_s: float = 900.0
+    expert_min: float = 0.0
     bad: str = ""
 
     @property
-    def light(self) -> bool:
-        return not self.bad and self.weight < HEAVY_THRESHOLD
-
-    @property
     def family(self) -> str:
-        """`crack-7z-hash.easy` and `crack-7z-hash` are one task at two settings —
-        running both spends two containers to learn one thing."""
+        """`foo.easy` and `foo` are one question at two settings."""
         return self.id.split(".", 1)[0]
 
+    @property
+    def weight(self) -> float:
+        """Roughly what this task costs to run here, in units of the cheapest one.
 
-def _field(text: str, name: str, default: str) -> str:
-    m = re.search(rf"^{name}:\s*(\S+)", text, re.M)
-    return m.group(1) if m else default
+        Unlike 0.1.1, nothing has to be inferred from Dockerfiles: the task
+        declares its memory, its CPUs and how long it is allowed to take, and the
+        authors' expert-time estimate says how much work it is. Those are the
+        cost.
+        """
+        return (
+            self.memory_mb / 2048
+            + self.cpus
+            + self.agent_timeout_s / 900
+            + self.expert_min / 60
+        )
+
+
+def _memory_mb(raw: object) -> int:
+    """`"2G"`, `"512M"`, `2048` → megabytes."""
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([GMK]?)B?\s*", str(raw), re.I)
+    if not match:
+        return 2048
+    value = float(match.group(1))
+    return int(value * {"G": 1024, "M": 1, "K": 1 / 1024, "": 1}[match.group(2).upper()])
 
 
 def survey_tasks() -> list[TaskInfo]:
-    """Every task in the pinned dataset, with what its metadata and files imply."""
+    """Every task in the downloaded dataset, with what its own metadata declares."""
+    if not TASKS_DIR.is_dir():
+        return []
     out: list[TaskInfo] = []
-    for path in sorted(p for p in dataset_cache().glob("*") if p.is_dir()):
-        yaml = (path / "task.yaml").read_text() if (path / "task.yaml").exists() else ""
-        info = TaskInfo(
-            id=path.name,
-            difficulty=_field(yaml, "difficulty", "?"),
-            category=_field(yaml, "category", "?"),
-            agent_timeout=float(_field(yaml, "max_agent_timeout_sec", "360")),
-            bad=KNOWN_BAD.get(path.name, ""),
+    for path in sorted(p for p in TASKS_DIR.iterdir() if p.is_dir()):
+        config = path / "task.toml"
+        if not config.exists():
+            continue
+        try:
+            data = tomllib.loads(config.read_text())
+        except tomllib.TOMLDecodeError:
+            continue
+        meta = data.get("metadata", {})
+        env = data.get("environment", {})
+        out.append(
+            TaskInfo(
+                id=path.name,
+                difficulty=meta.get("difficulty", "?"),
+                category=meta.get("category", "?"),
+                memory_mb=_memory_mb(env.get("memory", "2G")),
+                cpus=int(env.get("cpus", 1) or 1),
+                agent_timeout_s=float(data.get("agent", {}).get("timeout_sec", 900.0)),
+                expert_min=float(meta.get("expert_time_estimate_min", 0) or 0),
+                bad=KNOWN_BAD.get(path.name, ""),
+            )
         )
-        docker = (path / "Dockerfile").read_text() if (path / "Dockerfile").exists() else ""
-        solution = (path / "solution.sh").read_text() if (path / "solution.sh").exists() else ""
-        setup_hits = {h.lower() for h in HEAVY.findall(docker)}
-        # The instruction and the reference solution stand in for the work the
-        # agent itself has to do: `oom` and `hf-model-inference` ship a two-line
-        # Dockerfile and then ask for a model download.
-        run_hits = {h.lower() for h in HEAVY.findall(yaml + solution)}
-        info.weight = (
-            (2.0 if info.category == "model-training" else 0.0)
-            + 2.0 * len(setup_hits)
-            + 2.0 * len(run_hits - setup_hits)
-            + (1.0 if FETCH.search(docker) else 0.0)
-            # The set's median allowance is 360s; anything longer is the authors
-            # saying the task takes real work.
-            + (info.agent_timeout - 360.0) / 360.0
-        )
-        info.signals = ",".join(sorted(setup_hits | run_hits))
-        out.append(info)
     return out
 
 
+def docker_capacity() -> tuple[int, int]:
+    """The memory (MB) and CPUs available *to containers*.
+
+    Not the host's. On macOS the containers live in Docker Desktop's VM, which is
+    given a slice of the machine — 15.7 GB of a 32 GB box here. Reading the host
+    instead is how a "16 GB machine" got written down as the reason six containers
+    starved: the box was never the limit, the VM was.
+    """
+    try:
+        out = subprocess.run(
+            ["docker", "info", "--format", "{{.MemTotal}} {{.NCPU}}"],
+            capture_output=True, text=True, check=True, timeout=30,
+        )
+        memory, cpus = out.stdout.split()
+        return int(memory) // (1024 * 1024), int(cpus)
+    except Exception:
+        pass
+    try:
+        if sys.platform == "darwin":
+            out = subprocess.run(
+                ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, check=True
+            )
+            return int(out.stdout.strip()) // (1024 * 1024), os.cpu_count() or 4
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024 * 1024)
+        return int(memory), os.cpu_count() or 4
+    except Exception:
+        return 16 * 1024, 4
+
+
+def container_ceiling(tasks: list[TaskInfo]) -> int:
+    """How many of *these* trials fit at once, by memory and by CPU.
+
+    Both matter, and the second is the one that bit before: a trial that is not
+    starved of memory can still be starved of CPU, and when that happens it is
+    the *grader* that times out — so a task the agent solved is recorded as a
+    failure. Leave the host a couple of cores and take the tighter bound.
+    """
+    memory_mb, cpus = docker_capacity()
+    heaviest_mem = max((t.memory_mb for t in tasks), default=2048)
+    heaviest_cpu = max((t.cpus for t in tasks), default=1)
+    by_memory = int(memory_mb * MEMORY_HEADROOM) // max(heaviest_mem, 1)
+    by_cpu = max(1, cpus - 2) // max(heaviest_cpu, 1)
+    return max(1, min(by_memory, by_cpu))
+
+
 def print_task_table(tasks: list[TaskInfo]) -> None:
-    print(f"{len(tasks)} tasks in {DATASET}, lightest first\n")
-    print(f"  {'task':<42}{'diff':<8}{'category':<24}{'wt':>5}  notes")
+    print(f"{len(tasks)} tasks in {DATASET}, cheapest first\n")
+    print(f"  {'task':<36}{'diff':<8}{'category':<22}{'mem':>6}{'cpu':>4}{'to/s':>7}{'wt':>6}  notes")
     for t in sorted(tasks, key=lambda t: (bool(t.bad), t.weight, t.id)):
-        note = f"SKIP: {t.bad}" if t.bad else t.signals
-        print(f"  {t.id:<42}{t.difficulty:<8}{t.category:<24}{t.weight:>5.1f}  {note}")
+        note = f"SKIP: {t.bad}" if t.bad else ""
+        print(
+            f"  {t.id:<36}{t.difficulty:<8}{t.category:<22}{t.memory_mb:>5}M{t.cpus:>4}"
+            f"{int(t.agent_timeout_s):>7}{t.weight:>6.1f}  {note}"
+        )
 
 
-def openrouter_key() -> str:
-    key = os.environ.get("OPENROUTER_API_KEY")
-    if key:
-        return key
-    env = REPO / ".env"
-    if env.exists():
-        for line in env.read_text().splitlines():
-            if line.startswith("OPENROUTER_API_KEY="):
-                return line.split("=", 1)[1].strip()
-    sys.exit("OPENROUTER_API_KEY is not set and not in .env")
+def api_key() -> dict[str, str]:
+    """Every provider key we can find, so each agent gets the one it needs."""
+    found: dict[str, str] = {}
+    names = ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+    for name in names:
+        if os.environ.get(name):
+            found[name] = os.environ[name]
+    env_file = REPO / ".env"
+    if env_file.exists():
+        for line in env_file.read_text().splitlines():
+            name, _, value = line.partition("=")
+            if name in names and name not in found:
+                found[name] = value.strip()
+    if not found:
+        sys.exit(f"no provider key found: set one of {', '.join(names)} or put it in {env_file}")
+    return found
+
+
+# ─────────────────────────────── running ────────────────────────────────
 
 
 @dataclass
@@ -183,12 +222,13 @@ class Trial:
     task: str
     trial: str
     resolved: bool
-    failure_mode: str
-    # Self-reported by the agent when it can; blank otherwise.
-    steps: object = ""
+    reward: object = ""
+    error: str = ""
     outcome: str = ""
+    steps: object = ""
     in_tok: object = ""
     out_tok: object = ""
+    cache: object = ""
     cost: object = ""
     peak: object = ""
 
@@ -196,132 +236,99 @@ class Trial:
 @dataclass
 class AgentRun:
     label: str
-    run_dir: Path | None = None
+    job_dir: Path | None = None
     error: str = ""
     wall_s: int = 0
     trials: list[Trial] = field(default_factory=list)
 
 
-# ─────────────────────────────── running ────────────────────────────────
-
-
-def run_agent(label: str, tasks: list[str], trials: int, context: int | None,
-              concurrency: int, tb_dir: Path, model: str, key: str) -> AgentRun:
-    """One harness end to end, into its own output tree. Never raises — a failure
-    is recorded on the AgentRun so the other harnesses still report."""
+def run_agent(
+    label: str,
+    tasks: list[str],
+    trials: int,
+    concurrency: int,
+    model: str,
+    keys: dict[str, str],
+    jobs_dir: Path,
+    stamp: str,
+) -> AgentRun:
+    """One harness end to end, into its own job. Never raises — a failure is
+    recorded on the AgentRun so the other harnesses still report."""
     out = AgentRun(label)
-    outdir = f"runs-{label}"
+    job_name = f"{stamp}-{label}"
     cmd = [
-        "uv", "run", "tb", "run",
+        "harbor", "run",
         "--dataset", DATASET,
-        "--output-path", outdir,
-        "--agent-import-path", AGENTS[label],
-        "--agent-kwarg", f"model_name={model}",
+        "--agent", AGENTS[label],
+        "--model", model,
         "--n-attempts", str(trials),
         "--n-concurrent", str(concurrency),
+        "--jobs-dir", str(jobs_dir),
+        "--job-name", job_name,
     ]
-    if context:
-        cmd += ["--agent-kwarg", f"context_window={context}"]
-    for t in tasks:
-        cmd += ["--task-id", t]
+    for task in tasks:
+        cmd += ["--include-task-name", task]
 
-    env = {**os.environ, "PYTHONPATH": str(HERE), "OPENROUTER_API_KEY": key}
+    env = {**os.environ, **keys, "PYTHONPATH": str(HERE)}
     started = datetime.now()
-    proc = subprocess.run(cmd, cwd=tb_dir, env=env, capture_output=True, text=True)
+    proc = subprocess.run(cmd, cwd=HERE, env=env, capture_output=True, text=True)
     out.wall_s = int((datetime.now() - started).total_seconds())
 
-    # tb prints "Results written to <output>/<timestamp>/". Trust the filesystem
-    # over the parse: take the newest results.json under this agent's own tree.
-    runs = sorted((tb_dir / outdir).glob("*/results.json"),
-                  key=lambda p: p.stat().st_mtime, reverse=True)
-    if runs:
-        out.run_dir = runs[0].parent
-        out.trials = collect(out.run_dir, label)
-    else:
+    job_dir = jobs_dir / job_name
+    if job_dir.is_dir():
+        out.job_dir = job_dir
+        out.trials = collect(job_dir, label)
+    if not out.trials:
         tail = (proc.stderr or proc.stdout or "").strip().splitlines()
-        out.error = next((ln for ln in reversed(tail)
-                          if "Error" in ln or "error" in ln or "Exception" in ln), tail[-1] if tail else "no output")
+        out.error = next(
+            (ln for ln in reversed(tail) if "rror" in ln or "Exception" in ln),
+            tail[-1] if tail else "no output",
+        )
     return out
 
 
 # ────────────────────────────── collecting ──────────────────────────────
 
 
-def _strip_ansi(text: str) -> str:
-    return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", text).replace("\r", "")
+def collect(job_dir: Path, label: str) -> list[Trial]:
+    """Read Harbor's own result files. It records tokens and cost per trial, so
+    unlike the 0.1.1 driver nothing here parses a terminal recording.
 
-
-def _cast_text(cast: Path) -> str:
-    """The plain text that scrolled past in an asciinema recording."""
-    if not cast.exists():
-        return ""
-    out = []
-    for line in cast.read_text(errors="replace").splitlines()[1:]:
-        try:
-            ev = json.loads(line)
-            if ev[1] == "o":
-                out.append(ev[2])
-        except Exception:
-            pass
-    return _strip_ansi("".join(out))
-
-
-def _viewport_metrics(trial_dir: Path) -> dict | None:
-    """Prefer the file viewport persists — it survives a truncated/timed-out pane."""
-    f = trial_dir / "sessions" / "viewport-result.json"
-    if not f.exists():
-        return None
-    try:
-        j = json.loads(f.read_text())
-        return {"steps": j.get("steps", ""), "outcome": j.get("outcome", ""),
-                "in": j.get("input_tokens", ""), "out": j.get("output_tokens", ""),
-                "cost": j.get("cost_usd", ""), "peak": j.get("peak_prompt_tokens", "")}
-    except Exception:
-        return None
-
-
-def _claude_metrics(trial_dir: Path) -> dict | None:
-    """Claude Code's final stream-json result object, mined from its recording."""
-    text = _cast_text(trial_dir / "sessions" / "agent.cast")
-    if not text:
-        return None
-    cands = re.findall(r'\{"[^\n]*"type":"result"[^\n]*\}', text) or \
-        re.findall(r'\{[^\n]*"total_cost_usd"[^\n]*\}', text)
-    if not cands:
-        return None
-    try:
-        j = json.loads(cands[-1])
-        u = j.get("usage", {})
-        return {"steps": j.get("num_turns", ""), "outcome": j.get("subtype", ""),
-                "in": (u.get("input_tokens", 0) + u.get("cache_read_input_tokens", 0)
-                       + u.get("cache_creation_input_tokens", 0)),
-                "out": u.get("output_tokens", ""), "cost": j.get("total_cost_usd", ""), "peak": ""}
-    except Exception:
-        return None
-
-
-def collect(run_dir: Path, label: str) -> list[Trial]:
-    results = json.loads((run_dir / "results.json").read_text())["results"]
+    Per trial, not per job: the job-level `result.json` carries aggregate stats
+    and leaves `trial_results` empty, so the numbers live one directory down in
+    `<task>__<id>/result.json`.
+    """
     rows: list[Trial] = []
-    for r in results:
-        task = r["task_id"]
-        trial_name = r.get("trial_name", "")
-        m = re.search(r"(\d+-of-\d+)", trial_name)
-        trial = m.group(1) if m else "1-of-1"
-        # The trial directory tb wrote for this attempt.
-        matches = list(run_dir.glob(f"{task}/*{trial}*/")) or list(run_dir.glob(f"{task}/*/"))
-        metrics = None
-        if matches:
-            metrics = (_viewport_metrics(matches[0]) if label == "viewport"
-                       else _claude_metrics(matches[0]) if label == "claude-code" else None)
-        metrics = metrics or {}
-        rows.append(Trial(
-            agent=label, task=task, trial=trial,
-            resolved=bool(r.get("is_resolved")), failure_mode=r.get("failure_mode", ""),
-            steps=metrics.get("steps", ""), outcome=metrics.get("outcome", ""),
-            in_tok=metrics.get("in", ""), out_tok=metrics.get("out", ""),
-            cost=metrics.get("cost", ""), peak=metrics.get("peak", ""),
-        ))
+    for result_file in sorted(job_dir.glob("*/result.json")):
+        try:
+            trial = json.loads(result_file.read_text())
+        except (json.JSONDecodeError, OSError):
+            continue
+        verifier = trial.get("verifier_result") or {}
+        rewards = verifier.get("rewards") or {}
+        # Harbor does not fix a reward key; a task may score several things. The
+        # trial passed when everything it was scored on scored full marks.
+        resolved = bool(rewards) and all(float(v) >= 1.0 for v in rewards.values())
+        context = trial.get("agent_result") or {}
+        meta = context.get("metadata") or {}
+        exception = trial.get("exception_info") or {}
+        rows.append(
+            Trial(
+                agent=label,
+                task=trial.get("task_name", "?"),
+                trial=trial.get("trial_name", "?"),
+                resolved=resolved,
+                reward=", ".join(f"{k}={v}" for k, v in rewards.items()),
+                error=exception.get("exception_type", ""),
+                outcome=meta.get("outcome", ""),
+                steps=meta.get("steps", ""),
+                in_tok=context.get("n_input_tokens", ""),
+                out_tok=context.get("n_output_tokens", ""),
+                cache=context.get("n_cache_tokens", ""),
+                cost=context.get("cost_usd", ""),
+                peak=meta.get("peak_prompt_tokens", ""),
+            )
+        )
     return rows
 
 
@@ -335,193 +342,179 @@ def report(runs: list[AgentRun]) -> None:
             print(f"{head}\n  ERROR: {run.error}  (wall {run.wall_s}s)")
             continue
         by_task: dict[str, list[Trial]] = {}
-        for t in run.trials:
-            by_task.setdefault(t.task, []).append(t)
+        for trial in run.trials:
+            by_task.setdefault(trial.task, []).append(trial)
         print(head)
-        print(f"  {'task':<30}{'pass':<7}{'in_tok':>10}{'cost':>8}  outcome/failure")
-        total_pass = total = 0
-        for task, ts in by_task.items():
-            p = sum(1 for t in ts if t.resolved)
-            total_pass += p
+        print(f"  {'task':<32}{'pass':<7}{'in_tok':>10}{'cost':>8}  outcome/error")
+        passed = total = 0
+        for task, ts in sorted(by_task.items()):
+            hits = sum(1 for t in ts if t.resolved)
+            passed += hits
             total += len(ts)
-            avg_in = _avg(t.in_tok for t in ts)
-            avg_cost = _avg(t.cost for t in ts)
-            note = _note(ts)
-            print(f"  {task:<30}{f'{p}/{len(ts)}':<7}{avg_in:>10}{avg_cost:>8}  {note}")
-        print(f"  {'─' * 55}")
-        print(f"  TOTAL {total_pass}/{total} resolved · wall {run.wall_s}s")
+            print(
+                f"  {task:<32}{f'{hits}/{len(ts)}':<7}{_avg([t.in_tok for t in ts]):>10}"
+                f"{_avg([t.cost for t in ts], money=True):>8}  {_note(ts)}"
+            )
+        print(f"  {'─' * 60}")
+        print(f"  TOTAL {passed}/{total} resolved · wall {run.wall_s}s")
+        if run.job_dir:
+            print(f"  job {run.job_dir}")
         print()
 
 
-def _avg(values) -> str:
+def _avg(values, money: bool = False) -> str:
     nums = [v for v in values if isinstance(v, (int, float))]
     if not nums:
         return "—"
-    a = sum(nums) / len(nums)
-    return f"${a:.2f}" if a < 100 else str(round(a))
+    mean = sum(nums) / len(nums)
+    return f"${mean:.2f}" if money else str(round(mean))
 
 
 def _note(ts: list[Trial]) -> str:
-    # Show what actually happened when a trial did not resolve — the difference
-    # between "the agent failed" and "the grader timed out" is the whole point.
     if all(t.resolved for t in ts):
         return "✓"
-    modes = {t.failure_mode or t.outcome for t in ts if not t.resolved}
-    return ", ".join(sorted(m for m in modes if m))
+    modes = {t.error or t.outcome or t.reward for t in ts if not t.resolved}
+    return ", ".join(sorted(str(m) for m in modes if m))
+
+
+CSV_COLUMNS = [
+    "agent", "task", "trial", "resolved", "reward", "error",
+    "outcome", "steps", "in_tok", "out_tok", "cache", "cost", "peak",
+]
 
 
 def write_csv(runs: list[AgentRun], path: Path) -> None:
-    cols = ["agent", "task", "trial", "resolved", "failure_mode", "outcome",
-            "steps", "in_tok", "out_tok", "cost", "peak"]
-    lines = [",".join(cols)]
+    lines = [",".join(CSV_COLUMNS)]
     for run in runs:
-        for t in run.trials:
-            lines.append(",".join(str(getattr(t, c if c != "in_tok" else "in_tok", "")) if c != "resolved"
-                                  else ("pass" if t.resolved else "fail")
-                                  for c in _csv_attrs(cols)))
+        for trial in run.trials:
+            row = []
+            for column in CSV_COLUMNS:
+                value = getattr(trial, column)
+                if column == "resolved":
+                    value = "pass" if value else "fail"
+                text = str(value)
+                row.append(f'"{text}"' if "," in text else text)
+            lines.append(",".join(row))
     path.write_text("\n".join(lines) + "\n")
-
-
-def _csv_attrs(cols):
-    remap = {"in_tok": "in_tok", "out_tok": "out_tok"}
-    return [remap.get(c, c) for c in cols]
 
 
 # ──────────────────────────────── main ──────────────────────────────────
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Compare harnesses on Terminal-Bench.")
+    ap = argparse.ArgumentParser(description="Compare harnesses on Terminal-Bench 2.0 (Harbor).")
     ap.add_argument("-t", "--task", action="append", default=[], dest="tasks",
-                    help="task id (repeatable); must exist in the pinned dataset")
-    ap.add_argument("--agents", default="viewport,claude-code,pi",
+                    help="task id (repeatable); must exist in the dataset")
+    ap.add_argument("--agents", default="viewport,claude-code",
                     help="comma-separated subset of: " + ", ".join(AGENTS))
     ap.add_argument("--trials", type=int, default=1, help="attempts per task")
-    ap.add_argument("--context", type=int, default=256000, help="context-window ceiling for every agent")
+    ap.add_argument("--model", default="openrouter/anthropic/claude-opus-5",
+                    help="provider/model, identical for every harness")
     ap.add_argument("--concurrency", type=int, default=0,
-                    help="trials in flight per agent (0 = derive from --max-containers)")
-    ap.add_argument("--max-containers", type=int, default=DEFAULT_MAX_CONTAINERS,
-                    help="hard ceiling on total containers in flight")
+                    help="trials in flight per agent (0 = derive from declared task memory)")
     ap.add_argument("--sequential", action="store_true", help="run agents one at a time")
-    ap.add_argument("--model", default="anthropic/claude-opus-5")
-    ap.add_argument("--tb", default="/tmp/tb", help="terminal-bench checkout")
+    ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--csv", default=str(HERE / "bench-metrics.csv"))
-    ap.add_argument("--list", action="store_true",
-                    help="print the dataset's tasks with difficulty, category and weight, and exit")
+    ap.add_argument("--list", action="store_true", help="print the dataset's tasks and exit")
     ap.add_argument("--pick", type=int, default=0, metavar="N",
-                    help="choose the N lightest cleanly-grading tasks instead of naming them")
-    ap.add_argument("--difficulty", default="", help="restrict --pick to these, e.g. easy,medium")
-    ap.add_argument("--category", default="", help="restrict --pick to these, e.g. debugging,security")
-    ap.add_argument("--include-heavy", action="store_true",
-                    help="do not refuse tasks whose setup exhausts this machine")
+                    help="choose the N cheapest tasks instead of naming them")
+    ap.add_argument("--difficulty", default="", help="restrict --pick, e.g. easy,medium")
+    ap.add_argument("--category", default="", help="restrict --pick, e.g. debugging,security")
     ap.add_argument("--dry-run", action="store_true",
-                    help="resolve the task list and print the plan without starting any container")
+                    help="resolve the plan and print it without starting any container")
     args = ap.parse_args()
 
-    if not dataset_cache().is_dir():
-        if args.list or args.pick:
-            sys.exit(f"dataset not cached at {dataset_cache()} — run one task once to fetch it")
-        catalog: list[TaskInfo] = []
-    else:
-        catalog = survey_tasks()
+    catalog = survey_tasks()
+    if not catalog:
+        sys.exit(
+            f"no tasks at {TASKS_DIR} — fetch them once with:\n"
+            f"  mkdir -p {TASKS_DIR.parent} && cd {TASKS_DIR.parent} && "
+            f"harbor datasets download {DATASET}"
+        )
 
     if args.list:
         print_task_table(catalog)
         return
 
     labels = [a.strip() for a in args.agents.split(",") if a.strip()]
-    bad_agents = [a for a in labels if a not in AGENTS]
-    if bad_agents:
-        sys.exit(f"unknown agent(s): {', '.join(bad_agents)}. Known: {', '.join(AGENTS)}")
+    unknown = [a for a in labels if a not in AGENTS]
+    if unknown:
+        sys.exit(f"unknown agent(s): {', '.join(unknown)}. Known: {', '.join(AGENTS)}")
+
     if args.pick:
-        wanted_diff = {d.strip() for d in args.difficulty.split(",") if d.strip()}
-        wanted_cat = {c.strip() for c in args.category.split(",") if c.strip()}
+        want_diff = {d.strip() for d in args.difficulty.split(",") if d.strip()}
+        want_cat = {c.strip() for c in args.category.split(",") if c.strip()}
         pool = [t for t in catalog
-                if (args.include_heavy or t.light)
-                and (not wanted_diff or t.difficulty in wanted_diff)
-                and (not wanted_cat or t.category in wanted_cat)]
+                if not t.bad
+                and (not want_diff or t.difficulty in want_diff)
+                and (not want_cat or t.category in want_cat)]
         pool.sort(key=lambda t: (t.weight, t.id))
-        # One per family, so a pick of six is six different questions.
         chosen: list[TaskInfo] = []
         seen: set[str] = set()
-        for t in pool:
-            if t.family in seen:
+        for task in pool:
+            if task.family in seen:
                 continue
-            seen.add(t.family)
-            chosen.append(t)
+            seen.add(task.family)
+            chosen.append(task)
             if len(chosen) == args.pick:
                 break
         if not chosen:
-            sys.exit("--pick matched no tasks; loosen --difficulty/--category or pass --include-heavy")
+            sys.exit("--pick matched no tasks; loosen --difficulty/--category")
         if len(chosen) < args.pick:
             print(f"  ! only {len(chosen)} task(s) matched, not {args.pick}")
         args.tasks = [t.id for t in chosen]
         print("picked: " + ", ".join(f"{t.id}({t.difficulty},wt {t.weight:.1f})" for t in chosen))
 
     if not args.tasks:
-        sys.exit("no tasks given. Use -t <id>, or --pick N (see --list for what exists).")
+        sys.exit("no tasks given. Use -t <id>, or --pick N (see --list).")
 
-    # Validate ids up front: an id absent from the dataset crashes tb at startup
-    # for every agent, which is what happened when tasks were taken from the wrong
-    # list. Fail here instead, with the near-misses spelled out.
-    known = [t.id for t in catalog]
-    if known:
-        missing = [t for t in args.tasks if t not in known]
-        if missing:
-            hint = ""
-            for m in missing:
-                near = [k for k in known if m in k or k in m]
-                if near:
-                    hint += f"\n  {m}? did you mean: {', '.join(near[:4])}"
-            sys.exit(f"not in {DATASET}: {', '.join(missing)}{hint}\nRun with --list to see all.")
-
-    # A named task is the user's call, so this warns rather than refuses — but it
-    # warns *before* the containers start, not after an hour of unknown_agent_error.
     by_id = {t.id: t for t in catalog}
+    missing = [t for t in args.tasks if t not in by_id]
+    if missing:
+        hint = ""
+        for name in missing:
+            near = [k for k in by_id if name in k or k in name]
+            if near:
+                hint += f"\n  {name}? did you mean: {', '.join(near[:4])}"
+        sys.exit(f"not in {DATASET}: {', '.join(missing)}{hint}\nRun with --list to see all.")
     for name in args.tasks:
-        info = by_id.get(name)
-        if not info:
-            continue
-        if info.bad and not args.include_heavy:
-            print(f"  ! {name}: {info.bad}")
-        elif not info.light and not args.include_heavy:
-            print(f"  ! {name}: heavy setup (weight {info.weight:.1f}: {info.signals}) — "
-                  f"this has failed setup for every agent on this box")
+        if by_id[name].bad:
+            print(f"  ! {name}: {by_id[name].bad}")
 
+    selected = [by_id[t] for t in args.tasks]
     n_parallel = 1 if args.sequential else len(labels)
-    concurrency = args.concurrency or max(1, args.max_containers // n_parallel)
-    total = concurrency * n_parallel
-    print(f"agents={len(labels)} tasks={len(args.tasks)} trials={args.trials} "
-          f"context={args.context} concurrency={concurrency}/agent "
-          f"parallel={'no' if args.sequential else 'yes'} → ~{total} containers")
-    if total > args.max_containers:
-        print(f"  ! {total} containers exceeds the {args.max_containers} ceiling; "
-              f"expect grader timeouts. Lower --concurrency or pass --sequential.")
+    ceiling = container_ceiling(selected)
+    concurrency = args.concurrency or max(1, ceiling // n_parallel)
+    memory_mb, cpus = docker_capacity()
+    print(
+        f"agents={len(labels)} tasks={len(args.tasks)} trials={args.trials} "
+        f"model={args.model}\n"
+        f"  docker has {memory_mb / 1024:.1f}G / {cpus} cpu; heaviest task wants "
+        f"{max(t.memory_mb for t in selected)}M / {max(t.cpus for t in selected)} cpu → "
+        f"{ceiling} containers fit; {concurrency}/agent x {n_parallel} parallel"
+    )
 
-    # Every trial is a container and real money, so make it possible to check the
-    # plan first. This exists because verifying a *selection* should never be the
-    # thing that starts an hour-long run.
     if args.dry_run:
         print("\ndry run — nothing launched. Would run:")
         for label in labels:
-            print(f"  {label}: {args.trials} trial(s) x {len(args.tasks)} task(s) at {args.model}")
+            print(f"  {label} ({AGENTS[label]})")
         print("  tasks: " + ", ".join(args.tasks))
         return
 
-    key = openrouter_key()
-    tb_dir = Path(args.tb)
+    keys = api_key()
+    jobs_dir = Path(args.jobs_dir)
+    stamp = datetime.now().strftime("%m%d-%H%M%S")
 
     def go(label: str) -> AgentRun:
-        return run_agent(label, args.tasks, args.trials, args.context,
-                         concurrency, tb_dir, args.model, key)
+        return run_agent(label, args.tasks, args.trials, concurrency,
+                         args.model, keys, jobs_dir, stamp)
 
     if args.sequential:
-        runs = [go(l) for l in labels]
+        runs = [go(label) for label in labels]
     else:
-        with ThreadPoolExecutor(max_workers=len(labels)) as pool:
-            runs = list(pool.map(go, labels))
+        with ThreadPoolExecutor(max_workers=len(labels)) as pool_exec:
+            runs = list(pool_exec.map(go, labels))
 
-    # Report in a stable order regardless of who finished first.
     runs.sort(key=lambda r: labels.index(r.label))
     print()
     report(runs)
