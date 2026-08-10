@@ -165,26 +165,94 @@ Ported. The open question ("does Harbor support custom agents?") is answered:
 **yes, by import path**, so the port cost one adapter rewrite and deleted more
 code than it added. See the benchmarking section above for what changed.
 
+## What the first real 2.0 runs found (2026-08-09 night)
+
+Six tasks, one trial each, same model (`anthropic/claude-opus-5` via OpenRouter),
+after the infrastructure stopped being the thing under test.
+
+**Completion — viewport 6/6, pi 4/6, claude-code in progress.** viewport passed
+both tasks pi failed (`kv-store-grpc`, `polyglot-c-py`). This is the first direct
+evidence that the window-manager context is *functionally* competitive, which is
+the question that matters before any efficiency argument.
+
+**Steps — viewport needs 1.3–2.2x more than pi** (fix-git 12 v 9,
+prove-plus-comm 8 v 6, openssl 7 v 5, cobol 24 v 11). An earlier run had cobol at
+49 steps, so run-to-run variance on one task is large; treat single numbers as
+noise and the direction as real.
+
+**The token claim survives; the cost claim does not.** Against claude-code,
+viewport uses 3.8–5.4x fewer input tokens at the *same* cost (fix-git 95,940 v
+338,092 for $0.38 v $0.33; openssl 54,877 v 297,374 for $0.27 v $0.32). Against
+pi it is 3–4x more expensive. The reason is cache direction, below.
+
+### The cache finding (measured, and the biggest open lever)
+
+On cobol-modernization, 49 steps: **81% of viewport's input was cache *write*
+and `cache_read` was a constant 4,571 every single step** — the system prompt and
+tool definitions, nothing else. The screen is never read back.
+
+pi-ai places its cache breakpoint at the end of the last user message
+(`anthropic-messages.js:961`, "cache conversation history"). For a message list
+that is right: the next request starts with the previous one, so the whole
+history hits. viewport's user message is the *whole screen*, replaced every turn,
+so the breakpoint lands on something that is different next turn — the screen is
+written at 1.25x and read back never.
+
+`prefix_share` has a median of 0.41, i.e. **291,266 tokens (32% of writes) were
+sitting in a byte-identical prefix that was never declared as a breakpoint.** The
+paint order exists precisely to create that prefix; the request never says where
+it ends.
+
+The fix wants a cache breakpoint at a window boundary, which pi-ai does not
+expose — `TextContent` has no `cacheControl` and the placement is hardcoded.
+Options, in order of preference: (1) add per-block `cache_control` to pi-ai
+(small change, upstreamable); (2) move the stable windows into the system prompt,
+which already gets a breakpoint (works, but any change invalidates system+tools
+too); (3) leave it and shrink what is rewritten per turn. Anthropic's minimum
+cacheable prefix (~1024 tokens) means small screens win little; the win is on
+large ones, which is where the cost is.
+
+**Paint order is also not doing its job.** At step 40 of cobol the order was
+chat(314), files(4), **terminal(7,289)**, editor(2,584), tasks(83),
+journal(1,765) — the largest and most volatile window sits third, so every `sh`
+shifts everything after it and the stable prefix is the first ~318 tokens. 30 of
+49 steps repainted only w4+w6, so most windows *are* stable; they are just in the
+wrong place. Worth checking what `order: "stable"` actually sorts by.
+
+### A real harness bug, found and fixed
+
+`sh` had a 120s timeout that did not work: the timer killed bash and nothing
+else, so a command that started a server left a grandchild holding the pipe,
+`close` never fired, and `done` was only called from `close`. The step hung
+forever. On kv-store-grpc that burned 28 of a 30-minute budget — five steps took
+81 seconds between them and the sixth never returned. The tests passed anyway,
+so it was recorded as a pass *and* an AgentTimeoutError.
+
+Fixed by giving the shell its own process group and resolving the call at the
+timeout instead of waiting for a `close` a surviving child can withhold. Tests in
+`src/terminal.test.ts`. **viewport's 6/6 above was measured before this fix**, so
+those numbers are, if anything, pessimistic.
+
 ## TODO / action items (in rough priority order)
 
-1. **Finish validating the pipeline end to end on 2.0.** One `fix-git` run got
-   all the way through install → solve → trajectory → verifier; extend that to a
-   multi-task, multi-harness run (`bench.py --pick 4 --agents viewport,claude-code`)
-   and confirm the report/CSV numbers are right.
-2. **Re-establish the viewport vs claude-code comparison on 2.0.** Every number
-   in "What we actually know" below was measured on core 0.1.1 and is now
-   *historical* — the tasks, images and graders all changed.
-3. **Controlled before/after on the editor "fill the window" change** (chess, old
-   commit vs now) to quantify the cache-write cost. Now cheaper to do honestly:
-   `viewport replay` can diff the *rendering* offline, and only the cost question
-   needs a real run.
-4. **Validate the stall guard** behaviourally. `runSession` is now extracted from
-   the CLI into `loop.ts`, so the stop path is testable offline with a scripted
-   faux run — the mechanism can be proven without a $4 melt; the *threshold*
-   still needs real data.
-5. **Build tracing ③ (scrubbing viewer)**. ② (deterministic replay) is done.
-6. Consider whether the emulation penalty (amd64 under QEMU) distorts
-   comparisons enough to warrant running the benchmark on an x86 box.
+1. **Re-run the six tasks on all three harnesses with the `sh` fix in.** The
+   current 6/6 predates it, and other trials may have been dragged by the same
+   hang without it being obvious.
+2. **Decide the cache-breakpoint question** (see above). It is the difference
+   between "cheaper than claude-code" and "3-4x more expensive than pi", and it
+   is a change to pi-ai, not to viewport.
+3. **Look at why the paint order puts the terminal third.** Most windows are
+   stable; the volatile ones are not last. This costs prefix stability whether or
+   not breakpoints ever land.
+4. **Widen the task set.** Six tasks with one trial each is a direction, not a
+   score. `bench.py --pick N` now screens by declared cost and skips known-bad.
+5. **Fall back to `trace.jsonl` when `viewport-result.json` is missing.** A trial
+   killed by the agent timeout writes no result file, so a run that passed is
+   reported with no tokens or steps at all — `kv-store-grpc` had to be recovered
+   by hand from its trajectory.
+6. Build tracing (3), the scrubbing viewer. (2), deterministic replay, is done.
+7. Consider an x86 host. Translation is ~17x on shell-heavy work and ~1x on bulk
+   compute, so it distorts installs and graders, not the agent's own work.
 
 ## Working-with-the-user notes (I kept getting these wrong)
 
