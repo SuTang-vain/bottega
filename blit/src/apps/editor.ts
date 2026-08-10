@@ -52,12 +52,37 @@ const MIN_PANE_TOKENS = 24;
 /** Rough allowance the window keeps for its own title bar. */
 const TITLE_ALLOWANCE = 20;
 
+/**
+ * A region of a file the agent has looked at, as a half-open line range.
+ *
+ * Two reads at different offsets are two regions, not one that replaced the
+ * other — the same thing a person does when they split a window to see a call
+ * site and its definition at once. The agent has no memory outside this screen,
+ * so a region it asked for is a region it still needs; the previous model kept
+ * one scroll position per file and silently dropped the first look.
+ */
+interface Span {
+	from: number;
+	to: number;
+}
+
+/** Regions this close together are one region; the gap is not worth a marker. */
+const SPAN_JOIN = 4;
+
 interface Tab {
 	path: string;
 	lines: string[];
-	scroll: number;
+	spans: Span[];
 	/** flex-shrink weight, 1 by default. A future per-pane resize sets this. */
 	weight?: number;
+}
+
+/** One rendered region: which file, which part of it, and where it sits. */
+interface View {
+	tab: Tab;
+	span: Span;
+	tabIndex: number;
+	spanIndex: number;
 }
 
 function tabs(win: WindowState): Tab[] {
@@ -66,14 +91,48 @@ function tabs(win: WindowState): Tab[] {
 		win.state.tabs = [];
 		return win.state.tabs as Tab[];
 	}
+	// Tolerate a workspace saved by the previous model, which had one scroll
+	// position per file and no spans at all.
+	for (const tab of value as (Tab & { scroll?: number })[]) {
+		if (!Array.isArray(tab.spans)) {
+			const from = Math.max(0, Math.min(tab.scroll ?? 0, Math.max(0, tab.lines.length - 1)));
+			tab.spans = [{ from, to: tab.lines.length }];
+		}
+	}
 	return value as Tab[];
 }
 
-function currentIndex(win: WindowState): number {
-	const list = tabs(win);
-	if (!list.length) return -1;
+/** Clamp to the file, drop the empty, merge what overlaps or nearly touches. */
+function normalise(spans: Span[], total: number): Span[] {
+	const clamped = spans
+		.map((s) => ({ from: Math.max(0, Math.min(s.from, total)), to: Math.max(0, Math.min(s.to, total)) }))
+		.filter((s) => s.to > s.from)
+		.sort((a, b) => a.from - b.from);
+	const out: Span[] = [];
+	for (const span of clamped) {
+		const last = out[out.length - 1];
+		// Overlapping or near-adjacent regions become one, so a file read in two
+		// passes does not render the same lines twice under the same numbers.
+		if (last && span.from <= last.to + SPAN_JOIN) last.to = Math.max(last.to, span.to);
+		else out.push({ ...span });
+	}
+	return out.length ? out : total > 0 ? [{ from: 0, to: total }] : [];
+}
+
+/** Every open region, in file order — the unit the budget is shared between. */
+function views(list: Tab[]): View[] {
+	const out: View[] = [];
+	list.forEach((tab, tabIndex) =>
+		tab.spans.forEach((span, spanIndex) => out.push({ tab, span, tabIndex, spanIndex })),
+	);
+	return out;
+}
+
+/** Index into `views(...)` of the region an action last touched. */
+function currentView(win: WindowState, all: View[]): number {
+	if (!all.length) return -1;
 	const raw = typeof win.state.current === "number" ? win.state.current : 0;
-	return Math.max(0, Math.min(list.length - 1, raw));
+	return Math.max(0, Math.min(all.length - 1, raw));
 }
 
 /** Shorten an absolute path against the workspace's working directory. */
@@ -83,27 +142,43 @@ export function relativeTo(workdir: string, path: string): string {
 }
 
 /**
- * One pane's rendered lines within a token budget: a header naming the file and
- * the visible range, then its numbered content from the pane's scroll position.
- * The token budget is the only limiter — a lone file in a large window renders in
- * full; a squeezed one shows what its share allows, with the rest marked `(+N)`.
+ * One region's rendered lines within a token budget: a header naming the file and
+ * the range it covers, then its numbered content. The token budget is the only
+ * limiter — a lone file in a large window renders in full; a squeezed one shows
+ * what its share allows, with the rest of *this region* marked `(+N)`.
  */
-function renderPane(tab: Tab, current: boolean, budget: number, scroll: number): string[] {
+function renderView(view: View, current: boolean, budget: number): string[] {
+	const { tab, span } = view;
 	const total = tab.lines.length;
 	const width = String(Math.max(1, total)).length;
-	const from = Math.max(0, Math.min(scroll, Math.max(0, total - 1)));
+	const from = Math.max(0, Math.min(span.from, Math.max(0, total - 1)));
+	const wanted = Math.max(0, span.to - from);
 	// A line costs at least one token, so no more than `budget` of them can ever
-	// fit — number only that many rather than the whole tail of a huge file.
+	// fit — number only that many rather than the whole tail of a huge region.
 	const numbered = tab.lines
-		.slice(from, from + Math.max(1, budget))
+		.slice(from, from + Math.min(wanted, Math.max(1, budget)))
 		.map((line, i) => `${String(from + i + 1).padStart(width)}│${line.replace(/\t/g, "    ")}`);
 	// The header always shows; the content takes whatever budget is left.
 	const shown = takeWithin(numbered, Math.max(0, budget - 2));
-	const rest = total - from - shown.length;
+	const rest = wanted - shown.length;
 	const header =
 		`[${basename(tab.path)}]${current ? "*" : ""} ` +
 		(total === 0 ? "empty" : `ln ${from + 1}-${from + shown.length}/${total}${rest > 0 ? ` (+${rest})` : ""}`);
 	return [header, ...shown];
+}
+
+/** What separates two regions of one file, so a gap is never mistaken for a cut. */
+function gapMarker(previous: Span, next: Span): string {
+	return `⋯ ${next.from - previous.to} line(s) not shown ⋯`;
+}
+
+/** The same region slid `by` lines along the file, keeping its length. */
+function shifted(view: View, by: number): View {
+	if (!by) return view;
+	const total = view.tab.lines.length;
+	const length = view.span.to - view.span.from;
+	const from = Math.max(0, Math.min(view.span.from + by, Math.max(0, total - 1)));
+	return { ...view, span: { from, to: Math.min(total, from + length) } };
 }
 
 /**
@@ -112,10 +187,15 @@ function renderPane(tab: Tab, current: boolean, budget: number, scroll: number):
  * editor window's demand in the workspace-level water-fill — so the window grows
  * to hold everything open, up to its own maximum.
  */
-function paneDemand(tab: Tab): number {
+function viewDemand(view: View): number {
+	const { tab, span } = view;
 	const width = String(Math.max(1, tab.lines.length)).length;
 	let cost = 4; // header
-	for (let i = 0; i < tab.lines.length; i += 1) {
+	// Measured against the *file*, never against what was rendered last turn.
+	// Deriving demand from the previous render is self-fulfilling: a region shown
+	// in part asks for less, so it is shown in less, and a 165-line file stayed
+	// clipped to 135 while the screen had 192,000 tokens spare.
+	for (let i = span.from; i < span.to; i += 1) {
 		cost += lineCost(`${String(i + 1).padStart(width)}│${(tab.lines[i] ?? "").replace(/\t/g, "    ")}`);
 		if (cost >= MAX_PANE_TOKENS) return MAX_PANE_TOKENS;
 	}
@@ -132,11 +212,11 @@ function paneDemand(tab: Tab): number {
  * pane hoards budget another could spend. The single place to change how panes
  * divide the window.
  */
-function paneBudgets(list: Tab[], usable: number): number[] {
-	const want = list.map((tab) => Math.max(MIN_PANE_TOKENS, paneDemand(tab)));
+function paneBudgets(list: View[], usable: number): number[] {
+	const want = list.map((view) => Math.max(MIN_PANE_TOKENS, viewDemand(view)));
 	if (want.reduce((a, b) => a + b, 0) <= usable) return want;
 
-	const weights = list.map((tab) => Math.max(1, tab.weight ?? 1));
+	const weights = list.map((view) => Math.max(1, view.tab.weight ?? 1));
 	const out = new Array(list.length).fill(0);
 	const settled = new Array(list.length).fill(false);
 	let pool = usable;
@@ -167,53 +247,72 @@ function paneBudgets(list: Tab[], usable: number): number[] {
 	return out.map((n, i) => Math.max(MIN_PANE_TOKENS, n));
 }
 
-/** Rebuild the flat buffer: every pane at its cap, for demand and scrollback. */
+/** Rebuild the flat buffer: every region in full, for demand and scrollback. */
 function refresh(win: WindowState): void {
 	const list = tabs(win);
-	if (!list.length) {
+	const all = views(list);
+	if (!all.length) {
 		win.lines = ["(no file open)"];
 		win.title = "(empty)";
 		win.scroll = 0;
 		return;
 	}
-	const index = currentIndex(win);
+	const index = currentView(win, all);
 	const flat: string[] = [];
-	for (let i = 0; i < list.length; i += 1) {
-		const tab = list[i] as Tab;
-		flat.push(...renderPane(tab, i === index, MAX_PANE_TOKENS, tab.scroll));
-	}
+	all.forEach((view, i) => {
+		const before = all[i - 1];
+		if (before?.tab === view.tab) flat.push(gapMarker(before.span, view.span));
+		else if (i > 0) flat.push("");
+		flat.push(...renderView(view, i === index, MAX_PANE_TOKENS));
+	});
 	win.lines = flat;
-	win.title = basename((list[index] as Tab).path);
-	// The window's scroll tracks the current pane, so a generic `scroll_window`
-	// moves the file in focus while the others hold their own positions.
-	win.scroll = (list[index] as Tab).scroll;
+	win.title = basename((all[index] as View).tab.path);
+	win.scroll = 0;
 }
 
 /**
- * Show a file, at a line if one matters.
+ * Show a file, or a part of one.
  *
- * Reading the same file twice reuses its pane instead of producing a second
- * copy. The state layer knows they are the same file; a transcript only knows it
- * received two blobs of text.
+ * The same file read twice at different places keeps *both* regions, the way a
+ * person splits a window to see a call site and its definition together. The
+ * agent remembers nothing outside this screen, so dropping the first look is
+ * dropping the reason it read the second. Regions that overlap or nearly touch
+ * are merged, so re-reading around the same place does not duplicate lines.
+ *
+ * `offset`/`limit` are the conventional read arguments; without them the whole
+ * file is the region.
  */
-export function showFile(win: WindowState, path: string, line?: number): string {
+export function showFile(win: WindowState, path: string, offset?: number, limit?: number): string {
 	if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`not a readable file: ${path}`);
 	const list = tabs(win);
 	const body = readFileSync(path, "utf8").split("\n");
-	const at = line === undefined ? undefined : Math.max(0, Math.min(body.length - 1, line - 1 - AROUND));
-	const existing = list.findIndex((tab) => tab.path === path);
+	const total = body.length;
 
-	if (existing >= 0) {
-		const tab = list[existing] as Tab;
-		tab.lines = body;
-		if (at !== undefined) tab.scroll = at;
-		win.state.current = existing;
-	} else {
-		list.push({ path, lines: body, scroll: at ?? 0 });
-		win.state.current = list.length - 1;
+	const asked: Span =
+		offset === undefined
+			? { from: 0, to: total }
+			: {
+					from: Math.max(0, Math.min(offset - 1, Math.max(0, total - 1))),
+					to: limit === undefined ? total : Math.max(0, Math.min(offset - 1 + limit, total)),
+				};
+
+	let tab = list.find((candidate) => candidate.path === path);
+	if (!tab) {
+		tab = { path, lines: body, spans: [] };
+		list.push(tab);
 	}
+	tab.lines = body;
+	tab.spans = normalise([...tab.spans, asked], total);
+
+	// Focus the region just asked for, wherever merging put it.
+	const all = views(list);
+	const landed = all.findIndex((v) => v.tab === tab && v.span.from <= asked.from && v.span.to >= Math.min(asked.to, total));
+	win.state.current = landed >= 0 ? landed : Math.max(0, all.length - 1);
+
 	refresh(win);
-	return `${basename(path)}, ${body.length} lines`;
+	const shown = tab.spans.reduce((sum, s) => sum + (s.to - s.from), 0);
+	const where = tab.spans.length > 1 ? ` in ${tab.spans.length} regions` : "";
+	return `${basename(path)}, ${shown} of ${total} lines${where}`;
 }
 
 /** Write a file and show it. Creating and overwriting are the same operation. */
@@ -241,7 +340,8 @@ export function applyEdit(win: WindowState, path: string, old: string, replaceme
 	const next = all ? body.split(old).join(replacement) : body.replace(old, replacement);
 	writeFileSync(path, next);
 	const line = body.slice(0, body.indexOf(old)).split("\n").length;
-	showFile(win, path, line);
+	const span = replacement.split("\n").length + AROUND * 2;
+	showFile(win, path, Math.max(1, line - AROUND), span);
 	return `edited ${basename(path)} at line ${line}${all && count > 1 ? ` and ${count - 1} more` : ""}`;
 }
 
@@ -266,25 +366,31 @@ export const editor: AppDef = {
 	 * budget — full when it fits, fairly clipped when it does not.
 	 */
 	body(win) {
-		const list = tabs(win);
-		if (!list.length) return ["(no file open)"];
-		const usable = Math.max(MIN_PANE_TOKENS * list.length, win.budget - TITLE_ALLOWANCE);
-		const budgets = paneBudgets(list, usable);
-		const index = currentIndex(win);
+		const all = views(tabs(win));
+		if (!all.length) return ["(no file open)"];
+		const usable = Math.max(MIN_PANE_TOKENS * all.length, win.budget - TITLE_ALLOWANCE);
+		const budgets = paneBudgets(all, usable);
+		const index = currentView(win, all);
 		const out: string[] = [];
-		for (let i = 0; i < list.length; i += 1) {
-			const tab = list[i] as Tab;
-			// The focused pane follows the window's own scroll (so `scroll_window`
-			// moves it); the rest stay where they were last shown.
-			const scroll = i === index ? win.scroll : tab.scroll;
-			if (i > 0) out.push("");
-			out.push(...renderPane(tab, i === index, budgets[i] as number, scroll));
-		}
+		all.forEach((view, i) => {
+			const before = all[i - 1];
+			// Between two regions of one file, say how much was skipped — a gap the
+			// agent chose is not the same as content the budget cut off.
+			if (before?.tab === view.tab) out.push(gapMarker(before.span, view.span));
+			else if (i > 0) out.push("");
+			// `scroll_window` slides the region the agent is looking at over the
+			// file, keeping its length — the same thing scrolling one pane of a
+			// split window does. Any read or edit re-anchors it (refresh resets).
+			out.push(...renderView(i === index ? shifted(view, win.scroll) : view, i === index, budgets[i] as number));
+		});
 		return out;
 	},
 
 	status(win) {
-		const n = tabs(win).length;
-		return n ? `${n} file${n > 1 ? "s" : ""}` : "no files";
+		const list = tabs(win);
+		const regions = views(list).length;
+		if (!list.length) return "no files";
+		const files = `${list.length} file${list.length > 1 ? "s" : ""}`;
+		return regions > list.length ? `${files}, ${regions} regions` : files;
 	},
 };

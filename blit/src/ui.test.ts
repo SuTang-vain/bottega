@@ -107,11 +107,56 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.equal(editor.split("def line_total").length - 1, 1, "the file is rendered twice");
 	});
 
-	test("read with a line shows that part of the file", async () => {
+	test("read with an offset shows that part of the file", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "read", { path: "data.py", line: 7 });
-		// Six lines of lead-in, so line 7 lands in view rather than at the very top.
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \+ p/);
+		await act(ws, ctx, "read", { path: "data.py", offset: 6, limit: 2 });
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		assert.match(editor, /return q \+ p/);
+		assert.match(editor, /ln 6-7\/7/);
+	});
+
+	test("reading a second part of a file keeps the first", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		// Far enough apart that the gap is a real gap, not two regions that touch.
+		const body = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
+		body[2] = "FIRST_REGION";
+		body[51] = "SECOND_REGION";
+		writeFileSync(join(workdir, "long.txt"), body.join("\n"));
+
+		await act(ws, ctx, "read", { path: "long.txt", offset: 1, limit: 5 });
+		const note = await act(ws, ctx, "read", { path: "long.txt", offset: 50, limit: 5 });
+
+		// The point of the state layer: what the agent looked at is still there.
+		// It has no memory outside this screen, so replacing the first region with
+		// the second would throw away the reason it read the second.
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		assert.match(editor, /FIRST_REGION/, "the first region was dropped");
+		assert.match(editor, /SECOND_REGION/, "the second region is missing");
+		assert.match(editor, /line\(s\) not shown/, "the gap between regions is unmarked");
+		assert.match(note, /2 regions/);
+		// One file, not two copies of it.
+		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 1);
+	});
+
+	test("re-reading around the same place merges rather than duplicating", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py", offset: 1, limit: 4 });
+		const note = await act(ws, ctx, "read", { path: "data.py", offset: 3, limit: 4 });
+
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		assert.doesNotMatch(note, /regions/, "overlapping reads should be one region");
+		assert.doesNotMatch(editor, /line\(s\) not shown/);
+		// Line 3 appears once, not twice under the same number.
+		assert.equal(editor.split(/^\s*3│/m).length - 1, 1);
+	});
+
+	test("a whole-file read after a partial one shows the whole file", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py", offset: 6, limit: 1 });
+		await act(ws, ctx, "read", { path: "data.py" });
+		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		assert.match(editor, /ln 1-7\/7/);
+		assert.doesNotMatch(editor, /line\(s\) not shown/);
 	});
 
 	test("ls shows a directory", async () => {

@@ -30,11 +30,13 @@ export const SYSCALLS: Tool[] = [
 	{
 		name: "read",
 		description:
-			"Read a file. It appears in the editor window; reading it again refreshes that window rather than " +
-			"producing a second copy. Give `line` to be shown a particular part of a long file.",
+			"Read a file, or part of one. It appears in the editor window and stays there. Reading a second part of " +
+			"the same file keeps both — the editor shows each region, with the skipped lines marked — so you never " +
+			"lose the first part by looking at the second, and never need to re-read what is already on screen.",
 		parameters: Type.Object({
 			path: Type.String({ description: "Path, absolute or relative to the working directory." }),
-			line: Type.Optional(Type.Number({ description: "Show the file around this line." })),
+			offset: Type.Optional(Type.Number({ description: "First line to read (1-based). Omit to read the whole file." })),
+			limit: Type.Optional(Type.Number({ description: "How many lines to read from `offset`." })),
 		}),
 	},
 	{
@@ -122,8 +124,9 @@ export async function runSyscall(
 	switch (name) {
 		case "read": {
 			const win = await windowFor(ws, "editor", ctx, openWindow);
-			const line = typeof args.line === "number" ? args.line : undefined;
-			const note = showFile(win, at(ctx, String(args.path)), line);
+			const offset = typeof args.offset === "number" ? args.offset : undefined;
+			const limit = typeof args.limit === "number" ? args.limit : undefined;
+			const note = showFile(win, at(ctx, String(args.path)), offset, limit);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
