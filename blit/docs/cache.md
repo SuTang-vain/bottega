@@ -136,6 +136,55 @@ strict byte-prefix against the immediately previous turn (1,124,022) — the
 one-hour cache matches older screens too. So the prefix is monetised, and
 improving it moves tokens from cache-write at $6.25/M to cache-read at $0.5/M.
 
+## The breakpoint, and what it was worth
+
+pi-ai marks three places and Anthropic allows four, so the screen now ships as
+two text blocks split at the byte prefix it shares with the previous turn, with
+the spare breakpoint on the first. That number was already computed every step
+for `prefixShare` — recorded, and never used.
+
+Byte granularity, not window granularity. A window that changed is volatile in
+its entirety, but the terminal changes on nearly every step while 90% of its
+bytes do not; on one session a window-level split captured 32% of the screen
+where the byte split captured 64%.
+
+Verified on the wire rather than by reasoning, because the reasoning had been
+wrong twice by then:
+
+```
+step 2:  cache_control appears 4 times     (system, last tool, our block, pi-ai's)
+   user block 0: 20,890 chars  ← breakpoint
+   user block 1:     646 chars
+```
+
+Paired by task and grouped by run length, which is the only way to read this —
+reuse accumulates with turns, so a suite that mixes four-step tasks with
+forty-step ones reports no change when a change helped every long run:
+
+| run length | baseline | render fixes | + breakpoint |
+|---|---|---|---|
+| short (<10 steps) | 73% | 68% | 67% |
+| medium (10–25) | 65% | 64% | 61% |
+| **long (≥25)** | **26%** | 27% | **35%** |
+
+The gain is entirely on long runs, which is where the money is: those cost $3–6
+each against $0.13–0.46 for the short ones.
+
+Cost per run must be read with care. db-wal-recovery went from $3.46 to $0.28
+across these arms and most of that was not caching at all — the parallelism fix
+let it finish in 8 steps instead of flailing for 28. The hit rate is the clean
+signal; cost tracks run length, and run length moves for its own reasons.
+
+### A threshold that is currently wrong
+
+The split only happens when the shared prefix exceeds `MIN_CACHE_BLOCK`, set to
+4000 *characters* — about 1000 tokens. Anthropic will not cache a block below
+**1024 tokens**, so measured over 140 steps of the verification run, **39% of the
+breakpoints were placed on blocks too small to be cached at all**. They are
+wasted rather than harmful, but those steps get nothing. The threshold belongs in
+tokens, above the minimum with a margin, and it is not changed here only because
+the verification suite is still running against this build.
+
 ## What is left
 
 The editor's *fair share* between panes still rewrites panes when a file is
