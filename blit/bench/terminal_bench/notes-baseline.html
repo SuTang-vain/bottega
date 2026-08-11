@@ -1,0 +1,97 @@
+<h2>viewport 输在哪里</h2>
+<p class="lede">三家相差一个 trial。真正「别人能过、我们过不了」的只有两题，而且它们的根因不一样，
+都能追到具体的一步。</p>
+
+<div class="wrap"><table>
+<thead><tr><th>task</th><th>viewport</th><th>claude-code</th><th>pi</th><th>Δ 对 cc</th></tr></thead>
+<tbody>
+<tr><td>db-wal-recovery</td><td class="no">0/3</td><td>2/3</td><td>2/3</td><td class="no">−2</td></tr>
+<tr><td>largest-eigenval</td><td class="no">1/3</td><td>3/3</td><td>2/3</td><td class="no">−2</td></tr>
+<tr><td>kv-store-grpc</td><td class="ok">3/3</td><td>1/3</td><td>1/3</td><td class="ok">+2</td></tr>
+<tr><td>polyglot-c-py</td><td class="ok">1/3</td><td>0/3</td><td>0/3</td><td class="ok">+1</td></tr>
+<tr><td>raman-fitting</td><td>0/3</td><td>0/3</td><td>2/3</td><td>0</td></tr>
+<tr><td>query-optimize</td><td>2/3</td><td>2/3</td><td>3/3</td><td>0</td></tr>
+<tr><td>其余 17 题</td><td colspan="3">三家一致</td><td>0</td></tr>
+</tbody></table></div>
+
+<h3>db-wal-recovery — 还没看懂就动手</h3>
+<p>WAL 文件被 XOR 0x42 混淆，而 id 1 和 2 的更新值<b>只存在于 WAL 里</b>。
+用 <code>sqlite3</code> 打开一个 WAL 模式的库会 checkpoint 并删除 WAL——碰一次，证据就永久没了。</p>
+<p>三次运行都正确识别出了 XOR 0x42，三次都在第 1–2 步执行了 <code>sqlite3 main.db "select …"</code>，
+而且<b>每次都和检查 WAL 的命令在同一步并行发出</b>——所以它不可能先看到分析结果再决定要不要碰。</p>
+<div class="wrap"><table>
+<thead><tr><th>运行</th><th>结果</th><th><code>sqlite3</code> 首次出现</th><th>该步并行调用数</th></tr></thead>
+<tbody>
+<tr><td>基线 ①</td><td class="no">fail</td><td>step 2</td><td class="no">2</td></tr>
+<tr><td>基线 ②</td><td class="no">fail</td><td>step 1</td><td class="no">2</td></tr>
+<tr><td>基线 ③</td><td class="no">fail</td><td>step 2</td><td class="no">2</td></tr>
+<tr><td>修复后 ①</td><td class="ok">pass</td><td>step 3</td><td class="ok">1</td></tr>
+<tr><td>修复后 ②</td><td class="no">fail</td><td>step 2</td><td class="no">2</td></tr>
+<tr><td>修复后 ③</td><td class="ok">pass</td><td>step 7</td><td class="ok">1</td></tr>
+</tbody></table></div>
+<p><b>6 次运行 6/6 相关：破坏性命令被打包进并行步 ⇔ 失败；单独发出 ⇔ 通过。</b>
+pi 赢的两次是严格串行：<code>xxd</code> 看字节 → 原地修好 WAL → 才打开数据库。
+pi 唯一挂的那次，犯的正是同一个错。</p>
+<div class="note">这条来自 system prompt 里一句判据写错了的话：「不依赖上一步就可以同步发出」。
+同一步内的调用是<b>同时</b>发出的，谁也无法告知谁，所以判据应该是「彼此是否互相干扰」。
+而 <code>sqlite3 db "select …"</code> 长得像只读探测，实际是破坏性的。已改。
+改动把这个行为的出现率从 3/3 降到 1/3——但同期对照组也变好了，所以分数的改善不能全记在它头上，
+<b>能确认的是行为变了，不是幅度</b>。</div>
+
+<h3>largest-eigenval — 达到字面要求就停</h3>
+<p>任务要求实现比参考实现更快的主特征值求解，并明说「You may install system-wide python packages
+<b>or even use other languages</b>」。</p>
+<div class="wrap"><table>
+<thead><tr><th>harness</th><th>做法</th><th>候选/参考 耗时比</th><th>结果</th></tr></thead>
+<tbody>
+<tr><td>claude-code</td><td>写 C 库编译，ctypes 调用</td><td class="ok">0.04–0.10×</td><td class="ok">3/3</td></tr>
+<tr><td>pi</td><td>同类逃逸（<code>libdomeig.so</code>）</td><td class="ok">0.03–0.07×</td><td>2/3</td></tr>
+<tr><td>viewport</td><td>留在 Python：绕过 <code>np.linalg.eig</code> 的包装层</td><td class="no">0.66–1.32×</td><td class="no">1/3</td></tr>
+</tbody></table></div>
+<p>它的验证一点不马虎：验收标准是「median time &lt; ref median time for every size」，
+连跑 6 次 <code>eval.py</code> 全过，外加 10 万个随机矩阵的正确性检查。问题在于验收标准<b>逐字抄了任务原文</b>——
+15% 的领先就满足了它，于是搜索停止。而评分是在不同负载下重跑这场赛跑，15% 的余量是一枚硬币。</p>
+<p><code>query-optimize</code> 那次失败是同一形状：<code>assert 2.68 &lt;= 1.05 × 2.05</code>，差 30%。
+<b>viewport 输的题集中在「阈值型评分」上</b>——恰好是「刚好满足要求」等于「掷硬币」的那一类。</p>
+
+<h2>三类伪装成能力失败的故障</h2>
+<p class="lede">今晚最大的教训不是任何一条分数，而是<b>基建故障和能力失败在 <code>result.json</code> 里长得一模一样</b>，
+而且它们在三家之间分布不均，会直接歪曲对比。</p>
+
+<h3>① docker 地址池耗尽</h3>
+<p>每个 trial 自建一个 compose network，OrbStack 只给 30 个 /24 地址池。之前被 kill 的运行留下 15 个僵尸网络。
+池子满了之后 compose-up 直接失败，Harbor 记一个 RuntimeError、不花钱、继续下一个——
+<b>claude-code 在 13 分钟内交出 68 个零分</b>，看起来像它彻底不行。</p>
+<pre>Error response from daemon: all predefined address pools have been fully subnetted
+failed to create network build-cython-ext__sggm9tb__env_default</pre>
+<p>已修：开跑前检查网络容量、自动清理无主网络、不够就拒绝启动。</p>
+
+<h3>② 评分器联网装环境失败</h3>
+<p>Terminal-Bench 的每道题在<b>打分时</b>从网络安装测试环境：<code>curl</code> 装 uv，再 <code>uvx</code> 拉 Python 和依赖。
+一次运行 207 个 trial 就要重复 207 次。<code>pytorch-model-recovery</code> 要 torch，
+带出约 2 GB 的 CUDA 轮子，撞上 uv 的 30 秒单请求超时。</p>
+<p>13 个 trial 因此没被评分，而 Harbor 一律记 <code>reward: 0.0</code>。
+分布是 viewport 6 个、pi 5 个、cc 2 个——<b>不均匀，直接把对比拉动了 4 个百分点</b>。</p>
+<p>我一度打算把这题整个剔除，理由是「9 次只评上 1 次」。这是错的：那等于把<b>我们这台机器的网络</b>记成
+<b>这个 benchmark 的性质</b>。改成挂一个宿主机 uv 缓存并放宽超时后，oracle agent 4.47 秒 5/5 通过，
+补跑后<b>三家在这题上全部 3/3</b>。</p>
+
+<h3>③ agent 根本没收到任务</h3>
+<p><code>pytorch-model-recovery</code> 的 instruction 以 <code>-</code> 开头。Harbor 把任务作为位置参数传给 pi，
+pi 的参数解析器把它当成未知选项，exit 1——<b>0 token、1.4 KB 日志、只有任务回显</b>。</p>
+<p>这个 bug 被第 ② 类掩盖了整整一轮：评分先失败，所以没人去看 agent 阶段。
+要不是把评分修好，永远发现不了。viewport 的 adapter 早就用 <code>--</code> 分隔符修过同一个坑。</p>
+
+<div class="key"><p><b>三者的共同点</b>：都表现为 <code>reward: 0.0</code>。唯一的区别分别藏在
+harbor 的 stderr、<code>verifier/test-stdout.txt</code>、和 <code>agent_result.n_input_tokens == 0</code> 里。
+现在 <code>trials.py</code> 把这三条判据固化了，所有报告共用同一份判断。</p></div>
+
+<h2>成本的真相：token 多的那家反而便宜</h2>
+<p>claude-code 用了 viewport 约 3 倍的输入 token，账单却更低。
+原因只有一个：<b>它 97% 的输入是缓存读（$0.5/M），viewport 61% 是缓存写（$6.25/M，贵 12.5 倍）</b>。</p>
+<p>claude-code 的对话是追加式的，缓存断点落在末尾恰好就是下一次请求的前缀；
+viewport 每回合把整屏替换掉，前缀对不上。实测跨回合可复用前缀只有 <b>13%</b>，
+而且随步数递减——到第 10 步中位数只剩 6%。</p>
+<p>另外查出 pi 自报的成本<b>低估 7.5 倍</b>：它用的 <code>@mariozechner/pi-coding-agent 0.73.1</code>
+发布于 Opus 5 之前，目录里没有这个模型，退到了 gpt-5.4-mini 的价卡（$0.75/$3.50/$0.15，缓存写免费）。
+本页所有成本都按同一张 Opus 5 价卡从原始 token 重算，不采信任何一家的自报。</p>
