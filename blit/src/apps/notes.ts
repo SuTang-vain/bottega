@@ -23,7 +23,7 @@
 
 import { Type, type Tool } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { type AppDef } from "./index.ts";
+import { appState, type AppDef } from "./index.ts";
 
 interface Note {
 	id: string;
@@ -33,12 +33,7 @@ interface Note {
 }
 
 function notes(win: WindowState): Note[] {
-	const value = win.state.notes;
-	if (!Array.isArray(value)) {
-		win.state.notes = [];
-		return win.state.notes as Note[];
-	}
-	return value as Note[];
+	return appState<Note[]>(win, "notes", () => [], Array.isArray);
 }
 
 function redraw(win: WindowState): void {

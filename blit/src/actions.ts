@@ -166,15 +166,19 @@ export async function bootstrapWorkspace(
 
 	// A workspace with no windows cannot be talked to. Open the chat the user
 	// speaks through, and a files window on the workdir as the way in.
+	//
+	// Then every docked app, because that is what docked means: a singleton the
+	// screen always carries. Naming them here instead would mean a new docked app
+	// is added in two files, and the one in this file is the one that gets
+	// forgotten — the agent's own memory would exist, be reachable by tool, and
+	// simply never be on screen unless something happened to open it.
 	if (!options.bare) {
 		const ctx: AppCtx = { workdir: config.workdir };
 		if (config.apps.includes("chat")) await openWindow(ws, "chat", "user", ctx);
 		if (config.apps.includes("files")) await openWindow(ws, "files", "", ctx);
-		// Docked, so they are never in the way; created up front, because an agent
-		// that has to open its own memory will not think to until too late.
-		if (config.apps.includes("notes")) await openWindow(ws, "notes", "", ctx);
-		if (config.apps.includes("tasks")) await openWindow(ws, "tasks", "", ctx);
-		if (config.apps.includes("journal")) await openWindow(ws, "journal", "", ctx);
+		for (const name of config.apps) {
+			if (getApp(name).defaults.dock) await openWindow(ws, name, "", ctx);
+		}
 	}
 	ws.save();
 	return ws;

@@ -145,3 +145,23 @@ export function stateNumber(win: WindowState, key: string, fallback = 0): number
 	const value = win.state[key];
 	return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
+
+/**
+ * A window's own store for one key, created on first use.
+ *
+ * `win.state` is `Record<string, unknown>` because the window manager has no
+ * business knowing what an app keeps there, which left every app writing the
+ * same eight lines: read the key, check the shape, install a default, cast. Five
+ * apps had five copies, each with its own idea of what a workspace saved by an
+ * older build might contain.
+ *
+ * The `make` argument is what makes this safe to share: an app says what shape it
+ * expects, so a value saved by a previous version that no longer matches is
+ * replaced rather than cast over and crashed on later.
+ */
+export function appState<T>(win: WindowState, key: string, make: () => T, valid?: (value: unknown) => boolean): T {
+	const current = win.state[key];
+	const ok = valid ? valid(current) : current !== undefined && current !== null;
+	if (!ok) win.state[key] = make() as unknown;
+	return win.state[key] as T;
+}
