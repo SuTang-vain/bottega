@@ -1,11 +1,13 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-viewport,chess-best-move,chess-best-move__ZRMCnKf,pass,reward=1.0,,done,25,638954,15136,137472,3.5813360000000003,30681
-viewport,chess-best-move,chess-best-move__jBSgAnt,pass,reward=1.0,,done,32,1446634,20908,183798,8.507243999999998,56762
-viewport,cobol-modernization,cobol-modernization__7u9QrcP,pass,reward=1.0,,done,46,1429578,66220,257760,9.108127499999997,18673
-viewport,cobol-modernization,cobol-modernization__UWCX5gE,pass,reward=1.0,,done,24,604234,35704,138353,3.8734727500000004,16864
-viewport,kv-store-grpc,kv-store-grpc__ARC8h7v,pass,reward=1.0,,done,16,191869,5876,92431,0.8145629999999999,6527
-viewport,kv-store-grpc,kv-store-grpc__ELVZQjR,pass,reward=1.0,,done,13,133941,4512,68736,0.55466675,4842
-viewport,polyglot-c-py,polyglot-c-py__hJUSuqg,fail,reward=0.0,,done,36,393325,15786,206208,1.66714525,5774
-viewport,polyglot-c-py,polyglot-c-py__vQiZZ9n,fail,reward=0.0,,done,38,485376,20196,211936,2.319773,7273
-viewport,raman-fitting,raman-fitting__F8ZDATA,fail,reward=0.0,,done,21,339171,13993,114560,1.81087125,8910
-viewport,raman-fitting,raman-fitting__ymiDJXf,fail,reward=0.0,,done,21,328204,11073,114560,1.6693275,9394
+viewport,chess-best-move,chess-best-move__U6UAgEH,pass,reward=1.0,,done,79,2943523,54066,1468307,11.305706,81499
+viewport,chess-best-move,chess-best-move__qdu4BeF,pass,reward=1.0,,done,71,2394090,43906,1341519,8.34680075,52667
+viewport,cobol-modernization,cobol-modernization__4F2pGa5,pass,reward=1.0,,done,16,248831,9893,134043,1.0317315,7722
+viewport,cobol-modernization,cobol-modernization__HPz2CMJ,pass,reward=1.0,,"looping: read({"path":"/app/program.py","offset":49,"limit":3…) ×6",32,514705,20864,345141,1.7538655,7903
+viewport,db-wal-recovery,db-wal-recovery__2AnQAjS,fail,reward=0.0,,done,39,819996,15586,434173,3.01803275,13606
+viewport,db-wal-recovery,db-wal-recovery__UWwGnQ3,fail,reward=0.0,,done,9,100417,2524,70620,0.28461875000000003,2682
+viewport,largest-eigenval,largest-eigenval__rwCf5yx,fail,reward=0.0,,done,57,1060294,50927,597699,4.46310075,11047
+viewport,largest-eigenval,largest-eigenval__z3Ds7gb,fail,reward=0.0,,done,33,722342,23608,445341,2.54404425,13923
+viewport,polyglot-c-py,polyglot-c-py__KUb7PQv,fail,reward=0.0,,done,41,488783,18195,316546,1.68952675,5165
+viewport,polyglot-c-py,polyglot-c-py__ujTyxCy,pass,reward=1.0,,done,31,360990,17833,219759,1.4383207499999997,4258
+viewport,raman-fitting,raman-fitting__VgXJSMo,fail,reward=0.0,,done,43,618071,18952,365958,2.23237775,6915
+viewport,raman-fitting,raman-fitting__baJvgM6,fail,reward=0.0,,done,22,350466,10414,242158,1.058299,8416
