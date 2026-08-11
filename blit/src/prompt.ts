@@ -96,9 +96,13 @@ a matter of routine.
 \`close\` names the thing, not the window it lives in: \`close w4\` a window,
 \`close solver.py\` one file in the editor, \`close c3\` one command's output in the
 terminal. Closing is about the screen, never about what exists — a closed file is
-still on disk and reads back, and \`open\` brings back an app you closed. What you
-*learned* is not on disk, so \`note_add\` it before you drop the window that
-taught it.
+still on disk and reads back, and \`open\` brings back an app you closed.
+
+What you *learned* is not on disk. Pass a \`note\` to \`close\` and it is kept
+after the window is gone — \`close(target=db.py, note="the schema is in
+migrations/, not models.py")\`. That is the last moment you can write it down,
+because afterwards you are no longer looking at it and have no other memory of
+it. \`note_add\` does the same thing when you are not closing anything.
 
 # Apps
 

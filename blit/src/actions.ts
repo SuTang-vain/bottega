@@ -60,13 +60,23 @@ export function wmTools(): Tool[] {
 		{
 			name: "close",
 			description:
-				"Stop showing something, and stop paying for it: a window id, or one file open in the editor (the " +
-				"others stay). Nothing is destroyed — the file is still on disk and can be read again — but you will " +
-				"not be looking at it, so `note_add` anything you learned from it first. Docked windows cannot be closed.",
+				"Stop showing something, and stop paying for it: a window id, a file open in the editor, one " +
+				"command's output in the terminal. Nothing is destroyed — the file is still on disk and reads back " +
+				"— but you will not be looking at it. Docked windows cannot be closed.",
 			parameters: Type.Object({
 				target: Type.String({
-					description: "A window id ('w4'), or a file open in the editor ('solver.py').",
+					description: "A window id ('w4'), a file in the editor ('solver.py'), or a command ('c3').",
 				}),
+				note: Type.Optional(
+					Type.String({
+						description:
+							"What this taught you, kept as a note after it is gone — 'the config lives in " +
+							"settings/base.py', 'parse_row returns None on a blank line'. This is the last moment " +
+							"you can keep it: afterwards it is off the screen and you have no other memory of it. " +
+							"Leave it out when there is nothing worth keeping — a note that only says what you " +
+							"closed is worse than none.",
+					}),
+				),
 			}),
 		},
 		{
@@ -219,6 +229,27 @@ async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<Windo
 	throw new Error(`several ${app} windows are open (${candidates.map((win) => win.id).join(", ")}) — \`focus\` one`);
 }
 
+/**
+ * Write down what something taught you, on the way out.
+ *
+ * `close` carries an optional note because the moment of closing is the only
+ * moment the reminder can work. Afterwards the content is off the screen, and an
+ * agent with no memory outside the screen has nothing left to write from — so a
+ * prompt in the *result* of `close` would arrive one step too late. The
+ * parameter is the prompt, and it sits where the decision is being made.
+ *
+ * Optional, always. Closing has to stay cheap: making the agent produce a finding
+ * before it is allowed to put a file down is a tax on exactly the behaviour this
+ * is trying to buy.
+ */
+async function keepNote(ws: Workspace, ctx: AppCtx, text: string, source: string): Promise<string> {
+	if (!ws.data.config.apps.includes("notes")) return "";
+	const win = await addressee(ws, "notes", ctx);
+	const runCtx: RunCtx = { ws, win, env: ctx, openWindow: (app, arg) => openWindow(ws, app, arg, ctx) };
+	const note = await getApp("notes").run?.("note_add", { text, source }, runCtx);
+	return note ? `; ${note}` : "";
+}
+
 /** Scroll a window's content, normalising direction across anchors. */
 function scrollWindow(win: WindowState, by: number | undefined, to: string | undefined): string {
 	if (to !== undefined) {
@@ -285,19 +316,25 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				const target = (stringArg(args, "target") ?? stringArg(args, "window") ?? "").trim();
 				if (!target) throw new Error("close needs a target: a window id, or a file open in the editor");
 
+				// The note is taken *before* anything closes, and only if it lands: an
+				// agent that meant to keep something should not discover afterwards
+				// that the target name was wrong and the finding went with it.
+				const keep = stringArg(args, "note")?.trim();
+				const kept = keep ? await keepNote(ws, ctx, keep, target) : "";
+
 				const win = ws.windows.find((w) => w.id === target);
 				if (win) {
-					if (win.dock) return { note: `${target} is docked and cannot be closed` };
+					if (win.dock) return { note: `${target} is docked and cannot be closed${kept}` };
 					ws.remove(target);
-					return { note: `closed ${target} ${win.app}` };
+					return { note: `closed ${target} ${win.app}${kept}` };
 				}
 
 				for (const candidate of ws.windows) {
 					const note = getApp(candidate.app).close?.(target, candidate, ctx);
-					if (note) return { note: `${candidate.id}: ${note}` };
+					if (note) return { note: `${candidate.id}: ${note}${kept}` };
 				}
 				const open = ws.windows.map((w) => `${w.id} ${w.app}`).join(", ");
-				throw new Error(`nothing called '${target}' is open (windows: ${open})`);
+				throw new Error(`nothing called '${target}' is open (windows: ${open})${kept}`);
 			}
 			case "open": {
 				const app = (stringArg(args, "app") ?? "").trim();

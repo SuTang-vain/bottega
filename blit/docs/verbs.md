@@ -42,6 +42,20 @@ hiding one *is* forgetting it. That is `note_remove`, and it is a different act:
 one says *I am done looking at this*, the other says *this was wrong*. They must
 not share a spelling, however convenient.
 
+## Closing carries a note
+
+`close` takes an optional `note`, kept after the window is gone. Not to save a
+step — `note_add` and `close` fit in one step anyway — but because of *when*.
+Once something is closed it is off the screen, and an agent whose only memory is
+the screen has nothing left to write from, so a reminder in `close`'s **result**
+would arrive one step too late. The parameter is the reminder, and it sits at the
+moment the decision is being made.
+
+Two properties keep it honest. It is **optional**, because making the agent
+produce a finding before it is allowed to put a file down would tax the exact
+behaviour this is trying to buy. And it is taken **before** anything closes, so
+mistyping the target does not also cost the agent the thing it was keeping.
+
 ## The two rules that follow
 
 **An app is closable exactly when its contents exist somewhere else.** The

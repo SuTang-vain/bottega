@@ -579,6 +579,33 @@ describe("window controls", () => {
 		assert.match(shown, /SECOND_RUN/);
 	});
 
+	test("closing can keep what the file taught, in the same breath", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		// The reminder has to live in `close`'s own parameters: afterwards the
+		// content is off the screen, and there is no memory to write from.
+		const note = await act(ws, ctx, "close", {
+			target: "data.py",
+			note: "line_total is quantity times price, not plus",
+		});
+
+		assert.match(note, /noted n1/);
+		const screen = renderWorkspace(ws);
+		assert.doesNotMatch(screen, /def line_total/, "the file should be gone");
+		const notes = block(screen, windowOf(ws, "notes"));
+		assert.match(notes, /quantity times price/);
+		assert.match(notes, /data\.py/, "the note should say where it came from");
+	});
+
+	test("a finding survives a close that failed", async () => {
+		const { ws, ctx } = await fixture();
+		// Taken before anything closes: mistyping the target must not also cost the
+		// agent the thing it was trying to keep.
+		const note = await act(ws, ctx, "close", { target: "typo.py", note: "the parser skips blank lines" });
+		assert.match(note, /nothing called 'typo\.py'/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "notes")), /skips blank lines/);
+	});
+
 	test("a note can be amended without losing its place", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "note_add", { text: "the API returns a list" });
