@@ -61,6 +61,28 @@ class PiOffline(Pi):
     """pi, installed by unpacking a node that already contains it."""
 
     @override
+    def render_instruction(self, instruction: str) -> str:
+        """Keep an instruction that opens with a bullet from reading as a flag.
+
+        Harbor passes the task to pi as a positional argument, shell-quoted. One
+        task in the suite — pytorch-model-recovery — has an instruction whose
+        first character is `-`, and pi's own argument parser takes it for an
+        unknown option and exits 1 before the model is ever called. In the first
+        baseline that showed up as pi scoring 0/3 on the task, with zero tokens
+        spent and a 1.4 kB log holding nothing but the echoed prompt, which is a
+        fact about the command line and not about pi.
+
+        The proper fix is a `--` separator, which is what viewport's own adapter
+        uses — but Harbor builds pi's command line inside `run()` and offers no
+        hook for it, and `render_instruction` is the only seam. So the text gets
+        one leading newline, which every parser treats as an ordinary character
+        and no reader notices. It is a change to the prompt, and a smaller one
+        than not delivering the prompt at all.
+        """
+        rendered = super().render_instruction(instruction)
+        return f"\n{rendered}" if rendered.startswith("-") else rendered
+
+    @override
     async def install(self, environment: BaseEnvironment) -> None:
         if not PI_BUNDLE.exists():
             raise FileNotFoundError(f"{PI_BUNDLE} missing — {HINT}")
