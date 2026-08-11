@@ -19,7 +19,7 @@ import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
-import { allModels, FAUX_PROVIDER, ModelError, resolveTarget } from "./models.ts";
+import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { onSay } from "./apps/chat.ts";
@@ -176,10 +176,19 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	// --context is the whole context window to target (system prompt, tools and an
 	// output margin included); --screen sets the window budget directly. --context
 	// is how you match another agent's ceiling: it backs out the fixed overhead.
+	//
+	// Given neither, the model's own metadata decides: its context window, less
+	// what it may emit, less what this harness spends on itself. The constant is
+	// only the fallback for a model that does not say.
+	const overhead =
+		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
+		estimateTokens(JSON.stringify(toolsFor(config.apps)));
 	const CONTEXT_OVERHEAD = 8000;
 	const budget = str(values, "context")
 		? Math.max(2000, num(values, "context", 200_000) - CONTEXT_OVERHEAD)
-		: num(values, "screen", DEFAULT_SCREEN_BUDGET);
+		: str(values, "screen")
+			? num(values, "screen", DEFAULT_SCREEN_BUDGET)
+			: (screenBudgetFor(config, overhead) ?? DEFAULT_SCREEN_BUDGET);
 
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }

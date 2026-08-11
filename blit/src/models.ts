@@ -42,6 +42,31 @@ export function allModels(): MutableModels {
 	return builtinModels();
 }
 
+/**
+ * The screen budget this model can actually afford, or null if it is not known.
+ *
+ * A constant cannot be right for both a 200k model and a 1M one: 200k of window
+ * content plus the system prompt and tool schemas *overflows* the smaller model,
+ * and wastes four fifths of the larger. Both numbers are in the model's own
+ * metadata, so the bound should be derived rather than picked.
+ *
+ * The reserve is the whole of `maxTokens`, because that is what the model may
+ * emit — thinking included — and a prompt that leaves no room for the answer is
+ * a prompt that fails at the last moment. Generous on purpose: the allocator
+ * hands each window only what it can use, so a large ceiling costs nothing until
+ * there is genuinely that much to show.
+ */
+export function screenBudgetFor(config: WorkspaceConfig, overheadTokens: number): number | null {
+	if (config.provider === FAUX_PROVIDER || !config.model) return null;
+	const model = allModels().getModel(config.provider, config.model);
+	const context = model?.contextWindow;
+	if (!context) return null;
+	const room = context - (model.maxTokens ?? 0) - overheadTokens;
+	// A model whose metadata leaves no room at all is metadata to distrust, not a
+	// reason to render nothing.
+	return room > 2000 ? Math.floor(room) : null;
+}
+
 export function resolveTarget(config: WorkspaceConfig, script = ""): Target {
 	if (config.provider === FAUX_PROVIDER) return fauxTarget(script);
 

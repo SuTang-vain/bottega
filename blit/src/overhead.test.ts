@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { toolsFor, wmTools } from "./actions.ts";
 import { DEFAULT_APPS, getApp } from "./apps/index.ts";
+import { screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { estimateTokens } from "./render.ts";
 import { SYSCALLS } from "./syscalls.ts";
@@ -60,6 +61,23 @@ describe("the harness pays for its own context too", () => {
 			`fixed overhead is ${total} tok, over the ${CEILING} ceiling\n${breakdown(apps)}\n` +
 				"  Either cut something, or raise CEILING deliberately and say why.",
 		);
+	});
+
+	test("the screen budget comes from the model, and leaves room for its answer", () => {
+		const base = { provider: "openrouter", baseUrl: null, thinking: null, workdir: ".", apps: DEFAULT_APPS, order: "stable" as const, retries: 0, instructions: null };
+		const overhead =
+			estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
+
+		// A 1M model should be given most of a million, not a constant picked when
+		// context windows were smaller — that constant is four fifths waste here
+		// and an overflow on a model with a 200k window.
+		const big = screenBudgetFor({ ...base, model: "anthropic/claude-opus-5" }, overhead);
+		assert.ok(big && big > 500_000, `expected a 1M model to get a large screen, got ${big}`);
+		assert.ok(big < 1_000_000 - overhead, "the model's own output has to fit too");
+
+		// Unknown model, or the offline provider: fall back rather than guess.
+		assert.equal(screenBudgetFor({ ...base, provider: "faux", model: "faux" }, overhead), null);
+		assert.equal(screenBudgetFor({ ...base, model: "nothing/at-all" }, overhead), null);
 	});
 
 	test("an app that is switched off costs nothing", () => {

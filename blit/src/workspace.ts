@@ -27,18 +27,18 @@ import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 export const WORKSPACES_DIRNAME = ".viewport";
 
 /**
- * Total tokens of window content a screen shows by default.
+ * Total tokens of window content a screen shows when the model does not say.
  *
- * Generous on purpose. The context is bounded — this is the bound — but the
- * point of a bound is to spend up to it, not to hoard beneath it. At ~24k a few
- * whole files fit at once, which is where the agent saves steps; the workspace
- * still costs a small fraction of a 200k window, and the agent can raise it.
+ * Only the fallback. A constant cannot be right for two models an order of
+ * magnitude apart — 200k of content overflows a 200k model once the system
+ * prompt and tool schemas are added, and wastes four fifths of a 1M one — so the
+ * real default is derived from the model's own metadata by `screenBudgetFor`.
+ * This number is what is left when a model reports no context window at all.
+ *
+ * The point of a bound is to spend up to it when it helps, not to hoard beneath
+ * it: the allocator hands each window only what it can actually use, so a large
+ * ceiling is headroom rather than a bill.
  */
-// Sized for a real context window (opus-5: ~256k), not a token miser's idea of
-// one. The point of a bound is to spend up to it when it helps, not to hoard far
-// beneath it; the dynamic allocator still hands each window only what it can use,
-// so a big budget is headroom, not a bill. ~200k leaves room for the system
-// prompt, tools, and output.
 export const DEFAULT_SCREEN_BUDGET = 200_000;
 
 /** How many sequence windows are shown at once by default. */
