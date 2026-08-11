@@ -1,0 +1,13 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+viewport,chess-best-move,chess-best-move__K8AzoRj,fail,reward=0.0,,done,38,1401439,24041,634082,5.713952249999999,41949
+viewport,chess-best-move,chess-best-move__ptoLcDN,pass,reward=1.0,,done,21,449474,8642,342230,1.0573875,28110
+viewport,cobol-modernization,cobol-modernization__QN6mS5n,pass,reward=1.0,,done,16,243679,7627,168499,0.7447595000000001,6539
+viewport,cobol-modernization,cobol-modernization__ZRmWkxP,pass,reward=1.0,,done,30,585369,19292,342500,2.17140625,9981
+viewport,db-wal-recovery,db-wal-recovery__GPpHUy8,pass,reward=1.0,,done,21,324602,7023,227010,0.8989775,6037
+viewport,db-wal-recovery,db-wal-recovery__paQdWad,pass,reward=1.0,,done,9,100693,2400,76455,0.24969249999999998,2701
+viewport,largest-eigenval,largest-eigenval__SryMXMk,pass,reward=1.0,,done,42,924287,23587,508390,3.4431212500000004,12377
+viewport,largest-eigenval,largest-eigenval__d5N67R3,pass,reward=1.0,,done,48,1480894,40104,810359,5.598503250000001,23656
+viewport,polyglot-c-py,polyglot-c-py__Xm4zPCN,fail,reward=0.0,,done,23,272871,6677,170736,0.89057925,4734
+viewport,polyglot-c-py,polyglot-c-py__h5X3p9D,pass,reward=1.0,,done,30,389479,10798,254715,1.2395075,13411
+viewport,raman-fitting,raman-fitting__bCr7qK4,pass,reward=1.0,,done,45,876167,23903,592562,2.6662747499999995,13514
+viewport,raman-fitting,raman-fitting__jgyR8pY,fail,reward=0.0,,done,36,794514,20623,413997,3.1007147500000003,12810

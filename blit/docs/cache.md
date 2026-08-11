@@ -184,7 +184,45 @@ across these arms and most of that was not caching at all — the parallelism fi
 let it finish in 8 steps instead of flailing for 28. The hit rate is the clean
 signal; cost tracks run length, and run length moves for its own reasons.
 
-### A threshold that is currently wrong
+### Holding it still is what actually worked
+
+Marking at the shared prefix moved the breakpoint on **97% of steps** (82% up,
+15% down), so every turn wrote an entry at an offset the next turn never asked
+about. A cache is hit when the same prefix is requested *twice*, and it never
+was. The mark is now sticky: it stays until the screen disagrees with it, drops
+when the prefix shrinks beneath it, and climbs only when there is half again as
+much to be had.
+
+Measured on the six longest tasks — the ones that cost \$1.40 to \$6.20 a run, so
+the only ones where this is worth anything:
+
+| task | baseline | moving mark | sticky mark |
+|---|---|---|---|
+| chess-best-move | 26% | 18% | **53%** |
+| cobol-modernization | 38% | 47% | **62%** |
+| db-wal-recovery | 32% | 60% | **71%** |
+| largest-eigenval | 23% | 27% | **55%** |
+| polyglot-c-py | 55% | 55% | **64%** |
+| raman-fitting | 32% | 36% | **60%** |
+| **all six** | **31%** | 29% | **58%** |
+
+Cache writes per run fell 42% and cost went from \$3.54 to \$2.31, at 29.9 steps
+against 30.7 — so this is the same work bought more cheaply, not less work.
+
+The three changes are only worth anything together, and each on its own measured
+as nothing:
+
+| | what changed | hit rate |
+|---|---|---|
+| render de-churn | byte prefix 15% → 64% | 39% → 39% |
+| breakpoint at the shared prefix | all four breakpoints used | 38% → 38% |
+| **breakpoint held still** | offset moved on 97% of steps → 11% | **31% → 58%** |
+
+A stable prefix with no breakpoint on it is worth nothing. A breakpoint that
+moves is worth nothing. The two together, held still, are worth a third of the
+bill on long runs.
+
+### A threshold that was wrong
 
 The split only happens when the shared prefix exceeds `MIN_CACHE_BLOCK`, set to
 4000 *characters* — about 1000 tokens. Anthropic will not cache a block below
