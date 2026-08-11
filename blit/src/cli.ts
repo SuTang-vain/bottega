@@ -173,22 +173,30 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 		retries: num(values, "retries", 3),
 		instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : (str(values, "instructions") ?? null),
 	};
-	// --context is the whole context window to target (system prompt, tools and an
-	// output margin included); --screen sets the window budget directly. --context
-	// is how you match another agent's ceiling: it backs out the fixed overhead.
+	// Two different bounds, and they are not the same question.
 	//
-	// Given neither, the model's own metadata decides: its context window, less
-	// what it may emit, less what this harness spends on itself. The constant is
-	// only the fallback for a model that does not say.
+	// What the model *can* take is physics: its context window, less what it may
+	// emit, less what this harness spends on itself. `screenBudgetFor` reads that
+	// from the model's own metadata, and nothing may exceed it.
+	//
+	// How much of that we *choose* to spend is policy — the hyperparameter this
+	// harness exists to study. A million-token window does not mean a million-token
+	// screen is the best screen: more context is not free in cost, in latency, or
+	// in the model's own attention, and the whole premise here is that a bounded
+	// screen forces useful choices. So `--screen` sets the policy, `--context` sets
+	// it in whole-context terms, and the default is deliberately far below what the
+	// model would allow.
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 		estimateTokens(JSON.stringify(toolsFor(config.apps)));
 	const CONTEXT_OVERHEAD = 8000;
-	const budget = str(values, "context")
-		? Math.max(2000, num(values, "context", 200_000) - CONTEXT_OVERHEAD)
-		: str(values, "screen")
-			? num(values, "screen", DEFAULT_SCREEN_BUDGET)
-			: (screenBudgetFor(config, overhead) ?? DEFAULT_SCREEN_BUDGET);
+	const policy = str(values, "context")
+		? Math.max(2000, num(values, "context", DEFAULT_SCREEN_BUDGET) - CONTEXT_OVERHEAD)
+		: num(values, "screen", DEFAULT_SCREEN_BUDGET);
+	// The policy is clamped by physics even when set by hand: asking for a screen
+	// the model cannot hold is a run that dies at the first crowded turn.
+	const affordable = screenBudgetFor(config, overhead);
+	const budget = affordable ? Math.min(policy, affordable) : policy;
 
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }

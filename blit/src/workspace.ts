@@ -27,17 +27,20 @@ import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 export const WORKSPACES_DIRNAME = ".viewport";
 
 /**
- * Total tokens of window content a screen shows when the model does not say.
+ * How many tokens of window content a screen shows by default — a *policy*, not
+ * a limit.
  *
- * Only the fallback. A constant cannot be right for two models an order of
- * magnitude apart — 200k of content overflows a 200k model once the system
- * prompt and tool schemas are added, and wastes four fifths of a 1M one — so the
- * real default is derived from the model's own metadata by `screenBudgetFor`.
- * This number is what is left when a model reports no context window at all.
+ * What the model can physically hold is a separate number, read from its own
+ * metadata by `screenBudgetFor`, and it is usually much larger: Claude Opus 5
+ * reports a million-token window. Spending all of it is not obviously right.
+ * More context costs money and latency, and it dilutes the model's own
+ * attention; the premise of this harness is that a *bounded* screen forces
+ * choices worth making. Which bound is best is an empirical question — the one
+ * this number exists to be swept over, with `--screen`.
  *
- * The point of a bound is to spend up to it when it helps, not to hoard beneath
- * it: the allocator hands each window only what it can actually use, so a large
- * ceiling is headroom rather than a bill.
+ * Within whatever bound is set, the point is to spend up to it when it helps:
+ * the allocator hands each window only what it can actually use, so headroom is
+ * headroom rather than a bill.
  */
 export const DEFAULT_SCREEN_BUDGET = 200_000;
 
