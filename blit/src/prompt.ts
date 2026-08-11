@@ -83,12 +83,13 @@ Windows are a consequence of what you did. You almost never open one yourself.
 A window is a title bar, then any fixed lines the app draws for itself (a tab
 bar, a path), then its content:
 
-    ─── w4 editor · #3 · data.py · 3 tabs · ln 14-22/35 · ~180/900 tok · FOCUS ───
+    ─── w4 editor · data.py · 3 tabs · ln 14-22/35 ───
 
-That is: id, place in the sequence, title, the app's status, which lines you can
-see out of how many, what it spends out of its token budget, and whether it has
-focus. Windows are printed least-recently-changed first, so read \`#N\` for
-position, not the order they appear in. Also:
+That is: its name, its app, a title, the app's status, and which lines you can
+see out of how many. A window's name is fixed when it opens and never changes,
+so \`w4\` means the same window for the whole run however the screen is
+arranged. Windows are printed least-recently-changed first, which is not the
+order they opened in. Also:
 
   ⋮ N line(s) above/below   the content continues — \`scroll_window\` to reach it
   [error] ...               an action on that window was rejected; read it

@@ -108,12 +108,13 @@ const MIN_CONTENT_TOKENS = 12;
  */
 function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice): string {
 	const app = getApp(win.app);
+	// `w7` is the whole of a window's identity: assigned when it opens, never
+	// reused, never renumbered. The bar used to also carry `#N`, the window's
+	// current place in the sequence — which is a fact about *everything else*, so
+	// closing one window rewrote the title of every window after it, and a title
+	// sits in front of its own content. An immutable name costs nothing to keep
+	// still; a position cannot be kept still by anyone.
 	const bits = [`${win.id} ${win.app}`];
-	if (!win.dock) {
-		// Position in the sequence. Deliberately not `N/M`: a total on every bar
-		// would make opening one window repaint all of them.
-		bits.push(`#${ws.sequence.findIndex((w) => w.id === win.id) + 1}`);
-	}
 	if (win.title) bits.push(win.title);
 	const status = app.status(win);
 	// Apps whose status *is* their title shouldn't say it twice.
@@ -222,7 +223,7 @@ export function renderWorkspace(ws: Workspace): string {
 	if (offBefore.length) status.push(`↑ earlier, off screen: ${offBefore.map(stub).join(", ")}`);
 	if (offAfter.length) status.push(`↓ later, off screen: ${offAfter.map(stub).join(", ")}`);
 	if (config.order !== "spatial") {
-		status.push("(windows above are ordered least-recently-changed first; `#N` is their place in the sequence)");
+		status.push("(windows above are ordered least-recently-changed first, not by when they opened)");
 	}
 	// A navigation loop is invisible from the inside: every screen looks like a
 	// reasonable place to look next. Saying how long it has been since anything
