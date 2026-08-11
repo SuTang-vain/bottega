@@ -244,10 +244,15 @@ export function renderWorkspace(ws: Workspace): string {
 				`change the outcome. Try a different approach, or if the task cannot be finished, \`done\` and say so.`,
 		);
 	}
-	parts.push(status.join("\n"));
-
-	// Docked last, always: the final thing read before deciding.
+	// Docked next: the last windows read before deciding.
 	for (const win of docked) parts.push(renderWindow(ws, win).join("\n"));
+
+	// And the status line at the very end, because it carries the step number and
+	// so changes on every single turn by construction. It used to sit between the
+	// packed windows and the docked ones, which meant notes, tasks and the journal
+	// sat behind a line that could never match — they were structurally excluded
+	// from the reusable prefix no matter how still they held.
+	parts.push(status.join("\n"));
 	return `${parts.join("\n\n").trimEnd()}\n`;
 }
 
