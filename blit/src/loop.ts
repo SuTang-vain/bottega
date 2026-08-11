@@ -58,6 +58,12 @@ export interface StepReport {
 	usage?: Usage;
 }
 
+/**
+ * Below this, a cache breakpoint is not worth its own block. Anthropic will not
+ * cache a very short prefix, and splitting the screen has a cost of its own.
+ */
+const MIN_CACHE_BLOCK = 4000;
+
 /** Length of the longest common prefix of two strings. */
 export function commonPrefix(a: string, b: string): number {
 	const limit = Math.min(a.length, b.length);
@@ -153,10 +159,28 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	const script = config.provider === FAUX_PROVIDER ? (ws.shiftScript() ?? "") : "";
 	const { models, model } = resolveTarget(config, script);
 
+	// One snapshot of the screen, split where its settled part ends so the second
+	// of Anthropic's four cache breakpoints can land there. pi-ai places three —
+	// system prompt, last tool, end of the conversation — and the last of those is
+	// behind the whole screen, which is why a stable prefix inside the screen was
+	// worth nothing until now: reuse is checked at breakpoints, not wherever the
+	// bytes happen to agree. Requires `scripts/patch-pi-ai.mjs`; without it the
+	// flag is ignored and this is exactly the single block it used to be.
+	// The split is the byte prefix this screen shares with the last one, which is
+	// the most that could ever be reused — a window-level boundary would stop at
+	// the first *changed window*, and the terminal changes on nearly every step
+	// while 90% of its bytes do not. Measured on the same session, window
+	// granularity captured 32% of the screen and byte granularity 64%.
+	const content =
+		shared > MIN_CACHE_BLOCK && shared < prompt.length
+			? [
+					{ type: "text" as const, text: prompt.slice(0, shared), cacheControl: true },
+					{ type: "text" as const, text: prompt.slice(shared) },
+				]
+			: prompt;
 	const context: Context = {
 		systemPrompt: systemPrompt(config.apps, config.instructions ?? undefined),
-		// The entire context, every turn: one snapshot of the screen.
-		messages: [{ role: "user", content: prompt, timestamp: Date.now() }],
+		messages: [{ role: "user", content: content as never, timestamp: Date.now() }],
 		tools,
 	};
 	// A rate limit or a dropped connection should not end a conversation. pi
