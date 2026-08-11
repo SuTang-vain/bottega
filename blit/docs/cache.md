@@ -1,0 +1,146 @@
+# What the cache actually pays for
+
+viewport spent $1.53 a run against claude-code's $1.26, while sending **a third
+as many tokens**. The whole of that inversion is one number: claude-code reuses
+97% of its input from cache, viewport 39%. A cache write costs 12.5× a cache
+read, so the harness that repaints its prompt pays an order of magnitude more for
+the same tokens than the one that appends to it.
+
+This is what was measured, what was ruled out, and what was changed.
+
+## Reuse is prefix-only, everywhere we can reach
+
+Not "mostly" — structurally. A token's key and value are a function of every
+token before it, because attention is causal, so nothing in the middle of a
+prompt can be reused on its own.
+
+The "block-level" caches people mention are a storage detail, not a matching one.
+vLLM's automatic prefix caching and SGLang's RadixAttention hash KV in blocks of
+16 tokens, but each block's hash includes its predecessors', so a hit still
+requires every earlier block to match. PagedAttention's blocks are an allocation
+unit. Non-prefix reuse does exist in research — CacheBlend recomputes the tokens
+whose cross-attention deviates most and reuses the rest; Prompt Cache encodes
+modules position-independently; Block-Attention trains the mask to allow it — and
+none of it is exposed by a commercial API.
+
+The commercial APIs differ only in how a prefix is *declared*:
+
+| provider | mechanism | what we must do |
+|---|---|---|
+| Anthropic | explicit `cache_control`, ≤4 breakpoints | mark where the stable prefix ends |
+| OpenAI | automatic, 1024-token granularity | nothing — but keep the prefix byte-stable |
+| Gemini | explicit cached-content objects | hand it the prefix |
+| DeepSeek | automatic | nothing |
+
+The common denominator is a byte-stable prefix, not a marker. So the render layer
+should say *where the stable part ends* and let each provider adapter use that
+fact its own way.
+
+## The prefix was 13%, and the reason was not subtle
+
+Across 1209 turns of the 23-task baseline, the longest common prefix between one
+turn's screen and the next was 13% of the screen (median; 20% mean), and it
+**shrank as runs went on** — by step 10 the median was 6%.
+
+Where it ended:
+
+| segment | share of breaks | share of screen |
+|---|---|---|
+| terminal | 74% | 55% |
+| editor | 16% | 12% |
+| status line | 8% | 1% |
+| files | 1% | 1% |
+
+Three measurements had to be thrown away before this one was right: comparing
+`*.prompt.txt` against `*.response.md` because both sort to the same step number,
+attributing breaks to a window that was merely first in the emitted string, and
+reading the trace's `prefix_share` without noticing it disagreed. The numbers
+above are the ones that reconcile with `prefix_share` recorded independently by
+the loop.
+
+## Attention has locality, and the ordering already used it
+
+The window the agent changed on one step is the window it changes on the next
+**94% of the time** (1044 of 1114 transitions). `paintOrder` sorts
+least-recently-changed first, so the hot window is already last and the quiet
+ones are already in front. That design was right and is not the problem.
+
+The problem is that being last does not help when you are 55% of the screen.
+
+## Two candidate fixes, measured and rejected
+
+Both were evaluated by replaying the recorded screens under each policy — a
+permutation of text that already exists, so it can be computed rather than run.
+
+**Reordering** so every volatile window sits behind every quiet one: 13.4% →
+16.6%, a 1.24× that costs nothing and buys little, because what sits in front of
+the terminal is only a fifth of the screen.
+
+**Making every pane a window**, so the window manager orders commands and files
+instead of the apps: **worth nothing at all**. The terminal already emits its
+commands oldest-first, which is already the order a cache wants; giving the
+ordering job to the window manager changes no bytes. Its case is uniformity, not
+cost.
+
+## What was actually wrong: windows rewriting what they had already shown
+
+Four changes, all of the same shape — never rewrite text the model has been given.
+
+1. **A folded command stays folded.** The terminal re-decided every turn which
+   commands showed in full, from that turn's budget, so a new command could push
+   an older one to a summary and rewrite it.
+
+2. **Title bars lost `~cost/budget` and `FOCUS`.** Budgets are reallocated every
+   render, so one window's demand moving rewrote every other window's title — and
+   a title sits in front of its own content. Both fields informed `resize`,
+   `screen_budget`, `scroll_window` and `focus`, which were called **zero times
+   each across 2019 tool calls**.
+
+3. **The editor stopped naming the current file in its title**, stopped counting
+   files there, and dropped the `*` on the current pane. Reading six files in turn
+   drove the prefix from 19% down to 5%; it now rises from 19% to 78%.
+
+4. **The status line moved to the end.** It carries the step number, so it
+   changes by construction, and it sat between the packed windows and the docked
+   ones — notes, tasks and the journal could never be reused however still they
+   held.
+
+The editor also gained the terminal's folding rule for real budget pressure:
+files that cannot be afforded fold to a line naming them, permanently, rather
+than everyone shrinking to a sliver. Three whole files and three labels beat six
+slivers, and a label never moves again. Reading a folded file unfolds it — the
+agent's own action may cost a repaint, budget arithmetic may not.
+
+On a scripted session of 24 mixed steps the reusable prefix went from **46% to
+73%**, and every remaining break now lands on the window the agent actually
+changed, which is the floor.
+
+## Does a better prefix actually pay, given the breakpoint?
+
+pi-ai places `cache_control` on the system prompt, the last tool definition, and
+the last text block of the last message — one breakpoint, at the very end of the
+conversation. Our screen is one text block, so on paper the marker sits behind
+the whole screen and the screen's internal stability buys nothing.
+
+The measurements say otherwise:
+
+```
+steps                    1,278
+cache_read total         8,659,930
+system+tools alone       6,055,164   (1278 × 4,738)
+excess                  +2,604,766
+```
+
+Two and a half million tokens of screen were reused, which is more than the
+strict byte-prefix against the immediately previous turn (1,124,022) — the
+one-hour cache matches older screens too. So the prefix is monetised, and
+improving it moves tokens from cache-write at $6.25/M to cache-read at $0.5/M.
+
+## What is left
+
+The editor's *fair share* between panes still rewrites panes when a file is
+opened under real budget pressure; folding covers the extreme case but not the
+middle. And the biggest structural item is unchanged: the agent's whole context
+is replaced each turn rather than appended to, which is what lets claude-code
+reach 97% with no cleverness at all. Whether a window manager can be append-only
+without giving up the thing that makes it a window manager is the open question.
