@@ -1,0 +1,30 @@
+# A shared, host-side cache for the graders' own downloads.
+#
+# Every task in Terminal-Bench 2.0 installs its test environment from the network
+# at scoring time: `test.sh` curls uv, then asks `uvx` for a Python and the test
+# dependencies. Nothing is cached between trials, so a suite of 23 tasks × 3
+# harnesses × 3 attempts downloads the same wheels 207 times — and
+# pytorch-model-recovery asks for torch, which drags ~2 GB of CUDA wheels through
+# an emulated container against uv's 30-second per-request timeout. It was graded
+# once in nine attempts. The failure is recorded as `reward: 0.0`, which is
+# indistinguishable from the agent getting it wrong.
+#
+# Mounting one cache directory from the host fixes the cause rather than the
+# symptom: the first trial pays for the download, every later one reads from
+# disk. uv locks its own cache, so concurrent trials sharing it is expected use.
+#
+#     harbor run --extra-docker-compose grader-cache.yaml …
+#
+# The mount lands on /root/.cache/uv, outside anything a task hands the agent, and
+# the environment variables only relax a timeout that exists because the download
+# was expected to be small.
+
+services:
+  main:
+    environment:
+      # Long enough to survive a slow mirror on a first, cold fetch. uv names
+      # this variable itself in the error it prints when it gives up.
+      UV_HTTP_TIMEOUT: "600"
+      UV_CACHE_DIR: /root/.cache/uv
+    volumes:
+      - ${HARBOR_UV_CACHE:-/tmp/harbor-uv-cache}:/root/.cache/uv

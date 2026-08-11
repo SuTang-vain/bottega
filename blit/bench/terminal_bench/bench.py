@@ -119,6 +119,11 @@ def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
 # raised, and the host's own headroom is the VM's business, not ours.
 MEMORY_HEADROOM = 0.7
 
+# A compose overlay that mounts one uv cache from the host into every trial and
+# lengthens uv's per-request timeout. Optional: if the file is missing the run
+# behaves exactly as before, just slower and more fragile at grading time.
+GRADER_CACHE = HERE / "grader-cache.yaml"
+
 
 # ──────────────────────────── screening tasks ───────────────────────────
 
@@ -133,16 +138,6 @@ KNOWN_BAD: dict[str, str] = {
     # controls, and nothing that distinguishes one from another.
     "crack-7z-hash": "the model provider's content filter rejects the task",
     "vulnerable-secret": "the model provider's content filter rejects the task",
-    # Observed 2026-08-10/11: graded 1 time in 9 across all three harnesses. Every
-    # task's `test.sh` installs its test environment from the network at grading
-    # time; this one asks uv for torch 2.7.1, which drags in ~2 GB of CUDA wheels
-    # against a 30-second HTTP timeout, inside an emulated container. The verifier
-    # dies mid-download and Harbor records `reward: 0.0` — indistinguishable from
-    # a genuine failure unless you read the verifier's own output. Excluded for
-    # everyone, which is the only symmetric way to drop a task nobody can be
-    # scored on; dropping the affected *trials* instead would quietly assume the
-    # missing ones would have scored like the rest.
-    "pytorch-model-recovery": "the grader downloads ~2 GB of CUDA wheels and times out",
 }
 
 
@@ -464,6 +459,13 @@ def run_agent(
         # image runs natively, and here every instruction is translated.
         "--timeout-multiplier", str(timeout_x),
     ]
+    # Every task installs its test environment from the network when it scores,
+    # so a suite downloads the same wheels once per trial and one of them asks for
+    # torch. Share one cache from the host and give the fetch a timeout that fits
+    # what it is fetching; without this the grader dies mid-download and the trial
+    # is recorded as a plain zero.
+    if GRADER_CACHE.exists():
+        cmd += ["--extra-docker-compose", str(GRADER_CACHE)]
     for task in tasks:
         cmd += ["--include-task-name", task]
     for key, value in (kwargs or {}).items():
