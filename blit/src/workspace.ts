@@ -66,16 +66,24 @@ export const DEFAULT_SCREEN_BUDGET = 200_000;
  *
  * This cap used to be the only defence against starvation — with one editor
  * window holding every file, five slots was a generous screen. One window per
- * file changed the unit: reading three files and running a command is five
- * windows, and the sixth read pushed the first file off the screen entirely.
+ * file, command and search changed the unit, and it was raised to sixteen on the
+ * theory that what was left for it to do was bound the *floor*: every on-screen
+ * window costs a title bar and a collapsed line even when it can afford nothing.
  *
- * Starvation is now the collapse ladder's job (`minContent` → `collapsed()`),
- * which degrades a window instead of evicting it. What is left for the cap is
- * bounding the *floor*: every on-screen window costs at least a title bar and a
- * collapsed line even when it can afford nothing else. Sixteen of those is under
- * a thousand tokens, which a screen can always carry.
+ * Measured over 1084 real screens, that theory was wrong in both directions. Not
+ * one window ever collapsed — a screen budget of 219K against a typical demand of
+ * 10K means the pressure the ladder exists for never arrives — while 59 screens
+ * had between one and eight windows pushed off entirely, holding commands the
+ * agent had run and might still need. So the only constraint actually biting was
+ * a count, applied while 95% of the budget sat unused, and it was hiding things
+ * for no saving at all.
+ *
+ * The real bounds are the ones that respond to what is on the screen: the budget
+ * water-fill sizes what fits, the collapse ladder degrades what does not, and the
+ * terminal retires its own fortieth-oldest command. This number is now only a
+ * backstop against a pathological run, and never reached in a normal one.
  */
-export const DEFAULT_SLOTS = 16;
+export const DEFAULT_SLOTS = 64;
 
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;

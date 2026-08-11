@@ -53,6 +53,21 @@ after(() => {
 });
 
 describe("sh", () => {
+	test("`set -x` does not corrupt the working directory", async () => {
+		const { ws, ctx } = await fixture();
+		// Bash traces the `printf` this appends, and that trace contains the marker
+		// mid-line. Finding it anywhere in the text made the directory
+		// `/tmp\n+ exit 0`, and then every command after this one failed for the
+		// rest of the run — measured on configure-git-webserver, which viewport has
+		// never passed.
+		await sh(ws, ctx, "set -x\necho hello");
+		const after = await sh(ws, ctx, "pwd");
+		assert.match(after, /exit 0/, `a traced command broke the shell: ${after}`);
+		const win = lastTerminal(ws);
+		assert.ok(win);
+		assert.doesNotMatch(String(win.state.cwd ?? ""), /\n/, "the recorded directory has a newline in it");
+	});
+
 	test("returns at the timeout even when a child outlives the shell", async () => {
 		const { ws, ctx } = await fixture();
 		const started = Date.now();

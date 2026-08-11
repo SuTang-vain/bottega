@@ -75,10 +75,16 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 			const raw = Buffer.concat(chunks).toString();
 			let output = raw;
 			let nextCwd = cwd;
-			const at = raw.lastIndexOf(PWD_MARKER);
+			// The marker only counts at the start of a line. `set -x` traces the
+			// `printf` this appends, and that trace *contains* the marker mid-line —
+			// so searching the whole text found the trace instead of the output it
+			// was describing, and the working directory became `/app\n+ exit 0`.
+			// Every command after that one failed, for the rest of the run.
+			const lines = raw.split("\n");
+			const at = lines.findLastIndex((line) => line.startsWith(PWD_MARKER));
 			if (at >= 0) {
-				nextCwd = raw.slice(at + PWD_MARKER.length).trim() || cwd;
-				output = raw.slice(0, at);
+				nextCwd = (lines[at] as string).slice(PWD_MARKER.length).trim() || cwd;
+				output = lines.slice(0, at).join("\n");
 			}
 			if (timedOut) output += `\n[killed after ${seconds}s]`;
 			done({ output: output.replace(/\n+$/, ""), cwd: nextCwd, code });
