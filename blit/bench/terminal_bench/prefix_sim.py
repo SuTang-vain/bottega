@@ -13,6 +13,20 @@ splits them into named segments, re-emits them under a candidate policy, and
 reports the prefix each policy would have won — before any of it is built.
 
     python3 prefix_sim.py --job jobs/0810-183426-viewport
+
+**The question this was built to answer has been answered, and the answer
+shipped.** On the 1209 turns of the 0810-1834 baseline: splitting the composite
+windows and leaving the pieces in place is 1.24×, reordering without splitting is
+1.18×, and doing both is **4.09×** — 13.4% to 54.8% median prefix. So there are
+no panes any more; one file, one command and one search each get a window, and
+the window manager paints least-recently-changed first.
+
+Two consequences for anyone running this again. Against a *recent* job the split
+policies are close to no-ops, because the recorded screens are already split —
+`as-is` on such a job is the shipped design, not the old one. And the reorder
+policy will read slightly *worse* than `as-is` there, because the real renderer
+already orders by damage and this one re-derives that order from emitted text,
+which is a noisier signal than the renderer's own hashes.
 """
 
 from __future__ import annotations
