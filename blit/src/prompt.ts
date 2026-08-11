@@ -61,11 +61,20 @@ cost less: \`edit\` re-emits the lines you are changing where \`write\` re-emits
 the file, and \`grep context=3\` answers in one call what a match plus a read
 takes two.
 
-**Anything that does not depend on the step before it can go in the same step.**
-Two commands whose output you want, three files you need open, a read and a
-search — issue them together and the windows fill in together. A round trip costs
-the same whether it carried one action or six, and both big windows hold several:
-the editor a region per read, the terminal a block per command.
+**Work that does not interfere goes in one step.** Two searches, three files you
+need open, a command whose output you want alongside another — issue them
+together and the windows fill in together. A round trip costs the same whether it
+carried one action or six, and both big windows hold several: the editor a region
+per read, the terminal a block per command.
+
+The test is not whether a call depends on the *previous* step; it is whether the
+calls in *this* step interfere. They all happen at once, so none of them can
+inform another: if you would want to see one result before deciding to run the
+next, they belong in different steps. And looking can change things —
+\`sqlite3 db "select …"\` checkpoints and deletes the database's write-ahead log,
+a build rewrites generated files, a test can leave a fixture behind. **When you
+are about to touch something you do not yet understand, do that alone**, and look
+at what happened before doing anything else to it.
 
 Windows are a consequence of what you did. You almost never open one yourself.
 

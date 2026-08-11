@@ -102,7 +102,9 @@ export const SYSCALLS: Tool[] = [
 		name: "sh",
 		description:
 			"Run a bash command. Its output goes to the terminal window, which keeps its own working directory " +
-			"between commands. Long output is not lost — it scrolls.",
+			"between commands. Long output is not lost — it scrolls. Several commands in one step are issued at " +
+			"once and cannot inform each other, so a command that might change what another is reading belongs in " +
+			"a step of its own.",
 		parameters: Type.Object({
 			command: Type.String({ description: "The command." }),
 			timeout_seconds: Type.Optional(Type.Number({ description: "Kill it after this long (default 120)." })),
