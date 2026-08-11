@@ -133,12 +133,68 @@ def panes_as_windows(segs):
     return split_hot_windows(volatile_last(segs))
 
 
+def piece_name(name: str, part: str) -> str:
+    """A name for a split piece that means the same thing on the next screen.
+
+    Position will not do: `terminal#3` is a different command once an earlier one
+    is closed or folded, and comparing a piece against whatever landed at its
+    index measures churn that the real thing would not have. The pieces carry
+    their own identity — a command id, a file path — so use it.
+    """
+    head = part.split("\n", 1)[0]
+    m = re.match(r"c(\d+) \$ ", head)
+    if m:
+        return f"terminal:c{m.group(1)}"
+    m = re.match(r"\[([^\]]+)\] ln ", head)
+    if m:
+        return f"editor:{m.group(1)}"
+    return name
+
+
+class LruWindows:
+    """Split the composites *and* paint least-recently-changed first.
+
+    The two halves of the proposal are separable and only one of them was ever
+    measured. Splitting alone (`panes_as_windows`) leaves each piece where it sat,
+    so a new command still lands in front of ten stable ones and the prefix dies
+    in exactly the same place — which is what that policy measured, and why it
+    measured nothing.
+
+    The value is supposed to come from the *order*: once a command is a window,
+    the window manager can sort it like any other, and the one thing that changed
+    goes last. That needs memory across screens, which a stateless policy cannot
+    have, so this one keeps its own.
+    """
+
+    def __init__(self, split: bool = True) -> None:
+        self.split = split
+        self.changed: dict[str, int] = {}
+        self.text: dict[str, str] = {}
+        self.step = 0
+
+    def __call__(self, segs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+        self.step += 1
+        pieces = split_hot_windows(segs) if self.split else list(segs)
+        named = [(piece_name(n, p), p) for n, p in pieces]
+        for name, part in named:
+            if self.text.get(name) != part:
+                self.text[name] = part
+                self.changed[name] = self.step
+        head = [s for s in named if s[0] == "header"]
+        tail = [s for s in named if s[0] == "status"]
+        body = [s for s in named if s[0] not in ("header", "status")]
+        body.sort(key=lambda s: self.changed.get(s[0], 0))
+        return head + body + tail
+
+
 POLICIES = {
     "as-is (今天)": as_is,
     "status 移到最后": status_last,
     "volatile 全部靠后 + status 最后": volatile_last,
     "…且 journal 排在 terminal 前": header_only_once,
-    "pane 即 window（上限估计）": panes_as_windows,
+    "pane 即 window（就地切开）": panes_as_windows,
+    "只重排，不切开（LRU）": LruWindows(split=False),
+    "pane 即 window + LRU 重排": LruWindows(split=True),
 }
 
 
@@ -167,7 +223,13 @@ def main() -> None:
 
     for steps_dir in runs:
         screens = prompts_of(steps_dir)
-        for name, policy in POLICIES.items():
+        # A stateful policy remembers when each window last changed, and that
+        # memory belongs to one run: carrying it into the next would date every
+        # window in it to a screen from another task.
+        for name, make in POLICIES.items():
+            policy = make() if isinstance(make, type) else (
+                LruWindows(split=make.split) if isinstance(make, LruWindows) else make
+            )
             previous = None
             for screen in screens:
                 emitted = policy(segments(screen))

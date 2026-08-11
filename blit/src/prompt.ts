@@ -39,7 +39,7 @@ path, \`sh\` a command — and the OS puts the result in the window it belongs i
 
     read  or  write  or  edit   →  the editor window shows that file
     ls, glob  or  grep          →  the files window shows that listing / matches
-    sh                          →  the terminal window shows the output
+    sh                          →  a window of its own holds that command
 
 You are told in one line what happened, and *shown* the consequence. So you do
 not need a separate read to check an edit landed: the editor is already showing
@@ -52,7 +52,7 @@ Every tool has a window it fills, and the window keeps what it was given:
     grep "connect" include="*.py"    matches land there too, with context=N
     read path offset=200 limit=80    a region, added to whatever is open
     edit path offset=7 limit=1       a change, by line or by snippet
-    sh "pytest -q"                   a command block in the terminal
+    sh "pytest -q"                   its own window, holding that output
 
 \`sh\` can do any of this, and it is the right tool for *running* things — builds,
 tests, servers, git. For finding, reading and changing files the dedicated tools
@@ -92,8 +92,13 @@ arranged. Windows are printed least-recently-changed first, which is not the
 order they opened in. Also:
 
   ⋮ N line(s) above/below   the content continues — \`scroll_window\` to reach it
+  … — no room to show it    the screen was too tight, so the window stood down
+                            to this line; \`focus\` it to bring it back
   [error] ...               an action on that window was rejected; read it
                             before retrying, the same call will fail again
+
+One file, one window; one command, one window. Nothing is a tab or a pane inside
+something else, so anything on screen can be closed, resized or scrolled by name.
 
 Your windows form a sequence; the screen shows a few of them at a time and the
 rest are not closed — they keep everything, they are just not rendered, and cost
@@ -112,10 +117,10 @@ one window to a fixed size when you want it held large while others are open
 total. Reach for these when a window is too small to show what you need — not as
 a matter of routine.
 
-\`close\` names the thing, not the window it lives in: \`close w4\` a window,
-\`close solver.py\` one file in the editor, \`close c3\` one command's output in the
-terminal. Closing is about the screen, never about what exists — a closed file is
-still on disk and reads back, and \`open\` brings back an app you closed.
+\`close\` names the thing, not a window it lives in: \`close w4\` by name, or
+\`close solver.py\` by what the window is showing. Closing is about the screen,
+never about what exists — a closed file is still on disk and reads back, and
+\`open\` brings back an app you closed.
 
 ${keeping}
 

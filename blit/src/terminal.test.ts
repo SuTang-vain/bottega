@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, openWindow } from "./actions.ts";
+import { applyAction } from "./actions.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 
@@ -32,8 +32,13 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
 	};
 	const ws = Workspace.create("sh", config, root);
 	const ctx: AppCtx = { workdir: root };
-	await openWindow(ws, "terminal", "", ctx);
 	return { ws, ctx };
+}
+
+/** The window the last command ran in — there is one per command. */
+function lastTerminal(ws: Workspace) {
+	const all = ws.windows.filter((win) => win.app === "terminal");
+	return all[all.length - 1];
 }
 
 async function sh(ws: Workspace, ctx: AppCtx, command: string, timeout?: number): Promise<string> {
@@ -63,7 +68,7 @@ describe("sh", () => {
 	test("the killed command says so on screen", async () => {
 		const { ws, ctx } = await fixture();
 		await sh(ws, ctx, "sleep 300 & echo started; wait", 3);
-		const terminal = ws.windows.find((win) => win.app === "terminal");
+		const terminal = lastTerminal(ws);
 		assert.ok(terminal);
 		assert.match(terminal.lines.join("\n"), /killed after 3s/);
 	});
@@ -78,7 +83,7 @@ describe("sh", () => {
 		assert.match(await sh(ws, ctx, "false", 10), /exit 1/);
 		await sh(ws, ctx, "mkdir -p sub && cd sub", 10);
 		assert.match(await sh(ws, ctx, "basename $PWD", 10), /exit 0/);
-		const terminal = ws.windows.find((win) => win.app === "terminal");
+		const terminal = lastTerminal(ws);
 		assert.match(terminal?.lines.join("\n") ?? "", /sub/);
 	});
 });

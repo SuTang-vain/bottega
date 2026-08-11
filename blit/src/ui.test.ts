@@ -85,6 +85,14 @@ function windowOf(ws: Workspace, app: string): string {
 	return win.id;
 }
 
+/** The window the last command ran in. One command, one window — there are no panes. */
+function terminalFor(ws: Workspace): string {
+	const all = ws.windows.filter((w) => w.app === "terminal");
+	const win = all[all.length - 1];
+	assert.ok(win, "no terminal window was created");
+	return win.id;
+}
+
 /** The window showing one file. One file, one window — there are no panes. */
 function editorFor(ws: Workspace, name?: string): string {
 	const editors = ws.windows.filter((w) => w.app === "editor");
@@ -265,21 +273,25 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.match(files, /SPEC\.md/);
 	});
 
-	test("sh puts command output in a terminal and keeps its directory", async () => {
+	test("sh puts command output in its own window, and the next command starts where it left off", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "sh", { command: "echo hello" });
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "terminal")), /\$ echo hello\nhello/);
+		// The command names the window, so the output does not have to repeat it.
+		assert.match(block(renderWorkspace(ws), terminalFor(ws)), /\$ echo hello[^\n]*\n+hello/);
 
 		await act(ws, ctx, "sh", { command: "mkdir -p sub && cd sub" });
 		await act(ws, ctx, "sh", { command: "pwd" });
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "terminal")), /\/sub/);
+		// A window per command, but one shell: `cd` carries to the next window.
+		assert.match(block(renderWorkspace(ws), terminalFor(ws)), /\/sub/);
+		assert.equal(ws.windows.filter((w) => w.app === "terminal").length, 3);
 	});
 
 	test("a failing command reports its exit code rather than looking like success", async () => {
 		const { ws, ctx } = await fixture();
 		const note = await act(ws, ctx, "sh", { command: "exit 3" });
 		assert.match(note, /exit 3/);
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "terminal")), /\[exit 3\]/);
+		// In the title bar, where it is written once and never rewritten.
+		assert.match(block(renderWorkspace(ws), terminalFor(ws)), /exit 3/);
 	});
 });
 
@@ -588,16 +600,18 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "sh", { command: "echo FIRST_RUN" });
 		await act(ws, ctx, "sh", { command: "echo SECOND_RUN" });
-		const term = windowOf(ws, "terminal");
-		assert.match(block(renderWorkspace(ws), term), /c1 \$ echo FIRST_RUN/);
+		const first = ws.windows.filter((w) => w.app === "terminal")[0];
+		assert.ok(first);
+		assert.match(block(renderWorkspace(ws), first.id), /FIRST_RUN/);
 
-		// The same problem the editor had: the window holds several things, and one
-		// huge build log should not cost the agent everything it ran before it.
-		const note = await act(ws, ctx, "close", { target: "c1" });
-		assert.match(note, /1 command\(s\) still/);
-		const shown = block(renderWorkspace(ws), term);
-		assert.doesNotMatch(shown, /FIRST_RUN/);
-		assert.match(shown, /SECOND_RUN/);
+		// One huge build log should not cost the agent everything it ran before it —
+		// and now that a command is a window, dropping one is the ordinary `close`
+		// rather than a second kind of closing that only the terminal understood.
+		const note = await act(ws, ctx, "close", { target: first.id });
+		assert.match(note, new RegExp(`closed ${first.id} terminal`));
+		const screen = renderWorkspace(ws);
+		assert.doesNotMatch(screen, /FIRST_RUN/);
+		assert.match(block(screen, terminalFor(ws)), /SECOND_RUN/);
 	});
 
 	test("closing can keep what the file taught, in the same breath", async () => {
@@ -687,23 +701,24 @@ describe("window controls", () => {
 		assert.ok(big > small + 2000, `raising the budget should show more: ${small} -> ${big}`);
 	});
 
-	test("the terminal folds old commands to a line instead of dropping them", async () => {
+	test("an old command stands down to a line instead of being dropped", async () => {
 		const { ws, ctx } = await fixture();
-		const terminal = () => {
-			const win = ws.windows.find((w) => w.app === "terminal");
-			assert.ok(win);
-			return win;
-		};
-		// One noisy command, then a small one. The noisy output cannot fit whole.
+		// One noisy command, then a small one, on a screen too tight for both.
 		await act(ws, ctx, "sh", { command: "seq 1 400" });
 		await act(ws, ctx, "sh", { command: "echo LATEST" });
-		await act(ws, ctx, "resize", { window: terminal().id, tokens: 120 });
+		await act(ws, ctx, "screen_budget", { tokens: 1200 });
 
-		const block_ = block(renderWorkspace(ws), terminal().id);
-		assert.match(block_, /LATEST/, "the newest command must be shown whole");
-		// The older one survives as a summary: still there, no longer expensive.
-		assert.match(block_, /\$ seq 1 400\s+→ exit 0, \d+ line\(s\)/, "the older command was dropped, not folded");
-		assert.doesNotMatch(block_, /^ *200$/m, "the folded command's output should not still be rendered");
+		const screen = renderWorkspace(ws);
+		assert.match(screen, /LATEST/, "the newest command must be shown whole");
+		// The older one survives as a line: still there, no longer expensive, and
+		// saying how to get it back. This used to be the terminal folding its own
+		// scrollback; it is now the same standing-down every window does.
+		assert.match(
+			screen,
+			/\$ seq 1 400 → exit 0, \d+ line\(s\) — no room to show it/,
+			"the older command was dropped, not stood down",
+		);
+		assert.doesNotMatch(screen, /^ *200$/m, "a window that stood down should not still render its content");
 	});
 
 	test("the terminal paints behind the editor, however recently each changed", async () => {
@@ -713,7 +728,7 @@ describe("window controls", () => {
 		await act(ws, ctx, "sh", { command: "echo hello" });
 
 		const screen = renderWorkspace(ws);
-		const terminal = screen.indexOf(`─── ${windowOf(ws, "terminal")} `);
+		const terminal = screen.indexOf(`─── ${terminalFor(ws)} `);
 		const editor = screen.indexOf(`─── ${editorFor(ws)} `);
 		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
 	});

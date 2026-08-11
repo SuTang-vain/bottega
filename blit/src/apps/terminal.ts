@@ -1,10 +1,29 @@
-/** terminal — command output, rendered.
+/** terminal — one command, one window.
  *
  * `sh` runs a command and the output lands here rather than coming back as a
  * tool result. That difference is the whole design in one app: a transcript has
  * to keep every command's output forever, because it has nowhere else to put
- * it, while a window can be bounded, scrolled back through, and superseded by
- * the next command.
+ * it, while a window can be bounded, scrolled back through, and stood down when
+ * the screen needs the room.
+ *
+ * There is one window per command, not one window per shell. The scrollback used
+ * to be a single window that appended, folded its own old commands to a line, and
+ * decided for itself which of them to keep whole — a window manager inside a
+ * window, doing badly what the one outside it does well. Worse, it changed as one
+ * block on every step while being 55% of a typical screen, so a single appended
+ * command dirtied everything in it: false sharing, in the cache-line sense.
+ *
+ * Cut into one window per command it costs a title bar each and buys two things
+ * the app could not do for itself. Only the new command's window is dirty, so the
+ * paint order can sort the rest to the front and keep them byte-identical; and
+ * standing down under pressure becomes the same collapse every other window gets,
+ * with the same rule about staying down.
+ *
+ * Measured over 1209 recorded turns, splitting alone would have moved the median
+ * reusable prefix 13.4% → 16.6%, and reordering alone 13.4% → 15.8%; together
+ * they move it to 54.8%. Neither half is worth anything without the other, which
+ * is why an earlier permutation-only test of this idea measured no gain and was
+ * wrong to conclude there was none.
  *
  * The shell was removed from an earlier version as an experimental control —
  * with one available, a capable model would `cat` and patch its way around the
@@ -15,12 +34,22 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { lineCost } from "../render.ts";
-import { push, type WindowState } from "../workspace.ts";
-import { stateString, type AppDef } from "./index.ts";
+import { push, type WindowState, type Workspace } from "../workspace.ts";
+import { stateNumber, stateString, type AppDef } from "./index.ts";
 
 const PWD_MARKER = "__viewport_pwd__";
 const DEFAULT_TIMEOUT = 120;
+
+/** How much of a command fits in a title bar. */
+const TITLE_WIDTH = 60;
+
+/**
+ * How many command windows to keep. Older ones are dropped entirely, as the
+ * scrollback's oldest commands used to be — and dropped rather than collapsed
+ * because a window nobody has looked at in forty commands is not worth even a
+ * line, while the journal still records that it ran.
+ */
+const KEEP_RUNS = 40;
 
 function tilde(path: string): string {
 	const home = process.env.HOME;
@@ -83,57 +112,41 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 	});
 }
 
-interface Run {
-	/** `c3` — what `close` names when the agent is done with this output. */
-	id: string;
-	/**
-	 * Set once this command's output has been shown as a one-line summary, and
-	 * never cleared. See `body`: unfolding rewrites text the model has already
-	 * been given, which costs every cached token behind it.
-	 */
-	folded?: boolean;
-	command: string;
-	output: string[];
-	code: number;
-}
-
-function runs(win: WindowState): Run[] {
-	const value = win.state.runs;
-	if (!Array.isArray(value)) {
-		win.state.runs = [];
-		return win.state.runs as Run[];
+/** Where the next command should run: whatever the last one left behind. */
+export function shellCwd(ws: Workspace, fallback: string): string {
+	for (let i = ws.windows.length - 1; i >= 0; i -= 1) {
+		const win = ws.windows[i] as WindowState;
+		if (win.app === "terminal") return stateString(win, "cwd", fallback);
 	}
-	// Tolerate a workspace saved before runs were addressable.
-	(value as Run[]).forEach((run, i) => {
-		if (!run.id) run.id = `c${i + 1}`;
-	});
-	return value as Run[];
+	return fallback;
 }
 
-/** Keep this many commands' text; older ones survive only as their summary line. */
-const KEEP_RUNS = 40;
+/**
+ * Drop the oldest command windows once there are more than `KEEP_RUNS`.
+ *
+ * Only ever the oldest, and only ever from the front: removing a window rewrites
+ * the screen from wherever it sat, so removing a cold one at the front costs one
+ * step's prefix and removing a warm one in the middle would cost it every time.
+ */
+export function retireOldCommands(ws: Workspace): void {
+	const commands = ws.windows.filter((win) => win.app === "terminal" && win.state.command !== undefined);
+	for (const win of commands.slice(0, Math.max(0, commands.length - KEEP_RUNS))) ws.remove(win.id);
+}
 
-/** Run a command in this terminal, appending to its scrollback. */
+/** Run a command in its own window. */
 export async function runCommand(win: WindowState, command: string, seconds = DEFAULT_TIMEOUT): Promise<string> {
 	const cwd = stateString(win, "cwd", process.cwd());
-	push(win, `$ ${command}`);
+	win.state.command = command;
+	win.title = `$ ${command.split("\n")[0]?.slice(0, TITLE_WIDTH) ?? ""}`;
 	const result = await runBash(command, cwd, seconds);
+	// The title bar carries the command, so the output does not repeat it — except
+	// when the bar had to cut it short, and then the whole of it leads the output
+	// rather than leaving the screen showing half a pipeline.
+	if (command.length > TITLE_WIDTH || command.includes("\n")) push(win, `$ ${command}`);
 	if (result.output) push(win, result.output);
-	if (result.code !== 0) push(win, `[exit ${result.code}]`);
-
-	// Kept as commands, not just as text. A terminal that only knows its bytes can
-	// offer the model the last N of them; one that knows where each command began
-	// can show the recent ones whole and fold the rest to a line — which is how a
-	// person reads a terminal, scanning the commands and opening the one that
-	// matters. This is the editor's regions applied to the other big window.
-	const list = runs(win);
-	const n = typeof win.state.nextRun === "number" ? win.state.nextRun : list.length + 1;
-	win.state.nextRun = n + 1;
-	list.push({ id: `c${n}`, command, output: result.output ? result.output.split("\n") : [], code: result.code });
-	if (list.length > KEEP_RUNS) list.splice(0, list.length - KEEP_RUNS);
 
 	win.state.cwd = result.cwd;
-	win.title = tilde(result.cwd);
+	win.state.code = result.code;
 	win.scroll = 0;
 	const lines = result.output ? result.output.split("\n").length : 0;
 	return `exit ${result.code}, ${lines} line(s) of output`;
@@ -141,105 +154,43 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 
 export const terminal: AppDef = {
 	name: "terminal",
-	summary: "command output; `sh` runs here and the scrollback stays until it falls out of the window",
-	// Below ~200 tokens a terminal shows one short command and nothing before it,
-	// which is worse than saying plainly how much history is waiting.
-	defaults: { budget: 600, anchor: "bottom", volatile: true, minContent: 400 },
+	summary: "command output; `sh` runs here and each command gets a window of its own",
+	// Not `volatile`. That flag exists for a window that changes by its nature
+	// rather than by circumstance, and a command's window is written once and then
+	// never again — which is the point of there being one per command.
+	defaults: { budget: 600, anchor: "bottom", minContent: 300 },
 
 	collapsed(win) {
-		const list = runs(win);
-		const last = list[list.length - 1];
-		return list.length
-			? `${list.length} command(s), newest \`${(last?.command ?? "").split("\n")[0]?.slice(0, 60) ?? ""}\` — ` +
-				`no room to show them; \`close\` something or re-run what you need`
-			: "(no commands yet)";
-	},
-
-	/**
-	 * Drop one command's output. Same shape as closing a file in the editor: the
-	 * window holds several things, and the newest one being a thousand lines of
-	 * build log should not cost the agent everything it ran before it.
-	 */
-	close(target, win) {
-		const list = runs(win);
-		const at = list.findIndex((run) => run.id === target);
-		if (at < 0) return undefined;
-		const [gone] = list.splice(at, 1);
-		return `closed ${target} ($ ${gone?.command ?? ""}); ${list.length} command(s) still in the scrollback`;
+		const command = stateString(win, "command");
+		if (!command) return "(no command yet)";
+		const lines = win.lines.length;
+		return (
+			`$ ${command.split("\n")[0]?.slice(0, TITLE_WIDTH) ?? ""} → exit ${stateNumber(win, "code")}, ` +
+			`${lines} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`
+		);
 	},
 
 	open(arg, win, ctx) {
 		const cwd = arg?.trim() || ctx.workdir;
 		if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`not a directory: ${cwd}`);
 		win.state.cwd = cwd;
+		// Where the shell started, so a title bar can say where a command ran only
+		// when that is somewhere else. Repeated on every window it is a long string
+		// carrying no information.
+		win.state.home = ctx.workdir;
 		win.title = tilde(cwd);
-		push(win, `[terminal in ${tilde(cwd)}]`);
-	},
-
-	status(win) {
-		// Nothing, once anything has run. The count used to live here, and it moved
-		// with every command — in front of a scrollback that had not changed at all,
-		// which cost the whole window its cache. The body already ends in `cN`, so
-		// the number is on screen anyway, in a place that only grows.
-		return runs(win).length ? "" : tilde(stateString(win, "cwd"));
 	},
 
 	/**
-	 * The recent commands in full, the older ones as one line each — and once a
-	 * command has folded it stays folded, so this window only ever grows at the end.
-	 *
-	 * A byte-tail spends its budget on whatever happened to be last, which after a
-	 * build is a thousand lines of compiler chatter and after a `ls` is nothing.
-	 * Spending it per *command* keeps what the agent is working on whole and still
-	 * says what came before — `$ pytest -q → exit 1, 340 lines` is enough to
-	 * remember having run it, and enough to decide to scroll back for it.
-	 *
-	 * The folding is *sticky*, and that is a cache decision rather than a display
-	 * one. Deciding afresh every turn meant a new command could push an older one
-	 * from full text to a summary, which rewrites a line the model had already been
-	 * shown — and since KV cache reuse is prefix-only on every API we can reach,
-	 * rewriting anything early throws away everything after it. Measured over 1209
-	 * turns, the reusable prefix ended inside this window 74% of the time, and this
-	 * window is 55% of a typical screen. Attention has locality — the same window
-	 * is the hot one on 94% of consecutive steps — so the *screen's* order already
-	 * keeps the quiet windows in front. This applies the same idea one level down:
-	 * inside the hot window, keep everything the model has seen byte-identical and
-	 * add only at the end.
-	 *
-	 * The price is that a command which folded under pressure does not unfold when
-	 * room appears later. That is the right trade at these prices: a cache write
-	 * costs 12.5× a cache read, so re-earning a screen is far more expensive than
-	 * showing one command in less detail.
+	 * Fixed the moment the command finishes, and never touched again — which is
+	 * what makes it free. The count of commands used to live in a title bar here
+	 * and moved on every one of them, in front of a scrollback that had not
+	 * changed at all, costing the whole window its cache entry.
 	 */
-	body(win) {
-		const list = runs(win);
-		// Once anything has run, the run list is the terminal — falling back to the
-		// raw buffer here would put back the output the agent just closed.
-		if (!list.length) return typeof win.state.nextRun === "number" ? ["[scrollback cleared]"] : win.lines.slice(-40);
-
-		const budget = Math.max(60, win.budget - 8);
-		const rendered: string[][] = [];
-		let spent = 0;
-		// Newest first while deciding what fits; printed oldest first, because that
-		// is the order things happened in and the order the model reads.
-		for (let i = list.length - 1; i >= 0; i -= 1) {
-			const run = list[i] as Run;
-			const head = `${run.id} $ ${run.command}`;
-			const tail = run.code === 0 ? "" : `[exit ${run.code}]`;
-			const full = [head, ...run.output, ...(tail ? [tail] : [])];
-			const fullCost = full.reduce((sum, line) => sum + lineCost(line), 0);
-			const summary = `${head}  → exit ${run.code}, ${run.output.length} line(s)`;
-			if (!run.folded && spent + fullCost <= budget) {
-				rendered.unshift(full);
-				spent += fullCost;
-			} else {
-				// Folded now, and folded from here on: the model has been shown this
-				// line, and showing it a second way costs the whole screen behind it.
-				run.folded = true;
-				rendered.unshift([summary]);
-				spent += lineCost(summary);
-			}
-		}
-		return rendered.flatMap((block, i) => (i ? ["", ...block] : block));
+	status(win) {
+		const cwd = stateString(win, "cwd");
+		if (win.state.command === undefined) return tilde(cwd);
+		const elsewhere = cwd && cwd !== stateString(win, "home", cwd) ? ` · ${tilde(cwd)}` : "";
+		return `exit ${stateNumber(win, "code")}${elsewhere}`;
 	},
 };

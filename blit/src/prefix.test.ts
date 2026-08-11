@@ -230,7 +230,10 @@ describe("what the model has already been shown stays byte-identical", () => {
 			// was just run is unchanged, so the prefix must reach at least its header.
 			// Anything less means the window rewrote history the model had already
 			// been given, and on a prefix-only cache that discards all of it.
-			const newest = screen.lastIndexOf(`c${n} $ `);
+			// Where the newest command's window begins. One window per command, so
+			// "the commands before it" is everything in front of that title bar —
+			// the bar itself is new text, since it carries the new window's name.
+			const newest = screen.lastIndexOf("─── ", screen.lastIndexOf(`$ seq 1 ${n * 6}`));
 			if (n > 1) {
 				assert.ok(
 					newest > 0 && kept >= newest,

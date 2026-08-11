@@ -22,7 +22,7 @@ import { isAbsolute, resolve } from "node:path";
 import { Type, type Tool } from "@earendil-works/pi-ai";
 import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
-import { runCommand } from "./apps/terminal.ts";
+import { retireOldCommands, runCommand, shellCwd } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
 
@@ -221,10 +221,15 @@ export async function runSyscall(
 			return { note, window: win };
 		}
 		case "sh": {
-			const win = await windowFor(ws, "terminal", ctx, openWindow);
+			// A window each, and never an existing one: a command's output is written
+			// once and then finished with, so the only way it can dirty a screen is by
+			// sharing a window with the next command. The shell's own continuity — its
+			// working directory — is carried forward instead of the window.
+			const win = await openWindow("terminal", shellCwd(ws, ctx.workdir));
 			const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
 			const note = await runCommand(win, String(args.command ?? ""), seconds);
 			ws.focus(win.id);
+			retireOldCommands(ws);
 			return { note, window: win };
 		}
 		default:
