@@ -133,8 +133,15 @@ UV_BIN = Path(os.environ.get("HARBOR_UV_BIN", "/tmp/harbor-uv-bin"))
 
 
 def uv_bin_ready() -> bool:
-    """Whether the mounted bin directory has what `test.sh` will look for."""
-    return all((UV_BIN / name).exists() for name in ("uv", "uvx", "env"))
+    """Whether the mounted bin directory has what `test.sh` will look for.
+
+    Both architectures, because the images do not agree on one: `uv` and `uvx` are
+    shims that exec `$(uname -m)/uv`, and a bin directory holding only the host's
+    architecture is worse than none at all — read-only over the install directory,
+    it replaces a grader that would have worked with one that cannot exec.
+    """
+    names = ("uv", "uvx", "env", "aarch64/uv", "aarch64/uvx", "x86_64/uv", "x86_64/uvx")
+    return all((UV_BIN / name).exists() for name in names)
 
 
 # ──────────────────────────── screening tasks ───────────────────────────

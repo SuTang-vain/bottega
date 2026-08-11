@@ -37,4 +37,10 @@ services:
     volumes:
       - ${HARBOR_UV_CACHE:-/tmp/harbor-uv-cache}:/root/.cache/uv
       # `uv`, `uvx` and the `env` that test.sh sources to put them on the path.
+      # Both are two-line shims that exec `$(uname -m)/uv`: the tasks do not agree
+      # on an architecture — some images are arm64 and some are amd64 under
+      # emulation — and a single binary mounted read-only over the install
+      # directory turns a grader that would have worked into one that cannot
+      # exec what it finds. That is exactly the "new way to fail" this mount is
+      # supposed to avoid, and it cost a run before the shim went in.
       - ${HARBOR_UV_BIN:-/tmp/harbor-uv-bin}:/root/.local/bin:ro
