@@ -107,6 +107,28 @@ def in_flight() -> Counter:
     return Counter(name.split("__")[0] for name in out.split() if "__" in name)
 
 
+def started_when(trial_dir: Path) -> float:
+    """When a trial began, so a cell reads left to right in the order it happened.
+
+    Trial directories are named `<task>__<random id>`, so sorting by name orders
+    the attempts alphabetically by a random suffix — the first mark in a cell is
+    then not the first attempt, and a reader who assumes it is will misread every
+    cell. Attempts of one task also run concurrently, so a later one really can
+    finish first; that is a fact worth showing, and it can only be seen once the
+    order means something.
+    """
+    result = trial_dir / "result.json"
+    if result.exists():
+        try:
+            at = json.loads(result.read_text()).get("started_at")
+            if at:
+                return datetime.fromisoformat(at.replace("Z", "+00:00")).timestamp()
+        except (json.JSONDecodeError, OSError, ValueError):
+            pass
+    stat = trial_dir.stat()
+    return getattr(stat, "st_birthtime", stat.st_ctime)
+
+
 def trial_state(trial_dir: Path) -> str:
     """What state one trial is in — the single place that decides.
 
@@ -144,7 +166,7 @@ def read_run(stamp: str, tasks: list[str], trials: int) -> dict:
         agent = job.name.split("-", 2)[-1]
         cells = grid.setdefault(agent, {task: [] for task in tasks})
         counts = totals.setdefault(agent, Counter())
-        for trial_dir in sorted(job.glob("*__*")):
+        for trial_dir in sorted(job.glob("*__*"), key=started_when):
             task = trial_dir.name.split("__")[0]
             state = trial_state(trial_dir)
             cells.setdefault(task, []).append(state)
