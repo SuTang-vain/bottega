@@ -17,6 +17,13 @@
 #
 #     crack-7z-hash
 #     vulnerable-secret
+#
+# pytorch-model-recovery came out after the first full baseline: its grader
+# installs torch at scoring time, pulling ~2 GB of CUDA wheels against a
+# 30-second timeout, and it was graded once in nine attempts across the three
+# harnesses. A task nobody can be scored on is dropped for everyone — dropping
+# only the trials that failed to grade would quietly assume the missing ones
+# would have scored like the rest, and they did not fall evenly across harnesses.
 
 build-cython-ext
 caffe-cifar-10
@@ -35,7 +42,6 @@ openssl-selfsigned-cert
 polyglot-c-py
 prove-plus-comm
 pypi-server
-pytorch-model-recovery
 query-optimize
 raman-fitting
 regex-log

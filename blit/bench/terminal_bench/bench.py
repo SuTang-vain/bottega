@@ -133,6 +133,16 @@ KNOWN_BAD: dict[str, str] = {
     # controls, and nothing that distinguishes one from another.
     "crack-7z-hash": "the model provider's content filter rejects the task",
     "vulnerable-secret": "the model provider's content filter rejects the task",
+    # Observed 2026-08-10/11: graded 1 time in 9 across all three harnesses. Every
+    # task's `test.sh` installs its test environment from the network at grading
+    # time; this one asks uv for torch 2.7.1, which drags in ~2 GB of CUDA wheels
+    # against a 30-second HTTP timeout, inside an emulated container. The verifier
+    # dies mid-download and Harbor records `reward: 0.0` — indistinguishable from
+    # a genuine failure unless you read the verifier's own output. Excluded for
+    # everyone, which is the only symmetric way to drop a task nobody can be
+    # scored on; dropping the affected *trials* instead would quietly assume the
+    # missing ones would have scored like the rest.
+    "pytorch-model-recovery": "the grader downloads ~2 GB of CUDA wheels and times out",
 }
 
 
