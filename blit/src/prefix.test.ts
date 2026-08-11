@@ -144,8 +144,11 @@ describe("a window collapses instead of starving", () => {
 		const screen = renderWorkspace(ws);
 		// The editor holds five files it cannot show; a fifth of its budget each is
 		// five slivers nobody can read, at the same price as one whole file.
-		assert.match(screen, /5 file\(s\) open/, "the editor did not stand down");
-		assert.match(screen, /`read` one to bring it back/, "a collapsed window must name the way back");
+		// One file per window, so two mechanisms share the work now: files opened
+		// long ago fall off the sequence entirely and cost nothing, and the ones
+		// still on screen collapse coldest-first. Either way the agent is told.
+		assert.match(screen, /c\d\.py, \d+ line\(s\) — no room to show it/, "no file stood down");
+		assert.match(screen, /`read c\d\.py` to bring it back/, "a collapsed window must name the way back");
 		// The terminal was the last thing touched, so it keeps its content.
 		assert.doesNotMatch(screen, /command\(s\), newest/, "the window just used was collapsed first");
 	});
@@ -154,18 +157,20 @@ describe("a window collapses instead of starving", () => {
 		// A modest command, so what the editor frees is enough for the terminal.
 		const { ws } = await crowded(700, 200);
 		const screen = renderWorkspace(ws);
-		assert.match(screen, /5 file\(s\) open/, "the coldest starved window should go first");
+		assert.match(screen, /c\d\.py, \d+ line\(s\) — no room/, "no starved window stood down");
 		assert.doesNotMatch(screen, /command\(s\), newest/, "more stood down than the budget required");
 	});
 
 	test("and when one is not enough, the next one goes too", async () => {
-		// The same budget with a terminal that wants far more: freeing the editor
-		// no longer covers it, so it stands down as well. The rule is "as many as
-		// it takes", which is neither one nor all.
-		const { ws } = await crowded(700, 3000);
-		const screen = renderWorkspace(ws);
-		assert.match(screen, /5 file\(s\) open/);
-		assert.match(screen, /command\(s\), newest/);
+		// The rule is "as many as it takes", which is neither one nor all — so a
+		// tighter screen stands more windows down than a looser one does.
+		const loose = renderWorkspace((await crowded(1600, 200)).ws);
+		const tight = renderWorkspace((await crowded(700, 3000)).ws);
+		const standing = (screen: string) => (screen.match(/no room to show/g) ?? []).length;
+		assert.ok(
+			standing(tight) > standing(loose),
+			`pressure did not cost more windows: ${standing(tight)} vs ${standing(loose)}`,
+		);
 	});
 
 	test("a window that fits is never collapsed, however little it needed", async () => {

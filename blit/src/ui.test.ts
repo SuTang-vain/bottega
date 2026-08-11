@@ -85,6 +85,16 @@ function windowOf(ws: Workspace, app: string): string {
 	return win.id;
 }
 
+/** The window showing one file. One file, one window — there are no panes. */
+function editorFor(ws: Workspace, name?: string): string {
+	const editors = ws.windows.filter((w) => w.app === "editor");
+	// Most tests touch one file, and then which window is meant is not in doubt.
+	if (!name && editors.length === 1) return (editors[0] as { id: string }).id;
+	const win = editors.find((w) => w.title === name);
+	assert.ok(win, `no editor window for ${name} (have: ${ws.windows.filter((w) => w.app === "editor").map((w) => w.title).join(", ") || "none"})`);
+	return win.id;
+}
+
 after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
@@ -96,7 +106,7 @@ describe("syscalls create the window their result belongs in", () => {
 
 		await act(ws, ctx, "read", { path: "data.py" });
 		const screen = renderWorkspace(ws);
-		assert.match(block(screen, windowOf(ws, "editor")), /def line_total/);
+		assert.match(block(screen, editorFor(ws)), /def line_total/);
 	});
 
 	test("reading the same file twice refreshes one window instead of stacking copies", async () => {
@@ -105,14 +115,14 @@ describe("syscalls create the window their result belongs in", () => {
 		await act(ws, ctx, "read", { path: "data.py" });
 
 		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 1);
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		const editor = block(renderWorkspace(ws), editorFor(ws));
 		assert.equal(editor.split("def line_total").length - 1, 1, "the file is rendered twice");
 	});
 
 	test("read with an offset shows that part of the file", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py", offset: 6, limit: 2 });
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		const editor = block(renderWorkspace(ws), editorFor(ws));
 		assert.match(editor, /return q \+ p/);
 		assert.match(editor, /ln 6-7\/7/);
 	});
@@ -131,7 +141,7 @@ describe("syscalls create the window their result belongs in", () => {
 		// The point of the state layer: what the agent looked at is still there.
 		// It has no memory outside this screen, so replacing the first region with
 		// the second would throw away the reason it read the second.
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		const editor = block(renderWorkspace(ws), editorFor(ws));
 		assert.match(editor, /FIRST_REGION/, "the first region was dropped");
 		assert.match(editor, /SECOND_REGION/, "the second region is missing");
 		assert.match(editor, /line\(s\) not shown/, "the gap between regions is unmarked");
@@ -145,7 +155,7 @@ describe("syscalls create the window their result belongs in", () => {
 		await act(ws, ctx, "read", { path: "data.py", offset: 1, limit: 4 });
 		const note = await act(ws, ctx, "read", { path: "data.py", offset: 3, limit: 4 });
 
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		const editor = block(renderWorkspace(ws), editorFor(ws));
 		assert.doesNotMatch(note, /regions/, "overlapping reads should be one region");
 		assert.doesNotMatch(editor, /line\(s\) not shown/);
 		// Line 3 appears once, not twice under the same number.
@@ -156,7 +166,7 @@ describe("syscalls create the window their result belongs in", () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py", offset: 6, limit: 1 });
 		await act(ws, ctx, "read", { path: "data.py" });
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		const editor = block(renderWorkspace(ws), editorFor(ws));
 		assert.match(editor, /ln 1-7\/7/);
 		assert.doesNotMatch(editor, /line\(s\) not shown/);
 	});
@@ -223,7 +233,7 @@ describe("syscalls create the window their result belongs in", () => {
 
 		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \* p/);
 		assert.doesNotMatch(readFileSync(join(workdir, "data.py"), "utf8"), /return q \+ p/);
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \* p/);
+		assert.match(block(renderWorkspace(ws), editorFor(ws)), /return q \* p/);
 	});
 
 	test("a replacement can be longer or shorter than what it replaces", async () => {
@@ -279,7 +289,7 @@ describe("editing", () => {
 		await act(ws, ctx, "write", { path: "new.py", content: "def hello():\n    return 1\n" });
 
 		assert.match(readFileSync(join(workdir, "new.py"), "utf8"), /def hello/);
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /def hello/);
+		assert.match(block(renderWorkspace(ws), editorFor(ws)), /def hello/);
 	});
 
 	test("edit changes the file and leaves the window on the region it changed", async () => {
@@ -289,7 +299,7 @@ describe("editing", () => {
 
 		assert.match(note, /edited data\.py at line 7/);
 		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /return q \* p/);
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /return q \* p/);
+		assert.match(block(renderWorkspace(ws), editorFor(ws)), /return q \* p/);
 	});
 
 	test("an edit whose text is absent fails and leaves the file alone", async () => {
@@ -307,17 +317,17 @@ describe("editing", () => {
 		assert.match(readFileSync(join(workdir, "data.py"), "utf8"), /"apple", 3/);
 	});
 
-	test("a second file becomes a second pane, and both stay readable", async () => {
+	test("a second file becomes a second window, and both stay readable", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "SPEC.md" });
 		await act(ws, ctx, "read", { path: "data.py" });
 
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
-		// No `*` marker any more: it moved between panes on every read, and the pane
-		// that lost it was rewritten along with everything after it. What it marked
-		// was `scroll_window`'s target, called zero times across 69 benchmark runs.
-		assert.match(editor, /\[data\.py\]/, "the file just read is a pane");
-		assert.match(editor, /\[SPEC\.md\]/, "the earlier file is still a pane");
+		const screen = renderWorkspace(ws);
+		// Two files, two windows. There are no panes: a window that held several
+		// files needed a title naming which and counting how many, and both changed
+		// on every read — in front of every file below them.
+		const editor = block(screen, editorFor(ws, "data.py")) + block(screen, editorFor(ws, "SPEC.md"));
+		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 2);
 		// Not a sliver: the earlier file's actual content renders, not just a header.
 		assert.match(editor, /quantity times price/, "the earlier file's content is shown, not a peek");
 	});
@@ -467,7 +477,7 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		// A file longer than the old fixed 900-token budget could ever show.
 		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
-		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
+		const editor = block(renderWorkspace(ws), editorFor(ws));
 		// It should be showing most of the file, not a 54-line sliver. The range now
 		// lives in the pane header, not the title bar.
 		const shown = Number(/ln 1-(\d+)\/300/.exec(editor)?.[1] ?? 0);
@@ -477,7 +487,7 @@ describe("window controls", () => {
 	test("resize pins a window to a fixed budget, and auto hands it back", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
-		const editor = windowOf(ws, "editor");
+		const editor = editorFor(ws);
 
 		const pinned = await act(ws, ctx, "resize", { window: editor, tokens: 300 });
 		assert.match(pinned, /pinned/);
@@ -486,28 +496,29 @@ describe("window controls", () => {
 		// and `screen_budget`, which 69 benchmark runs never called once between
 		// them, while changing on every render and so throwing away the cache for
 		// every window behind it.
+		const shownLines = (text: string) => text.split("\n").filter((line) => /^\s*\d+│/.test(line)).length;
 		const small = block(renderWorkspace(ws), editor);
-		assert.match(small, /\(\+\d+\)/, "a small fixed budget should leave part of the file out of the pane");
+		assert.match(small, /line\(s\) below, not shown/, "a small fixed budget should leave part of the file out");
 		const shown = (text: string) => text.split("\n").filter((line) => /^\s*\d+│/.test(line)).length;
 
 		const released = await act(ws, ctx, "resize", { window: editor, tokens: "auto" });
 		assert.match(released, /shares the budget again/);
 		assert.ok(
-			shown(block(renderWorkspace(ws), editor)) > shown(small),
-			"releasing the pin should let the pane show more of the file",
+			shownLines(block(renderWorkspace(ws), editor)) > shownLines(small),
+			"releasing the pin should let the window show more of the file",
 		);
 	});
 
 	test("scroll_window moves the visible range and says what is off it", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py" });
-		const editor = windowOf(ws, "editor");
+		const editor = editorFor(ws);
 		await act(ws, ctx, "resize", { window: editor, tokens: 110 });
 
 		await act(ws, ctx, "scroll_window", { window: editor, by: 3 });
 		const screen = block(renderWorkspace(ws), editor);
 		// The focused pane moved: its header now starts at line 4, not line 1.
-		assert.match(screen, /\[data\.py\] ln 4-/);
+		assert.match(screen, /ln 4-/);
 	});
 
 	test("one file can be closed without taking the others with it", async () => {
@@ -515,18 +526,17 @@ describe("window controls", () => {
 		await act(ws, ctx, "read", { path: "data.py" });
 		await act(ws, ctx, "read", { path: "main.py" });
 		await act(ws, ctx, "read", { path: "SPEC.md" });
-		const editor = windowOf(ws, "editor");
-		assert.match(block(renderWorkspace(ws), editor), /data\.py/);
+		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 3);
 
+		// `close data.py` finds the window showing data.py. The agent names the
+		// thing, not the `wN` it happens to live in.
 		const note = await act(ws, ctx, "close", { target: "data.py" });
 
-		const shown = block(renderWorkspace(ws), editor);
-		assert.doesNotMatch(shown, /\[data\.py\]/, "the closed file is still rendered");
-		assert.match(shown, /\[main\.py\]/, "closing one file took another with it");
-		assert.match(shown, /\[SPEC\.md\]/);
-		assert.match(note, /2 file\(s\) still open/);
-		// The window itself survives — this is a tab closing, not the editor.
-		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 1);
+		const shown = renderWorkspace(ws);
+		assert.doesNotMatch(shown, /def line_total/, "the closed file is still rendered");
+		assert.match(shown, /from data import ITEMS/, "closing one file took another with it");
+		assert.match(note, /closed/);
+		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 2);
 	});
 
 	test("a note outlives the window that taught it", async () => {
@@ -568,7 +578,7 @@ describe("window controls", () => {
 		// screen, and forgetting a note is about what exists. Spelling them the
 		// same way would make one of them a lie.
 		await act(ws, ctx, "read", { path: "data.py" });
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "editor")), /def line_total/);
+		assert.match(block(renderWorkspace(ws), editorFor(ws)), /def line_total/);
 
 		const missing = await act(ws, ctx, "close", { target: "nowhere.py" });
 		assert.match(missing, /nothing called 'nowhere\.py'/);
@@ -704,7 +714,7 @@ describe("window controls", () => {
 
 		const screen = renderWorkspace(ws);
 		const terminal = screen.indexOf(`─── ${windowOf(ws, "terminal")} `);
-		const editor = screen.indexOf(`─── ${windowOf(ws, "editor")} `);
+		const editor = screen.indexOf(`─── ${editorFor(ws)} `);
 		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
 	});
 

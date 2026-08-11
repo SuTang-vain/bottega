@@ -18,6 +18,7 @@ import { sayToUser } from "./apps/chat.ts";
 import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
+import { basename } from "node:path";
 import { push, Workspace, type Anchor, type WindowState, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
@@ -334,11 +335,18 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				const keep = stringArg(args, "note")?.trim();
 				const kept = keep ? await keepNote(ws, ctx, keep, target) : "";
 
-				const win = ws.windows.find((w) => w.id === target);
+				// By id, or by the name the window carries — `close data.py` should
+				// find the window showing data.py without the agent having to look up
+				// which `wN` that is. Names are unique in practice (one window per
+				// file) and an id always wins, so this cannot make `close w4` ambiguous.
+				const win =
+					ws.windows.find((w) => w.id === target) ??
+					ws.windows.find((w) => w.title === target || w.title === basename(target));
 				if (win) {
-					if (win.dock) return { note: `${target} is docked and cannot be closed${kept}` };
-					ws.remove(target);
-					return { note: `closed ${target} ${win.app}${kept}` };
+					if (win.dock) return { note: `${win.id} is docked and cannot be closed${kept}` };
+					const what = win.title && win.title !== target ? `${win.id} ${win.app} (${win.title})` : `${win.id} ${win.app}`;
+					ws.remove(win.id);
+					return { note: `closed ${what}${kept}` };
 				}
 
 				for (const candidate of ws.windows) {

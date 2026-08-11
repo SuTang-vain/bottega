@@ -20,7 +20,7 @@
 
 import { isAbsolute, resolve } from "node:path";
 import { Type, type Tool } from "@earendil-works/pi-ai";
-import { applyEdit, replaceLines, showFile, writeFile } from "./apps/editor.ts";
+import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
 import { runCommand } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
@@ -131,7 +131,19 @@ async function windowFor(
 	app: string,
 	ctx: AppCtx,
 	openWindow: (app: string, arg?: string) => Promise<WindowState>,
+	/**
+	 * Which window, when an app has more than one. The editor has one per file, so
+	 * a read either lands in the window already showing that file or opens a new
+	 * one — the OS decides, and the agent never names a window to work in.
+	 */
+	match?: (win: WindowState) => boolean,
+	arg?: string,
 ): Promise<WindowState> {
+	if (match) {
+		const found = ws.windows.find((win) => win.app === app && match(win));
+		if (found) return found;
+		return openWindow(app, arg);
+	}
 	const existing = ws.windows.find((win) => win.app === app);
 	if (existing) return existing;
 	return await openWindow(app);
@@ -146,28 +158,31 @@ export async function runSyscall(
 ): Promise<{ note: string; window: WindowState }> {
 	switch (name) {
 		case "read": {
-			const win = await windowFor(ws, "editor", ctx, openWindow);
+			const target = at(ctx, String(args.path));
+			const win = await windowFor(ws, "editor", ctx, openWindow, (w) => pathOf(w) === target, target);
 			const offset = typeof args.offset === "number" ? args.offset : undefined;
 			const limit = typeof args.limit === "number" ? args.limit : undefined;
-			const note = showFile(win, at(ctx, String(args.path)), offset, limit);
+			const note = showFile(win, target, offset, limit);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "write": {
-			const win = await windowFor(ws, "editor", ctx, openWindow);
-			const note = writeFile(win, at(ctx, String(args.path)), String(args.content ?? ""));
+			const target = at(ctx, String(args.path));
+			const win = await windowFor(ws, "editor", ctx, openWindow, (w) => pathOf(w) === target, target);
+			const note = writeFile(win, target, String(args.content ?? ""));
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "edit": {
-			const win = await windowFor(ws, "editor", ctx, openWindow);
-			const path = at(ctx, String(args.path));
+			const target = at(ctx, String(args.path));
+			const win = await windowFor(ws, "editor", ctx, openWindow, (w) => pathOf(w) === target, target);
+			const path = target;
 			const replacement = String(args.new ?? "");
 			const byLine = typeof args.offset === "number";
 			if (byLine && args.old) throw new Error("edit takes either `old` or `offset`/`limit`, not both");
 			const note = byLine
 				? replaceLines(win, path, args.offset as number, typeof args.limit === "number" ? args.limit : 1, replacement)
-				: applyEdit(win, path, String(args.old ?? ""), replacement, args.all === true);
+				: editFile(win, path, String(args.old ?? ""), replacement, args.all === true);
 			ws.focus(win.id);
 			return { note, window: win };
 		}

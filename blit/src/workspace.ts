@@ -61,8 +61,21 @@ export function screenFromContext(contextTokens: number, overheadTokens: number)
 /** Window content a screen shows when nothing has worked out a real budget. */
 export const DEFAULT_SCREEN_BUDGET = 200_000;
 
-/** How many sequence windows are shown at once by default. */
-export const DEFAULT_SLOTS = 5;
+/**
+ * How many sequence windows are shown at once by default.
+ *
+ * This cap used to be the only defence against starvation — with one editor
+ * window holding every file, five slots was a generous screen. One window per
+ * file changed the unit: reading three files and running a command is five
+ * windows, and the sixth read pushed the first file off the screen entirely.
+ *
+ * Starvation is now the collapse ladder's job (`minContent` → `collapsed()`),
+ * which degrades a window instead of evicting it. What is left for the cap is
+ * bounding the *floor*: every on-screen window costs at least a title bar and a
+ * collapsed line even when it can afford nothing else. Sixteen of those is under
+ * a thousand tokens, which a screen can always carry.
+ */
+export const DEFAULT_SLOTS = 16;
 
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;
