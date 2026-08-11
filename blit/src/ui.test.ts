@@ -85,6 +85,14 @@ function windowOf(ws: Workspace, app: string): string {
 	return win.id;
 }
 
+/** The window the last search or listing answered into. One query, one window. */
+function filesFor(ws: Workspace): string {
+	const all = ws.windows.filter((w) => w.app === "files");
+	const win = all[all.length - 1];
+	assert.ok(win, "no files window was created");
+	return win.id;
+}
+
 /** The window the last command ran in. One command, one window — there are no panes. */
 function terminalFor(ws: Workspace): string {
 	const all = ws.windows.filter((w) => w.app === "terminal");
@@ -197,10 +205,10 @@ describe("syscalls create the window their result belongs in", () => {
 
 		const only = await act(ws, ctx, "grep", { pattern: "ITEMS", include: "main.py" });
 		assert.match(only, /1 of 1 file/);
-		assert.doesNotMatch(block(renderWorkspace(ws), windowOf(ws, "files")), /data\.py/);
+		assert.doesNotMatch(block(renderWorkspace(ws), filesFor(ws)), /data\.py/);
 
 		await act(ws, ctx, "grep", { pattern: "ITEMS", mode: "files" });
-		const names = block(renderWorkspace(ws), windowOf(ws, "files"));
+		const names = block(renderWorkspace(ws), filesFor(ws));
 		assert.match(names, /data\.py/);
 		assert.doesNotMatch(names, /ITEMS = \[/, "'files' mode lists names, not lines");
 	});
@@ -346,18 +354,30 @@ describe("editing", () => {
 });
 
 describe("grep", () => {
-	test("grep renders matches into the files window, and ls switches back", async () => {
-		const { ws, ctx, workdir } = await fixture();
+	test("grep opens a window on its matches, and the next search does not destroy it", async () => {
+		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "write", { path: "hook.sh", content: "install_backdoor\nother\n" });
 		const note = await act(ws, ctx, "grep", { pattern: "backdoor" });
 		assert.match(note, /1 match/);
-		const files = block(renderWorkspace(ws), windowOf(ws, "files"));
-		assert.match(files, /hook\.sh:1: install_backdoor/);
+		const matches = filesFor(ws);
+		assert.match(block(renderWorkspace(ws), matches), /hook\.sh:1: install_backdoor/);
 
 		await act(ws, ctx, "ls");
-		const listed = block(renderWorkspace(ws), windowOf(ws, "files"));
-		assert.match(listed, /hook\.sh/);
-		assert.doesNotMatch(listed, /:1: install_backdoor/, "ls should leave match mode");
+		const listing = filesFor(ws);
+		assert.notEqual(listing, matches, "a listing overwrote the search it had nothing to do with");
+		const screen = renderWorkspace(ws);
+		assert.match(block(screen, listing), /hook\.sh/);
+		assert.doesNotMatch(block(screen, listing), /:1: install_backdoor/, "a listing is not a match list");
+		// The point of the split: an agent comparing two searches does not have to
+		// run the first one again.
+		assert.match(block(screen, matches), /install_backdoor/, "the earlier search was lost");
+	});
+
+	test("asking the same question again refreshes its window rather than opening another", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "grep", { pattern: "ITEMS" });
+		await act(ws, ctx, "grep", { pattern: "ITEMS" });
+		assert.equal(ws.windows.filter((w) => w.app === "files").length, 1);
 	});
 
 	test("a pattern with no match says so rather than looking empty", async () => {

@@ -38,7 +38,7 @@ That is the only unusual thing here. Act directly — \`read\` a path, \`write\`
 path, \`sh\` a command — and the OS puts the result in the window it belongs in:
 
     read  or  write  or  edit   →  the editor window shows that file
-    ls, glob  or  grep          →  the files window shows that listing / matches
+    ls, glob  or  grep          →  a window of its own holds that answer
     sh                          →  a window of its own holds that command
 
 You are told in one line what happened, and *shown* the consequence. So you do
@@ -48,8 +48,8 @@ regions stay on screen and neither has to be read again.
 
 Every tool has a window it fills, and the window keeps what it was given:
 
-    glob "**/*.test.ts"              names land in the files window
-    grep "connect" include="*.py"    matches land there too, with context=N
+    glob "**/*.test.ts"              names, in a window of their own
+    grep "connect" include="*.py"    matches, with context=N, in another
     read path offset=200 limit=80    a region, added to whatever is open
     edit path offset=7 limit=1       a change, by line or by snippet
     sh "pytest -q"                   its own window, holding that output
@@ -97,7 +97,7 @@ order they opened in. Also:
   [error] ...               an action on that window was rejected; read it
                             before retrying, the same call will fail again
 
-One file, one window; one command, one window. Nothing is a tab or a pane inside
+One file, one window; one command, one window; one search, one window. Nothing is a tab or a pane inside
 something else, so anything on screen can be closed, resized or scrolled by name.
 
 Your windows form a sequence; the screen shows a few of them at a time and the

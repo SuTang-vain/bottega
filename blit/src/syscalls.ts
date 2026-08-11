@@ -22,6 +22,7 @@ import { isAbsolute, resolve } from "node:path";
 import { Type, type Tool } from "@earendil-works/pi-ai";
 import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
+import { stateString } from "./apps/index.ts";
 import { retireOldCommands, runCommand, shellCwd } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
@@ -149,6 +150,22 @@ async function windowFor(
 	return await openWindow(app);
 }
 
+/**
+ * The files window holding the answer to one query, or a new one.
+ *
+ * The query itself is the identity — not the path, and not the app — because two
+ * greps over the same directory are two different questions with two different
+ * answers, and the second must not destroy the first.
+ */
+async function queryWindow(
+	ws: Workspace,
+	ctx: AppCtx,
+	openWindow: (app: string, arg?: string) => Promise<WindowState>,
+	query: string,
+): Promise<WindowState> {
+	return windowFor(ws, "files", ctx, openWindow, (win) => stateString(win, "query") === query, ctx.workdir);
+}
+
 export async function runSyscall(
 	ws: Workspace,
 	name: string,
@@ -187,14 +204,28 @@ export async function runSyscall(
 			return { note, window: win };
 		}
 		case "ls": {
-			const win = await windowFor(ws, "files", ctx, openWindow);
-			const note = showDir(win, args.path ? at(ctx, String(args.path)) : ctx.workdir, ctx.workdir);
+			// One window per question. Asking the same one again refreshes the window
+			// that already holds the answer, so a listing repeated to check on it does
+			// not stack up copies; asking a different one leaves the first standing,
+			// which a single overwritten window could not do.
+			const path = args.path ? at(ctx, String(args.path)) : ctx.workdir;
+			const win = await queryWindow(ws, ctx, openWindow, `ls ${path}`);
+			const note = showDir(win, path, ctx.workdir);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "grep": {
-			const win = await windowFor(ws, "files", ctx, openWindow);
 			const mode = args.mode === "files" || args.mode === "count" ? args.mode : undefined;
+			const where = args.path ? at(ctx, String(args.path)) : ctx.workdir;
+			const flags = [args.include ? `--include ${args.include}` : "", args.context ? `-C${args.context}` : ""]
+				.filter(Boolean)
+				.join(" ");
+			const win = await queryWindow(
+				ws,
+				ctx,
+				openWindow,
+				`grep ${String(args.pattern ?? "")} ${where} ${flags} ${mode ?? "lines"}`,
+			);
 			const note = grepFiles(
 				win,
 				String(args.pattern ?? ""),
@@ -210,7 +241,8 @@ export async function runSyscall(
 			return { note, window: win };
 		}
 		case "glob": {
-			const win = await windowFor(ws, "files", ctx, openWindow);
+			const where = args.path ? at(ctx, String(args.path)) : ctx.workdir;
+			const win = await queryWindow(ws, ctx, openWindow, `glob ${String(args.pattern ?? "")} ${where}`);
 			const note = globFiles(
 				win,
 				String(args.pattern ?? ""),
