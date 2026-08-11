@@ -50,7 +50,10 @@ def load(stamps: list[str], jobs_dir: Path) -> list[trials.Trial]:
                 continue
             for trial_dir in sorted(job.glob("*__*")):
                 trial = trials.read_trial(trial_dir, agent)
-                if trial:
+                # A trial that was cut off mid-run is not a measurement of
+                # anything: it has real tokens spent and no verdict, and it makes
+                # whichever arm it lands in look cheaper and shorter than it is.
+                if trial and trial.completed:
                     out.append(trial)
     return out
 
@@ -164,10 +167,15 @@ def bar(fraction: float, colour: str) -> str:
 
 
 def arm_rows(specs: list[tuple[str, str, str]], jobs_dir: Path) -> list[tuple]:
-    """(label, note, trials) for each `stamp:label:note` arm, in the order given."""
+    """(label, note, trials) for each arm, in the order given.
+
+    A stamp may name several jobs, separated by `+`: an arm that was interrupted
+    and picked up again is still one version of the harness, and splitting it
+    into two rows would report the same code twice with half the evidence each.
+    """
     rows = []
-    for stamp, label, note in specs:
-        found = [t for t in load([stamp], jobs_dir) if t.agent == "viewport"]
+    for stamps, label, note in specs:
+        found = [t for t in load(stamps.split("+"), jobs_dir) if t.agent == "viewport"]
         if found:
             rows.append((label, note, found))
     return rows
@@ -210,6 +218,104 @@ def section_arms(rows: list[tuple]) -> str:
             f'<td class="n">{money(statistics.mean([t.cost for t in ts]))}</td>'
             f'<td style="white-space:normal;color:var(--ink-2)">{esc(note)}</td></tr>')
     out.append("</tbody></table></div>")
+    return "\n".join(out)
+
+
+def section_arm_tasks(rows: list[tuple]) -> str:
+    """Every task, under every version of viewport that ran it.
+
+    The aggregate table above cannot show what a mean is made of, and on this
+    suite the mean is made of very unequal parts: six tasks cost more than the
+    other seventeen put together, and a change that helps only those is invisible
+    in a suite average. It is also the only way to see that a cache number moved
+    on *every* task rather than on one — which is the difference between a
+    structural change and a lucky run.
+    """
+    if not rows:
+        return ""
+    tasks = sorted({t.task for _, _, ts in rows for t in ts})
+    out = ["<h2>逐题 × 逐版本（viewport 自己）</h2>",
+           "<p>每格三行：判定、步数、成本与缓存复用。空格表示这一版没有跑过这道题——"
+           "中间两版是只挑最贵的 6 道长题跑的，因为缓存复用随轮数累积，"
+           "把四步的题和四十步的题混在一个平均里会让一个帮到了每次长跑的改动读成「没有变化」。</p>",
+           '<div class="wrap"><table><thead><tr><th>task</th>']
+    for label, _, _ in rows:
+        out.append(f'<th class="n">{esc(label)}</th>')
+    out.append("</tr></thead><tbody>")
+    for task in tasks:
+        cells = []
+        for _, _, ts in rows:
+            group = [t for t in ts if t.task == task]
+            if not group:
+                cells.append('<td class="n" style="color:var(--ink-3)">—</td>')
+                continue
+            graded = [t for t in group if t.graded]
+            marks = "".join(f'<span class="{"ok" if t.passed else "no"}">{"✓" if t.passed else "✗"}</span>'
+                            for t in graded) or '<span class="un">!</span>'
+            tok = Counter()
+            for t in group:
+                tok.update(t.tokens)
+            prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
+            hit = f'{100 * tok["cache_read"] / prompt:.0f}%' if prompt else "—"
+            cells.append(
+                f'<td class="n"><span class="runs">{marks}</span><br>'
+                f'<span style="color:var(--ink-3)">{statistics.mean([t.n_steps for t in group]):.0f} 步</span><br>'
+                f'{money(statistics.mean([t.cost for t in group]))} · '
+                f'<span style="color:var(--ink-3)">{hit}</span></td>')
+        out.append(f"<tr><td>{esc(task)}</td>" + "".join(cells) + "</tr>")
+    out.append("</tbody></table></div>")
+    return "\n".join(out)
+
+
+def section_paired(rows: list[tuple]) -> str:
+    """First arm against last, on the tasks both actually ran.
+
+    A suite mean across arms is not a comparison when the arms did not run the
+    same tasks: the last arm here is missing the two most expensive tasks in the
+    suite, which alone moves its mean by more than anything measured. Pairing is
+    the only honest form.
+    """
+    if len(rows) < 2:
+        return ""
+    (first_label, _, first), (last_label, _, last) = rows[0], rows[-1]
+    common = sorted({t.task for t in first} & {t.task for t in last})
+    if not common:
+        return ""
+
+    def agg(ts):
+        tok = Counter()
+        for t in ts:
+            tok.update(t.tokens)
+        prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
+        steps = sum(t.n_steps for t in ts)
+        return (statistics.mean([t.n_steps for t in ts]), statistics.mean([t.cost for t in ts]),
+                tok["cache_read"] / max(1, prompt), sum(t.cost for t in ts) / max(1, steps))
+
+    a = agg([t for t in first if t.task in common])
+    b = agg([t for t in last if t.task in common])
+    # Per-step cost is the number this work is actually about. Cost per *run*
+    # mixes it with run length, and run length moves for reasons that have
+    # nothing to do with the cache: db-wal-recovery went from 34 steps to 11
+    # because a fix let it stop issuing a command that destroyed what another was
+    # reading, and that alone drags a suite mean around.
+    out = [f"<h2>把第一版和最后一版摆在同样的 {len(common)} 道题上</h2>",
+           "<p>跨版本比总平均是不成立的：最后一版没跑到套件里最贵的几道题，"
+           "光这一点对均值的影响就大于任何被测出来的改动。只有配对能比。</p>",
+           '<div class="grid">',
+           stat("每一步的成本", f"{money(a[3])} → {money(b[3])}",
+                f"降 {100 * (1 - b[3] / max(1e-9, a[3])):.0f}% —— 这是这项工作真正在动的数",
+                "vp"),
+           stat("缓存复用", f"{100 * a[2]:.0f}% → {100 * b[2]:.0f}%", "同一批题、同一价卡"),
+           stat("成本/次", f"{money(a[1])} → {money(b[1])}", f"降 {100 * (1 - b[1] / max(1e-9, a[1])):.0f}%（含步数变化）"),
+           stat("步数/次", f"{a[0]:.1f} → {b[0]:.1f}", "不是普遍下降，见下"),
+           "</div>",
+           "<p><b>步数这一格不要当成果读。</b>逐题看是 4 道降、6 道升、11 道基本持平——"
+           "均值被 db-wal-recovery（34 → 11 步）和 chess-best-move（36 → 20 步）这几道"
+           "步数本来最高的题拉下来的，而 db-wal 的缩短是并行步修复的功劳，跟缓存无关。"
+           "把成本除以步数，剩下的才是这项工作买到的东西。</p>",
+           f'<p class="sub">{esc(first_label)} → {esc(last_label)}；'
+           f'{len(common)} 道题，{len([t for t in first if t.task in common])} 与 '
+           f'{len([t for t in last if t.task in common])} 个 trial。</p>']
     return "\n".join(out)
 
 
@@ -296,18 +402,33 @@ def section_headline(by: dict, holes: list[trials.Trial]) -> str:
 def section_matrix(by: dict, tasks: list[str]) -> str:
     out = ["<h2>逐题</h2>",
            "<p>每个格子是三次 pass@1。<span class='ok'>✓</span> 通过，"
-           "<span class='no'>✗</span> 失败，<span style='color:var(--ink-3)'>·</span> 没有第三次。</p>",
+           "<span class='no'>✗</span> 失败，<span style='color:var(--ink-3)'>·</span> 没有第三次。"
+           "步数取中位数，成本和缓存取均值。绿底是 viewport 赢过另外两家，红底是输给其中一家。</p>",
            '<div class="wrap"><table><thead><tr><th>task</th>']
     for agent in AGENTS:
         out.append(f'<th><span class="dot {COLOUR[agent]}"></span> {esc(agent)}</th>')
-    out.append('<th class="n">viewport 步数</th><th class="n">cc 步数</th><th class="n">pi 步数</th></tr></thead><tbody>')
+    for agent in AGENTS:
+        out.append(f'<th class="n">{esc(agent)} 步</th>')
+    for agent in AGENTS:
+        out.append(f'<th class="n">{esc(agent)} $</th>')
+    for agent in AGENTS:
+        out.append(f'<th class="n">{esc(agent)} 缓存</th>')
+    out.append("</tr></thead><tbody>")
     for task in tasks:
         cells = []
         steps = []
+        costs = []
+        hits = []
         for agent in AGENTS:
             group = by.get((agent, task), [])
             cells.append(f"<td>{runs_cell(group)}</td>")
             steps.append(f'<td class="n">{int(statistics.median([t.n_steps for t in group])) if group else "—"}</td>')
+            costs.append(f'<td class="n">{money(statistics.mean([t.cost for t in group])) if group else "—"}</td>')
+            tok = Counter()
+            for t in group:
+                tok.update(t.tokens)
+            prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
+            hits.append(f'<td class="n">{f"{100 * tok["cache_read"] / prompt:.0f}%" if prompt else "—"}</td>')
         rates = {a: (sum(t.passed for t in by.get((a, task), [])) / max(1, len(by.get((a, task), []))))
                  for a in AGENTS}
         mark = ""
@@ -316,7 +437,8 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
             mark = ' style="background:color-mix(in srgb, var(--bad) 7%, transparent)"'
         elif rates["viewport"] > others:
             mark = ' style="background:color-mix(in srgb, var(--good) 7%, transparent)"'
-        out.append(f"<tr{mark}><td>{esc(task)}</td>" + "".join(cells) + "".join(steps) + "</tr>")
+        out.append(f"<tr{mark}><td>{esc(task)}</td>" + "".join(cells) + "".join(steps)
+                   + "".join(costs) + "".join(hits) + "</tr>")
     out.append("</tbody></table></div>")
     return "\n".join(out)
 
@@ -451,6 +573,8 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
     parts.append(section_matrix(by, tasks))
     if arms:
         parts.append(section_arms(arms))
+        parts.append(section_paired(arms))
+        parts.append(section_arm_tasks(arms))
         parts.append(section_cache_chain())
     parts.append(section_cost(by))
     parts.append(section_holes(all_trials))
