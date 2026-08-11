@@ -546,8 +546,14 @@ export class Workspace {
 		// hide a file that was rendering perfectly well. The bar to clear is
 		// whichever is smaller — what it wants, or what its app calls useful.
 		const floorFor = (win: WindowState) => Math.min(minContentOf(win), want.get(win.id) ?? 0);
+		// Never the focused window. It is the one the agent just asked for by name,
+		// and standing it down is how "`focus w6` to bring it back" became a lie —
+		// focusing cleared the flag and the very same allocation set it again. If
+		// the screen cannot fit it even with everything else stood down, it renders
+		// starved rather than hidden: a sliver of what was asked for beats a line
+		// about what was not.
 		const candidates = dynamic
-			.filter((win) => minContentOf(win) > 0 && share(win) < floorFor(win))
+			.filter((win) => win.id !== this.data.focus && minContentOf(win) > 0 && share(win) < floorFor(win))
 			.sort((a, b) => a.changedAt - b.changedAt);
 		for (const win of candidates) {
 			if (share(win) + spare >= floorFor(win)) {

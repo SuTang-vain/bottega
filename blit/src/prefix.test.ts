@@ -194,6 +194,18 @@ describe("a window collapses instead of starving", () => {
 		assert.match(renderWorkspace(ws), new RegExp(`# ${collapsed[1]} line 1$`, "m"), "reading it did not bring it back");
 	});
 
+	test("the window you just asked for is never the one that stands down", async () => {
+		// Its collapsed line says `focus wN` brings it back. On a screen this tight
+		// that was a lie: focusing cleared the flag and the very next allocation set
+		// it again, because nothing stopped the window the agent had just named from
+		// being the cheapest thing to hide.
+		const { ws, ctx } = await crowded(700, 3000);
+		const hidden = renderWorkspace(ws).match(/(c\d)\.py, \d+ line\(s\) — no room/);
+		assert.ok(hidden, "nothing stood down, so there is nothing to test");
+		await act(ws, ctx, "focus", { window: ws.windows.find((w) => w.title === `${hidden[1]}.py`)?.id });
+		assert.match(renderWorkspace(ws), new RegExp(`# ${hidden[1]} line 1$`, "m"), "focus did not bring it back");
+	});
+
 	test("a window that fits is never collapsed, however little it needed", async () => {
 		const root = mkdtempSync(join(tmpdir(), "viewport-small-"));
 		roots.push(root);
