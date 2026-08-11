@@ -67,12 +67,19 @@ function flag(values: Values, name: string): boolean {
 	return values[name] === true;
 }
 
+/**
+ * A count, written the way people write context lengths: `256k`, `1M`, `128000`.
+ *
+ * Nobody says "two hundred and fifty six thousand tokens", and making them type
+ * it is how `--context 25600` slips through and nobody notices for a whole sweep.
+ */
 function num(values: Values, name: string, fallback: number): number {
 	const raw = str(values, name);
 	if (raw === undefined) return fallback;
-	const parsed = Number(raw);
-	if (!Number.isFinite(parsed)) throw new UsageError(`--${name} must be a number, got '${raw}'`);
-	return parsed;
+	const match = /^\s*([0-9]*\.?[0-9]+)\s*([kKmM])?\s*$/.exec(raw);
+	if (!match) throw new UsageError(`--${name} must be a number, e.g. 256000, 256k or 1M (got '${raw}')`);
+	const scale = { k: 1_000, m: 1_000_000 }[(match[2] ?? "").toLowerCase()] ?? 1;
+	return Number(match[1]) * scale;
 }
 
 function choice<T extends string>(values: Values, name: string, allowed: readonly T[], fallback: T): T {
@@ -115,6 +122,27 @@ function verdictOf(trajectoryDir: string): string {
 	} catch {
 		return "—";
 	}
+}
+
+/** Tokens as anyone writes them back: 219262 → "219k", 1000000 → "1M". */
+function human(tokens: number): string {
+	if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(tokens % 1_000_000 ? 2 : 0)}M`;
+	if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}k`;
+	return String(tokens);
+}
+
+/** The setting that was asked for, and the screen it actually bought. */
+function budgetLine(ws: Workspace): string {
+	const asked = ws.data.config.contextBudget;
+	const screen = ws.data.viewport.budget;
+	const overhead =
+		estimateTokens(systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined)) +
+		estimateTokens(JSON.stringify(toolsFor(ws.data.config.apps)));
+	const capped = asked && screenFromContext(asked, overhead) > screen ? ", capped by the model" : "";
+	return (
+		`context=${asked ? human(asked) : "?"} → screen=~${screen.toLocaleString()} tok` +
+		` (after ~${overhead.toLocaleString()} tok of prompt + schemas${capped})`
+	);
 }
 
 function ctxOf(ws: Workspace): AppCtx {
@@ -173,6 +201,7 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 		apps,
 		order: choice<Order>(values, "order", ORDERS, "stable"),
 		retries: num(values, "retries", 3),
+		contextBudget: num(values, "context", DEFAULT_CONTEXT_BUDGET),
 		instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : (str(values, "instructions") ?? null),
 	};
 	// Two different bounds, and they are not the same question.
@@ -194,7 +223,7 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	const policy = screenFromContext(num(values, "context", DEFAULT_CONTEXT_BUDGET), overhead);
+	const policy = screenFromContext(config.contextBudget ?? DEFAULT_CONTEXT_BUDGET, overhead);
 	// The policy is clamped by physics even when set by hand: asking for a screen
 	// the model cannot hold is a run that dies at the first crowded turn.
 	const affordable = screenBudgetFor(config, overhead);
@@ -269,6 +298,8 @@ const COMMANDS: Record<string, Command> = {
 				thinking: cfg.thinking ?? null,
 				apps: cfg.apps,
 				order: cfg.order,
+				// Both: the setting a sweep groups by, and what it actually bought.
+				contextBudget: cfg.contextBudget ?? null,
 				screenBudget: ws.data.viewport.budget,
 				instructions: cfg.instructions ?? null,
 				workdir: cfg.workdir,
@@ -339,9 +370,11 @@ const COMMANDS: Record<string, Command> = {
 			const created = await createWorkspace(name, values);
 			console.log(`created workspace '${name}' at ${created.root}`);
 			console.log(
-				`  provider=${created.data.config.provider} model=${created.data.config.model ?? "(none)"} ` +
-					`screen=~${created.data.viewport.budget} tok`,
+				`  provider=${created.data.config.provider} model=${created.data.config.model ?? "(none)"}`,
 			);
+			// Both numbers, always: the setting asked for and what it left the
+			// windows. Printing only one is how they get confused for each other.
+			console.log(`  ${budgetLine(created)}`);
 			console.log(`  apps=${created.data.config.apps.join(", ")}`);
 			console.log(`  workdir=${created.data.config.workdir}`);
 			console.log(`next: viewport chat ${name}`);
@@ -442,10 +475,13 @@ const COMMANDS: Record<string, Command> = {
 				const overhead =
 					estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 					estimateTokens(JSON.stringify(toolsFor(config.apps)));
-				ws.data.viewport.budget = screenFromContext(num(values, "context", DEFAULT_CONTEXT_BUDGET), overhead);
+				config.contextBudget = num(values, "context", DEFAULT_CONTEXT_BUDGET);
+				const affordable = screenBudgetFor(config, overhead);
+				const policy = screenFromContext(config.contextBudget, overhead);
+				ws.data.viewport.budget = affordable ? Math.min(policy, affordable) : policy;
 			}
 			ws.save();
-			console.log(`order=${config.order} screen=~${ws.data.viewport.budget} tok`);
+			console.log(`order=${config.order} ${budgetLine(ws)}`);
 		},
 	},
 

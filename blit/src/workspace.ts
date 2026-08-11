@@ -124,6 +124,13 @@ export interface WorkspaceConfig {
 	order: Order;
 	/** Attempts pi may make on a transient provider failure before a step fails. */
 	retries: number;
+	/**
+	 * The context length this run was asked to occupy, all in — what `--context`
+	 * was set to. The screen budget is derived from it, so this is the number a
+	 * sweep groups by, and recording it means a trajectory says which setting
+	 * produced it instead of leaving it to be inferred from a job name.
+	 */
+	contextBudget?: number;
 	/** Appended to the system prompt: task-specific instructions. */
 	instructions?: string | null;
 }

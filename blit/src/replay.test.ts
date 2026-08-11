@@ -79,6 +79,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 			provider: config.provider,
 			model: config.model,
 			thinking: null,
+			contextBudget: config.contextBudget ?? null,
 			apps: config.apps,
 			order: config.order,
 			screenBudget: ws.data.viewport.budget,

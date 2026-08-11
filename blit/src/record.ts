@@ -48,6 +48,9 @@ export interface RunMeta {
 	thinking: string | null;
 	apps: string[];
 	order: string;
+	/** `--context`: the setting a sweep groups by. Null for older recordings. */
+	contextBudget: number | null;
+	/** What that setting left for windows, after the prompt and tool schemas. */
 	screenBudget: number;
 	instructions: string | null;
 	/** The original working directory — a label; replay is given its own. */
