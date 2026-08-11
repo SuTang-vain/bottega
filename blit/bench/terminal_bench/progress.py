@@ -33,6 +33,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pricing
+
 try:  # rich measures character width properly and is nicer; it is not required.
     from rich.console import Console, Group
     from rich.live import Live
@@ -154,6 +156,32 @@ def trial_state(trial_dir: Path) -> str:
     return outcome + ("_slow" if timed_out else "")
 
 
+_COST_CACHE: dict[tuple[str, float], float] = {}
+
+
+def trial_cost(trial_dir: Path, agent: str) -> float:
+    """What a finished trial actually cost, at one price card for all three.
+
+    Not what the harness says it cost. Each bills itself and they disagree: pi
+    prices with a card that predates the model and reports about an eighth of the
+    truth, and a dashboard that adds those up is comparing three currencies. The
+    tokens are recorded correctly by everyone, so `pricing` multiplies them out.
+
+    Cached on the result file's mtime: a finished trial is parsed once, however
+    often the screen refreshes.
+    """
+    result = trial_dir / "result.json"
+    try:
+        key = (str(trial_dir), result.stat().st_mtime)
+    except OSError:
+        return 0.0
+    if key not in _COST_CACHE:
+        reader = pricing.READERS.get(agent)
+        tokens = reader(trial_dir) if reader else None
+        _COST_CACHE[key] = pricing.cost(tokens) if tokens else 0.0
+    return _COST_CACHE[key]
+
+
 def read_run(stamp: str, tasks: list[str], trials: int) -> dict:
     """Everything the dashboard shows, gathered once."""
     grid: dict[str, dict[str, list[str]]] = {}
@@ -182,7 +210,8 @@ def read_run(stamp: str, tasks: list[str], trials: int) -> dict:
                 data = json.loads((trial_dir / "result.json").read_text())
             except (json.JSONDecodeError, OSError):
                 continue
-            counts["cost_milli"] += int(((data.get("agent_result") or {}).get("cost_usd") or 0) * 1000)
+            counts["cost_milli"] += int(trial_cost(trial_dir, agent) * 1000)
+            counts["claimed_milli"] += int(((data.get("agent_result") or {}).get("cost_usd") or 0) * 1000)
             if data.get("started_at"):
                 started.append(at(data["started_at"]))
             if data.get("finished_at"):
@@ -236,12 +265,14 @@ def plain(stamp: str, state: dict, tasks: list[str], target: int, colour: bool, 
         legend = "   ".join(f"{draw(k)} {v[3]}" for k, v in STATES.items() if v[3])
         lines.append("  " + legend + ("   amber = hit the time cap" if colour else ""))
         lines.append("")
-    lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'timeout':>9}{'ungraded':>10}{'cost':>9}")
+    lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'timeout':>9}{'ungraded':>10}{'cost':>9}{'claimed':>10}")
     for agent in order:
         c = totals.get(agent, Counter())
         lines.append(
             f"  {agent:<14}{str(c['done']) + (f'/{target}' if target else ''):>10}{c['pass']:>7}"
-            f"{c['fail']:>7}{c['timeout']:>9}{c['ungraded']:>10}{'$' + format(c['cost_milli'] / 1000, '.2f'):>9}"
+            f"{c['fail']:>7}{c['timeout']:>9}{c['ungraded']:>10}"
+            f"{'$' + format(c['cost_milli'] / 1000, '.2f'):>9}"
+            f"{'$' + format(c['claimed_milli'] / 1000, '.2f'):>10}"
         )
     if pace := eta(state, target):
         lines.append(f"  {pace}")
@@ -276,7 +307,7 @@ def fancy(stamp: str, state: dict, tasks: list[str], target: int):
 
     summary = Table(show_header=True, expand=False, pad_edge=False)
     for name, side in (("agent", "left"), ("", "left"), ("done", "right"), ("ok", "right"),
-                       ("bad", "right"), ("slow", "right"), ("ungraded", "right"), ("cost", "right")):
+                       ("bad", "right"), ("slow", "right"), ("ungraded", "right"), ("cost", "right"), ("claimed", "right")):
         summary.add_column(name, justify=side, no_wrap=True)
     for agent in order:
         c = totals.get(agent, Counter())
@@ -288,6 +319,7 @@ def fancy(stamp: str, state: dict, tasks: list[str], target: int):
             Text(str(c["timeout"]), style="yellow"),
             Text(str(c["ungraded"]), style="bold white on red" if c["ungraded"] else "dim"),
             f"${c['cost_milli'] / 1000:.2f}",
+            Text(f"${c['claimed_milli'] / 1000:.2f}", style="dim"),
         )
 
     legend = Text("  ")
