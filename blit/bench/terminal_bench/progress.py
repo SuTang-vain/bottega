@@ -298,6 +298,9 @@ def fancy(stamp: str, state: dict, tasks: list[str], target: int):
             out.append(("" if i == 0 else " ") + STATES[kind][0], style=STATES[kind][2])
         return out
 
+    # Natural widths, not stretched: filling the screen is what the alternate
+    # buffer is for, and a table pulled to 140 columns just spreads three marks
+    # across sixty of them.
     board = Table(title=f"{stamp} · {header(state)}", title_justify="left", expand=False, pad_edge=False)
     board.add_column("task", style="bold", no_wrap=True)
     for agent in order:
@@ -358,6 +361,8 @@ def main() -> None:
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--plain", action="store_true", help="skip rich even when it is installed")
     ap.add_argument("--ascii", action="store_true", help="+ and x, for a terminal that draws ✓ wide")
+    ap.add_argument("--windowed", action="store_true",
+                    help="draw in the normal buffer instead of taking the whole screen")
     args = ap.parse_args()
 
     stamp = args.stamp or latest_stamp()
@@ -371,19 +376,36 @@ def main() -> None:
         if args.once:
             console.print(fancy(stamp, gather(), tasks, args.total))
             return
-        with Live(fancy(stamp, gather(), tasks, args.total), console=console, refresh_per_second=4) as live:
+        with Live(
+            fancy(stamp, gather(), tasks, args.total),
+            console=console,
+            refresh_per_second=4,
+            # The alternate screen: the dashboard owns the terminal while it runs
+            # and hands it back with the scrollback intact, rather than leaving a
+            # hundred redrawn copies of itself in the history.
+            screen=not args.windowed,
+        ) as live:
             while True:
                 time.sleep(args.every)
                 live.update(fancy(stamp, gather(), tasks, args.total))
 
     colour = not args.no_color and sys.stdout.isatty()
-    while True:
-        text = plain(stamp, gather(), tasks, args.total, colour, args.ascii)
-        if args.once:
-            print(text)
-            return
-        print("\033[2J\033[H" + text, flush=True)
-        time.sleep(args.every)
+    if args.once:
+        print(plain(stamp, gather(), tasks, args.total, colour, args.ascii))
+        return
+    full = colour and not args.windowed
+    if full:
+        print("\033[?1049h\033[?25l", end="", flush=True)  # alternate screen, hide cursor
+    try:
+        while True:
+            text = plain(stamp, gather(), tasks, args.total, colour, args.ascii)
+            print("\033[2J\033[H" + text, flush=True)
+            time.sleep(args.every)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if full:
+            print("\033[?25h\033[?1049l", end="", flush=True)  # give the terminal back
 
 
 if __name__ == "__main__":
