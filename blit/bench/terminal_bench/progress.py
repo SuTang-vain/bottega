@@ -20,6 +20,8 @@ import argparse
 import glob
 import json
 import subprocess
+import re
+import sys
 import time
 from collections import Counter
 from datetime import datetime, timezone
@@ -27,6 +29,39 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 JOBS = HERE / "jobs"
+
+# One mark per trial, and all of them from one alphabet.
+#
+# The first version mixed registers — ✅ and ❌ as emoji, ▶ · ⚠ as text symbols —
+# and the table drifted, because emoji occupy two terminal columns while `ljust`
+# counts one. The fix is not to measure the mixture: ▶ and ⚠ are ambiguous-width,
+# so their column count is the terminal's opinion and no table can be right for
+# every terminal. The fix is to stop mixing. Every mark below is one ASCII
+# character, exactly one column wide everywhere, and colour carries the meaning
+# that the shape no longer has to.
+COLOURS = {
+    "pass": "\033[32m", "fail": "\033[31m",
+    "pass_slow": "\033[33m", "fail_slow": "\033[35m",
+    "running": "\033[36m", "queued": "\033[2m", "ungraded": "\033[1;41m", "unknown": "\033[2m",
+}
+GLYPHS = {
+    "pass": "+", "fail": "x",
+    "pass_slow": "+", "fail_slow": "x",
+    "running": ">", "queued": ".", "ungraded": "!", "unknown": "?",
+}
+RESET = "\033[0m"
+# Escape sequences are the only thing on this screen with a width that is not its
+# length, and it is exactly zero — a fact, unlike the width of ▶.
+ANSI = re.compile(r"\033\[[0-9;]*m")
+
+
+def mark(kind: str, colour: bool) -> str:
+    return f"{COLOURS[kind]}{GLYPHS[kind]}{RESET}" if colour else GLYPHS[kind]
+
+
+def pad(text: str, columns: int) -> str:
+    """Left-justify to display width: character count, less the escape codes."""
+    return text + " " * max(0, columns - len(ANSI.sub("", text)))
 
 
 def latest_stamp() -> str:
@@ -65,7 +100,7 @@ def suite_tasks(path: Path) -> list[str]:
     ]
 
 
-def matrix(stamp: str, tasks: list[str], trials: int) -> dict[str, dict[str, list[str]]]:
+def matrix(stamp: str, tasks: list[str], trials: int, colour: bool) -> dict[str, dict[str, list[str]]]:
     """Per agent, per task, one mark per trial.
 
     Harbor makes a trial's directory when it starts and writes `result.json` when
@@ -83,12 +118,12 @@ def matrix(stamp: str, tasks: list[str], trials: int) -> dict[str, dict[str, lis
                 cells[task] = []
             result = trial_dir / "result.json"
             if not result.exists():
-                cells[task].append("▶")
+                cells[task].append(mark("running", colour))
                 continue
             try:
                 data = json.loads(result.read_text())
             except (json.JSONDecodeError, OSError):
-                cells[task].append("?")
+                cells[task].append(mark("unknown", colour))
                 continue
             # Graded means it is a result, whatever else went wrong. An agent
             # that ran out of time did something — claude-code hit the 45-minute
@@ -98,14 +133,14 @@ def matrix(stamp: str, tasks: list[str], trials: int) -> dict[str, dict[str, lis
             rewards = (data.get("verifier_result") or {}).get("rewards") or {}
             error = (data.get("exception_info") or {}).get("exception_type", "")
             if not rewards:
-                cells[task].append("⚠")
+                cells[task].append(mark("ungraded", colour))
                 continue
             passed = all(float(v) >= 1.0 for v in rewards.values())
-            timed_out = "Timeout" in error
-            cells[task].append(("⏱" if timed_out else "✅") if passed else ("⌛" if timed_out else "❌"))
+            slow = "_slow" if "Timeout" in error else ""
+            cells[task].append(mark(("pass" if passed else "fail") + slow, colour))
     for cells in grid.values():
         for task, marks in cells.items():
-            cells[task] = marks + ["·"] * max(0, trials - len(marks))
+            cells[task] = marks + [mark("queued", colour)] * max(0, trials - len(marks))
     return grid
 
 
@@ -142,7 +177,7 @@ def snapshot(stamp: str) -> dict:
     return {"agents": agents, "since": min(started) if started else None, "latest": latest[:6]}
 
 
-def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int) -> str:
+def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int, colour: bool = True) -> str:
     state = snapshot(stamp)
     agents = state["agents"]
     now = datetime.now(timezone.utc)
@@ -152,15 +187,24 @@ def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int) -> s
     lines = [f"── {stamp}  ·  elapsed {int(elapsed) // 60}m{int(elapsed) % 60:02d}s  ·  {done} trials done"]
 
     if tasks:
-        grid = matrix(stamp, tasks, trials)
+        grid = matrix(stamp, tasks, trials, colour)
         order = sorted(grid)
         lines.append("")
-        lines.append("  " + "task".ljust(26) + "".join(a.ljust(14) for a in order))
+        column = max(14, trials * 2 + 2)
+        lines.append("  " + pad("task", 26) + "".join(pad(a, column) for a in order))
+        blank = [mark("queued", colour)] * trials
         for task in tasks:
-            row = "".join(" ".join(grid[a].get(task, ["·"] * trials)).ljust(14) for a in order)
-            lines.append(f"  {task:<26}{row}")
-        lines.append("  ✅ pass   ❌ fail   ⏱ passed but timed out   ⌛ failed on time   "
-                 "▶ running   · queued   ⚠ never graded")
+            row = "".join(pad(" ".join(grid[a].get(task, blank)), column) for a in order)
+            lines.append("  " + pad(task, 26) + row)
+        # The glyph always states the outcome; colour adds that the agent ran out
+        # of time. So a pipe with no colour loses the nuance and never the fact —
+        # a trial that timed out and still scored full marks is a pass either way.
+        legend = [("pass", "pass"), ("fail", "fail"), ("running", "running"),
+                  ("queued", "queued"), ("ungraded", "never graded")]
+        lines.append(
+            "  " + "   ".join(f"{mark(k, colour)} {label}" for k, label in legend)
+            + ("   " + COLOURS["pass_slow"] + "amber" + RESET + " = hit the time cap" if colour else "")
+        )
         lines.append("")
     lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'timeout':>9}{'env err':>9}{'cost':>9}")
     for agent, counts in sorted(agents.items()):
@@ -199,14 +243,16 @@ def main() -> None:
     ap.add_argument("--suite", default=str(HERE / "suite-baseline.txt"),
                     help="the task list, so queued tasks can be shown as queued")
     ap.add_argument("--trials", type=int, default=3, help="attempts per task")
+    ap.add_argument("--no-color", action="store_true", help="plain glyphs, for a pipe or a log")
     args = ap.parse_args()
 
     stamp = args.stamp or latest_stamp()
     if not stamp:
         raise SystemExit("no runs in jobs/")
     tasks = suite_tasks(Path(args.suite))
+    colour = not args.no_color and sys.stdout.isatty()
     while True:
-        text = render(stamp, args.total, tasks, args.trials)
+        text = render(stamp, args.total, tasks, args.trials, colour)
         if args.once:
             print(text)
             return
