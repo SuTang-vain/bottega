@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { basename, dirname, relative } from "node:path";
 import { takeWithin } from "../render.ts";
 import { type WindowState } from "../workspace.ts";
-import { appState, type AppDef } from "./index.ts";
+import { appState, stateString, type AppDef } from "./index.ts";
 
 /** Lines of context shown around the region an operation touched. */
 const AROUND = 6;
@@ -138,7 +138,13 @@ function refresh(win: WindowState): void {
 	state.spans = normalise(state.spans, state.lines.length);
 	// Set once, from the file this window was opened for, and never followed
 	// anywhere: a window is one file for its whole life.
-	win.title = state.path ? basename(state.path) : "(empty)";
+	//
+	// The path relative to the working directory, not the basename. Two windows
+	// showing `src/utils.py` and `tests/utils.py` had the same title, and `close`
+	// resolves a name against titles — so closing one by its path closed whichever
+	// happened to be first. A title has to name one window.
+	const home = stateString(win, "home");
+	win.title = state.path ? (home ? relativeTo(home, state.path) : basename(state.path)) : "(empty)";
 	// The flat buffer is what `scroll_window` and the off-screen listing read.
 	win.lines = state.spans.flatMap((span, i) => {
 		const before = state.spans[i - 1];
@@ -294,14 +300,18 @@ export const editor: AppDef = {
 	summary: "one window per file you have read or changed; the OS opens them, you never do",
 	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
 
-	open(arg, win) {
+	open(arg, win, ctx) {
+		// Where paths are shown from, so a title can be `src/utils.py` rather than
+		// an absolute path nobody typed or a basename that names two windows.
+		win.state.home = ctx.workdir;
 		win.state.file = { path: "", lines: [], spans: [] };
-		win.title = arg ? basename(arg) : "(empty)";
+		win.title = arg ? relativeTo(ctx.workdir, arg) : "(empty)";
 	},
 
 	collapsed(win) {
 		const state = file(win);
-		const name = state.path ? basename(state.path) : "a file";
+		const home = stateString(win, "home");
+		const name = state.path ? (home ? relativeTo(home, state.path) : basename(state.path)) : "a file";
 		return `${name}, ${state.lines.length} line(s) — no room to show it; \`read ${name}\` to bring it back`;
 	},
 

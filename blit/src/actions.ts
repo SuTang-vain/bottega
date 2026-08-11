@@ -70,12 +70,15 @@ export function wmTools(apps: string[] = []): Tool[] {
 				"`close terminal` puts down forty commands at once. Nothing is destroyed: the file is still on " +
 				"disk and reads back. Docked windows cannot be closed, and are simply kept.",
 			parameters: Type.Object({
-				target: Type.String({
-					description:
-						"What to close: a window id ('w4'), what a window is showing ('solver.py'), an app name " +
-						"for all of its windows ('terminal'), or several of those separated by spaces. A name is " +
-						"tried whole before it is split, so a file called 'my notes.py' closes as itself.",
-				}),
+				target: Type.Union(
+					[Type.String(), Type.Array(Type.String())],
+					{
+						description:
+							"What to close: a window id ('w4'), what a window is showing ('src/solver.py'), or an " +
+							"app name standing for all of its windows ('terminal'). Pass a list to close several " +
+							"at once — ['w7', 'src/solver.py'].",
+					},
+				),
 				...(canKeep
 					? {
 							note: Type.Optional(
@@ -262,17 +265,25 @@ async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<Windo
 /**
  * The windows one name stands for, most specific reading first.
  *
- * A window id, then what a window is showing, then an app — so `close w4` can
- * never be ambiguous, and a file that happens to be called `terminal` still wins
- * over the app of that name. Empty when the name matches nothing, which is what
- * lets the caller decide between "try the whole string" and "try its pieces".
+ * A window id, then what a window is showing, then that name's last segment,
+ * then an app. So `close w4` can never be ambiguous, `close src/utils.py` closes
+ * the one it names, `close utils.py` still works when only one is open, and a
+ * file that happens to be called `terminal` still wins over the app.
+ *
+ * `kind` is reported because the caller has to treat one of these differently: a
+ * bare `utils.py` matching both `src/utils.py` and `tests/utils.py` is not a
+ * request to close both, it is a question the agent has to answer.
  */
-function resolve(ws: Workspace, target: string): WindowState[] {
-	const byName =
-		ws.windows.find((w) => w.id === target) ??
-		ws.windows.find((w) => w.title === target || w.title === basename(target));
-	if (byName) return [byName];
-	return ws.windows.filter((w) => w.app === target);
+function resolve(ws: Workspace, target: string): { kind: "id" | "title" | "leaf" | "app" | "none"; wins: WindowState[] } {
+	const byId = ws.windows.find((w) => w.id === target);
+	if (byId) return { kind: "id", wins: [byId] };
+	const byTitle = ws.windows.find((w) => w.title === target);
+	if (byTitle) return { kind: "title", wins: [byTitle] };
+	const leaf = basename(target);
+	const byLeaf = ws.windows.filter((w) => w.title && basename(w.title) === leaf);
+	if (byLeaf.length) return { kind: "leaf", wins: byLeaf };
+	const byApp = ws.windows.filter((w) => w.app === target);
+	return byApp.length ? { kind: "app", wins: byApp } : { kind: "none", wins: [] };
 }
 
 async function keepNote(ws: Workspace, ctx: AppCtx, text: string, source: string): Promise<string> {
@@ -350,8 +361,17 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				// windows — ⌘⌥W. Splitting the composites multiplied the window count by
 				// ten, and a verb that can only close one of them at a time turns "I am
 				// finished with this phase" into forty calls.
-				const raw = (stringArg(args, "target") ?? stringArg(args, "window") ?? "").trim();
-				if (!raw) throw new Error("close needs a target: a window id, a file open in the editor, or an app name");
+				// A list, or one name. Never a name that gets split: a filename may
+				// contain a space and a path may contain anything, so the tool takes
+				// the several-things case as several strings rather than guessing
+				// where one name ends. Splitting is a parser, and a parser here is a
+				// way to close the wrong file.
+				const given = args.target ?? args.window;
+				const named = (Array.isArray(given) ? given : [given])
+					.map((name) => String(name ?? "").trim())
+					.filter(Boolean);
+				if (!named.length) throw new Error("close needs a target: a window id, what a window is showing, or an app name");
+				const raw = named.join(", ");
 
 				// The note is taken *before* anything closes, and only if it lands: an
 				// agent that meant to keep something should not discover afterwards
@@ -360,18 +380,19 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				const keep = stringArg(args, "note")?.trim();
 				const kept = keep ? await keepNote(ws, ctx, keep, raw) : "";
 
-				// The whole string first, then its pieces. A file called `my notes.py`
-				// is one name containing a space, and splitting before trying it would
-				// make a working `close` stop working the day someone names a file
-				// that way. Same shape as id-before-title: try the most specific
-				// reading, fall back to the looser one.
-				const named = resolve(ws, raw).length ? [raw] : raw.split(/[\s,]+/).filter(Boolean);
 				const wanted: WindowState[] = [];
 				const unknown: string[] = [];
 				for (const target of named) {
-					const found = resolve(ws, target);
-					if (!found.length) unknown.push(target);
-					for (const win of found) if (!wanted.includes(win)) wanted.push(win);
+					const { kind, wins } = resolve(ws, target);
+					if (kind === "none") {
+						unknown.push(target);
+						continue;
+					}
+					if (kind === "leaf" && wins.length > 1) {
+						const which = wins.map((w) => `${w.id} ${w.title}`).join(", ");
+						throw new Error(`'${target}' could be any of ${which} — name which one${kept}`);
+					}
+					for (const win of wins) if (!wanted.includes(win)) wanted.push(win);
 				}
 
 				// Anything inside a window that is not a window — nothing implements this

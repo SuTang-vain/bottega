@@ -659,7 +659,7 @@ describe("window controls", () => {
 		await act(ws, ctx, "sh", { command: "echo hello" });
 		const term = terminalFor(ws);
 
-		const note = await act(ws, ctx, "close", { target: `data.py ${term} nowhere.py` });
+		const note = await act(ws, ctx, "close", { target: ["data.py", term, "nowhere.py"] });
 		assert.match(note, /closed 2 window\(s\)/);
 		assert.match(note, /nothing called 'nowhere\.py'/, "the name that missed was not reported");
 		const screen = renderWorkspace(ws);
@@ -675,8 +675,8 @@ describe("window controls", () => {
 		await act(ws, ctx, "read", { path: "my notes.py" });
 		await act(ws, ctx, "read", { path: "data.py" });
 
-		// Splitting on whitespace before trying the whole string would make a working
-		// `close` stop working the day someone names a file this way.
+		// Several things are several strings, so a name is never split — a filename
+		// may contain a space and a path may contain anything.
 		const note = await act(ws, ctx, "close", { target: "my notes.py" });
 		assert.match(note, /closed w\d+ editor/);
 		assert.doesNotMatch(note, /nothing called/);
@@ -685,11 +685,52 @@ describe("window controls", () => {
 		assert.match(block(screen, editorFor(ws, "data.py")), /def line_total/, "the other file went with it");
 	});
 
+	test("two files with the same name are two windows, and close says so", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		for (const dir of ["src", "tests"]) {
+			mkdirSync(join(workdir, dir), { recursive: true });
+			writeFileSync(join(workdir, dir, "utils.py"), `MARKER = "${dir}"\n`);
+		}
+		await act(ws, ctx, "read", { path: "src/utils.py" });
+		await act(ws, ctx, "read", { path: "tests/utils.py" });
+		// The window is titled by its path, so the two are told apart on screen.
+		const screen = renderWorkspace(ws);
+		assert.match(screen, /src\/utils\.py/);
+		assert.match(screen, /tests\/utils\.py/);
+
+		// Named exactly, it closes exactly. This used to close whichever window came
+		// first, because both were titled `utils.py`.
+		await act(ws, ctx, "close", { target: "src/utils.py" });
+		const after = renderWorkspace(ws);
+		assert.doesNotMatch(after, /MARKER = "src"/);
+		assert.match(after, /MARKER = "tests"/, "closing one path closed the other file");
+	});
+
+	test("an ambiguous name is a question, not a guess", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		for (const dir of ["src", "tests"]) {
+			mkdirSync(join(workdir, dir), { recursive: true });
+			writeFileSync(join(workdir, dir, "utils.py"), `MARKER = "${dir}"\n`);
+		}
+		await act(ws, ctx, "read", { path: "src/utils.py" });
+		await act(ws, ctx, "read", { path: "tests/utils.py" });
+
+		// A bare `utils.py` names both. Closing one of them by coin-toss is worse
+		// than saying so: the agent cannot see which one it lost.
+		const note = await act(ws, ctx, "close", { target: "utils.py" });
+		assert.match(note, /could be any of/);
+		assert.match(note, /src\/utils\.py/);
+		assert.match(note, /tests\/utils\.py/);
+		const after = renderWorkspace(ws);
+		assert.match(after, /MARKER = "src"/, "an ambiguous close still closed something");
+		assert.match(after, /MARKER = "tests"/, "an ambiguous close still closed something");
+	});
+
 	test("a docked window in a batch is kept, and does not cost the batch", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py" });
 		const jrn = windowOf(ws, "journal");
-		const note = await act(ws, ctx, "close", { target: `data.py ${jrn}` });
+		const note = await act(ws, ctx, "close", { target: ["data.py", jrn] });
 		assert.match(note, /closed w\d+ editor/);
 		assert.match(note, /docked and kept/);
 		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`));
