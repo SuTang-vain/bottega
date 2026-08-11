@@ -119,10 +119,19 @@ function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice):
 	// Apps whose status *is* their title shouldn't say it twice.
 	if (status && status !== win.title) bits.push(status);
 	if (range) bits.push(range.total ? `ln ${range.from}-${range.to}/${range.total}` : "empty");
-	bits.push(`~${cost}/${win.budget} tok`);
+	// No token readout, and no focus marker.
+	//
+	// Both existed to inform controls the agent has never once reached for: across
+	// 69 benchmark runs and 2019 tool calls, `resize`, `screen_budget`,
+	// `scroll_window` and `focus` were called zero times each. What they did do was
+	// change. A window's budget is reallocated every render, so any window whose
+	// demand moved rewrote every other window's title bar — and a title sits *in
+	// front of* its own content, so a bar that twitches throws away the whole
+	// window behind it. In the terminal, which is 55% of a typical screen and
+	// appends on nearly every step, that one line was costing the entire
+	// scrollback below it.
 	if (win.dock) bits.push("docked");
 	else if (win.pinned) bits.push("pinned");
-	if (ws.data.focus === win.id) bits.push("FOCUS");
 	return `─── ${bits.join(" · ")} ───`;
 }
 

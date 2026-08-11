@@ -478,13 +478,21 @@ describe("window controls", () => {
 
 		const pinned = await act(ws, ctx, "resize", { window: editor, tokens: 300 });
 		assert.match(pinned, /pinned/);
+		// Asserted on the content, not on a number in the title bar. The bar used to
+		// print `~cost/budget`, and that readout was removed: it informed `resize`
+		// and `screen_budget`, which 69 benchmark runs never called once between
+		// them, while changing on every render and so throwing away the cache for
+		// every window behind it.
 		const small = block(renderWorkspace(ws), editor);
-		assert.match(small, /~\d+\/300 tok/);
 		assert.match(small, /\(\+\d+\)/, "a small fixed budget should leave part of the file out of the pane");
+		const shown = (text: string) => text.split("\n").filter((line) => /^\s*\d+│/.test(line)).length;
 
 		const released = await act(ws, ctx, "resize", { window: editor, tokens: "auto" });
 		assert.match(released, /shares the budget again/);
-		assert.doesNotMatch(block(renderWorkspace(ws), editor), /~\d+\/300 tok/, "it should no longer be pinned to 300");
+		assert.ok(
+			shown(block(renderWorkspace(ws), editor)) > shown(small),
+			"releasing the pin should let the pane show more of the file",
+		);
 	});
 
 	test("scroll_window moves the visible range and says what is off it", async () => {

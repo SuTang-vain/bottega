@@ -86,6 +86,12 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 interface Run {
 	/** `c3` — what `close` names when the agent is done with this output. */
 	id: string;
+	/**
+	 * Set once this command's output has been shown as a one-line summary, and
+	 * never cleared. See `body`: unfolding rewrites text the model has already
+	 * been given, which costs every cached token behind it.
+	 */
+	folded?: boolean;
 	command: string;
 	output: string[];
 	code: number;
@@ -160,20 +166,39 @@ export const terminal: AppDef = {
 	},
 
 	status(win) {
-		const n = runs(win).length;
-		// The title already carries the directory; this says how much history the
-		// window is holding, which is the part the agent cannot otherwise see.
-		return n ? `${n} command(s)` : tilde(stateString(win, "cwd"));
+		// Nothing, once anything has run. The count used to live here, and it moved
+		// with every command — in front of a scrollback that had not changed at all,
+		// which cost the whole window its cache. The body already ends in `cN`, so
+		// the number is on screen anyway, in a place that only grows.
+		return runs(win).length ? "" : tilde(stateString(win, "cwd"));
 	},
 
 	/**
-	 * The recent commands in full, the older ones as one line each.
+	 * The recent commands in full, the older ones as one line each — and once a
+	 * command has folded it stays folded, so this window only ever grows at the end.
 	 *
 	 * A byte-tail spends its budget on whatever happened to be last, which after a
 	 * build is a thousand lines of compiler chatter and after a `ls` is nothing.
 	 * Spending it per *command* keeps what the agent is working on whole and still
 	 * says what came before — `$ pytest -q → exit 1, 340 lines` is enough to
 	 * remember having run it, and enough to decide to scroll back for it.
+	 *
+	 * The folding is *sticky*, and that is a cache decision rather than a display
+	 * one. Deciding afresh every turn meant a new command could push an older one
+	 * from full text to a summary, which rewrites a line the model had already been
+	 * shown — and since KV cache reuse is prefix-only on every API we can reach,
+	 * rewriting anything early throws away everything after it. Measured over 1209
+	 * turns, the reusable prefix ended inside this window 74% of the time, and this
+	 * window is 55% of a typical screen. Attention has locality — the same window
+	 * is the hot one on 94% of consecutive steps — so the *screen's* order already
+	 * keeps the quiet windows in front. This applies the same idea one level down:
+	 * inside the hot window, keep everything the model has seen byte-identical and
+	 * add only at the end.
+	 *
+	 * The price is that a command which folded under pressure does not unfold when
+	 * room appears later. That is the right trade at these prices: a cache write
+	 * costs 12.5× a cache read, so re-earning a screen is far more expensive than
+	 * showing one command in less detail.
 	 */
 	body(win) {
 		const list = runs(win);
@@ -193,14 +218,16 @@ export const terminal: AppDef = {
 			const full = [head, ...run.output, ...(tail ? [tail] : [])];
 			const fullCost = full.reduce((sum, line) => sum + lineCost(line), 0);
 			const summary = `${head}  → exit ${run.code}, ${run.output.length} line(s)`;
-			const summaryCost = lineCost(summary);
-			if (spent + fullCost <= budget) {
+			if (!run.folded && spent + fullCost <= budget) {
 				rendered.unshift(full);
 				spent += fullCost;
-			} else if (spent + summaryCost <= budget) {
+			} else {
+				// Folded now, and folded from here on: the model has been shown this
+				// line, and showing it a second way costs the whole screen behind it.
+				run.folded = true;
 				rendered.unshift([summary]);
-				spent += summaryCost;
-			} else break;
+				spent += lineCost(summary);
+			}
 		}
 		return rendered.flatMap((block, i) => (i ? ["", ...block] : block));
 	},
