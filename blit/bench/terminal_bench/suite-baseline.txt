@@ -10,6 +10,13 @@
 #     python3 bench.py --suite suite-baseline.txt --trials 3 \
 #         --agents viewport,claude-code,pi
 #
+# Three trials and three harnesses is what a *baseline* costs. It is not what a
+# check costs: when the question is "did this change break anything", one trial
+# of viewport alone answers it for a third of the money and a fifth of the wall
+# clock, and the other two harnesses have not changed since this was written.
+#
+#     python3 bench.py --suite suite-baseline.txt --trials 1 --agents viewport
+#
 # Two of the 25 tasks run so far are left out, both flagged by the catalog as
 # refused by the model provider. A content filter is not a capability
 # measurement, and a harness that scores zero because the request was declined

@@ -118,9 +118,17 @@ total. Reach for these when a window is too small to show what you need — not 
 a matter of routine.
 
 \`close\` names the thing, not a window it lives in: \`close w4\` by name, or
-\`close solver.py\` by what the window is showing. Closing is about the screen,
-never about what exists — a closed file is still on disk and reads back, and
-\`open\` brings back an app you closed.
+\`close solver.py\` by what the window is showing. It takes **several names at
+once**, and an app's name stands for all of its windows — \`close terminal\` puts
+down forty commands in one call, \`close data.py main.py w9\` puts down three
+particular things. Closing is about the screen, never about what exists — a
+closed file is still on disk and reads back, and \`open\` brings back an app you
+closed.
+
+When you finish a phase of work, closing what it left behind is worth a step:
+\`close(target="terminal", note="the migration runs clean; the failing test was
+the fixture, not the code")\`. One note for the whole batch, written before
+anything closes.
 
 ${keeping}
 

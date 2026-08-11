@@ -634,6 +634,51 @@ describe("window controls", () => {
 		assert.match(block(screen, terminalFor(ws)), /SECOND_RUN/);
 	});
 
+	test("close puts down a whole app's worth of windows, and keeps one note for the lot", async () => {
+		const { ws, ctx } = await fixture();
+		for (const c of ["echo one", "echo two", "echo three"]) await act(ws, ctx, "sh", { command: c });
+		await act(ws, ctx, "read", { path: "data.py" });
+		assert.equal(ws.windows.filter((w) => w.app === "terminal").length, 3);
+
+		// One file, one command, one search each get a window, so a phase of work is
+		// forty windows and closing them one at a time is forty calls.
+		const note = await act(ws, ctx, "close", { target: "terminal", note: "all three echoed, nothing to chase" });
+		assert.match(note, /closed 3 window\(s\)/);
+		assert.equal(ws.windows.filter((w) => w.app === "terminal").length, 0);
+		const screen = renderWorkspace(ws);
+		assert.doesNotMatch(screen, /echo two/, "a window named by its app stayed open");
+		// The editor is untouched, and the note was written once rather than per window.
+		assert.match(block(screen, editorFor(ws)), /def line_total/);
+		assert.equal(screen.split("all three echoed").length - 1, 1);
+	});
+
+	test("close takes several names at once, and one it cannot place does not stop the rest", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		await act(ws, ctx, "read", { path: "main.py" });
+		await act(ws, ctx, "sh", { command: "echo hello" });
+		const term = terminalFor(ws);
+
+		const note = await act(ws, ctx, "close", { target: `data.py ${term} nowhere.py` });
+		assert.match(note, /closed 2 window\(s\)/);
+		assert.match(note, /nothing called 'nowhere\.py'/, "the name that missed was not reported");
+		const screen = renderWorkspace(ws);
+		assert.doesNotMatch(screen, /def line_total/);
+		assert.doesNotMatch(screen, /echo hello/);
+		// The one that was not named is still there: a batch closes what it names.
+		assert.match(block(screen, editorFor(ws, "main.py")), /from data import/);
+	});
+
+	test("a docked window in a batch is kept, and does not cost the batch", async () => {
+		const { ws, ctx } = await fixture();
+		await act(ws, ctx, "read", { path: "data.py" });
+		const jrn = windowOf(ws, "journal");
+		const note = await act(ws, ctx, "close", { target: `data.py ${jrn}` });
+		assert.match(note, /closed w\d+ editor/);
+		assert.match(note, /docked and kept/);
+		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`));
+	});
+
 	test("closing can keep what the file taught, in the same breath", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py" });
@@ -702,7 +747,8 @@ describe("window controls", () => {
 
 		const jrn = windowOf(ws, "journal");
 		const note = await act(ws, ctx, "close", { target: jrn });
-		assert.match(note, /docked and cannot be closed/);
+		assert.match(note, /docked and kept/);
+		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "a docked window was closed");
 		assert.match(renderWorkspace(ws), new RegExp(jrn + " journal"), "the journal must survive being closed");
 	});
 
