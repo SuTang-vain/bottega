@@ -34,17 +34,26 @@ JOBS = HERE / "jobs"
 #
 # The first version mixed registers — ✅ and ❌ as emoji, ▶ · ⚠ as text symbols —
 # and the table drifted, because emoji occupy two terminal columns while `ljust`
-# counts one. The fix is not to measure the mixture: ▶ and ⚠ are ambiguous-width,
-# so their column count is the terminal's opinion and no table can be right for
-# every terminal. The fix is to stop mixing. Every mark below is one ASCII
-# character, exactly one column wide everywhere, and colour carries the meaning
-# that the shape no longer has to.
+# counts one. Measuring the mixture cannot fix it: emoji are unambiguously wide,
+# but ▶ and ⚠ are *ambiguous*-width, so their column count is the terminal's
+# configuration and no table is right everywhere. The fix is to stop mixing, and
+# to keep every mark to a single column so colour can carry what shape no longer
+# has to.
 COLOURS = {
     "pass": "\033[32m", "fail": "\033[31m",
     "pass_slow": "\033[33m", "fail_slow": "\033[35m",
     "running": "\033[36m", "queued": "\033[2m", "ungraded": "\033[1;41m", "unknown": "\033[2m",
 }
+# ASCII has no check mark: ✓ is U+2713, and its East Asian Width is *Ambiguous* —
+# one column in most terminals, two in one configured for CJK, which is the same
+# trap emoji set. So it is the default because it reads better, and `--ascii` is
+# the escape hatch for a terminal that renders it wide.
 GLYPHS = {
+    "pass": "✓", "fail": "✗",
+    "pass_slow": "✓", "fail_slow": "✗",
+    "running": "›", "queued": "·", "ungraded": "!", "unknown": "?",
+}
+ASCII_GLYPHS = {
     "pass": "+", "fail": "x",
     "pass_slow": "+", "fail_slow": "x",
     "running": ">", "queued": ".", "ungraded": "!", "unknown": "?",
@@ -55,8 +64,9 @@ RESET = "\033[0m"
 ANSI = re.compile(r"\033\[[0-9;]*m")
 
 
-def mark(kind: str, colour: bool) -> str:
-    return f"{COLOURS[kind]}{GLYPHS[kind]}{RESET}" if colour else GLYPHS[kind]
+def mark(kind: str, colour: bool, ascii_only: bool = False) -> str:
+    glyph = (ASCII_GLYPHS if ascii_only else GLYPHS)[kind]
+    return f"{COLOURS[kind]}{glyph}{RESET}" if colour else glyph
 
 
 def pad(text: str, columns: int) -> str:
@@ -100,7 +110,7 @@ def suite_tasks(path: Path) -> list[str]:
     ]
 
 
-def matrix(stamp: str, tasks: list[str], trials: int, colour: bool) -> dict[str, dict[str, list[str]]]:
+def matrix(stamp: str, tasks: list[str], trials: int, colour: bool, plain: bool = False) -> dict[str, dict[str, list[str]]]:
     """Per agent, per task, one mark per trial.
 
     Harbor makes a trial's directory when it starts and writes `result.json` when
@@ -118,12 +128,12 @@ def matrix(stamp: str, tasks: list[str], trials: int, colour: bool) -> dict[str,
                 cells[task] = []
             result = trial_dir / "result.json"
             if not result.exists():
-                cells[task].append(mark("running", colour))
+                cells[task].append(mark("running", colour, plain))
                 continue
             try:
                 data = json.loads(result.read_text())
             except (json.JSONDecodeError, OSError):
-                cells[task].append(mark("unknown", colour))
+                cells[task].append(mark("unknown", colour, plain))
                 continue
             # Graded means it is a result, whatever else went wrong. An agent
             # that ran out of time did something — claude-code hit the 45-minute
@@ -133,14 +143,14 @@ def matrix(stamp: str, tasks: list[str], trials: int, colour: bool) -> dict[str,
             rewards = (data.get("verifier_result") or {}).get("rewards") or {}
             error = (data.get("exception_info") or {}).get("exception_type", "")
             if not rewards:
-                cells[task].append(mark("ungraded", colour))
+                cells[task].append(mark("ungraded", colour, plain))
                 continue
             passed = all(float(v) >= 1.0 for v in rewards.values())
             slow = "_slow" if "Timeout" in error else ""
-            cells[task].append(mark(("pass" if passed else "fail") + slow, colour))
+            cells[task].append(mark(("pass" if passed else "fail") + slow, colour, plain))
     for cells in grid.values():
         for task, marks in cells.items():
-            cells[task] = marks + [mark("queued", colour)] * max(0, trials - len(marks))
+            cells[task] = marks + [mark("queued", colour, plain)] * max(0, trials - len(marks))
     return grid
 
 
@@ -177,7 +187,7 @@ def snapshot(stamp: str) -> dict:
     return {"agents": agents, "since": min(started) if started else None, "latest": latest[:6]}
 
 
-def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int, colour: bool = True) -> str:
+def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int, colour: bool = True, plain: bool = False) -> str:
     state = snapshot(stamp)
     agents = state["agents"]
     now = datetime.now(timezone.utc)
@@ -187,12 +197,12 @@ def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int, colo
     lines = [f"── {stamp}  ·  elapsed {int(elapsed) // 60}m{int(elapsed) % 60:02d}s  ·  {done} trials done"]
 
     if tasks:
-        grid = matrix(stamp, tasks, trials, colour)
+        grid = matrix(stamp, tasks, trials, colour, plain)
         order = sorted(grid)
         lines.append("")
         column = max(14, trials * 2 + 2)
         lines.append("  " + pad("task", 26) + "".join(pad(a, column) for a in order))
-        blank = [mark("queued", colour)] * trials
+        blank = [mark("queued", colour, plain)] * trials
         for task in tasks:
             row = "".join(pad(" ".join(grid[a].get(task, blank)), column) for a in order)
             lines.append("  " + pad(task, 26) + row)
@@ -202,7 +212,7 @@ def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int, colo
         legend = [("pass", "pass"), ("fail", "fail"), ("running", "running"),
                   ("queued", "queued"), ("ungraded", "never graded")]
         lines.append(
-            "  " + "   ".join(f"{mark(k, colour)} {label}" for k, label in legend)
+            "  " + "   ".join(f"{mark(k, colour, plain)} {label}" for k, label in legend)
             + ("   " + COLOURS["pass_slow"] + "amber" + RESET + " = hit the time cap" if colour else "")
         )
         lines.append("")
@@ -244,6 +254,9 @@ def main() -> None:
                     help="the task list, so queued tasks can be shown as queued")
     ap.add_argument("--trials", type=int, default=3, help="attempts per task")
     ap.add_argument("--no-color", action="store_true", help="plain glyphs, for a pipe or a log")
+    ap.add_argument("--ascii", action="store_true",
+                    help="+ and x instead of the check marks, for a terminal that "
+                         "renders ambiguous-width characters as two columns")
     args = ap.parse_args()
 
     stamp = args.stamp or latest_stamp()
@@ -252,7 +265,7 @@ def main() -> None:
     tasks = suite_tasks(Path(args.suite))
     colour = not args.no_color and sys.stdout.isatty()
     while True:
-        text = render(stamp, args.total, tasks, args.trials, colour)
+        text = render(stamp, args.total, tasks, args.trials, colour, args.ascii)
         if args.once:
             print(text)
             return
