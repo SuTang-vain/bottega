@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { commonPrefix } from "./loop.ts";
+import { cacheMark, commonPrefix } from "./loop.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { Workspace, WorkspaceConfig } from "./workspace.ts";
@@ -79,6 +79,33 @@ async function shares(ws: Workspace, ctx: AppCtx, turns: (() => Promise<void>)[]
 
 after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+describe("the cache breakpoint holds still", () => {
+	const BIG = 100_000;
+
+	test("it stays where it was, which is the only way a prefix gets asked for twice", () => {
+		// The screen still agrees with the old mark, so keep it: an entry written
+		// at 6000 is only ever hit by another request that also stops at 6000.
+		assert.equal(cacheMark(6000, 6200, BIG), 6000);
+		assert.equal(cacheMark(6000, 20000, BIG), 20000, "half again as much is worth one miss");
+		assert.equal(cacheMark(6000, 8000, BIG), 6000, "a small gain is not worth abandoning the entry");
+	});
+
+	test("it drops when the screen no longer agrees with it", () => {
+		// Below the old mark the bytes have changed, so an entry there cannot match
+		// and holding the position would mark something that is simply wrong.
+		assert.equal(cacheMark(20000, 9000, BIG), 9000);
+		assert.equal(cacheMark(20000, 100, BIG), 0, "and gives up entirely when too little is left");
+	});
+
+	test("it refuses a block too small for the provider to keep", () => {
+		// Anthropic stores nothing under 1024 tokens, so a mark below that spends
+		// one of four breakpoints on an entry that will never exist.
+		assert.equal(cacheMark(0, 4000, BIG), 0);
+		assert.ok(cacheMark(0, 9000, BIG) > 0);
+		assert.equal(cacheMark(0, 9000, 9000), 0, "and never marks the whole prompt");
+	});
 });
 
 describe("what the model has already been shown stays byte-identical", () => {

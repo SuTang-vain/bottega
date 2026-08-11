@@ -74,6 +74,29 @@ const MIN_CACHE_BLOCK = 4800;
  */
 const CACHE_GROWTH = 1.5;
 
+/**
+ * Where this turn's cache breakpoint goes, given where the last one went.
+ *
+ * `shared` is the byte prefix this screen has in common with the previous one —
+ * the most that could possibly be reused. Marking there directly is the obvious
+ * move and it earns nothing: measured over 1134 turns it moved on 97% of steps,
+ * so every turn wrote an entry at an offset the next turn never asked about.
+ *
+ * Staying put is what makes a hit: the same prefix requested twice. So the mark
+ * holds while the screen still agrees with it, falls only when the prefix shrinks
+ * beneath it, and rises only when there is half again as much to be had — one
+ * miss, repaid by the turns that follow. Returns 0 for "do not split".
+ */
+export function cacheMark(previous: number, shared: number, promptLength: number): number {
+	let mark = 0;
+	if (previous && previous <= shared) {
+		mark = shared >= previous * CACHE_GROWTH ? shared : previous;
+	} else if (shared >= MIN_CACHE_BLOCK) {
+		mark = shared;
+	}
+	return mark >= MIN_CACHE_BLOCK && mark < promptLength ? mark : 0;
+}
+
 /** Length of the longest common prefix of two strings. */
 export function commonPrefix(a: string, b: string): number {
 	const limit = Math.min(a.length, b.length);
@@ -188,15 +211,7 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	// agrees with it, which is exactly the condition for a hit; it drops only when
 	// the prefix shrinks beneath it, and it climbs only when there is half again
 	// as much to be had — one miss, paid back by the turns that follow.
-	const previousMark = ws.data.cacheMark ?? 0;
-	let mark = 0;
-	if (previousMark && previousMark <= shared) {
-		mark = previousMark;
-		if (shared >= previousMark * CACHE_GROWTH) mark = shared;
-	} else if (shared >= MIN_CACHE_BLOCK) {
-		mark = shared;
-	}
-	if (mark < MIN_CACHE_BLOCK || mark >= prompt.length) mark = 0;
+	const mark = cacheMark(ws.data.cacheMark ?? 0, shared, prompt.length);
 	ws.data.cacheMark = mark;
 	const content = mark
 		? [
