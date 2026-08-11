@@ -90,11 +90,19 @@ def matrix(stamp: str, tasks: list[str], trials: int) -> dict[str, dict[str, lis
             except (json.JSONDecodeError, OSError):
                 cells[task].append("?")
                 continue
-            if (data.get("exception_info") or {}).get("exception_type"):
-                cells[task].append("⚠")  # environment error, not a result
-                continue
+            # Graded means it is a result, whatever else went wrong. An agent
+            # that ran out of time did something — claude-code hit the 45-minute
+            # cap on largest-eigenval after 3.1M tokens and still scored full
+            # marks. Only a trial the verifier never reached is an error, and
+            # that is the case worth interrupting a run for.
             rewards = (data.get("verifier_result") or {}).get("rewards") or {}
-            cells[task].append("✅" if rewards and all(float(v) >= 1.0 for v in rewards.values()) else "❌")
+            error = (data.get("exception_info") or {}).get("exception_type", "")
+            if not rewards:
+                cells[task].append("⚠")
+                continue
+            passed = all(float(v) >= 1.0 for v in rewards.values())
+            timed_out = "Timeout" in error
+            cells[task].append(("⏱" if timed_out else "✅") if passed else ("⌛" if timed_out else "❌"))
     for cells in grid.values():
         for task, marks in cells.items():
             cells[task] = marks + ["·"] * max(0, trials - len(marks))
@@ -117,8 +125,12 @@ def snapshot(stamp: str) -> dict:
         counts = agents.setdefault(agent, Counter())
         counts["done"] += 1
         counts["pass" if passed else "fail"] += 1
-        if error:
+        # Only an ungraded trial is an environment error. A timeout is the agent
+        # running out of time, which is a fact about the agent.
+        if not rewards:
             counts["error"] += 1
+        elif "Timeout" in error:
+            counts["timeout"] += 1
         cost = (trial.get("agent_result") or {}).get("cost_usd") or 0
         counts["cost_milli"] += int(cost * 1000)
         at = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
@@ -147,9 +159,10 @@ def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int) -> s
         for task in tasks:
             row = "".join(" ".join(grid[a].get(task, ["·"] * trials)).ljust(14) for a in order)
             lines.append(f"  {task:<26}{row}")
-        lines.append("  ✅ pass   ❌ fail   ▶ running   · queued   ⚠ environment error")
+        lines.append("  ✅ pass   ❌ fail   ⏱ passed but timed out   ⌛ failed on time   "
+                 "▶ running   · queued   ⚠ never graded")
         lines.append("")
-    lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'env err':>9}{'cost':>9}")
+    lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'timeout':>9}{'env err':>9}{'cost':>9}")
     for agent, counts in sorted(agents.items()):
         target = f"/{total_per_agent}" if total_per_agent else ""
         # Environment errors are called out separately: they are not results, and
@@ -157,7 +170,8 @@ def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int) -> s
         flag = "  ← env errors" if counts["error"] else ""
         lines.append(
             f"  {agent:<14}{str(counts['done']) + target:>10}{counts['pass']:>7}"
-            f"{counts['fail']:>7}{counts['error']:>9}{'$' + format(counts['cost_milli'] / 1000, '.2f'):>9}{flag}"
+            f"{counts['fail']:>7}{counts['timeout']:>9}{counts['error']:>9}"
+            f"{'$' + format(counts['cost_milli'] / 1000, '.2f'):>9}{flag}"
         )
     if done and elapsed:
         rate = done / elapsed
