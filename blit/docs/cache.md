@@ -232,11 +232,64 @@ wasted rather than harmful, but those steps get nothing. The threshold belongs i
 tokens, above the minimum with a margin, and it is not changed here only because
 the verification suite is still running against this build.
 
+### The window was the wrong unit
+
+Everything above treats a window as the thing that changes. Two of them were not
+windows at all. The editor held several files and split its own budget between
+them; the terminal held every command and folded its own old ones to a line.
+Both were window managers inside a window, and both were invisible to the one
+outside — which is what made the numbers above as good as they could get and no
+better. A 55%-of-screen terminal marked dirty by one appended command is false
+sharing, in exactly the cache-line sense: the unit of invalidation is far larger
+than the unit of change.
+
+An earlier simulation of "make every pane a window" measured **1.24×** and the
+idea was dropped. That test was too narrow. It cut the recorded screens into
+pieces and left each piece where it sat, which is only half the proposal — the
+half with no value in it. The pieces are worth cutting because the window manager
+can then *order* them, and ordering is worth doing because there is then
+something small to put last:
+
+| paint order | median prefix | vs today |
+|---|---|---|
+| as-is | 13.4% | — |
+| split only, pieces left in place | 16.6% | 1.24× |
+| reorder only, nothing split | 15.8% | 1.18× |
+| **split and reordered least-recently-changed first** | **54.8%** | **4.09×** |
+
+Measured the same way as everything else here: 1209 recorded turns, re-emitted
+under each policy. Neither half is worth anything without the other, which is the
+same shape as the three render/breakpoint changes above, and the second time an
+isolated test of one factor in this system has read as "no effect".
+
+So there are no panes. One file, one window; one command, one window; one search,
+one window. What each app used to do for itself, the window manager now does for
+all of them:
+
+- **standing down** — a window too poor to render usefully collapses to one line
+  that says what is behind it and how to get it back, instead of every window
+  shrinking together until none of them is legible. This is `min-content` and
+  `visibility: collapse`, which flexbox has and this layout did not.
+- **staying down** — and it stays collapsed until the agent goes back to it.
+  Deciding afresh each render meant a window sprang open when a neighbour closed,
+  rewriting text the model had already been shown in a window it never touched.
+  The way back is `focus`, not damage: a collapsed window renders one line, so
+  its hash stops changing, and anything keyed on damage would leave it collapsed
+  forever while its own line promised otherwise.
+- **retiring** — the fortieth-oldest command window is dropped rather than kept
+  as a summary. Only ever from the front, where the prefix pays once.
+
+The title bars are the price and they are also part of the payment. `w7 terminal
+· $ pytest -q · exit 1` is written when the command finishes and never rewritten;
+the old single terminal put a *count* of commands in its bar, which moved on
+every command, in front of a scrollback that had not changed at all. The window
+name is assigned when the window opens and never reused, so closing `w7` does not
+renumber `w8` — a screen that renumbers its windows invalidates itself from the
+first one that moved.
+
 ## What is left
 
-The editor's *fair share* between panes still rewrites panes when a file is
-opened under real budget pressure; folding covers the extreme case but not the
-middle. And the biggest structural item is unchanged: the agent's whole context
-is replaced each turn rather than appended to, which is what lets claude-code
-reach 97% with no cleverness at all. Whether a window manager can be append-only
+The biggest structural item is unchanged: the agent's whole context is replaced
+each turn rather than appended to, which is what lets claude-code reach 97% with
+no cleverness at all. Whether a window manager can be append-only
 without giving up the thing that makes it a window manager is the open question.
