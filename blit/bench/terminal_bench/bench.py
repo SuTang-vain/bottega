@@ -242,6 +242,47 @@ def survey_tasks() -> list[TaskInfo]:
     return out
 
 
+def network_capacity() -> tuple[int, int]:
+    """Networks currently defined, and how many the daemon's address pools allow.
+
+    Every trial builds its own compose network, so this is a hard concurrency
+    limit nobody thinks about until it bites — and it bites in disguise. When the
+    pools are full the failure is `all predefined address pools have been fully
+    subnetted` at compose-up, which Harbor records as a RuntimeError per trial and
+    charges nothing for, so a whole agent's run can finish in seconds with a
+    perfect zero and look like a broken harness rather than a full daemon.
+
+    Leftovers are the usual cause: a killed run's networks outlive its containers.
+    """
+    try:
+        pools = subprocess.run(
+            ["docker", "info", "--format", "{{json .DefaultAddressPools}}"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout.strip()
+        # Only IPv4 pools carry compose networks here; each /24 pool is one.
+        allowed = sum(1 for pool in json.loads(pools or "[]") if ":" not in pool.get("Base", ""))
+        existing = subprocess.run(
+            ["docker", "network", "ls", "--format", "{{.Name}}"],
+            capture_output=True, text=True, check=True, timeout=30,
+        ).stdout.split()
+        # bridge/host/none are built in and take nothing from the pools.
+        used = [n for n in existing if n not in ("bridge", "host", "none")]
+        return len(used), allowed
+    except Exception:
+        return 0, 0
+
+
+def prune_networks() -> int:
+    """Drop networks nothing is attached to. Returns how many went."""
+    try:
+        out = subprocess.run(
+            ["docker", "network", "prune", "-f"], capture_output=True, text=True, timeout=120
+        ).stdout
+        return sum(1 for line in out.splitlines() if line.strip() and "Deleted" not in line)
+    except Exception:
+        return 0
+
+
 def docker_capacity() -> tuple[int, int]:
     """The memory (MB) and CPUs available *to containers*.
 
@@ -675,6 +716,26 @@ def main() -> None:
         f"{max(t.memory_mb for t in selected)}M / {max(t.cpus for t in selected)} cpu → "
         f"{ceiling} containers fit; {concurrency}/agent x {n_parallel} parallel"
     )
+
+    # Address pools are the other capacity, and the one that fails silently: a
+    # trial that cannot get a network dies before the agent starts, costs nothing,
+    # and is recorded as a plain error — so an agent can post a flawless zero in
+    # seconds and look incapable. Sweep the leftovers and refuse to start a run
+    # that cannot fit.
+    wanted = concurrency * n_parallel
+    used, allowed = network_capacity()
+    if allowed:
+        if used + wanted > allowed:
+            freed = prune_networks()
+            used, allowed = network_capacity()
+            if freed:
+                print(f"  pruned {freed} unused docker network(s)")
+        print(f"  docker address pools: {used}/{allowed} networks used, {wanted} wanted")
+        if used + wanted > allowed:
+            sys.exit(
+                f"not enough docker networks: {used} in use, {allowed} available, this run wants "
+                f"{wanted}.\nStop whatever still holds them (`docker ps`), or lower --concurrency."
+            )
 
     if args.dry_run:
         print("\ndry run — nothing launched. Would run:")
