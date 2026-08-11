@@ -224,13 +224,14 @@ bill on long runs.
 
 ### A threshold that was wrong
 
-The split only happens when the shared prefix exceeds `MIN_CACHE_BLOCK`, set to
+The split only happened when the shared prefix exceeded `MIN_CACHE_BLOCK`, set to
 4000 *characters* — about 1000 tokens. Anthropic will not cache a block below
 **1024 tokens**, so measured over 140 steps of the verification run, **39% of the
-breakpoints were placed on blocks too small to be cached at all**. They are
-wasted rather than harmful, but those steps get nothing. The threshold belongs in
-tokens, above the minimum with a margin, and it is not changed here only because
-the verification suite is still running against this build.
+breakpoints were placed on blocks too small to be cached at all**. They were
+wasted rather than harmful, but those steps got nothing. It is 4800 characters
+now: the minimum plus a margin, because the character-to-token ratio is an
+estimate and a breakpoint that just misses is worth exactly as much as one that
+misses by a mile.
 
 ### The window was the wrong unit
 
