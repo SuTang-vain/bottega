@@ -59,10 +59,20 @@ export interface StepReport {
 }
 
 /**
- * Below this, a cache breakpoint is not worth its own block. Anthropic will not
- * cache a very short prefix, and splitting the screen has a cost of its own.
+ * Anthropic will not cache a block below 1024 tokens, so a breakpoint under that
+ * caches nothing and spends one of the four. In characters, with a margin —
+ * measured on a full suite, 39% of the breakpoints placed by the previous
+ * threshold (4000 characters, about 1000 tokens) were too small to be cached.
  */
-const MIN_CACHE_BLOCK = 4000;
+const MIN_CACHE_BLOCK = 4800;
+
+/**
+ * How much larger the shared prefix must be before the breakpoint is allowed to
+ * move up. Moving costs a miss — the entry at the old offset is abandoned and a
+ * new one written — so it is only worth it for a real jump, and then it is paid
+ * back over the turns that hit the bigger block.
+ */
+const CACHE_GROWTH = 1.5;
 
 /** Length of the longest common prefix of two strings. */
 export function commonPrefix(a: string, b: string): number {
@@ -166,18 +176,34 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	// worth nothing until now: reuse is checked at breakpoints, not wherever the
 	// bytes happen to agree. Requires `scripts/patch-pi-ai.mjs`; without it the
 	// flag is ignored and this is exactly the single block it used to be.
-	// The split is the byte prefix this screen shares with the last one, which is
-	// the most that could ever be reused — a window-level boundary would stop at
-	// the first *changed window*, and the terminal changes on nearly every step
-	// while 90% of its bytes do not. Measured on the same session, window
-	// granularity captured 32% of the screen and byte granularity 64%.
-	const content =
-		shared > MIN_CACHE_BLOCK && shared < prompt.length
-			? [
-					{ type: "text" as const, text: prompt.slice(0, shared), cacheControl: true },
-					{ type: "text" as const, text: prompt.slice(shared) },
-				]
-			: prompt;
+	// Where to put the fourth cache breakpoint.
+	//
+	// `shared` — the byte prefix this screen has in common with the last one — is
+	// the most that *could* be reused. Marking there directly was the obvious
+	// thing and it earned nothing: measured over 1134 turns, that offset moved on
+	// 97% of steps, so every turn wrote an entry at a boundary the next turn never
+	// asked about. A cache is only hit when the same prefix is requested twice.
+	//
+	// So the mark is sticky. It stays where it was for as long as the screen still
+	// agrees with it, which is exactly the condition for a hit; it drops only when
+	// the prefix shrinks beneath it, and it climbs only when there is half again
+	// as much to be had — one miss, paid back by the turns that follow.
+	const previousMark = ws.data.cacheMark ?? 0;
+	let mark = 0;
+	if (previousMark && previousMark <= shared) {
+		mark = previousMark;
+		if (shared >= previousMark * CACHE_GROWTH) mark = shared;
+	} else if (shared >= MIN_CACHE_BLOCK) {
+		mark = shared;
+	}
+	if (mark < MIN_CACHE_BLOCK || mark >= prompt.length) mark = 0;
+	ws.data.cacheMark = mark;
+	const content = mark
+		? [
+				{ type: "text" as const, text: prompt.slice(0, mark), cacheControl: true },
+				{ type: "text" as const, text: prompt.slice(mark) },
+			]
+		: prompt;
 	const context: Context = {
 		systemPrompt: systemPrompt(config.apps, config.instructions ?? undefined),
 		messages: [{ role: "user", content: content as never, timestamp: Date.now() }],

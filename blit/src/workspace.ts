@@ -201,6 +201,13 @@ export interface WorkspaceData {
 	viewport: { left: number; budget: number; slots: number };
 	focus: string | null;
 	step: number;
+	/**
+	 * Where this run's cache breakpoint sits, in characters of the rendered
+	 * screen. Carried between turns on purpose: a breakpoint that moves is a
+	 * breakpoint that never hits, because the entry written at one offset is not
+	 * the entry the next turn asks for. See `loop.ts`.
+	 */
+	cacheMark?: number;
 	nextWindow: number;
 	/** Set when the agent yields with `done`. */
 	finished: boolean;
