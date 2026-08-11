@@ -27,21 +27,38 @@ import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 export const WORKSPACES_DIRNAME = ".viewport";
 
 /**
- * How many tokens of window content a screen shows by default — a *policy*, not
- * a limit.
+ * How much *context* a run is meant to occupy, all in — a policy, not a limit.
  *
- * What the model can physically hold is a separate number, read from its own
- * metadata by `screenBudgetFor`, and it is usually much larger: Claude Opus 5
- * reports a million-token window. Spending all of it is not obviously right.
- * More context costs money and latency, and it dilutes the model's own
- * attention; the premise of this harness is that a *bounded* screen forces
- * choices worth making. Which bound is best is an empirical question — the one
- * this number exists to be swept over, with `--screen`.
+ * Stated as a whole context length rather than as a window budget, because that
+ * is the number anyone actually reasons about ("run this at 256k") and the one
+ * comparable to another agent's ceiling. What is left for windows is this minus
+ * everything else in the request, which `screenFromContext` works out.
  *
- * Within whatever bound is set, the point is to spend up to it when it helps:
- * the allocator hands each window only what it can actually use, so headroom is
- * headroom rather than a bill.
+ * What the model can physically hold is a different number, read from its own
+ * metadata by `screenBudgetFor`; Claude Opus 5 reports a million. Spending all
+ * of it is not obviously right — context costs money and latency and dilutes
+ * attention, and the premise here is that a bounded screen forces choices worth
+ * making. Which bound is best is empirical, and this is the knob to sweep.
  */
+export const DEFAULT_CONTEXT_BUDGET = 256_000;
+
+/**
+ * Room kept for the model's own turn — text and thinking — inside the context
+ * policy. Proportional at small settings, because a fixed 32k reserve out of a
+ * 16k context would leave nothing to look at.
+ */
+const OUTPUT_RESERVE = 32_000;
+
+/**
+ * The window budget a context policy leaves, once the request's fixed parts are
+ * paid: the system prompt, every tool schema, and room for the reply.
+ */
+export function screenFromContext(contextTokens: number, overheadTokens: number): number {
+	const reserve = Math.min(OUTPUT_RESERVE, Math.floor(contextTokens * 0.25));
+	return Math.max(MIN_WINDOW_BUDGET, Math.floor(contextTokens - overheadTokens - reserve));
+}
+
+/** Window content a screen shows when nothing has worked out a real budget. */
 export const DEFAULT_SCREEN_BUDGET = 200_000;
 
 /** How many sequence windows are shown at once by default. */

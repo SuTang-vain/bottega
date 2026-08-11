@@ -31,7 +31,9 @@ import { findRuns, readRun } from "./watch.ts";
 import { renderIndexHtml, renderRunHtml, type IndexRow } from "./watch-html.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import {
+	DEFAULT_CONTEXT_BUDGET,
 	DEFAULT_SCREEN_BUDGET,
+	screenFromContext,
 	push,
 	Workspace,
 	WorkspaceError,
@@ -183,16 +185,16 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	// harness exists to study. A million-token window does not mean a million-token
 	// screen is the best screen: more context is not free in cost, in latency, or
 	// in the model's own attention, and the whole premise here is that a bounded
-	// screen forces useful choices. So `--screen` sets the policy, `--context` sets
-	// it in whole-context terms, and the default is deliberately far below what the
-	// model would allow.
+	// screen forces useful choices.
+	//
+	// `--context` is the only knob, because the context length is the thing anyone
+	// actually means ("run this at 256k") and the only figure comparable to another
+	// agent's ceiling. What is left for windows falls out of it — nobody should
+	// have to work out the system prompt and tool schemas by hand to ask for 64k.
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	const CONTEXT_OVERHEAD = 8000;
-	const policy = str(values, "context")
-		? Math.max(2000, num(values, "context", DEFAULT_SCREEN_BUDGET) - CONTEXT_OVERHEAD)
-		: num(values, "screen", DEFAULT_SCREEN_BUDGET);
+	const policy = screenFromContext(num(values, "context", DEFAULT_CONTEXT_BUDGET), overhead);
 	// The policy is clamped by physics even when set by hand: asking for a screen
 	// the model cannot hold is a run that dies at the first crowded turn.
 	const affordable = screenBudgetFor(config, overhead);
@@ -212,7 +214,6 @@ const COMMANDS: Record<string, Command> = {
 			thinking: { type: "string" },
 			workdir: { type: "string" },
 			apps: { type: "string" },
-			screen: { type: "string" },
 			context: { type: "string" },
 			steps: { type: "string" },
 			verbose: { type: "boolean" },
@@ -237,7 +238,6 @@ const COMMANDS: Record<string, Command> = {
 			thinking: { type: "string" },
 			workdir: { type: "string" },
 			apps: { type: "string" },
-			screen: { type: "string" },
 			context: { type: "string" },
 			retries: { type: "string" },
 			steps: { type: "string" },
@@ -326,7 +326,6 @@ const COMMANDS: Record<string, Command> = {
 			thinking: { type: "string" },
 			workdir: { type: "string" },
 			order: { type: "string" },
-			screen: { type: "string" },
 			context: { type: "string" },
 			retries: { type: "string" },
 			apps: { type: "string" },
@@ -433,14 +432,20 @@ const COMMANDS: Record<string, Command> = {
 
 	set: {
 		summary: "change a workspace's rendering knobs",
-		usage: "viewport set <workspace> [--order stable|spatial] [--screen N]",
-		options: { order: { type: "string" }, screen: { type: "string" } },
+		usage: "viewport set <workspace> [--order stable|spatial] [--context N]",
+		options: { order: { type: "string" }, context: { type: "string" } },
 		run(values, positionals) {
 			const ws = requireWorkspace(positionals);
-			if (values.order) ws.data.config.order = choice<Order>(values, "order", ORDERS, "stable");
-			if (values.screen) ws.data.viewport.budget = Math.max(200, Math.round(num(values, "screen", 3000)));
+			const config = ws.data.config;
+			if (values.order) config.order = choice<Order>(values, "order", ORDERS, "stable");
+			if (values.context) {
+				const overhead =
+					estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
+					estimateTokens(JSON.stringify(toolsFor(config.apps)));
+				ws.data.viewport.budget = screenFromContext(num(values, "context", DEFAULT_CONTEXT_BUDGET), overhead);
+			}
 			ws.save();
-			console.log(`order=${ws.data.config.order} screen=~${ws.data.viewport.budget} tok`);
+			console.log(`order=${config.order} screen=~${ws.data.viewport.budget} tok`);
 		},
 	},
 

@@ -129,19 +129,20 @@ class ViewportAgent(BaseInstalledAgent):
         # way to truncate a task that was going to finish, and `steps_exhausted`
         # reads exactly like an incapable harness. cobol-modernization needed 49.
         steps: int = 1000,
-        screen: int | None = None,
-        context_window: int | None = None,
-        # Which apps the workspace opens with. The only knob an A/B arm needs:
-        # dropping an app removes its tools, its window and the part of the
-        # system prompt that describes it, so an arm without `notes` is not the
-        # same build with a feature ignored — it is a build that never had it.
+        # How much context the run may occupy, all in — the sweepable one. What
+        # is left for windows falls out of it, after the system prompt, the tool
+        # schemas and room for the model's own turn.
+        context: int | None = None,
+        # Which apps the workspace opens with. Dropping an app removes its tools,
+        # its window and the part of the system prompt that describes it, so an
+        # arm without `notes` is not the same build with a feature ignored — it
+        # is a build that never had it.
         apps: str | None = None,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
         self._steps = int(steps)
-        self._screen = int(screen) if screen else None
-        self._context = int(context_window) if context_window else None
+        self._context = int(context) if context else None
         self._apps = str(apps).strip() if apps else None
 
     @override
@@ -211,7 +212,6 @@ class ViewportAgent(BaseInstalledAgent):
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
             f"--steps {self._steps} "
             + (f"--context {self._context} " if self._context else "")
-            + (f"--screen {self._screen} " if self._screen else "")
             + (f"--apps {shlex.quote(self._apps)} " if self._apps else "")
             # `--` before the instruction: task instructions are markdown, and one
             # of them opens with a bullet. Without this the argument parser reads
