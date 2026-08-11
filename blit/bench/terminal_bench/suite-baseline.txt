@@ -1,0 +1,43 @@
+# Every task this project has ever run, as the standing baseline.
+#
+# Not a set chosen to show anything. It is simply everything that has been run
+# at least once, so that the number it produces is comparable to every number
+# that came before it and to every one that comes after — which is what makes a
+# baseline worth the money rather than another one-off.
+#
+# Run as three rounds of pass@1 against all three harnesses:
+#
+#     python3 bench.py --suite suite-baseline.txt --trials 3 \
+#         --agents viewport,claude-code,pi
+#
+# Two of the 25 tasks run so far are left out, both flagged by the catalog as
+# refused by the model provider. A content filter is not a capability
+# measurement, and a harness that scores zero because the request was declined
+# tells us nothing about the harness:
+#
+#     crack-7z-hash
+#     vulnerable-secret
+
+build-cython-ext
+caffe-cifar-10
+chess-best-move
+cobol-modernization
+configure-git-webserver
+constraints-scheduling
+db-wal-recovery
+fix-git
+kv-store-grpc
+large-scale-text-editing
+largest-eigenval
+multi-source-data-merger
+nginx-request-logging
+openssl-selfsigned-cert
+polyglot-c-py
+prove-plus-comm
+pypi-server
+pytorch-model-recovery
+query-optimize
+raman-fitting
+regex-log
+sqlite-with-gcov
+tune-mjcf
