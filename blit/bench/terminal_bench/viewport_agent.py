@@ -73,6 +73,18 @@ def _dist_tarball() -> Path:
     tarball or the new one, never a partial. Rebuilt each call rather than
     cached, so a code edit always ships.
     """
+    # The cache breakpoint that makes a stable screen prefix worth anything lives
+    # in a patched pi-ai, and the patch is applied to node_modules on the host.
+    # Shipping an unpatched build is not an error anywhere — it simply drops the
+    # flag and the run costs what it used to — so check it here, loudly, rather
+    # than discover it as "the cache stopped helping" three hours into a suite.
+    converter = PACKAGE_ROOT / "node_modules" / "@earendil-works" / "pi-ai" / "dist" / "api" / "openai-completions.js"
+    if converter.exists() and "viewport: honour per-block cacheControl" not in converter.read_text():
+        raise RuntimeError(
+            "pi-ai is not patched — run `node scripts/patch-pi-ai.mjs` in viewport/.\n"
+            "Without it the screen ships as one block and the cache breakpoint is lost."
+        )
+
     out = CACHE / "viewport-dist.tar.gz"
     CACHE.mkdir(exist_ok=True)
     tmp = CACHE / f"viewport-dist.{os.getpid()}.tmp.tar.gz"
