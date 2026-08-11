@@ -565,10 +565,17 @@ const COMMANDS: Record<string, Command> = {
 						`${String(row.tokens).padStart(9)}  ${String(row.bufferTokens).padStart(12)}`,
 				);
 			}
+			// The workspace is only half the prompt. The other half — the system
+			// prompt and every tool schema — is paid on every request and belongs on
+			// the same statement, or it grows without anyone noticing.
 			const sys = estimateTokens(systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined));
+			const tools = toolsFor(ws.data.config.apps);
+			const schemas = estimateTokens(JSON.stringify(tools));
 			console.log(
-				`\nprompt this turn: ~${report.rendered} tok workspace + ~${sys} tok system = ~${report.rendered + sys}`,
+				`\nprompt this turn: ~${report.rendered} tok workspace + ~${sys} tok system + ` +
+					`~${schemas} tok schemas (${tools.length} tools) = ~${report.rendered + sys + schemas}`,
 			);
+			console.log(`fixed overhead, paid every request: ~${sys + schemas} tok`);
 			// A lower bound on the message-list equivalent: it would also carry every
 			// tool call, every result and every assistant turn, not just the buffers.
 			console.log(`all buffers in full (lower bound for a message list): ~${report.ifUnbounded} tok`);
