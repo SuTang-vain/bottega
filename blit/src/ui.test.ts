@@ -669,6 +669,22 @@ describe("window controls", () => {
 		assert.match(block(screen, editorFor(ws, "main.py")), /from data import/);
 	});
 
+	test("a name with a space in it is one name, not two", async () => {
+		const { ws, ctx, workdir } = await fixture();
+		writeFileSync(join(workdir, "my notes.py"), "SPACED = 1\n");
+		await act(ws, ctx, "read", { path: "my notes.py" });
+		await act(ws, ctx, "read", { path: "data.py" });
+
+		// Splitting on whitespace before trying the whole string would make a working
+		// `close` stop working the day someone names a file this way.
+		const note = await act(ws, ctx, "close", { target: "my notes.py" });
+		assert.match(note, /closed w\d+ editor/);
+		assert.doesNotMatch(note, /nothing called/);
+		const screen = renderWorkspace(ws);
+		assert.doesNotMatch(screen, /SPACED/);
+		assert.match(block(screen, editorFor(ws, "data.py")), /def line_total/, "the other file went with it");
+	});
+
 	test("a docked window in a batch is kept, and does not cost the batch", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py" });

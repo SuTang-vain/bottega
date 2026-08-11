@@ -73,7 +73,8 @@ export function wmTools(apps: string[] = []): Tool[] {
 				target: Type.String({
 					description:
 						"What to close: a window id ('w4'), what a window is showing ('solver.py'), an app name " +
-						"for all of its windows ('terminal'), or several of those separated by spaces.",
+						"for all of its windows ('terminal'), or several of those separated by spaces. A name is " +
+						"tried whole before it is split, so a file called 'my notes.py' closes as itself.",
 				}),
 				...(canKeep
 					? {
@@ -258,6 +259,22 @@ async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<Windo
  * before it is allowed to put a file down is a tax on exactly the behaviour this
  * is trying to buy.
  */
+/**
+ * The windows one name stands for, most specific reading first.
+ *
+ * A window id, then what a window is showing, then an app — so `close w4` can
+ * never be ambiguous, and a file that happens to be called `terminal` still wins
+ * over the app of that name. Empty when the name matches nothing, which is what
+ * lets the caller decide between "try the whole string" and "try its pieces".
+ */
+function resolve(ws: Workspace, target: string): WindowState[] {
+	const byName =
+		ws.windows.find((w) => w.id === target) ??
+		ws.windows.find((w) => w.title === target || w.title === basename(target));
+	if (byName) return [byName];
+	return ws.windows.filter((w) => w.app === target);
+}
+
 async function keepNote(ws: Workspace, ctx: AppCtx, text: string, source: string): Promise<string> {
 	if (!ws.data.config.apps.includes("notes")) return "";
 	const win = await addressee(ws, "notes", ctx);
@@ -343,28 +360,18 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				const keep = stringArg(args, "note")?.trim();
 				const kept = keep ? await keepNote(ws, ctx, keep, raw) : "";
 
-				const named = raw.split(/[\s,]+/).filter(Boolean);
+				// The whole string first, then its pieces. A file called `my notes.py`
+				// is one name containing a space, and splitting before trying it would
+				// make a working `close` stop working the day someone names a file
+				// that way. Same shape as id-before-title: try the most specific
+				// reading, fall back to the looser one.
+				const named = resolve(ws, raw).length ? [raw] : raw.split(/[\s,]+/).filter(Boolean);
 				const wanted: WindowState[] = [];
 				const unknown: string[] = [];
 				for (const target of named) {
-					// By id, then by the name the window carries — `close data.py` finds the
-					// window showing data.py without the agent looking up which `wN` that
-					// is. An id always wins, so this cannot make `close w4` ambiguous.
-					const win =
-						ws.windows.find((w) => w.id === target) ??
-						ws.windows.find((w) => w.title === target || w.title === basename(target));
-					if (win) {
-						if (!wanted.includes(win)) wanted.push(win);
-						continue;
-					}
-					// An app name, last: a file actually called `terminal` still wins, so
-					// adding this cannot change what any existing call does.
-					const ofApp = ws.windows.filter((w) => w.app === target);
-					if (ofApp.length) {
-						for (const win of ofApp) if (!wanted.includes(win)) wanted.push(win);
-						continue;
-					}
-					unknown.push(target);
+					const found = resolve(ws, target);
+					if (!found.length) unknown.push(target);
+					for (const win of found) if (!wanted.includes(win)) wanted.push(win);
 				}
 
 				// Anything inside a window that is not a window — nothing implements this
