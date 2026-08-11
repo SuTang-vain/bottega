@@ -432,6 +432,13 @@ export class Workspace {
 	focus(id: string): void {
 		const index = this.sequence.findIndex((w) => w.id === id);
 		this.data.focus = id;
+		// Coming back to a window is what brings it back from standing down. Nothing
+		// else does: a collapsed window renders one line, so its render hash stops
+		// changing, and anything keyed on *damage* would leave it collapsed forever —
+		// while its own one line promises the way back. Every syscall focuses the
+		// window it landed in, so "the agent acted on it" is exactly this call.
+		const win = this.data.windows.find((w) => w.id === id);
+		if (win) win.collapsed = false;
 		if (index < 0) return; // docked windows are always visible
 		if (index < this.data.viewport.left) {
 			this.data.viewport.left = index;
@@ -514,8 +521,25 @@ export class Workspace {
 		// stands down to one line, and what it frees is shared out again. Least
 		// recently changed first, so the window being worked on is the last to go:
 		// the same locality the paint order runs on.
-		for (const win of dynamic) win.collapsed = false;
+		// Standing down is *sticky*, and that is a cache decision rather than a
+		// display one. Decided afresh every render, a window that stood down under
+		// pressure springs back open the moment a neighbour closes — rewriting text
+		// the model has already been shown, in a window it never touched. Reuse is
+		// prefix-only, so everything painted behind it pays for that. A collapsed
+		// window comes back when the *agent* returns to it and not before: a window
+		// that changed is the hot one, sorted to the end of the paint order, where
+		// rewriting it costs nothing behind it.
+		//
+		// This is the terminal's sticky folding lifted a level. The terminal needed
+		// it because it was the one big window; every window needs it once every file
+		// and every command is one.
 		const share = (win: WindowState) => budget.get(win.id) ?? 0;
+		let spare = 0;
+		for (const win of dynamic) {
+			if (!win.collapsed) continue;
+			spare += Math.max(0, share(win) - COLLAPSED_BUDGET);
+			budget.set(win.id, COLLAPSED_BUDGET);
+		}
 		// Only a *starved* window stands down. A window that got everything it
 		// asked for is not starved however small that was: a two-line file needs
 		// forty tokens, and collapsing it because forty is under some minimum would
@@ -525,7 +549,6 @@ export class Workspace {
 		const candidates = dynamic
 			.filter((win) => minContentOf(win) > 0 && share(win) < floorFor(win))
 			.sort((a, b) => a.changedAt - b.changedAt);
-		let spare = 0;
 		for (const win of candidates) {
 			if (share(win) + spare >= floorFor(win)) {
 				// It fits once the freed budget is counted, so nothing more stands down.

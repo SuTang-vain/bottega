@@ -173,6 +173,27 @@ describe("a window collapses instead of starving", () => {
 		);
 	});
 
+	test("what stood down stays down until the agent comes back to it", async () => {
+		// Springing back open the moment room appears rewrites a window the agent
+		// never touched, and prefix-only reuse makes everything behind it pay. The
+		// way back is going back to it, which puts it at the end of the paint order
+		// where a rewrite is free.
+		const { ws, ctx } = await crowded(700, 3000);
+		const collapsed = renderWorkspace(ws).match(/(c\d)\.py, \d+ line\(s\) — no room/);
+		assert.ok(collapsed, "nothing stood down, so there is nothing to test");
+		const file = `${collapsed[1]}.py`;
+
+		ws.data.viewport.budget = 40_000;
+		assert.match(
+			renderWorkspace(ws),
+			new RegExp(`${collapsed[1]}\\.py, \\d+ line\\(s\\) — no room`),
+			"a window sprang back open on its own, rewriting what the model was shown",
+		);
+
+		await act(ws, ctx, "read", { path: file });
+		assert.match(renderWorkspace(ws), new RegExp(`# ${collapsed[1]} line 1$`, "m"), "reading it did not bring it back");
+	});
+
 	test("a window that fits is never collapsed, however little it needed", async () => {
 		const root = mkdtempSync(join(tmpdir(), "viewport-small-"));
 		roots.push(root);
