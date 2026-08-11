@@ -163,6 +163,105 @@ def bar(fraction: float, colour: str) -> str:
 # ─────────────────────────────── sections ───────────────────────────────
 
 
+def arm_rows(specs: list[tuple[str, str, str]], jobs_dir: Path) -> list[tuple]:
+    """(label, note, trials) for each `stamp:label:note` arm, in the order given."""
+    rows = []
+    for stamp, label, note in specs:
+        found = [t for t in load([stamp], jobs_dir) if t.agent == "viewport"]
+        if found:
+            rows.append((label, note, found))
+    return rows
+
+
+def section_arms(rows: list[tuple]) -> str:
+    """What each change to the harness did, on the runs that measured it.
+
+    Deliberately not one league table: the arms did not all run the same tasks.
+    Two of them are the whole suite and two are the six long tasks, and a number
+    from one cannot be put beside a number from the other — reuse accumulates
+    with turns, so a suite that mixes four-step tasks with forty-step ones reports
+    no change when a change helped every long run. The `题目` column is there so
+    the reader can see which comparison is being invited.
+    """
+    if not rows:
+        return ""
+    out = ["<h2>这一夜改了什么，各改动量到了什么</h2>",
+           "<p>每一行是一次真跑，不是估算。<b>不要跨行直接比分数</b>：上面两行是整套 23 题，"
+           "下面几行是最贵的 6 道长题——缓存复用随轮数累积，把四步的题和四十步的题混在一个平均里，"
+           "会让一个帮到了每一次长跑的改动报告为「没有变化」。</p>",
+           '<div class="wrap"><table><thead><tr><th>改动</th><th>题目</th><th class="n">trial</th>'
+           '<th class="n">pass@1</th><th class="n">缓存复用</th><th class="n">步数/次</th>'
+           '<th class="n">成本/次</th><th>它做了什么</th></tr></thead><tbody>']
+    for label, note, ts in rows:
+        graded = [t for t in ts if t.graded]
+        tok = Counter()
+        for t in ts:
+            tok.update(t.tokens)
+        prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
+        hit = tok["cache_read"] / max(1, prompt)
+        tasks = len({t.task for t in ts})
+        passed = sum(t.passed for t in graded)
+        out.append(
+            f'<tr><td><b>{esc(label)}</b></td><td class="n">{tasks}</td>'
+            f'<td class="n">{len(ts)}</td>'
+            f'<td class="n">{pct(passed, len(graded)) if graded else "—"}</td>'
+            f'<td class="n">{100 * hit:.0f}%</td>'
+            f'<td class="n">{statistics.mean([t.n_steps for t in ts]):.1f}</td>'
+            f'<td class="n">{money(statistics.mean([t.cost for t in ts]))}</td>'
+            f'<td style="white-space:normal;color:var(--ink-2)">{esc(note)}</td></tr>')
+    out.append("</tbody></table></div>")
+    return "\n".join(out)
+
+
+def section_cache_chain() -> str:
+    """The reasoning, including the two links that turned out to be wrong.
+
+    Kept in the report rather than only in the repo because the shape of this
+    investigation is the finding: three of the changes measured as *nothing* on
+    their own, and two confident conclusions were falsified by the next
+    measurement. A report that lists only what worked would teach the reader the
+    opposite of what the night taught.
+    """
+    return """<h2>缓存这条推理链，包括错掉的两环</h2>
+<p>能拿到的每一个 API 上，KV 缓存复用都是<b>纯前缀</b>的：从第一个变掉的字节开始，
+后面全部作废。所以整件事只有一个问题——一屏之中，最前面有多少字节能原封不动地活到下一轮。</p>
+
+<h3>单独做每一件事，都测出「没有变化」</h3>
+<div class="wrap"><table><thead><tr><th>改动</th><th>它确实做到了</th><th class="n">命中率</th></tr></thead><tbody>
+<tr><td>渲染去抖动</td><td>字节前缀 15% → 64%</td><td class="n">39% → 39%</td></tr>
+<tr><td>断点放在共享前缀处</td><td>四个断点全部用上</td><td class="n">38% → 38%</td></tr>
+<tr><td><b>断点不再移动</b></td><td>97% 的步骤会挪动 → 11%</td><td class="n"><b>31% → 58%</b></td></tr>
+</tbody></table></div>
+<p>一个稳定的前缀，如果上面没有断点，一分钱都不值；一个会移动的断点，同样一分钱都不值。
+两者合起来并且钉住，值长跑账单的三分之一。</p>
+
+<h3>然后发现，窗口本身就是错的单位</h3>
+<p>editor 内部装着若干文件并自己分配预算，terminal 内部装着每一条命令并自己折叠旧的。
+两个都是「窗口里的窗口管理器」，而外面那个看不见它们。一条新命令让占屏幕 55% 的 terminal 整块变脏，
+这是标准的 false sharing：失效的单位远大于变化的单位。</p>
+<p>更早的一次模拟给出 1.24×，于是这个想法被搁置了。<b>那次测的是提案的一半</b>——
+它把录下来的屏幕切开，却让每一片留在原地，而切开的价值恰恰在于切完之后可以<b>重排</b>。</p>
+<div class="wrap"><table><thead><tr><th>绘制顺序</th><th class="n">前缀中位数</th><th class="n">相对</th></tr></thead><tbody>
+<tr><td>今天</td><td class="n">13.4%</td><td class="n">—</td></tr>
+<tr><td>只切开，不重排</td><td class="n">16.6%</td><td class="n">1.24×</td></tr>
+<tr><td>只重排，不切开</td><td class="n">15.8%</td><td class="n">1.18×</td></tr>
+<tr><td><b>切开 + 最久未变者先画</b></td><td class="n"><b>54.8%</b></td><td class="n"><b>4.09×</b></td></tr>
+</tbody></table></div>
+<p>1209 个真实轮次，按每种策略重新拼一遍屏幕算出来的。两半单独都近乎无用，合起来 4×——
+这和上面那张表是同一个形状，也是这套系统里第二次「孤立地测一个因子」读出了「无效」。</p>
+
+<div class="key"><p>所以没有 pane 了：一个文件一个窗口，一条命令一个窗口，一次搜索一个窗口。
+app 原来各自为政的三件事，现在窗口管理器替所有窗口做：<b>让位</b>（预算不够时缩成一行，
+而不是所有窗口一起缩到都读不了）、<b>不弹回</b>（让位之后一直保持，直到 agent 自己回来看它——
+否则邻居一关，它就把模型已经读过的字节重写一遍）、<b>退休</b>（第 40 条之前的命令窗口整个丢掉，
+只从最前面丢，前缀只付一次）。</p></div>
+<p>代价是每个窗口一条标题栏，而这条标题栏本身也是收益的一部分：
+<code>w7 terminal · $ pytest -q · exit 1</code> 在命令结束时写一次，之后再不改动；
+旧的单一 terminal 把<b>命令条数</b>放在标题栏里，每跑一条就变一次，
+而它身后的 scrollback 根本没变。窗口编号在打开时分配、永不复用，
+所以关掉 w7 不会让 w8 改名——一块会给自己重新编号的屏幕，从第一个挪动的窗口起就把自己作废了。</p>"""
+
+
 def section_headline(by: dict, holes: list[trials.Trial]) -> str:
     out = ["<h2>成绩</h2>"]
     out.append("<p>每格三次独立的 pass@1，取平均。没有被评分器够到的 trial 不计入分母，"
@@ -319,7 +418,7 @@ def section_trials(all_trials: list[trials.Trial]) -> str:
     return "\n".join(out)
 
 
-def build(all_trials: list[trials.Trial], notes: str) -> str:
+def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None = None) -> str:
     by = scored(all_trials)
     tasks = sorted({key[1] for key in by})
     total_cost = sum(t.cost for t in all_trials)
@@ -335,6 +434,9 @@ def build(all_trials: list[trials.Trial], notes: str) -> str:
                  f'{stat("题目", num(len(tasks)))}</div>')
     parts.append(section_headline(by, [t for t in all_trials if not t.graded]))
     parts.append(section_matrix(by, tasks))
+    if arms:
+        parts.append(section_arms(arms))
+        parts.append(section_cache_chain())
     parts.append(section_cost(by))
     parts.append(section_holes(all_trials))
     parts.append(section_tools(by))
@@ -352,6 +454,8 @@ def main() -> None:
     ap.add_argument("--stamp", action="append", required=True, help="job prefix; repeatable")
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--notes", default="", help="an HTML fragment to splice in before the appendix")
+    ap.add_argument("--arm", action="append", default=[], metavar="STAMP:LABEL:NOTE",
+                    help="a viewport-only job to report as one arm of the night's work; repeatable")
     ap.add_argument("--out", default=str(HERE / "final.html"))
     args = ap.parse_args()
 
@@ -359,7 +463,12 @@ def main() -> None:
     if not found:
         raise SystemExit(f"no trials under {args.stamp}")
     notes = Path(args.notes).read_text() if args.notes and Path(args.notes).exists() else ""
-    Path(args.out).write_text(build(found, notes))
+    specs = []
+    for spec in args.arm:
+        stamp, _, rest = spec.partition(":")
+        label, _, note = rest.partition(":")
+        specs.append((stamp, label or stamp, note))
+    Path(args.out).write_text(build(found, notes, arm_rows(specs, Path(args.jobs_dir))))
     graded = [t for t in found if t.graded]
     print(f"{len(found)} trials ({len(graded)} graded) → {args.out}")
 

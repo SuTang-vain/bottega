@@ -294,18 +294,25 @@ def main() -> None:
     for t in trials:
         by_agent.setdefault(t.agent, []).append(t)
 
-    print("\n| harness | graded | pass@1 | steps/run | prompt tok/run | cache hit | cost/run | reported |")
+    # Two denominators, on purpose. A score can only be averaged over trials that
+    # were *scored*; what a run cost was spent whether or not the grader worked,
+    # and averaging that over the graded ones alone reports a cheaper harness than
+    # anybody paid for. Both are named in the header so neither can be quoted as
+    # the other.
+    print("\n| harness | graded | pass@1 (graded) | steps/run | prompt tok/run | cache hit | cost/run (ran) | reported |")
     print("|---|---|---|---|---|---|---|---|")
     for agent, group in sorted(by_agent.items()):
         graded = [t for t in group if t.graded]
-        n = len(graded) or 1
-        hit = sum(t.tokens["cache_read"] for t in graded) / max(1, sum(t.prompt_tokens for t in graded))
+        ran = [t for t in group if t.n_steps or t.prompt_tokens] or graded
+        g = len(graded) or 1
+        r = len(ran) or 1
+        hit = sum(t.tokens["cache_read"] for t in ran) / max(1, sum(t.prompt_tokens for t in ran))
         print(
             f"| {agent} | {len(graded)}/{len(group)} | "
-            f"{sum(t.passed for t in graded)}/{len(graded)} = {100 * sum(t.passed for t in graded) / n:.1f}% | "
-            f"{sum(t.n_steps for t in graded) / n:.1f} | {sum(t.prompt_tokens for t in graded) / n:,.0f} | "
-            f"{100 * hit:.0f}% | ${sum(t.cost for t in graded) / n:.2f} | "
-            f"${sum(t.reported_cost for t in graded) / n:.2f} |"
+            f"{sum(t.passed for t in graded)}/{len(graded)} = {100 * sum(t.passed for t in graded) / g:.1f}% | "
+            f"{sum(t.n_steps for t in ran) / r:.1f} | {sum(t.prompt_tokens for t in ran) / r:,.0f} | "
+            f"{100 * hit:.0f}% | ${sum(t.cost for t in ran) / r:.2f} | "
+            f"${sum(t.reported_cost for t in ran) / r:.2f} |"
         )
 
     if args.ungraded:
