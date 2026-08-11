@@ -33,7 +33,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pricing
+import trials
 
 try:  # rich measures character width properly and is nicer; it is not required.
     from rich.console import Console, Group
@@ -131,76 +131,40 @@ def started_when(trial_dir: Path) -> float:
     return getattr(stat, "st_birthtime", stat.st_ctime)
 
 
-# A pytest run says how it ended, one way or the other. Nothing else in the
-# verifier's output does, and a zero reward on its own does not distinguish a
-# failed task from a failed grader.
-PYTEST_SUMMARY = re.compile(r"\b\d+\s+(passed|failed|error)", re.I)
-PYTEST_LINE = re.compile(r"::test_\w+\s+(PASSED|FAILED)")
+_TRIAL_CACHE: dict[tuple[str, float], "trials.Trial | None"] = {}
 
 
-def trial_state(trial_dir: Path) -> str:
-    """What state one trial is in — the single place that decides.
+def read_one(trial_dir: Path, agent: str):
+    """A finished trial, read once and remembered until its result changes.
 
-    Harbor makes the directory when a trial starts and writes `result.json` when
-    it ends, which is what separates running from finished. Beyond that the rule
-    is whether the verifier reached it, and reading `rewards` is not enough to
-    tell: every task installs its test environment from the network at grading
-    time, and when that install fails Harbor still records `reward: 0.0`. Thirteen
-    trials of the first baseline were scored that way — six on one harness against
-    two on another, which moved the comparison by four points before anyone looked
-    at the verifier's own output. So the output is what decides: a pytest verdict
-    means the task was graded, and its absence means it was not.
-
-    A timeout is not that. It is a fact about the agent — claude-code hit the
-    45-minute cap on largest-eigenval after 3.1M tokens and still scored full
-    marks — so it stays a result, in its own colour.
-    """
-    result = trial_dir / "result.json"
-    if not result.exists():
-        return "running"
-    try:
-        data = json.loads(result.read_text())
-    except (json.JSONDecodeError, OSError):
-        return "unknown"
-    rewards = (data.get("verifier_result") or {}).get("rewards") or {}
-    if not rewards:
-        return "ungraded"
-    stdout = trial_dir / "verifier" / "test-stdout.txt"
-    text = stdout.read_text(errors="ignore") if stdout.exists() else ""
-    if text and not (PYTEST_SUMMARY.search(text) or PYTEST_LINE.search(text)):
-        return "ungraded"
-    outcome = "pass" if all(float(v) >= 1.0 for v in rewards.values()) else "fail"
-    timed_out = "Timeout" in ((data.get("exception_info") or {}).get("exception_type") or "")
-    return outcome + ("_slow" if timed_out else "")
-
-
-_COST_CACHE: dict[tuple[str, float], float] = {}
-
-
-def trial_cost(trial_dir: Path, agent: str) -> float:
-    """What a finished trial actually cost, at one price card for all three.
-
-    Not what the harness says it cost. Each bills itself and they disagree: pi
-    prices with a card that predates the model and reports about an eighth of the
-    truth, and a dashboard that adds those up is comparing three currencies. The
-    tokens are recorded correctly by everyone, so `pricing` multiplies them out.
-
-    Cached on the result file's mtime: a finished trial is parsed once, however
-    often the screen refreshes.
+    Everything the dashboard says about a trial — did it pass, was it graded at
+    all, what did it cost — comes from `trials`, so the live view and the report
+    cannot come to different conclusions about the same run. Cached on the result
+    file's mtime, because a finished trial is settled however often this redraws.
     """
     result = trial_dir / "result.json"
     try:
         key = (str(trial_dir), result.stat().st_mtime)
     except OSError:
-        return 0.0
-    if key not in _COST_CACHE:
-        reader = pricing.READERS.get(agent)
-        tokens = reader(trial_dir) if reader else None
-        _COST_CACHE[key] = pricing.cost(tokens) if tokens else 0.0
-    return _COST_CACHE[key]
+        return None
+    if key not in _TRIAL_CACHE:
+        _TRIAL_CACHE[key] = trials.read_trial(trial_dir, agent)
+    return _TRIAL_CACHE[key]
 
 
-def read_run(stamp: str, tasks: list[str], trials: int) -> dict:
+def trial_state(trial_dir: Path, agent: str = "") -> str:
+    """The state a cell draws. `running` is this module's business, not `trials`'."""
+    if not (trial_dir / "result.json").exists():
+        return "running"
+    trial = read_one(trial_dir, agent)
+    if trial is None:
+        return "unknown"
+    if not trial.graded:
+        return "ungraded"
+    return trial.verdict + ("_slow" if trial.timed_out else "")
+
+
+def read_run(stamp: str, tasks: list[str], attempts: int) -> dict:
     """Everything the dashboard shows, gathered once."""
     grid: dict[str, dict[str, list[str]]] = {}
     totals: dict[str, Counter] = {}
@@ -214,7 +178,7 @@ def read_run(stamp: str, tasks: list[str], trials: int) -> dict:
         counts = totals.setdefault(agent, Counter())
         for trial_dir in sorted(job.glob("*__*"), key=started_when):
             task = trial_dir.name.split("__")[0]
-            state = trial_state(trial_dir)
+            state = trial_state(trial_dir, agent)
             cells.setdefault(task, []).append(state)
             if state == "running":
                 continue
@@ -228,15 +192,17 @@ def read_run(stamp: str, tasks: list[str], trials: int) -> dict:
                 data = json.loads((trial_dir / "result.json").read_text())
             except (json.JSONDecodeError, OSError):
                 continue
-            counts["cost_milli"] += int(trial_cost(trial_dir, agent) * 1000)
-            counts["claimed_milli"] += int(((data.get("agent_result") or {}).get("cost_usd") or 0) * 1000)
+            got = read_one(trial_dir, agent)
+            if got:
+                counts["cost_milli"] += int(got.cost * 1000)
+                counts["claimed_milli"] += int(got.reported_cost * 1000)
             if data.get("started_at"):
                 started.append(at(data["started_at"]))
             if data.get("finished_at"):
                 recent.append((at(data["finished_at"]), agent, data.get("task_name", "?"), state))
     for cells in grid.values():
         for task, states in cells.items():
-            cells[task] = states + ["queued"] * max(0, trials - len(states))
+            cells[task] = states + ["queued"] * max(0, attempts - len(states))
     recent.sort(reverse=True)
     return {"grid": grid, "totals": totals, "since": min(started) if started else None, "recent": recent[:6]}
 

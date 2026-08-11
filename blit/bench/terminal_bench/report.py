@@ -24,86 +24,14 @@ import re
 import statistics as st
 from pathlib import Path
 
+import trials
+
 HERE = Path(__file__).resolve().parent
 AGENTS = ("viewport", "claude-code", "pi")
 
 
 def _int(v) -> int:
     return v if isinstance(v, (int, float)) else 0
-
-
-def usage_viewport(trial: Path) -> dict | None:
-    """Per-step trace: the only source that survives a killed run."""
-    trace = trial / "agent" / "trajectory" / "trace.jsonl"
-    if not trace.exists():
-        return None
-    total = collections.Counter()
-    steps = peak = calls = 0
-    tools: collections.Counter = collections.Counter()
-    for line in trace.read_text().splitlines():
-        row = json.loads(line)
-        steps += 1
-        calls += len(row["calls"])
-        for call in row["calls"]:
-            tools[call["name"]] += 1
-        total["fresh"] += _int(row.get("in"))
-        total["out"] += _int(row.get("out"))
-        total["cr"] += _int(row.get("cache_read"))
-        total["cw"] += _int(row.get("cache_write"))
-        peak = max(peak, _int(row.get("prompt_tokens")))
-    if not steps:
-        return None
-    return dict(steps=steps, calls=calls, peak=peak, tools=dict(tools), **total)
-
-
-def usage_claude_code(trial: Path) -> dict | None:
-    """The final `result` object carries the whole run's usage."""
-    log = trial / "agent" / "claude-code.txt"
-    if not log.exists():
-        return None
-    last = None
-    for line in log.read_text(errors="replace").splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if event.get("type") == "result":
-            last = event
-    if not last:
-        return None
-    u = last.get("usage") or {}
-    return dict(steps=_int(last.get("num_turns")), calls=0, peak=0, tools={},
-                fresh=_int(u.get("input_tokens")), cw=_int(u.get("cache_creation_input_tokens")),
-                cr=_int(u.get("cache_read_input_tokens")), out=_int(u.get("output_tokens")))
-
-
-def usage_pi(trial: Path) -> dict | None:
-    """One `message_end` per assistant turn, each with its own usage."""
-    log = trial / "agent" / "pi.txt"
-    if not log.exists():
-        return None
-    total = collections.Counter()
-    steps = 0
-    for line in log.read_text(errors="replace").splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if event.get("type") != "message_end":
-            continue
-        message = event.get("message") or {}
-        if message.get("role") != "assistant":
-            continue
-        steps += 1
-        u = message.get("usage") or {}
-        total["fresh"] += _int(u.get("input"))
-        total["out"] += _int(u.get("output"))
-        total["cr"] += _int(u.get("cacheRead"))
-        total["cw"] += _int(u.get("cacheWrite"))
-    return dict(steps=steps, calls=0, peak=0, tools={}, **total) if steps else None
-
-
-READERS = {"viewport": usage_viewport, "claude-code": usage_claude_code, "pi": usage_pi}
 
 
 def collect(jobs_dir: Path, jobs: list[str]) -> list[dict]:
@@ -120,7 +48,8 @@ def collect(jobs_dir: Path, jobs: list[str]) -> list[dict]:
                 return job[: -len(agent) - 1]
         return job
 
-    rows = []
+    rows: list[dict] = []
+    ungraded: list[dict] = []
     stamps = sorted({stamp_of(job) for job in jobs})
     for job in jobs:
         round_index = stamps.index(stamp_of(job)) + 1
@@ -130,15 +59,29 @@ def collect(jobs_dir: Path, jobs: list[str]) -> list[dict]:
             if exception == "CancelledError":
                 continue
             agent = (data.get("agent_info") or {}).get("name") or job.split("-")[-1]
-            rewards = (data.get("verifier_result") or {}).get("rewards")
-            usage = READERS[agent](result.parent) or {}
+            trial = trials.read_trial(result.parent, agent)
+            if trial is None:
+                continue
+            # A trial the verifier never reached is a hole, not a zero. Counting
+            # it as a failure is how thirteen environment failures once moved a
+            # three-way comparison by four points, unevenly.
+            if not trial.graded:
+                ungraded.append(dict(round=round_index, agent=agent,
+                                     task=trial.task, why=trial.why_ungraded))
+                continue
             rows.append(dict(
-                round=round_index, agent=agent, task=data.get("task_name"),
-                passed=bool(rewards) and all(float(v) >= 1 for v in rewards.values()),
-                exception=exception,
+                round=round_index, agent=agent, task=trial.task,
+                passed=trial.passed, exception=exception,
                 outcome=((data.get("agent_result") or {}).get("metadata") or {}).get("outcome"),
-                cost=(data.get("agent_result") or {}).get("cost_usd") or 0.0,
-                **usage))
+                cost=trial.cost, reported_cost=trial.reported_cost,
+                steps=trial.n_steps, calls=trial.n_calls, peak=trial.peak_prompt,
+                tools=dict(trial.tools), fresh=trial.tokens["fresh"],
+                out=trial.tokens["output"], cr=trial.tokens["cache_read"],
+                cw=trial.tokens["cache_write"]))
+    if ungraded:
+        print(f"skipped {len(ungraded)} trial(s) the verifier never reached:")
+        for u in ungraded:
+            print(f"  round {u['round']}  {u['agent']:12} {u['task']:26} {u['why']}")
     return rows
 
 

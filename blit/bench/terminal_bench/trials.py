@@ -1,0 +1,319 @@
+"""One place that reads a trial, for every report that wants to know about one.
+
+Five scripts grew their own copy of this: what the trial scored, how many steps
+it took, what it spent, and — the part that matters most and was hardest won —
+whether it was scored at all. They drifted, as copies do. The rule that a grader
+which never ran is not a failing agent lived in the dashboard alone, so the
+report that produces the actual comparison still counted thirteen environment
+failures as capability failures, unevenly across harnesses.
+
+So a trial is read here, once, and the readers all consume the same answer.
+
+The three harnesses record entirely different things in different places, which
+is the reason this is worth a module rather than a function:
+
+  * viewport writes one line per step, with that step's usage and its calls
+  * claude-code totals its own run in `final_metrics`; it keeps a `steps` array
+    but puts no usage in it, so per-step figures are not available for it at all
+  * pi records usage on every assistant message in its session log
+
+Cost is computed here too, from those token counts against one price card,
+because the harnesses do not agree about their own bills: pi prices with a card
+that predates the model and reports about an eighth of the truth.
+
+    python3 trials.py --stamp 0810-1834          # what was measured
+    python3 trials.py --stamp 0810-1834 --ungraded   # and what was not
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+JOBS = HERE / "jobs"
+
+# Claude Opus 5 on OpenRouter, dollars per million tokens. The cache-write rate
+# is what decides these comparisons: it is 12.5× a cache read, so a harness that
+# repaints its prompt pays an order of magnitude more for the same tokens than
+# one that appends to it.
+PRICE = {"fresh": 5.0, "cache_read": 0.5, "cache_write": 6.25, "output": 25.0}
+
+# A pytest run says how it ended, one way or the other. Nothing else in the
+# verifier's output does, and a zero reward on its own cannot tell a task the
+# agent got wrong from a grader that died installing itself.
+PYTEST_SUMMARY = re.compile(r"\b\d+\s+(passed|failed|error)", re.I)
+PYTEST_LINE = re.compile(r"::test_\w+\s+(PASSED|FAILED)")
+
+
+def cost_of(tokens: Counter) -> float:
+    return sum(tokens.get(k, 0) * v for k, v in PRICE.items()) / 1e6
+
+
+@dataclass
+class Step:
+    """One model call. Empty for claude-code, which records no per-step usage."""
+
+    index: int
+    fresh: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+    output: int = 0
+    calls: list[str] = field(default_factory=list)
+
+    @property
+    def prompt(self) -> int:
+        return self.fresh + self.cache_read + self.cache_write
+
+
+@dataclass
+class Trial:
+    agent: str
+    task: str
+    trial: str
+    #: pass | fail | ungraded — and `ungraded` is not a result, it is a hole.
+    verdict: str = "ungraded"
+    timed_out: bool = False
+    why_ungraded: str = ""
+    tokens: Counter = field(default_factory=Counter)
+    steps: list[Step] = field(default_factory=list)
+    wall_s: float = 0.0
+    reported_cost: float = 0.0
+    path: Path | None = None
+
+    @property
+    def passed(self) -> bool:
+        return self.verdict == "pass"
+
+    @property
+    def graded(self) -> bool:
+        return self.verdict in ("pass", "fail")
+
+    @property
+    def n_steps(self) -> int:
+        return len(self.steps) or int(self.tokens.get("steps", 0))
+
+    @property
+    def prompt_tokens(self) -> int:
+        return self.tokens["fresh"] + self.tokens["cache_read"] + self.tokens["cache_write"]
+
+    @property
+    def cache_hit(self) -> float:
+        return self.tokens["cache_read"] / max(1, self.prompt_tokens)
+
+    @property
+    def cost(self) -> float:
+        return cost_of(self.tokens)
+
+    @property
+    def peak_prompt(self) -> int:
+        """The largest prompt this run sent. Zero where steps are not recorded."""
+        return max((s.prompt for s in self.steps), default=0)
+
+    @property
+    def n_calls(self) -> int:
+        return sum(len(s.calls) for s in self.steps)
+
+    @property
+    def tools(self) -> Counter:
+        """How often each tool was called. Empty for a harness without steps."""
+        out: Counter = Counter()
+        for step in self.steps:
+            out.update(step.calls)
+        return out
+
+
+# ───────────────────── each harness's own bookkeeping ────────────────────
+
+
+def _viewport(trial_dir: Path) -> tuple[Counter, list[Step]]:
+    trace = trial_dir / "agent" / "trajectory" / "trace.jsonl"
+    tokens, steps = Counter(), []
+    if not trace.exists():
+        return tokens, steps
+    for line in trace.read_text().splitlines():
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        step = Step(
+            index=row.get("step", len(steps) + 1),
+            fresh=row.get("in", 0),
+            cache_read=row.get("cache_read", 0),
+            cache_write=row.get("cache_write", 0),
+            output=row.get("out", 0),
+            calls=[c.get("name", "?") for c in (row.get("calls") or [])],
+        )
+        steps.append(step)
+        for key in ("fresh", "cache_read", "cache_write", "output"):
+            tokens[key] += getattr(step, key)
+    return tokens, steps
+
+
+def _claude_code(trial_dir: Path) -> tuple[Counter, list[Step]]:
+    """Totals only. Its `steps` array carries messages, never usage."""
+    path = trial_dir / "agent" / "trajectory.json"
+    if not path.exists():
+        return Counter(), []
+    try:
+        metrics = json.loads(path.read_text()).get("final_metrics") or {}
+    except (json.JSONDecodeError, OSError):
+        return Counter(), []
+    extra = metrics.get("extra") or {}
+    read = extra.get("total_cache_read_input_tokens", 0)
+    written = extra.get("total_cache_creation_input_tokens", 0)
+    return Counter({
+        # `total_prompt_tokens` already includes both cache figures, so fresh
+        # input is what is left of it rather than the whole of it.
+        "fresh": max(0, metrics.get("total_prompt_tokens", 0) - read - written),
+        "cache_read": read,
+        "cache_write": written,
+        "output": metrics.get("total_completion_tokens", 0),
+        "steps": metrics.get("total_steps", 0),
+    }), []
+
+
+def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
+    sessions = sorted((trial_dir / "agent" / "pi" / "sessions").glob("*.jsonl"))
+    tokens, steps = Counter(), []
+    if not sessions:
+        return tokens, steps
+    for line in sessions[0].read_text().splitlines():
+        try:
+            message = (json.loads(line).get("message") or {})
+        except json.JSONDecodeError:
+            continue
+        usage = message.get("usage")
+        if not usage:
+            continue
+        step = Step(
+            index=len(steps) + 1,
+            fresh=usage.get("input", 0),
+            cache_read=usage.get("cacheRead", 0),
+            cache_write=usage.get("cacheWrite", 0),
+            output=usage.get("output", 0),
+            calls=[c.get("name", "?") for c in (message.get("content") or [])
+                   if isinstance(c, dict) and c.get("type") == "toolCall"],
+        )
+        steps.append(step)
+        for key in ("fresh", "cache_read", "cache_write", "output"):
+            tokens[key] += getattr(step, key)
+    return tokens, steps
+
+
+READERS = {"viewport": _viewport, "claude-code": _claude_code, "pi": _pi}
+
+
+# ──────────────────────────────── reading ───────────────────────────────
+
+
+def read_trial(trial_dir: Path, agent: str) -> Trial | None:
+    """One trial, or None if it has not finished."""
+    result = trial_dir / "result.json"
+    if not result.exists():
+        return None
+    try:
+        data = json.loads(result.read_text())
+    except (json.JSONDecodeError, OSError):
+        return None
+
+    out = Trial(
+        agent=agent,
+        task=data.get("task_name", trial_dir.name.split("__")[0]),
+        trial=trial_dir.name.split("__")[-1],
+        path=trial_dir,
+        reported_cost=(data.get("agent_result") or {}).get("cost_usd") or 0.0,
+    )
+    tokens, steps = READERS.get(agent, lambda _: (Counter(), []))(trial_dir)
+    out.tokens, out.steps = tokens, steps
+
+    if data.get("started_at") and data.get("finished_at"):
+        at = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00"))
+        out.wall_s = (at(data["finished_at"]) - at(data["started_at"])).total_seconds()
+
+    error = (data.get("exception_info") or {}).get("exception_type") or ""
+    out.timed_out = "Timeout" in error
+
+    rewards = (data.get("verifier_result") or {}).get("rewards") or {}
+    if not rewards:
+        out.why_ungraded = error or "no rewards recorded"
+        return out
+    stdout = trial_dir / "verifier" / "test-stdout.txt"
+    text = stdout.read_text(errors="ignore") if stdout.exists() else ""
+    if text and not (PYTEST_SUMMARY.search(text) or PYTEST_LINE.search(text)):
+        # The verifier produced output and none of it is a verdict, so the tests
+        # never ran. Every task installs its environment from the network when it
+        # scores; when that fails Harbor still writes `reward: 0.0`.
+        out.why_ungraded = (
+            "grader could not install uv" if "uvx: command not found" in text
+            else "grader's dependencies timed out" if "network timeout" in text
+            else "grader produced no verdict"
+        )
+        return out
+    if not out.steps and not out.tokens and out.agent in READERS:
+        # Zero tokens with a finished trial means the agent never ran — an
+        # instruction that read as a command-line flag, an install that failed.
+        # Scoring that as a failed attempt measures the plumbing.
+        out.why_ungraded = f"agent never ran ({error or 'no tokens spent'})"
+        return out
+    out.verdict = "pass" if all(float(v) >= 1.0 for v in rewards.values()) else "fail"
+    return out
+
+
+def load(stamp: str, jobs_dir: Path | None = None) -> list[Trial]:
+    """Every finished trial under job directories matching `stamp`."""
+    root = jobs_dir or JOBS
+    out: list[Trial] = []
+    for job in sorted(root.glob(f"{stamp}*")):
+        agent = job.name.split("-", 2)[-1]
+        for trial_dir in sorted(job.glob("*__*")):
+            trial = read_trial(trial_dir, agent)
+            if trial:
+                out.append(trial)
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--stamp", required=True)
+    ap.add_argument("--ungraded", action="store_true", help="list what was not measured")
+    args = ap.parse_args()
+
+    trials = load(args.stamp)
+    if not trials:
+        raise SystemExit(f"no finished trials under jobs/{args.stamp}*")
+
+    by_agent: dict[str, list[Trial]] = {}
+    for t in trials:
+        by_agent.setdefault(t.agent, []).append(t)
+
+    print("\n| harness | graded | pass@1 | steps/run | prompt tok/run | cache hit | cost/run | reported |")
+    print("|---|---|---|---|---|---|---|---|")
+    for agent, group in sorted(by_agent.items()):
+        graded = [t for t in group if t.graded]
+        n = len(graded) or 1
+        hit = sum(t.tokens["cache_read"] for t in graded) / max(1, sum(t.prompt_tokens for t in graded))
+        print(
+            f"| {agent} | {len(graded)}/{len(group)} | "
+            f"{sum(t.passed for t in graded)}/{len(graded)} = {100 * sum(t.passed for t in graded) / n:.1f}% | "
+            f"{sum(t.n_steps for t in graded) / n:.1f} | {sum(t.prompt_tokens for t in graded) / n:,.0f} | "
+            f"{100 * hit:.0f}% | ${sum(t.cost for t in graded) / n:.2f} | "
+            f"${sum(t.reported_cost for t in graded) / n:.2f} |"
+        )
+
+    if args.ungraded:
+        holes = [t for t in trials if not t.graded]
+        print(f"\n{len(holes)} trial(s) were not measured:\n")
+        for t in holes:
+            print(f"  {t.agent:12} {t.task:26} {t.why_ungraded}")
+
+
+if __name__ == "__main__":
+    main()
