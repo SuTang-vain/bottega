@@ -131,15 +131,29 @@ def started_when(trial_dir: Path) -> float:
     return getattr(stat, "st_birthtime", stat.st_ctime)
 
 
+# A pytest run says how it ended, one way or the other. Nothing else in the
+# verifier's output does, and a zero reward on its own does not distinguish a
+# failed task from a failed grader.
+PYTEST_SUMMARY = re.compile(r"\b\d+\s+(passed|failed|error)", re.I)
+PYTEST_LINE = re.compile(r"::test_\w+\s+(PASSED|FAILED)")
+
+
 def trial_state(trial_dir: Path) -> str:
     """What state one trial is in — the single place that decides.
 
     Harbor makes the directory when a trial starts and writes `result.json` when
     it ends, which is what separates running from finished. Beyond that the rule
-    is whether the verifier reached it: graded is a result however badly it went,
-    and a timeout is a fact about the agent — claude-code hit the 45-minute cap on
-    largest-eigenval after 3.1M tokens and still scored full marks. Only an
-    ungraded trial is an environment failure, and only that is worth stopping for.
+    is whether the verifier reached it, and reading `rewards` is not enough to
+    tell: every task installs its test environment from the network at grading
+    time, and when that install fails Harbor still records `reward: 0.0`. Thirteen
+    trials of the first baseline were scored that way — six on one harness against
+    two on another, which moved the comparison by four points before anyone looked
+    at the verifier's own output. So the output is what decides: a pytest verdict
+    means the task was graded, and its absence means it was not.
+
+    A timeout is not that. It is a fact about the agent — claude-code hit the
+    45-minute cap on largest-eigenval after 3.1M tokens and still scored full
+    marks — so it stays a result, in its own colour.
     """
     result = trial_dir / "result.json"
     if not result.exists():
@@ -150,6 +164,10 @@ def trial_state(trial_dir: Path) -> str:
         return "unknown"
     rewards = (data.get("verifier_result") or {}).get("rewards") or {}
     if not rewards:
+        return "ungraded"
+    stdout = trial_dir / "verifier" / "test-stdout.txt"
+    text = stdout.read_text(errors="ignore") if stdout.exists() else ""
+    if text and not (PYTEST_SUMMARY.search(text) or PYTEST_LINE.search(text)):
         return "ungraded"
     outcome = "pass" if all(float(v) >= 1.0 for v in rewards.values()) else "fail"
     timed_out = "Timeout" in ((data.get("exception_info") or {}).get("exception_type") or "")
