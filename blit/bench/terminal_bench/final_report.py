@@ -266,15 +266,30 @@ def section_headline(by: dict, holes: list[trials.Trial]) -> str:
     out = ["<h2>成绩</h2>"]
     out.append("<p>每格三次独立的 pass@1，取平均。没有被评分器够到的 trial 不计入分母，"
                "而是补跑；补跑仍失败的在下一节单列。</p>")
+    # The comparison that survives unequal grader failures. Dropping a trial from
+    # one harness's denominator and not another's is exactly how a three-way
+    # comparison moved four points today before anyone opened the verifier log —
+    # so also report the score on the tasks where all three were actually scored.
+    everywhere = sorted({
+        task for task in {key[1] for key in by}
+        if all(any(t.graded for t in by.get((agent, task), [])) for agent in AGENTS)
+    })
     out.append('<div class="grid">')
     for agent in AGENTS:
         group = [t for key, ts in by.items() if key[0] == agent for t in ts]
         if not group:
             continue
         passed = sum(t.passed for t in group)
-        out.append(stat(agent, f"{pct(passed, len(group))}",
-                        f"{passed}/{len(group)} trials", COLOUR[agent]))
+        common = [t for task in everywhere for t in by.get((agent, task), []) if t.graded]
+        detail = f"{passed}/{len(group)} trials"
+        if everywhere:
+            detail += f" · 共同题 {pct(sum(t.passed for t in common), len(common))}"
+        out.append(stat(agent, f"{pct(passed, len(group))}", detail, COLOUR[agent]))
     out.append("</div>")
+    if everywhere:
+        out.append(f'<p>大字是各自被评上分的全部 trial；第二行是把范围收窄到<b>三家都拿到分数的 '
+                   f'{len(everywhere)} 道题</b>。两者该一起读：今天有三类故障会让评分失败，'
+                   f'而它们在三家之间分布不均，只看第一行就会把「评分器装不上依赖」读成「这个 harness 更差」。</p>')
     return "\n".join(out)
 
 
