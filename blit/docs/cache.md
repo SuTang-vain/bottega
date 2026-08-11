@@ -115,14 +115,14 @@ On a scripted session of 24 mixed steps the reusable prefix went from **46% to
 73%**, and every remaining break now lands on the window the agent actually
 changed, which is the floor.
 
-## Does a better prefix actually pay, given the breakpoint?
+## A better prefix did not pay, and the reasoning that said it would was wrong
 
 pi-ai places `cache_control` on the system prompt, the last tool definition, and
 the last text block of the last message — one breakpoint, at the very end of the
-conversation. Our screen is one text block, so on paper the marker sits behind
-the whole screen and the screen's internal stability buys nothing.
+conversation. Our screen was one text block, so the marker sat behind the whole
+screen.
 
-The measurements say otherwise:
+At the time this looked survivable, on the following arithmetic:
 
 ```
 steps                    1,278
@@ -131,10 +131,19 @@ system+tools alone       6,055,164   (1278 × 4,738)
 excess                  +2,604,766
 ```
 
-Two and a half million tokens of screen were reused, which is more than the
-strict byte-prefix against the immediately previous turn (1,124,022) — the
-one-hour cache matches older screens too. So the prefix is monetised, and
-improving it moves tokens from cache-write at $6.25/M to cache-read at $0.5/M.
+Two and a half million tokens more than system and tools alone were being read
+from cache, so — the argument went — the screen's prefix must be getting reused
+even without a breakpoint there.
+
+**It was not.** The full 23-task suite run against the improved rendering settled
+it: the byte-identical prefix rose from 15% of the screen to **64%**, and the
+cache hit rate stayed at **39%**, with cost up 5%. The excess above has another
+explanation — the one-hour cache matching screens that were wholly identical to
+an earlier turn — and none of it was partial-prefix reuse.
+
+The lesson is the one this document keeps relearning: reuse is checked *at
+breakpoints*, not wherever the bytes agree. A stable prefix with no breakpoint at
+its end is worth exactly nothing, however long it is.
 
 ## The breakpoint, and what it was worth
 
