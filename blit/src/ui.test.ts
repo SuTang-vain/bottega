@@ -313,7 +313,10 @@ describe("editing", () => {
 		await act(ws, ctx, "read", { path: "data.py" });
 
 		const editor = block(renderWorkspace(ws), windowOf(ws, "editor"));
-		assert.match(editor, /\[data\.py\]\*/, "the current pane is marked");
+		// No `*` marker any more: it moved between panes on every read, and the pane
+		// that lost it was rewritten along with everything after it. What it marked
+		// was `scroll_window`'s target, called zero times across 69 benchmark runs.
+		assert.match(editor, /\[data\.py\]/, "the file just read is a pane");
 		assert.match(editor, /\[SPEC\.md\]/, "the earlier file is still a pane");
 		// Not a sliver: the earlier file's actual content renders, not just a header.
 		assert.match(editor, /quantity times price/, "the earlier file's content is shown, not a peek");
@@ -504,7 +507,7 @@ describe("window controls", () => {
 		await act(ws, ctx, "scroll_window", { window: editor, by: 3 });
 		const screen = block(renderWorkspace(ws), editor);
 		// The focused pane moved: its header now starts at line 4, not line 1.
-		assert.match(screen, /\[data\.py\]\* ln 4-/);
+		assert.match(screen, /\[data\.py\] ln 4-/);
 	});
 
 	test("one file can be closed without taking the others with it", async () => {

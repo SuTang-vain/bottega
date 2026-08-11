@@ -71,6 +71,13 @@ const SPAN_JOIN = 4;
 
 interface Tab {
 	path: string;
+	/**
+	 * Set when the budget could not afford this file and it was reduced to a
+	 * label, and cleared only when the agent reads or edits it again. Never
+	 * cleared by the budget growing: unfolding rewrites text the model has been
+	 * shown, and every cached token behind it goes with it.
+	 */
+	folded?: boolean;
 	lines: string[];
 	spans: Span[];
 	/** flex-shrink weight, 1 by default. A future per-pane resize sets this. */
@@ -162,7 +169,10 @@ function renderView(view: View, current: boolean, budget: number): string[] {
 	const shown = takeWithin(numbered, Math.max(0, budget - 2));
 	const rest = wanted - shown.length;
 	const header =
-		`[${basename(tab.path)}]${current ? "*" : ""} ` +
+		// No marker for the current pane: it moved between panes on every read, and
+		// a pane that loses it is rewritten along with everything after it. What it
+		// marked was the target of `scroll_window`, called zero times in 69 runs.
+		`[${basename(tab.path)}] ` +
 		(total === 0 ? "empty" : `ln ${from + 1}-${from + shown.length}/${total}${rest > 0 ? ` (+${rest})` : ""}`);
 	return [header, ...shown];
 }
@@ -212,6 +222,37 @@ function viewDemand(view: View): number {
  * pane hoards budget another could spend. The single place to change how panes
  * divide the window.
  */
+/**
+ * Decide which files are labels this turn, newest first, and record it.
+ *
+ * Newest first because attention has locality — across 69 benchmark runs the
+ * same window was the hot one on 94% of consecutive steps — so the file being
+ * worked on is the one that must stay whole. Folding is one-way: a file that
+ * fits again later stays a label until the agent asks for it, because the cost
+ * of unfolding is not this pane, it is the whole screen after it.
+ */
+function settleFolding(list: View[], current: number, usable: number): void {
+	let spent = 0;
+	for (let i = list.length - 1; i >= 0; i -= 1) {
+		const view = list[i] as View;
+		if (i === current) {
+			view.tab.folded = false;
+			spent += Math.max(MIN_PANE_TOKENS, Math.min(viewDemand(view), usable));
+			continue;
+		}
+		if (view.tab.folded) {
+			spent += MIN_PANE_TOKENS;
+			continue;
+		}
+		const want = Math.max(MIN_PANE_TOKENS, viewDemand(view));
+		if (spent + want <= usable) spent += want;
+		else {
+			view.tab.folded = true;
+			spent += MIN_PANE_TOKENS;
+		}
+	}
+}
+
 function paneBudgets(list: View[], usable: number): number[] {
 	const want = list.map((view) => Math.max(MIN_PANE_TOKENS, viewDemand(view)));
 	if (want.reduce((a, b) => a + b, 0) <= usable) return want;
@@ -266,7 +307,12 @@ function refresh(win: WindowState): void {
 		flat.push(...renderView(view, i === index, MAX_PANE_TOKENS));
 	});
 	win.lines = flat;
-	win.title = basename((all[index] as View).tab.path);
+	// The title stays on the *first* file this window ever opened, rather than
+	// following whichever was read last. A title bar sits in front of every pane
+	// below it, so a name that changes on every read rewrites the whole window;
+	// each pane already names itself, and the off-screen listing only needs
+	// something to call this window by.
+	if (!win.title || win.title === "(empty)") win.title = basename((all[0] as View).tab.path);
 	win.scroll = 0;
 }
 
@@ -303,6 +349,10 @@ export function showFile(win: WindowState, path: string, offset?: number, limit?
 	}
 	tab.lines = body;
 	tab.spans = normalise([...tab.spans, asked], total);
+	// Asked for by name, so it is whole again whatever the budget decided earlier.
+	// This is the one thing allowed to unfold a file: the agent's own action, not
+	// arithmetic about who deserves room this turn.
+	tab.folded = false;
 
 	// Focus the region just asked for, wherever merging put it.
 	const all = views(list);
@@ -475,11 +525,33 @@ export const editor: AppDef = {
 	body(win) {
 		const all = views(tabs(win));
 		if (!all.length) return ["(no file open)"];
-		const usable = Math.max(MIN_PANE_TOKENS * all.length, win.budget - TITLE_ALLOWANCE);
-		const budgets = paneBudgets(all, usable);
 		const index = currentView(win, all);
+		// Fold the oldest files to a line before shrinking everyone to a sliver.
+		//
+		// Sharing the budget between every open file has two costs, and the second
+		// one was invisible. Six files each get a sixth, which is often too little
+		// of any of them to be worth reading — and every new file rewrites all the
+		// others, which on a prefix-only cache throws away the whole screen behind
+		// the editor. Measured: reading six files in turn drove the reusable prefix
+		// from 19% down to 5%, and it never reached more than 22 bytes into this
+		// window.
+		//
+		// So a file that cannot be afforded folds to one line naming it, and stays
+		// folded — the same rule the terminal uses for old commands, and the same
+		// reason. Three whole files and three labels beat six slivers, and the
+		// labels never move. Reading or editing a folded file unfolds it: the
+		// agent's own action is allowed to cost a repaint, budget arithmetic is not.
+		const usable = Math.max(MIN_PANE_TOKENS * all.length, win.budget - TITLE_ALLOWANCE);
+		settleFolding(all, index, usable);
+		const budgets = paneBudgets(all, usable);
 		const out: string[] = [];
 		all.forEach((view, i) => {
+			if (view.tab.folded && i !== index) {
+				if (i > 0) out.push("");
+				const name = basename(view.tab.path);
+				out.push(`[${name}] ${view.tab.lines.length} line(s), folded — \`read ${name}\` to open it again`);
+				return;
+			}
 			const before = all[i - 1];
 			// Between two regions of one file, say how much was skipped — a gap the
 			// agent chose is not the same as content the budget cut off.
@@ -494,10 +566,10 @@ export const editor: AppDef = {
 	},
 
 	status(win) {
-		const list = tabs(win);
-		const regions = views(list).length;
-		if (!list.length) return "no files";
-		const files = `${list.length} file${list.length > 1 ? "s" : ""}`;
-		return regions > list.length ? `${files}, ${regions} regions` : files;
+		// Nothing while files are open. The count and the current file's name both
+		// moved on every read, in a title bar that sits in front of every pane —
+		// and each pane already names itself. Measured: reading six files in turn
+		// drove the reusable prefix from 19% to 5%, and it died in this one line.
+		return tabs(win).length ? "" : "no files";
 	},
 };
