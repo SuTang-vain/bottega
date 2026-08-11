@@ -62,6 +62,32 @@ AGENTS: dict[str, str] = {
 OPENROUTER_BASE = "https://openrouter.ai/api"
 
 
+def base_agent(label: str) -> str:
+    """The harness behind a label. `viewport@notes` is viewport, configured."""
+    return label.split("@", 1)[0]
+
+
+def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
+    """`viewport@notes:apps=chat,editor;steps=200` → label and agent kwargs.
+
+    Semicolons separate kwargs because the values themselves contain commas —
+    `apps` is a comma-separated list, and the obvious separator is already taken.
+    """
+    label, _, rest = spec.partition(":")
+    label = label.strip()
+    if base_agent(label) not in AGENTS:
+        raise ValueError(f"unknown agent in arm {spec!r}: {base_agent(label)}")
+    kwargs: dict[str, str] = {}
+    for pair in rest.split(";"):
+        if not pair.strip():
+            continue
+        key, eq, value = pair.partition("=")
+        if not eq:
+            raise ValueError(f"arm {spec!r}: expected key=value, got {pair!r}")
+        kwargs[key.strip()] = value.strip()
+    return label, kwargs
+
+
 def agent_model(label: str, model: str) -> str:
     """`--model` in the spelling this agent's adapter parses."""
     # These split a leading `provider/` off to pick an API key and a client.
@@ -357,16 +383,21 @@ def run_agent(
     stamp: str,
     setup_timeout_x: float,
     timeout_x: float,
+    kwargs: dict[str, str] | None = None,
 ) -> AgentRun:
     """One harness end to end, into its own job. Never raises — a failure is
     recorded on the AgentRun so the other harnesses still report."""
     out = AgentRun(label)
-    job_name = f"{stamp}-{label}"
+    # `viewport@notes` is the viewport adapter configured one particular way. The
+    # arm is part of the label so two configurations of one harness land in two
+    # jobs and two sets of CSV rows, and can never be averaged together.
+    base = base_agent(label)
+    job_name = f"{stamp}-{label.replace('@', '-')}"
     cmd = [
         "harbor", "run",
         "--dataset", DATASET,
-        "--agent", AGENTS[label],
-        "--model", agent_model(label, model),
+        "--agent", AGENTS[base],
+        "--model", agent_model(base, model),
         "--n-attempts", str(trials),
         "--n-concurrent", str(concurrency),
         "--jobs-dir", str(jobs_dir),
@@ -384,8 +415,10 @@ def run_agent(
     ]
     for task in tasks:
         cmd += ["--include-task-name", task]
+    for key, value in (kwargs or {}).items():
+        cmd += ["--agent-kwarg", f"{key}={value}"]
 
-    env = {**os.environ, **keys, **agent_env(label, keys), "PYTHONPATH": str(HERE)}
+    env = {**os.environ, **keys, **agent_env(base, keys), "PYTHONPATH": str(HERE)}
     started = datetime.now()
     proc = subprocess.run(cmd, cwd=HERE, env=env, capture_output=True, text=True)
     out.wall_s = int((datetime.now() - started).total_seconds())
@@ -538,6 +571,11 @@ def main() -> None:
                     help="choose the N cheapest tasks instead of naming them")
     ap.add_argument("--difficulty", default="", help="restrict --pick, e.g. easy,medium")
     ap.add_argument("--category", default="", help="restrict --pick, e.g. debugging,security")
+    ap.add_argument("--arm", action="append", default=[], dest="arms", metavar="LABEL[:K=V;K=V]",
+                    help="one configuration of one harness, e.g. "
+                         "'viewport@bare:apps=chat,files,editor,terminal,tasks,journal'. "
+                         "Repeat for an A/B; replaces --agents. Each arm gets its own job "
+                         "and its own CSV label, so arms are never averaged together.")
     ap.add_argument("--dry-run", action="store_true",
                     help="resolve the plan and print it without starting any container")
     ap.add_argument("--no-prepull", action="store_true",
@@ -562,10 +600,20 @@ def main() -> None:
         print_task_table(catalog)
         return
 
-    labels = [a.strip() for a in args.agents.split(",") if a.strip()]
-    unknown = [a for a in labels if a not in AGENTS]
-    if unknown:
-        sys.exit(f"unknown agent(s): {', '.join(unknown)}. Known: {', '.join(AGENTS)}")
+    # Arms replace `--agents` when given: an A/B of one harness against itself is
+    # a list of configurations, not a list of harnesses.
+    arms: dict[str, dict[str, str]] = {}
+    if args.arms:
+        try:
+            arms = dict(parse_arm(spec) for spec in args.arms)
+        except ValueError as bad:
+            sys.exit(str(bad))
+        labels = list(arms)
+    else:
+        labels = [a.strip() for a in args.agents.split(",") if a.strip()]
+        unknown = [a for a in labels if a not in AGENTS]
+        if unknown:
+            sys.exit(f"unknown agent(s): {', '.join(unknown)}. Known: {', '.join(AGENTS)}")
 
     if args.suite:
         path = Path(args.suite)
@@ -631,7 +679,9 @@ def main() -> None:
     if args.dry_run:
         print("\ndry run — nothing launched. Would run:")
         for label in labels:
-            print(f"  {label} ({AGENTS[label]})")
+            extra = arms.get(label) or {}
+            spelled = "".join(f" {k}={v}" for k, v in extra.items())
+            print(f"  {label} ({AGENTS[base_agent(label)]}){spelled}")
         print("  tasks: " + ", ".join(args.tasks))
         return
 
@@ -644,7 +694,8 @@ def main() -> None:
     def go(label: str) -> AgentRun:
         return run_agent(label, args.tasks, args.trials, concurrency,
                          args.model, keys, jobs_dir, stamp,
-                         args.setup_timeout_x, args.timeout_x)
+                         args.setup_timeout_x, args.timeout_x,
+                         arms.get(label))
 
     if args.sequential:
         runs = [go(label) for label in labels]

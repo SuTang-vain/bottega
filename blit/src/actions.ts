@@ -32,7 +32,11 @@ export interface ActionResult {
 const windowArg = Type.Optional(Type.String({ description: "Window id, e.g. 'w3'. Defaults to the focused window." }));
 
 /** Controls over the agent's own context. None of them are needed to do work. */
-export function wmTools(): Tool[] {
+export function wmTools(apps: string[] = []): Tool[] {
+	// `close` only offers to keep a note when there is somewhere to keep it. The
+	// prompt never advertises a capability the workspace does not have, and a
+	// parameter that silently does nothing is the worst kind of advertisement.
+	const canKeep = apps.includes("notes");
 	return [
 		{
 			name: "resize",
@@ -67,16 +71,20 @@ export function wmTools(): Tool[] {
 				target: Type.String({
 					description: "A window id ('w4'), a file in the editor ('solver.py'), or a command ('c3').",
 				}),
-				note: Type.Optional(
-					Type.String({
-						description:
-							"What this taught you, kept as a note after it is gone — 'the config lives in " +
-							"settings/base.py', 'parse_row returns None on a blank line'. This is the last moment " +
-							"you can keep it: afterwards it is off the screen and you have no other memory of it. " +
-							"Leave it out when there is nothing worth keeping — a note that only says what you " +
-							"closed is worse than none.",
-					}),
-				),
+				...(canKeep
+					? {
+							note: Type.Optional(
+								Type.String({
+									description:
+										"What this taught you, kept as a note after it is gone — 'the config lives " +
+										"in settings/base.py', 'parse_row returns None on a blank line'. This is the " +
+										"last moment you can keep it: afterwards it is off the screen and you have " +
+										"no other memory of it. Leave it out when there is nothing worth keeping — a " +
+										"note that only says what you closed is worse than none.",
+								}),
+							),
+						}
+					: {}),
 			}),
 		},
 		{
@@ -116,7 +124,7 @@ export function wmTools(): Tool[] {
 
 /** The complete tool set: syscalls, window controls, and app-owned tools. */
 export function toolsFor(apps: string[]): Tool[] {
-	const tools: Tool[] = [...SYSCALLS, ...wmTools()];
+	const tools: Tool[] = [...SYSCALLS, ...wmTools(apps)];
 	for (const def of enabledApps(apps)) tools.push(...(def.tools ?? []));
 	return tools;
 }
