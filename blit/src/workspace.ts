@@ -76,6 +76,22 @@ export const MIN_WINDOW_BUDGET = 300;
  */
 export const MAX_WINDOW_BUDGET = 1_000_000;
 
+/** What a collapsed window costs: its title bar and the one line standing in. */
+const COLLAPSED_BUDGET = 40;
+
+/**
+ * The smallest budget at which a window's full form is still worth rendering.
+ *
+ * Supplied by the render layer rather than read from the app registry directly,
+ * because `apps/` imports this module and the cycle would be real. The default
+ * says "always worth it", which is what every window did before this existed.
+ */
+let minContentOf: (win: WindowState) => number = () => 0;
+
+export function setMinContentSource(fn: (win: WindowState) => number): void {
+	minContentOf = fn;
+}
+
 /** Hard cap on a window's scrollback, in lines. Old lines fall off the top. */
 const MAX_BUFFER_LINES = 4000;
 
@@ -167,6 +183,12 @@ export interface WindowState {
 	scroll: number;
 	/** Pinned windows render regardless of where the viewport is. */
 	pinned: boolean;
+	/**
+	 * Set by the allocator when the screen could not afford this window's full
+	 * form, so it renders as one line instead. Recomputed every turn: it is a fact
+	 * about this turn's budget and nothing else.
+	 */
+	collapsed?: boolean;
 	/**
 	 * Docked windows are not part of the sequence at all: always rendered, always
 	 * last, and `close` refuses them. For a window whose whole job is retention,
@@ -466,7 +488,52 @@ export class Workspace {
 			if (handedOut < 1) break;
 			active = next;
 		}
-		for (const win of dynamic) win.budget = clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
+		// Collapse rather than starve — and decided on the *share*, before the floor.
+		//
+		// Water-filling alone has one move when the screen cannot hold everything:
+		// make everyone smaller. Past a point that is the wrong move — six files at
+		// a sixth of a budget each is six slivers, none of them readable, at the
+		// same price as three whole ones. The floor that guarantees every window
+		// something was papering over this: it kept handing out 300 tokens to
+		// windows that needed 3000, which is not "something", it is a tease.
+		//
+		// So a window whose share cannot reach the minimum its app calls useful
+		// stands down to one line, and what it frees is shared out again. Least
+		// recently changed first, so the window being worked on is the last to go:
+		// the same locality the paint order runs on.
+		for (const win of dynamic) win.collapsed = false;
+		const share = (win: WindowState) => budget.get(win.id) ?? 0;
+		// Only a *starved* window stands down. A window that got everything it
+		// asked for is not starved however small that was: a two-line file needs
+		// forty tokens, and collapsing it because forty is under some minimum would
+		// hide a file that was rendering perfectly well. The bar to clear is
+		// whichever is smaller — what it wants, or what its app calls useful.
+		const floorFor = (win: WindowState) => Math.min(minContentOf(win), want.get(win.id) ?? 0);
+		const candidates = dynamic
+			.filter((win) => minContentOf(win) > 0 && share(win) < floorFor(win))
+			.sort((a, b) => a.changedAt - b.changedAt);
+		let spare = 0;
+		for (const win of candidates) {
+			if (share(win) + spare >= floorFor(win)) {
+				// It fits once the freed budget is counted, so nothing more stands down.
+				break;
+			}
+			win.collapsed = true;
+			spare += Math.max(0, share(win) - COLLAPSED_BUDGET);
+			budget.set(win.id, COLLAPSED_BUDGET);
+		}
+		if (spare > 0) {
+			const survivors = dynamic.filter((win) => !win.collapsed);
+			const totalW = survivors.reduce((sum, win) => sum + Math.max(1, win.weight), 0) || 1;
+			for (const win of survivors) {
+				budget.set(win.id, share(win) + (spare * Math.max(1, win.weight)) / totalW);
+			}
+		}
+		for (const win of dynamic) {
+			win.budget = win.collapsed
+				? COLLAPSED_BUDGET
+				: clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
+		}
 
 		// Off-screen windows keep a nominal budget so their title bars read sanely
 		// if inspected directly; they render nothing until visible.

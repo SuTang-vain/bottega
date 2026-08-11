@@ -142,7 +142,18 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 export const terminal: AppDef = {
 	name: "terminal",
 	summary: "command output; `sh` runs here and the scrollback stays until it falls out of the window",
-	defaults: { budget: 600, anchor: "bottom", volatile: true },
+	// Below ~200 tokens a terminal shows one short command and nothing before it,
+	// which is worse than saying plainly how much history is waiting.
+	defaults: { budget: 600, anchor: "bottom", volatile: true, minContent: 400 },
+
+	collapsed(win) {
+		const list = runs(win);
+		const last = list[list.length - 1];
+		return list.length
+			? `${list.length} command(s), newest \`${(last?.command ?? "").split("\n")[0]?.slice(0, 60) ?? ""}\` — ` +
+				`no room to show them; \`close\` something or re-run what you need`
+			: "(no commands yet)";
+	},
 
 	/**
 	 * Drop one command's output. Same shape as closing a file in the editor: the

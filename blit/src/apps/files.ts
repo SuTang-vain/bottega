@@ -239,6 +239,10 @@ export const files: AppDef = {
 	summary: "a directory listing, wherever `ls` last pointed",
 	defaults: { budget: 300, anchor: "top" },
 
+	collapsed(win) {
+		return `listing hidden for room — repeat the \`ls\`, \`glob\` or \`grep\` to see it again`;
+	},
+
 	open(arg, win, ctx) {
 		showDir(win, arg?.trim() || ctx.workdir, ctx.workdir);
 	},

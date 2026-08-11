@@ -55,7 +55,10 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string 
 		retries: 0,
 		contextBudget: 32_000,
 	};
-	const ws = await bootstrapWorkspace("prefix", config, { budget: 4000, cwd: root });
+	// Roomy on purpose: these tests are about a window not rewriting what it has
+	// already shown, which is a different property from what it does when the
+	// budget runs out. Collapsing is exercised in its own block above.
+	const ws = await bootstrapWorkspace("prefix", config, { budget: 20_000, cwd: root });
 	return { ws, ctx: { workdir }, workdir };
 }
 
@@ -105,6 +108,82 @@ describe("the cache breakpoint holds still", () => {
 		assert.equal(cacheMark(0, 4000, BIG), 0);
 		assert.ok(cacheMark(0, 9000, BIG) > 0);
 		assert.equal(cacheMark(0, 9000, 9000), 0, "and never marks the whole prompt");
+	});
+});
+
+describe("a window collapses instead of starving", () => {
+	async function crowded(budget: number, lines = 3000) {
+		const root = mkdtempSync(join(tmpdir(), "viewport-collapse-"));
+		roots.push(root);
+		const workdir = join(root, "project");
+		mkdirSync(workdir, { recursive: true });
+		for (let i = 1; i <= 5; i += 1) {
+			writeFileSync(join(workdir, `c${i}.py`), Array.from({ length: 120 }, (_, n) => `# c${i} line ${n + 1}`).join("\n"));
+		}
+		const ws = await bootstrapWorkspace(
+			`collapse${budget}`,
+			{ provider: "faux", model: "faux", workdir, apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"], order: "stable", retries: 0 },
+			{ budget, cwd: root },
+		);
+		const ctx: AppCtx = { workdir };
+		for (let i = 1; i <= 5; i += 1) await act(ws, ctx, "read", { path: `c${i}.py` });
+		// Big enough that the terminal wants far more than a tight screen can give
+		// it. A command that fits is not starved, and must not stand down however
+		// small it is — that distinction is the whole of the rule.
+		await act(ws, ctx, "sh", { command: `seq 1 ${lines}` });
+		return { ws, ctx };
+	}
+
+	test("with room, nothing collapses", async () => {
+		const { ws } = await crowded(20_000);
+		assert.doesNotMatch(renderWorkspace(ws), /no room to show/);
+	});
+
+	test("without room, the coldest window stands down first and says how to return", async () => {
+		const { ws } = await crowded(1200);
+		const screen = renderWorkspace(ws);
+		// The editor holds five files it cannot show; a fifth of its budget each is
+		// five slivers nobody can read, at the same price as one whole file.
+		assert.match(screen, /5 file\(s\) open/, "the editor did not stand down");
+		assert.match(screen, /`read` one to bring it back/, "a collapsed window must name the way back");
+		// The terminal was the last thing touched, so it keeps its content.
+		assert.doesNotMatch(screen, /command\(s\), newest/, "the window just used was collapsed first");
+	});
+
+	test("only as many stand down as it takes", async () => {
+		// A modest command, so what the editor frees is enough for the terminal.
+		const { ws } = await crowded(700, 200);
+		const screen = renderWorkspace(ws);
+		assert.match(screen, /5 file\(s\) open/, "the coldest starved window should go first");
+		assert.doesNotMatch(screen, /command\(s\), newest/, "more stood down than the budget required");
+	});
+
+	test("and when one is not enough, the next one goes too", async () => {
+		// The same budget with a terminal that wants far more: freeing the editor
+		// no longer covers it, so it stands down as well. The rule is "as many as
+		// it takes", which is neither one nor all.
+		const { ws } = await crowded(700, 3000);
+		const screen = renderWorkspace(ws);
+		assert.match(screen, /5 file\(s\) open/);
+		assert.match(screen, /command\(s\), newest/);
+	});
+
+	test("a window that fits is never collapsed, however little it needed", async () => {
+		const root = mkdtempSync(join(tmpdir(), "viewport-small-"));
+		roots.push(root);
+		const workdir = join(root, "project");
+		mkdirSync(workdir, { recursive: true });
+		writeFileSync(join(workdir, "tiny.py"), "def f():\n    return 1\n");
+		const ws = await bootstrapWorkspace(
+			"small",
+			{ provider: "faux", model: "faux", workdir, apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"], order: "stable", retries: 0 },
+			{ cwd: root },
+		);
+		await act(ws, { workdir }, "read", { path: "tiny.py" });
+		// Forty tokens is all this file wants. Reading "forty is below the minimum"
+		// as starvation hid a file that was rendering perfectly well — the bar is
+		// whichever is smaller, what it wants or what the app calls useful.
+		assert.match(renderWorkspace(ws), /return 1/, "a satisfied window was collapsed");
 	});
 });
 

@@ -16,6 +16,12 @@
 import { createHash } from "node:crypto";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 import { getApp } from "./apps/index.ts";
+import { setMinContentSource } from "./workspace.ts";
+
+// The allocator decides who collapses, but the minimum belongs to the app, and
+// `workspace` cannot import `apps` without a cycle. This closes the loop from
+// the side that already knows both.
+setMinContentSource((win) => getApp(win.app).defaults.minContent ?? 0);
 
 /**
  * Cheap, provider-agnostic token estimate.
@@ -139,6 +145,12 @@ function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice):
 /** One window as a block of text: title bar, the app's chrome, then content. */
 function renderWindow(ws: Workspace, win: WindowState): string[] {
 	const app = getApp(win.app);
+	// Collapsed: the screen could not afford this window's full form, so it stands
+	// down to a line saying what it holds. The line has to name the way back —
+	// from the agent's side a collapsed window and a lost one look the same.
+	if (win.collapsed && app.collapsed) {
+		return [titleBar(ws, win, 1), app.collapsed(win)];
+	}
 	// An app may own its whole body given the now-known budget — the editor lays
 	// out several files this way, each with a share, rather than one file and a
 	// sliver of the rest.

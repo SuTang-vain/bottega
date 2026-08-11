@@ -501,7 +501,18 @@ function nearestHint(body: string, wanted: string): string {
 export const editor: AppDef = {
 	name: "editor",
 	summary: "every file you have read or changed, shown together; the OS puts them here, you never open them yourself",
-	defaults: { budget: 2600, anchor: "top" },
+	// A file worth opening is worth more than a dozen lines of it; below that the
+	// pane is a tease, and the name plus a way back is more use.
+	defaults: { budget: 2600, anchor: "top", minContent: 900 },
+
+	collapsed(win) {
+		const list = tabs(win);
+		const names = list.map((tab) => basename(tab.path));
+		const shown = names.slice(0, 6).join(", ") + (names.length > 6 ? `, +${names.length - 6} more` : "");
+		return list.length
+			? `${list.length} file(s) open — ${shown}; no room to show them, \`read\` one to bring it back`
+			: "(no file open)";
+	},
 
 	open(_arg, win) {
 		win.state.tabs = [];

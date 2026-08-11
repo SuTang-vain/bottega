@@ -50,16 +50,43 @@ export interface AppDef {
 	/** One line for the system prompt's app catalog. */
 	summary: string;
 	/**
+	 * How this window behaves in the layout.
+	 *
 	 * `volatile` marks a window that changes by its nature rather than by
 	 * circumstance — a log that grows on every action. Damage tracking can only
 	 * notice such a window changed *after* it did, and by then it has already
 	 * pushed everything behind it down. A window manager does not discover that
 	 * the console is noisy; it docks the console at the bottom and lets the
 	 * document above it stay put.
+	 *
+	 * `minContent` is the smallest budget at which the full form still says
+	 * something. Below it the window collapses to `collapsed()` rather than
+	 * starving — six files at a sixth of a budget each is six slivers, none of
+	 * which can be read, at full price. Omitted means "always worth rendering".
 	 */
-	defaults: { budget: number; anchor: Anchor; pinned?: boolean; dock?: boolean; volatile?: boolean };
+	defaults: {
+		budget: number;
+		anchor: Anchor;
+		pinned?: boolean;
+		dock?: boolean;
+		volatile?: boolean;
+		minContent?: number;
+	};
 	/** Fill in a freshly created window (title, buffer, state). */
 	open(arg: string, win: WindowState, ctx: AppCtx): Promise<void> | void;
+	/**
+	 * One line standing in for the whole window when the budget cannot afford it.
+	 *
+	 * The rung between "rendered" and "gone". A window manager that can only
+	 * shrink has one move under pressure and it is the wrong one: everything gets
+	 * smaller together until nothing is legible, and the screen costs the same as
+	 * before. This is `min-content` and `visibility: collapse`, which flexbox has
+	 * and this layout did not.
+	 *
+	 * It must say what is behind it and how to get it back, because from the
+	 * agent's side a collapsed window is indistinguishable from a lost one.
+	 */
+	collapsed?(win: WindowState): string;
 	/** Short status for the title bar (cwd, path, tab count, ...). */
 	status(win: WindowState): string;
 	/**
