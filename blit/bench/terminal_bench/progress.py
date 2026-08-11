@@ -30,9 +30,16 @@ JOBS = HERE / "jobs"
 
 
 def latest_stamp() -> str:
-    """The most recent run's timestamp prefix, from the job directories."""
+    """The most recent run's timestamp prefix, from the job directories.
+
+    A job is `<date>-<time>-<agent>` and the agent's own name may contain dashes
+    (`claude-code`), so the stamp is the first two fields and nothing else.
+    Splitting from the right instead yields `0810-183426-claude`, which still
+    matches one agent's jobs — so the dashboard reports confidently on a third of
+    the run without ever looking wrong.
+    """
     dirs = sorted(JOBS.glob("[0-9]*-*"), key=lambda p: p.stat().st_mtime, reverse=True)
-    return dirs[0].name.rsplit("-", 1)[0] if dirs else ""
+    return "-".join(dirs[0].name.split("-", 2)[:2]) if dirs else ""
 
 
 def in_flight() -> Counter:
@@ -45,6 +52,53 @@ def in_flight() -> Counter:
     except Exception:
         return Counter()
     return Counter(name.split("__")[0] for name in out.split() if "__" in name)
+
+
+def suite_tasks(path: Path) -> list[str]:
+    """The tasks a run was asked for, in the order the suite lists them."""
+    if not path.exists():
+        return []
+    return [
+        line.strip()
+        for line in path.read_text().splitlines()
+        if line.strip() and not line.startswith("#")
+    ]
+
+
+def matrix(stamp: str, tasks: list[str], trials: int) -> dict[str, dict[str, list[str]]]:
+    """Per agent, per task, one mark per trial.
+
+    Harbor makes a trial's directory when it starts and writes `result.json` when
+    it ends, so the two together separate *running* from *finished* — and any task
+    with neither is still queued. Without that distinction a dashboard can only
+    say how many are done, which is the one thing it does not help to know.
+    """
+    grid: dict[str, dict[str, list[str]]] = {}
+    for job in JOBS.glob(f"{stamp}*"):
+        agent = job.name.split("-", 2)[-1]
+        cells = grid.setdefault(agent, {task: [] for task in tasks})
+        for trial_dir in sorted(job.glob("*__*")):
+            task = trial_dir.name.split("__")[0]
+            if task not in cells:
+                cells[task] = []
+            result = trial_dir / "result.json"
+            if not result.exists():
+                cells[task].append("▶")
+                continue
+            try:
+                data = json.loads(result.read_text())
+            except (json.JSONDecodeError, OSError):
+                cells[task].append("?")
+                continue
+            if (data.get("exception_info") or {}).get("exception_type"):
+                cells[task].append("⚠")  # environment error, not a result
+                continue
+            rewards = (data.get("verifier_result") or {}).get("rewards") or {}
+            cells[task].append("✅" if rewards and all(float(v) >= 1.0 for v in rewards.values()) else "❌")
+    for cells in grid.values():
+        for task, marks in cells.items():
+            cells[task] = marks + ["·"] * max(0, trials - len(marks))
+    return grid
 
 
 def snapshot(stamp: str) -> dict:
@@ -76,7 +130,7 @@ def snapshot(stamp: str) -> dict:
     return {"agents": agents, "since": min(started) if started else None, "latest": latest[:6]}
 
 
-def render(stamp: str, total_per_agent: int) -> str:
+def render(stamp: str, total_per_agent: int, tasks: list[str], trials: int) -> str:
     state = snapshot(stamp)
     agents = state["agents"]
     now = datetime.now(timezone.utc)
@@ -84,6 +138,17 @@ def render(stamp: str, total_per_agent: int) -> str:
     done = sum(c["done"] for c in agents.values())
 
     lines = [f"── {stamp}  ·  elapsed {int(elapsed) // 60}m{int(elapsed) % 60:02d}s  ·  {done} trials done"]
+
+    if tasks:
+        grid = matrix(stamp, tasks, trials)
+        order = sorted(grid)
+        lines.append("")
+        lines.append("  " + "task".ljust(26) + "".join(a.ljust(14) for a in order))
+        for task in tasks:
+            row = "".join(" ".join(grid[a].get(task, ["·"] * trials)).ljust(14) for a in order)
+            lines.append(f"  {task:<26}{row}")
+        lines.append("  ✅ pass   ❌ fail   ▶ running   · queued   ⚠ environment error")
+        lines.append("")
     lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'env err':>9}{'cost':>9}")
     for agent, counts in sorted(agents.items()):
         target = f"/{total_per_agent}" if total_per_agent else ""
@@ -117,13 +182,17 @@ def main() -> None:
     ap.add_argument("--total", type=int, default=0, help="trials expected per agent")
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--every", type=float, default=15.0)
+    ap.add_argument("--suite", default=str(HERE / "suite-baseline.txt"),
+                    help="the task list, so queued tasks can be shown as queued")
+    ap.add_argument("--trials", type=int, default=3, help="attempts per task")
     args = ap.parse_args()
 
     stamp = args.stamp or latest_stamp()
     if not stamp:
         raise SystemExit("no runs in jobs/")
+    tasks = suite_tasks(Path(args.suite))
     while True:
-        text = render(stamp, args.total)
+        text = render(stamp, args.total, tasks, args.trials)
         if args.once:
             print(text)
             return
