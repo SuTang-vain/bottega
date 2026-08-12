@@ -118,6 +118,11 @@ export const chat: AppDef = {
 	// conversation cannot be lost, and it still drifts forward through the paint
 	// order when nobody has spoken for a while, which is where it belongs.
 	//
+	// Not `volatile`, though its neighbours in the agent's memory are. It changes
+	// twice per turn — the person speaks, the agent answers — across ten or more
+	// steps, so recency predicts it well and it earns its place in the prefix.
+	// Painting it last measured 8 points of reuse *worse* over 1,134 turns.
+	//
 	// Capped, because it is the other window that grows without the agent choosing
 	// to: measured over 400 exchanges it reached 8,030 tokens and was still
 	// climbing. `chat_find` reaches what has scrolled off, as `journal_find` does.

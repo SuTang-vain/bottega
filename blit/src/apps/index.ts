@@ -52,12 +52,22 @@ export interface AppDef {
 	/**
 	 * How this window behaves in the layout.
 	 *
-	 * `volatile` marks a window that changes by its nature rather than by
-	 * circumstance — a log that grows on every action. Damage tracking can only
-	 * notice such a window changed *after* it did, and by then it has already
-	 * pushed everything behind it down. A window manager does not discover that
-	 * the console is noisy; it docks the console at the bottom and lets the
-	 * document above it stay put.
+	 * `volatile` marks a window whose next change is not predicted by its last
+	 * one — a log that grows on every action, a notepad written whenever the agent
+	 * learns something. Paint order is otherwise least-recently-changed first,
+	 * which is a guess that what has been still will stay still; for these windows
+	 * the guess is wrong in the expensive direction, because it promotes them to
+	 * the front exactly as they come due to change, and a window that changes
+	 * throws away everything painted behind it.
+	 *
+	 * The last place is not free real estate, which is what makes this a judgement
+	 * rather than a default: a window at the end is re-written whenever *anything*
+	 * ahead of it changes, so it only belongs there if it was going to be
+	 * re-written anyway. Measured over 1,134 recorded turns, the journal, notes
+	 * and tasks belong there (+5 points of prefix reuse against the journal
+	 * alone), the conversation does not (−8), and the terminal — 55% of a typical
+	 * screen, written once per command — is a disaster there (−26). The script
+	 * that says so is `bench/terminal_bench/order_sim.py`.
 	 *
 	 * `minContent` is the smallest budget at which the full form still says
 	 * something. Below it the window collapses to `collapsed()` rather than
@@ -69,10 +79,9 @@ export interface AppDef {
 		anchor: Anchor;
 		/**
 		 * The window cannot be closed and there is only ever one of it — the agent's
-		 * own memory. It says nothing about where the window is painted: notes and a
-		 * plan are usually the stillest windows on the screen and should be allowed
-		 * to drift into the cached prefix like anything else. Being painted last is
-		 * `volatile`, and a window may want one, the other, or both.
+		 * own memory. It says nothing about where that window is painted, which is
+		 * `volatile` and a separate question with a separate answer: of the four
+		 * locked windows, three are painted last and the conversation is not.
 		 */
 		locked?: boolean;
 		volatile?: boolean;

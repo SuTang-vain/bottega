@@ -142,18 +142,12 @@ entire prompt body, and there is nothing else from earlier steps:
 ```text
 WORKSPACE · workdir /tmp/rd
 
-─── w1 chat · user · ln 1-1/1 ───
+─── w1 chat · user · ln 1-1/1 · locked ───
 user: basket.py does not follow SPEC.md — find every disagreement and fix it.
 
 ─── w2 files · rd/ · 2 entries · ln 1-2/2 ───
 basket.py                      76 B
 SPEC.md                        46 B
-
-─── w3 notes · what I have learned · empty · ln 1-1/1 · locked ───
-(nothing noted yet)
-
-─── w4 tasks · plan · empty · ln 1-1/1 · locked ───
-(no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
 
 ─── w6 editor · SPEC.md · ln 1-4/4 ───
 1│# spec
@@ -172,6 +166,12 @@ SPEC.md                        46 B
 
 ─── w8 terminal · $ python3 -c 'import basket; print(basket.line_total(3,1.25))' · exit 0 · ln 1-1/1 ───
 3.75
+
+─── w3 notes · what I have learned · empty · ln 1-1/1 · locked ───
+(nothing noted yet)
+
+─── w4 tasks · plan · empty · ln 1-1/1 · locked ───
+(no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
 
 ─── w5 journal · what I have done · 5 ops · ln 1-5/5 · locked ───
 ── 5 operations · s1.0…s2.2 ──
@@ -204,9 +204,9 @@ agent never opens a window on purpose and never names an app.
 | `terminal` | one window per command: the line, its exit code, its output |
 | `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
 | `chat` | the conversation with the user; `chat_send` speaks and ends the turn; locked |
-| `notes` | what it has learned, in its own words; locked |
-| `tasks` | its plan, each task with an `acceptance` for how it is known done; locked |
-| `journal` | every action taken, one elided line each, searchable; locked |
+| `notes` | what it has learned, in its own words; locked, painted last |
+| `tasks` | its plan, each task with an `acceptance` for how it is known done; locked, painted last |
+| `journal` | every action taken, one elided line each, searchable; locked, painted last |
 
 Those three and the chat are the agent's memory, so they are **locked**: `close`
 refuses them and there is only ever one of each. That is the whole of the claim. They are
@@ -262,14 +262,35 @@ Everything volatile is pushed to where it does the least damage: the header is
 only `workdir`, and the step counter and window count live in a status line
 *after* the windows. `--order spatial` turns the reordering off for comparison.
 
-Nothing is exempt from this ordering, which took one correction. The agent's
-memory — its notes, its plan, its journal — used to be a group painted after
-everything else, on the reasoning that a log must not push the work off the top.
-That is true of the journal and false of the other two: notes and a plan are
-usually the stillest windows on the screen, and pinning them behind everything
-that moved meant they could never sit in the prefix they had earned. Splitting
-the flag in two (`locked` for what cannot be closed, `volatile` for what paints
-last) moved the shared prefix from 41% to 55% over a 14-step run.
+Least-recently-changed is a *guess*: that what has been still will stay still.
+It is right about a file — one read ten steps ago and untouched is probably
+finished with — and wrong about anything the agent writes when it feels like it,
+because the guess promotes such a window to the front exactly as it comes due to
+change. `volatile` is the override, and which windows deserve it is a question
+with a measurable answer rather than an obvious one.
+
+The measurement is free: re-ordering is a permutation of screens that are
+already recorded, so `bench/terminal_bench/order_sim.py` replays 1,134 turns of
+real runs under each candidate and reports the prefix each would have kept.
+
+| painted last | mean prefix kept |
+| --- | --- |
+| nothing — pure least-recently-changed | 20.9% |
+| the journal | 48.8% |
+| **the journal, notes and the plan** | **53.9%** |
+| ...and the conversation | 46.4% |
+| ...and the terminal | 22.5% |
+| no flag: each window ranked by its own measured change rate | 50.1% |
+
+Two things fall out of that table. **The last place is not free real estate** — a
+window at the end is re-written whenever anything ahead of it changes, so it only
+belongs there if it was going to be re-written anyway; the terminal is 55% of a
+typical screen and written once per command, and putting it last costs 26 points.
+And the conversation is not memory in this sense: it changes twice a turn across
+ten or more steps, so recency predicts it well and it earns its place in the
+prefix. Measuring per-window change rates and sorting by *that* — no flag at all
+— lands in between, because re-ranking a window breaks the prefix exactly as
+changing it does.
 
 This only pays if the cache breakpoints follow: reuse is worth nothing unless a
 `cache_control` mark sits at the boundary between the part that held still and

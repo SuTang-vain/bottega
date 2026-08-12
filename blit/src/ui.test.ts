@@ -905,8 +905,11 @@ describe("window controls", () => {
 		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
 	});
 
-	test("the agent's memory is unclosable without being nailed to the end", async () => {
+	test("the agent's memory paints last, and the conversation does not", async () => {
 		const { ws, ctx } = await fixture();
+		const chat = ws.windows.find((win) => win.app === "chat");
+		assert.ok(chat);
+		userSays(chat, "align the parser with the spec", 0);
 		// Notes written early and left alone, then a file opened long after.
 		await act(ws, ctx, "note_add", { text: "the schema lives in db.py" });
 		for (let step = 1; step <= 5; step += 1) recordStep(ws, step, "", []);
@@ -914,19 +917,17 @@ describe("window controls", () => {
 		await act(ws, ctx, "read", { path: "data.py" });
 
 		const screen = renderWorkspace(ws);
-		const notes = screen.indexOf("─── " + windowFor(ws, "notes") + " ");
-		const editor = screen.indexOf("─── " + editorFor(ws) + " ");
-		const journal = screen.indexOf("─── " + windowFor(ws, "journal") + " ");
-		// The stillest window on the screen earns the front of the prompt, where
-		// the cache can keep it. `dock` used to spend that on a promise about
-		// closing, which is a different claim entirely.
-		assert.ok(notes < editor, "a window nobody has touched in five steps must paint before one just opened");
-		// The journal is the one that really does belong last: it grows every step
-		// whatever the agent does.
-		assert.ok(journal > editor, "the journal grows on every step and must paint last");
-		// And the promise itself is intact.
-		const refused = await act(ws, ctx, "close", { target: "notes" });
-		assert.match(refused, /cannot be closed/);
+		const at = (id: string) => screen.indexOf(`─── ${id} `);
+		const editor = at(editorFor(ws));
+		// The three memory windows change when the agent decides to, which recency
+		// cannot predict — so they are painted last, where a change costs only
+		// themselves. Measured: +5 points of prefix reuse over 1,134 turns.
+		assert.ok(at(windowFor(ws, "notes")) > editor, "notes must paint behind the work");
+		assert.ok(at(windowFor(ws, "tasks")) > editor, "the plan must paint behind the work");
+		assert.ok(at(windowFor(ws, "journal")) > editor, "the journal must paint behind the work");
+		// The conversation is not one of them: it changes twice a turn over ten or
+		// more steps, so it earns its place in the prefix like any other window.
+		assert.ok(at(windowFor(ws, "chat")) < editor, "a conversation nobody has added to must drift forward");
 	});
 
 	test("closing the chat is refused, because the conversation lives in it", async () => {
