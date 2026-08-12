@@ -53,17 +53,16 @@ after(() => {
 });
 
 describe("sh", () => {
-	test("a directory that goes away does not take the shell with it", async () => {
+	test("a directory that goes away cannot take anything with it", async () => {
 		const { ws, ctx } = await fixture();
-		// `cd` somewhere, then delete it — ordinary agent behaviour, and it used to
-		// end the run: the check ran when the window opened, so the very command
-		// that would have escaped the missing directory never got to start. On
-		// configure-git-webserver that cost four steps, and it only recovered
-		// because the agent thought to close the windows holding the stale path.
+		// `cd` somewhere and delete it — ordinary agent behaviour, and it used to
+		// end the run, because the next command inherited the dead path and the
+		// check ran before the command that would have escaped it. Nothing is
+		// inherited now, so there is nothing to go stale.
 		await sh(ws, ctx, "mkdir -p gone && cd gone");
-		await sh(ws, ctx, "cd .. && rm -rf gone");
+		await sh(ws, ctx, "rm -rf gone");
 		const note = await sh(ws, ctx, "pwd");
-		assert.match(note, /exit 0/, `the shell did not recover: ${note}`);
+		assert.match(note, /exit 0/, `a deleted directory reached the next command: ${note}`);
 	});
 
 	test("but a directory the agent names by hand is checked", async () => {
@@ -111,12 +110,19 @@ describe("sh", () => {
 		assert.match(await sh(ws, ctx, "echo hello", 10), /exit 0/);
 	});
 
-	test("a failing command still reports its status, and `cd` still takes effect", async () => {
+	test("a failing command still reports its status", async () => {
 		const { ws, ctx } = await fixture();
 		assert.match(await sh(ws, ctx, "false", 10), /exit 1/);
-		await sh(ws, ctx, "mkdir -p sub && cd sub", 10);
-		assert.match(await sh(ws, ctx, "basename $PWD", 10), /exit 0/);
-		const terminal = lastTerminal(ws);
-		assert.match(terminal?.lines.join("\n") ?? "", /sub/);
+	});
+
+	test("`cd` reaches the rest of its own command and nothing after it", async () => {
+		const { ws, ctx } = await fixture();
+		// One command, so the `cd` is in effect for the `basename` beside it.
+		assert.match(await sh(ws, ctx, "mkdir -p sub && cd sub && basename $PWD", 10), /exit 0/);
+		assert.match(lastTerminal(ws)?.lines.join("\n") ?? "", /sub/);
+
+		// A separate command, so it is not.
+		await sh(ws, ctx, "basename $PWD", 10);
+		assert.doesNotMatch(lastTerminal(ws)?.lines.join("\n") ?? "", /^sub$/m, "a `cd` carried past its own command");
 	});
 });

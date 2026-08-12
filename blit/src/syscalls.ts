@@ -23,7 +23,7 @@ import { Type, type Tool } from "@earendil-works/pi-ai";
 import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
 import { stateString } from "./apps/index.ts";
-import { runCommand, shellCwd } from "./apps/terminal.ts";
+import { runCommand } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
 
@@ -255,15 +255,16 @@ export async function runSyscall(
 		case "sh": {
 			// A window each, and never an existing one: a command's output is written
 			// once and then finished with, so the only way it can dirty a screen is by
-			// sharing a window with the next command. The shell's own continuity — its
-			// working directory — is carried forward instead of the window.
-			const cwd = shellCwd(ws, ctx.workdir);
-			const win = await openWindow("terminal", cwd);
+			// sharing a window with the next command.
+			//
+			// And a working directory each. There is no session behind these windows
+			// carrying a current directory from one to the next — that directory was
+			// state the agent could not see, and both failures this design produced
+			// came from it. `cd build && make` is one command; `cd build` alone is a
+			// command that changes nothing.
+			const win = await openWindow("terminal", ctx.workdir);
 			const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
 			const note = await runCommand(win, String(args.command ?? ""), seconds);
-			// The shell is one continuity across many windows: `cd` here is still in
-			// effect for the next command, whichever window that lands in.
-			ws.data.shellCwd = stateString(win, "cwd", cwd);
 			ws.focus(win.id);
 			return { note, window: win };
 		}

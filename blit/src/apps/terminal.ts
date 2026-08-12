@@ -6,7 +6,16 @@
  * it, while a window can be bounded, scrolled back through, and stood down when
  * the screen needs the room.
  *
- * There is one window per command, not one window per shell. The scrollback used
+ * There is one window per command, and no shell behind them. A command runs in
+ * the working directory, every time — `cd` inside one affects that command and
+ * nothing after it, so `cd build && make` is one command and not two.
+ *
+ * That is a real departure from a terminal, and it is the point. A shell session
+ * carries a current directory that is nowhere on the screen, and this harness
+ * exists to put the agent's whole context on the screen. The hidden directory
+ * caused both of the failures this design has produced: a `set -x` trace parsed
+ * as a path, and a `cd` into a directory the agent later deleted, each of which
+ * stopped every command that followed rather than the one that caused it. The scrollback used
  * to be a single window that appended, folded its own old commands to a line, and
  * decided for itself which of them to keep whole — a window manager inside a
  * window, doing badly what the one outside it does well. Worse, it changed as one
@@ -116,22 +125,6 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 	});
 }
 
-/**
- * Where the next command runs: wherever the last one finished, if that is still
- * a directory.
- *
- * A `cd` into a directory the agent later deletes used to leave the shell
- * unusable — and unrecoverable, because the check ran when the window opened,
- * before the command that would have escaped it could run. Measured on
- * configure-git-webserver: four steps spent failing, and it only recovered
- * because the agent thought to close the windows holding the stale path.
- */
-export function shellCwd(ws: Workspace, fallback: string): string {
-	const wanted = ws.data.shellCwd;
-	if (wanted && existsSync(wanted) && statSync(wanted).isDirectory()) return wanted;
-	return fallback;
-}
-
 /** Run a command in its own window. */
 export async function runCommand(win: WindowState, command: string, seconds = DEFAULT_TIMEOUT): Promise<string> {
 	const cwd = stateString(win, "cwd", process.cwd());
@@ -170,17 +163,11 @@ export const terminal: AppDef = {
 	},
 
 	open(arg, win, ctx) {
-		// An explicit directory is checked, because the agent named it and a typo
-		// should be said out loud. An inherited one is not: `shellCwd` has already
-		// fallen back if it went stale, and refusing to open the window would
-		// refuse the command that was about to fix it.
+		// A directory the agent names by hand is checked, because a typo should be
+		// said out loud rather than silently becoming the working directory.
 		const cwd = arg?.trim() || ctx.workdir;
 		if (arg?.trim() && (!existsSync(cwd) || !statSync(cwd).isDirectory())) throw new Error(`not a directory: ${cwd}`);
 		win.state.cwd = cwd;
-		// Where the shell started, so a title bar can say where a command ran only
-		// when that is somewhere else. Repeated on every window it is a long string
-		// carrying no information.
-		win.state.home = ctx.workdir;
 		win.title = tilde(cwd);
 	},
 
@@ -189,11 +176,13 @@ export const terminal: AppDef = {
 	 * what makes it free. The count of commands used to live in a title bar here
 	 * and moved on every one of them, in front of a scrollback that had not
 	 * changed at all, costing the whole window its cache entry.
+	 *
+	 * Where the command *ended up* is not shown, because it does not carry: the
+	 * next command starts in the working directory like this one did. Printing it
+	 * would suggest otherwise.
 	 */
 	status(win) {
-		const cwd = stateString(win, "cwd");
-		if (win.state.command === undefined) return tilde(cwd);
-		const elsewhere = cwd && cwd !== stateString(win, "home", cwd) ? ` · ${tilde(cwd)}` : "";
-		return `exit ${stateNumber(win, "code")}${elsewhere}`;
+		if (win.state.command === undefined) return tilde(stateString(win, "cwd"));
+		return `exit ${stateNumber(win, "code")}`;
 	},
 };

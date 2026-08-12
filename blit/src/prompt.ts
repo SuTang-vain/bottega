@@ -52,10 +52,14 @@ Every tool has a window it fills, and the window keeps what it was given:
     grep "connect" include="*.py"    matches, with context=N, in another
     read path offset=200 limit=80    a region, added to whatever is open
     edit path offset=7 limit=1       a change, by line or by snippet
-    sh "pytest -q"                   its own window, holding that output
+    sh "cd build && make"            its own window, its own shell
 
 \`sh\` can do any of this, and it is the right tool for *running* things — builds,
-tests, servers, git. For finding, reading and changing files the dedicated tools
+tests, servers, git. **Every command starts in the working directory**, in a
+shell of its own: nothing carries from one command to the next, so \`cd build &&
+make\` is one command, and \`cd build\` on its own does nothing at all. There is
+no current directory to keep track of, because there is nothing about your
+situation that the screen does not show you. For finding, reading and changing files the dedicated tools
 land their results in a window that keeps them at the size you need, and they
 cost less: \`edit\` re-emits the lines you are changing where \`write\` re-emits
 the file, and \`grep context=3\` answers in one call what a match plus a read

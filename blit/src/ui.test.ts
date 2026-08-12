@@ -281,16 +281,21 @@ describe("syscalls create the window their result belongs in", () => {
 		assert.match(files, /SPEC\.md/);
 	});
 
-	test("sh puts command output in its own window, and the next command starts where it left off", async () => {
-		const { ws, ctx } = await fixture();
+	test("sh puts command output in its own window, and every command starts fresh", async () => {
+		const { ws, ctx, workdir } = await fixture();
 		await act(ws, ctx, "sh", { command: "echo hello" });
 		// The command names the window, so the output does not have to repeat it.
 		assert.match(block(renderWorkspace(ws), terminalFor(ws)), /\$ echo hello[^\n]*\n+hello/);
 
 		await act(ws, ctx, "sh", { command: "mkdir -p sub && cd sub" });
 		await act(ws, ctx, "sh", { command: "pwd" });
-		// A window per command, but one shell: `cd` carries to the next window.
-		assert.match(block(renderWorkspace(ws), terminalFor(ws)), /\/sub/);
+		// There is no session behind these windows. A `cd` affects the command it
+		// is part of and nothing after it — the directory a shell would have kept
+		// is state the agent cannot see, and it caused both of the failures this
+		// design has produced.
+		const shown = block(renderWorkspace(ws), terminalFor(ws));
+		assert.doesNotMatch(shown, /\/sub/, "a `cd` carried to the next command");
+		assert.ok(shown.includes(workdir) || shown.includes(workdir.replace("/private", "")));
 		assert.equal(ws.windows.filter((w) => w.app === "terminal").length, 3);
 	});
 

@@ -1,2 +1,2 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-viewport,configure-git-webserver,configure-git-webserver__9sQmX3u,fail,reward=0.0,,done,41,568167,11845,393587,1.4737697499999998,5763
+viewport,tune-mjcf,tune-mjcf__FT4Thbe,pass,reward=1.0,,done,20,279680,8659,198889,0.75289825,4957
