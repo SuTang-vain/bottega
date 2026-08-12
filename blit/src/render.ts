@@ -168,9 +168,6 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 	return out;
 }
 
-function stub(win: WindowState): string {
-	return win.title ? `${win.id} ${win.app}(${win.title})` : `${win.id} ${win.app}`;
-}
 
 /** Windows in this turn's prompt: on screen, plus anything pinned or docked. */
 export function composited(ws: Workspace): WindowState[] {
@@ -233,7 +230,6 @@ export function renderWorkspace(ws: Workspace): string {
 		`─── screen · step ${ws.data.step} · ${ws.windows.length} window(s) · ` +
 			`~${spent}/${ws.data.viewport.budget} tok budgeted ───`,
 	];
-	if (offScreen.length) status.push(`off screen: ${offScreen.map(stub).join(", ")}`);
 	if (config.order !== "spatial") {
 		status.push("(windows above are ordered least-recently-changed first, not by when they opened)");
 	}
