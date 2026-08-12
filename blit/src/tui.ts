@@ -35,6 +35,8 @@ import {
 	TuiMainScreen,
 	matchesKey,
 	setKeybindings,
+	truncateToWidth,
+	visibleWidth,
 	type EditorTheme,
 	type SelectListTheme,
 } from "@earendil-works/pi-tui";
@@ -48,6 +50,7 @@ const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
 const DIM = ansi("2");
 const BOLD = ansi("1");
 const CYAN = ansi("36");
+const YELLOW = ansi("33");
 
 const THEME = {
 	heading: ansi("1"),
@@ -275,6 +278,88 @@ function footerLine(ws: Workspace): string {
 }
 
 /**
+ * One tool call's arguments, for a person rather than for a parser.
+ *
+ * The stored form is the JSON that was sent, and half its width is punctuation:
+ * `{"window":"w5","to":"74"}` says `w5` and `74`. Keys that the tool's own name
+ * already implies are dropped — `sh` takes a command, `read` takes a path — and
+ * the rest keep theirs, because `to=74` means nothing without the `to`.
+ */
+function callArgs(raw: string): string {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(raw || "{}");
+	} catch {
+		return raw;
+	}
+	if (!parsed || typeof parsed !== "object") return raw;
+	return Object.entries(parsed as Record<string, unknown>)
+		.map(([key, value]) => {
+			const text = typeof value === "string" ? value : JSON.stringify(value);
+			const short = text.length > 72 ? `${text.slice(0, 72)}…` : text;
+			return OBVIOUS.has(key) ? short : `${key}=${short}`;
+		})
+		.join("  ")
+		.replace(/\n/g, " ⏎ ");
+}
+
+/** Argument names a tool's own name already tells you. */
+const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
+
+/**
+ * The agent's screen, with its structure picked out and nothing else changed.
+ *
+ * Drawing the windows as actual boxes was tried and put back: the question this
+ * view answers is "what is it looking at", and the moment a frame is added the
+ * answer is "something close to that". Colour is the most that can be done
+ * without making it a different screen — title bars are where one window ends
+ * and the next begins, and in one flat grey they are the hardest thing to find.
+ */
+function screenText(screen: string): string {
+	return screen
+		.split("\n")
+		.map((line) => {
+			if (line.startsWith("─── screen ·")) return DIM(line);
+			if (line.startsWith("─── ")) return BOLD(CYAN(line));
+			if (line.startsWith("WORKSPACE ·")) return DIM(line);
+			if (line.startsWith("⋮ ") || line.startsWith("(windows above")) return DIM(line);
+			if (line.startsWith("!") || line.startsWith("[error]")) return YELLOW(line);
+			return line;
+		})
+		.join("\n");
+}
+
+/**
+ * The activity log, grouped by step.
+ *
+ * The grouping is the point. Everything in one step was issued at once and could
+ * not inform anything else in it — that is the rule the agent is told and the
+ * one a person is trying to check when they open this — and a flat list of calls
+ * hides exactly that, since `s29.1` and `s29.2` differ by one character.
+ */
+function journalText(entries: { id: string; step: number; tool: string; args: string; note: string }[]): string {
+	if (!entries.length) return "(nothing done yet)";
+	const out: string[] = [];
+	let step = -1;
+	for (const entry of entries) {
+		if (entry.step !== step) {
+			step = entry.step;
+			out.push(`${out.length ? "\n" : ""}${DIM(`── step ${step} ${"─".repeat(48)}`)}`);
+		}
+		// `think` carries its whole content in the note and nothing in its
+		// arguments, so printing the two on separate lines left the tool sitting
+		// alone above a blank. Anything with no arguments takes its first line of
+		// note up beside its name.
+		const shown = callArgs(entry.args);
+		const note = entry.note.split("\n");
+		const head = shown || (note.shift() ?? "");
+		out.push(`  ${CYAN(entry.tool.padEnd(13))} ${head}`);
+		for (const line of note) out.push(DIM(`  ${" ".repeat(13)} ${line}`));
+	}
+	return out.join("\n");
+}
+
+/**
  * Show something long on its own screen, and give the screen back on escape.
  *
  * The transcript is a conversation and should stay one. A four-hundred-line
@@ -297,24 +382,32 @@ async function pager(tui: TuiMainScreen, title: string, body: string): Promise<v
 
 	const alt = new TuiAltScreen(tui.terminal);
 	const view = new ScrollView(new Text(body, 1, 0));
-	const head = new Text(DIM(`${title}  ·  ↑↓ to scroll  ·  esc to close`), 1, 0);
+	const head = new Text(DIM(`${title}  ·  j/k ↑↓ scroll  ·  ctrl-d/u half page  ·  g/G ends  ·  q or esc to close`), 1, 0);
 	alt.addChild(head);
 	alt.addChild(view);
 	alt.setLayoutRoot(view);
 	alt.start();
 	await new Promise<void>((done) => {
 		const stop = alt.addInputListener((data: string) => {
+			if (isKeyRelease(data)) return undefined;
+			const half = Math.max(1, Math.floor(alt.terminal.rows / 2));
+			// Arrows for anyone, vim's keys for anyone who has ever used `less` —
+			// which is what this is. Both, because a pager that answers only one of
+			// them is a pager somebody has to think about.
 			if (matchesKey(data, "escape") || matchesKey(data, "q") || matchesKey(data, "ctrl+c")) {
 				stop();
 				done();
 				return { consume: true };
 			}
-			if (matchesKey(data, "up")) view.scrollBy(-1);
-			else if (matchesKey(data, "down")) view.scrollBy(1);
-			else if (matchesKey(data, "pageUp")) view.scrollBy(-20);
-			else if (matchesKey(data, "pageDown")) view.scrollBy(20);
-			else if (matchesKey(data, "home")) view.scrollToStart();
-			else if (matchesKey(data, "end")) view.scrollToEnd();
+			if (matchesKey(data, "down") || matchesKey(data, "j")) view.scrollBy(1);
+			else if (matchesKey(data, "up") || matchesKey(data, "k")) view.scrollBy(-1);
+			else if (matchesKey(data, "pageDown") || matchesKey(data, "space") || matchesKey(data, "ctrl+f")) {
+				view.scrollBy(alt.terminal.rows - 2);
+			} else if (matchesKey(data, "pageUp") || matchesKey(data, "ctrl+b")) view.scrollBy(-(alt.terminal.rows - 2));
+			else if (matchesKey(data, "ctrl+d")) view.scrollBy(half);
+			else if (matchesKey(data, "ctrl+u")) view.scrollBy(-half);
+			else if (matchesKey(data, "home") || matchesKey(data, "g")) view.scrollToStart();
+			else if (matchesKey(data, "end") || matchesKey(data, "shift+g")) view.scrollToEnd();
 			else return undefined;
 			alt.requestRender();
 			return { consume: true };
@@ -557,17 +650,9 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 			quit = true;
 			wake?.();
 		} else if (verb === "screen") {
-			void show("the screen the agent sees", renderWorkspace(ws));
+			void show("the screen the agent sees", screenText(renderWorkspace(ws)));
 		} else if (verb === "journal") {
-			// The other face of the same window the agent reads — unelided, because
-			// the eliding is there to fit a token budget this side does not have.
-			const done = activity(journalWindow() ?? chatWindow);
-			const body = done.length
-				? done
-						.map((entry) => `${entry.id.padEnd(7)} ${entry.tool}(${entry.args})\n${" ".repeat(9)}→ ${entry.note}`)
-						.join("\n\n")
-				: "(nothing done yet)";
-			void show("everything it has done", body);
+			void show("everything it has done", journalText(activity(journalWindow() ?? chatWindow)));
 		} else if (verb === "help") {
 			const width = Math.max(...COMMANDS.map((c) => c.name.length)) + 1;
 			void show(
