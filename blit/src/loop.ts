@@ -67,25 +67,32 @@ export interface StepReport {
 const MIN_CACHE_BLOCK = 4800;
 
 /**
- * How much larger the shared prefix must be before the breakpoint is allowed to
- * move up. Moving costs a miss — the entry at the old offset is abandoned and a
- * new one written — so it is only worth it for a real jump, and then it is paid
- * back over the turns that hit the bigger block.
- */
-const CACHE_GROWTH = 1.5;
-
-/**
- * Where this turn's cache breakpoint goes, given where the last one went.
+ * Where this turn's cache breakpoints go, given where the last one went.
  *
  * `shared` is the byte prefix this screen has in common with the previous one —
- * the most that could possibly be reused. Marking there directly is the obvious
- * move and it earns nothing: measured over 1134 turns it moved on 97% of steps,
- * so every turn wrote an entry at an offset the next turn never asked about.
+ * the most that could possibly be reused. There are two marks because one is not
+ * enough to be both safe and complete:
  *
- * Staying put is what makes a hit: the same prefix requested twice. So the mark
- * holds while the screen still agrees with it, falls only when the prefix shrinks
- * beneath it, and rises only when there is half again as much to be had — one
- * miss, repaid by the turns that follow. Returns 0 for "do not split".
+ * - the **deep** mark is the entry already held. It is a floor: when a screen
+ *   shrinks past the near mark, this one still matches, so a shrink costs one
+ *   block rather than everything.
+ * - the **near** mark is as far as the two screens actually agree, and it moves
+ *   every step it can.
+ *
+ * The near mark moving every step used to be the mistake this file exists to fix
+ * — measured over 1134 turns it moved on 97% of steps and every turn wrote an
+ * entry the next turn never asked about. What changed is the price of not moving.
+ * While pi-ai marked the volatile tail, the tail was written anyway, so a mark
+ * that stayed put cost nothing extra; now that the tail carries no breakpoint,
+ * everything past the mark is billed as fresh input on *every* step. Writing the
+ * delta costs 1.25x sending it fresh once and saves 0.9x of it on every step
+ * after, so it repays in under two steps — and the screens where this was
+ * measured had a mark that stopped moving at step 3 while fresh input climbed
+ * from 1,158 to 4,268 tokens a step.
+ *
+ * A mark is only worth spending on a block at least `MIN_CACHE_BLOCK` long,
+ * because Anthropic will not cache anything smaller and the breakpoint is one of
+ * four.
  */
 /**
  * Cut the screen into text blocks at the given offsets, marking each cut point.
@@ -114,15 +121,21 @@ export function splitForCache(prompt: string, marks: number[]): { text: string; 
 	return blocks;
 }
 
-export function cacheMark(previous: number, shared: number, promptLength: number): number {
-	let mark = 0;
-	if (previous && previous <= shared) {
-		mark = shared >= previous * CACHE_GROWTH ? shared : previous;
-	} else if (shared >= MIN_CACHE_BLOCK) {
-		mark = shared;
-	}
-	return mark >= MIN_CACHE_BLOCK && mark < promptLength ? mark : 0;
+export function cacheMarks(previous: number, shared: number, promptLength: number): number[] {
+	// Nothing worth caching yet.
+	if (shared < MIN_CACHE_BLOCK || shared >= promptLength) return previous && previous < promptLength ? [previous] : [];
+	// The deep mark: the entry we already hold, as long as the screen still agrees
+	// with it. It is the floor — when the prefix shrinks past the near mark, this
+	// one is still there, and a shrink costs one block instead of everything.
+	const deep = previous > 0 && previous <= shared ? previous : shared;
+	// The near mark: as far as the screens actually agree. Extending costs one
+	// write of the delta and saves the fresh charge on every later step, so it is
+	// only skipped when the delta is too small to be cached at all.
+	const near = shared - deep >= MIN_CACHE_BLOCK ? shared : 0;
+	return near ? [deep, near] : [deep];
 }
+
+
 
 /** Length of the longest common prefix of two strings. */
 export function commonPrefix(a: string, b: string): number {
@@ -238,9 +251,9 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	// agrees with it, which is exactly the condition for a hit; it drops only when
 	// the prefix shrinks beneath it, and it climbs only when there is half again
 	// as much to be had — one miss, paid back by the turns that follow.
-	const mark = cacheMark(ws.data.cacheMark ?? 0, shared, prompt.length);
-	ws.data.cacheMark = mark;
-	const cut = splitForCache(prompt, [mark]);
+	const marks = cacheMarks(ws.data.cacheMark ?? 0, shared, prompt.length);
+	ws.data.cacheMark = marks[marks.length - 1] ?? 0;
+	const cut = splitForCache(prompt, marks);
 	const content = cut.length > 1 ? cut.map((block) => ({ type: "text" as const, ...block })) : prompt;
 	const context: Context = {
 		systemPrompt: systemPrompt(config.apps, config.instructions ?? undefined),

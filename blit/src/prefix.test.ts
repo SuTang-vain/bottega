@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { cacheMark, commonPrefix, splitForCache } from "./loop.ts";
+import { cacheMarks, commonPrefix, splitForCache } from "./loop.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { Workspace, WorkspaceConfig } from "./workspace.ts";
@@ -84,30 +84,32 @@ after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-describe("the cache breakpoint holds still", () => {
-	const BIG = 100_000;
+describe("where the cache breakpoints go", () => {
+	const BIG = 1_000_000;
 
-	test("it stays where it was, which is the only way a prefix gets asked for twice", () => {
-		// The screen still agrees with the old mark, so keep it: an entry written
-		// at 6000 is only ever hit by another request that also stops at 6000.
-		assert.equal(cacheMark(6000, 6200, BIG), 6000);
-		assert.equal(cacheMark(6000, 20000, BIG), 20000, "half again as much is worth one miss");
-		assert.equal(cacheMark(6000, 8000, BIG), 6000, "a small gain is not worth abandoning the entry");
+	test("nothing is marked until there is a cacheable block", () => {
+		assert.deepEqual(cacheMarks(0, 4000, BIG), [], "a block Anthropic will not cache is a wasted breakpoint");
+		assert.deepEqual(cacheMarks(0, 9000, BIG), [9000]);
 	});
 
-	test("it drops when the screen no longer agrees with it", () => {
-		// Below the old mark the bytes have changed, so an entry there cannot match
-		// and holding the position would mark something that is simply wrong.
-		assert.equal(cacheMark(20000, 9000, BIG), 9000);
-		assert.equal(cacheMark(20000, 100, BIG), 0, "and gives up entirely when too little is left");
+	test("the deep mark holds what is already cached", () => {
+		// The screens still agree past the old mark, so it stays as the floor.
+		assert.equal(cacheMarks(6000, 6200, BIG)[0], 6000);
+		assert.equal(cacheMarks(6000, 20000, BIG)[0], 6000);
 	});
 
-	test("it refuses a block too small for the provider to keep", () => {
-		// Anthropic stores nothing under 1024 tokens, so a mark below that spends
-		// one of four breakpoints on an entry that will never exist.
-		assert.equal(cacheMark(0, 4000, BIG), 0);
-		assert.ok(cacheMark(0, 9000, BIG) > 0);
-		assert.equal(cacheMark(0, 9000, 9000), 0, "and never marks the whole prompt");
+	test("the near mark extends as far as the screens agree, when that is worth a block", () => {
+		assert.deepEqual(cacheMarks(6000, 20000, BIG), [6000, 20000], "an extension worth caching should be taken");
+		assert.deepEqual(cacheMarks(6000, 8000, BIG), [6000], "and a sliver should not spend a breakpoint");
+	});
+
+	test("a shrunken prefix drops to what still matches", () => {
+		assert.deepEqual(cacheMarks(20000, 9000, BIG), [9000]);
+		assert.deepEqual(cacheMarks(20000, 100, BIG), [20000], "too little in common to mark anything new");
+	});
+
+	test("a mark past the end of the screen is not a mark", () => {
+		assert.deepEqual(cacheMarks(0, 9000, 9000), []);
 	});
 });
 
