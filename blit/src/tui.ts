@@ -13,7 +13,7 @@
  * coding agent people already use, and it is not an accident: the transcript is
  * history and the input is now, and they should not move relative to each other.
  *
- * What appears here is only ever what the agent *said* — `chat_say` and nothing
+ * What appears here is only ever what the agent *said* — `chat_send` and nothing
  * else — plus, dimmed, what it did. Its text and its reasoning have no window,
  * so from out here they did not happen.
  */
@@ -24,6 +24,7 @@ import {
 	Container,
 	Editor,
 	ScrollView,
+	SelectList,
 	Markdown,
 	ProcessTerminal,
 	Spacer,
@@ -42,9 +43,10 @@ import {
 } from "@earendil-works/pi-tui";
 import { conversation, userSays } from "./apps/chat.ts";
 import { activity } from "./apps/journal.ts";
+import { newSession } from "./actions.ts";
 import { step } from "./loop.ts";
 import { renderWorkspace } from "./render.ts";
-import type { WindowState, Workspace } from "./workspace.ts";
+import { Workspace, type WindowState } from "./workspace.ts";
 
 const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
 const DIM = ansi("2");
@@ -90,6 +92,8 @@ const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "
 const COMMANDS = [
 	{ name: "screen", description: "the exact context the agent sees this turn" },
 	{ name: "journal", description: "everything it has done, in full" },
+	{ name: "new", description: "start a fresh session here (this one stays in `blit list`)" },
+	{ name: "delete", description: "delete this session and leave" },
 	{ name: "help", description: "keys and commands" },
 	{ name: "exit", description: "leave (the workspace is kept)" },
 ];
@@ -180,6 +184,47 @@ class UserMessage extends Text {
 	}
 }
 
+/**
+ * Pick a session from a list, with the arrow keys.
+ *
+ * Printing them and asking somebody to type an id back is what a tool does when
+ * it has no screen. This one has a screen. It is also the only place the choice
+ * is ever made — sessions here do not die of a full context, so a project tends
+ * to have one and this list is short, which is exactly when a picker beats a
+ * printout and an id.
+ */
+export async function pickSession(
+	sessions: { id: string; root: string; at: number }[],
+	preview: (id: string) => string,
+): Promise<string | undefined> {
+	const tui = new TuiMainScreen(new ProcessTerminal());
+	const items = sessions.map((session) => ({
+		value: session.id,
+		label: session.id,
+		description: `${new Date(session.at).toLocaleString()}  ${preview(session.id)}`.trim(),
+	}));
+	const list = new SelectList(items, 12, SELECT_THEME);
+	tui.addChild(new Text(DIM("  pick a session · ↑↓ or j/k · enter · esc to cancel\n"), 0, 0));
+	tui.addChild(list);
+	tui.setFocus(list);
+	tui.start();
+	const chosen = await new Promise<string | undefined>((done) => {
+		list.onSelect = (item) => done(item.value);
+		const stop = tui.addInputListener((data: string) => {
+			if (isKeyRelease(data)) return undefined;
+			if (matchesKey(data, "escape") || matchesKey(data, "ctrl+c") || matchesKey(data, "q")) {
+				stop();
+				done(undefined);
+				return { consume: true };
+			}
+			return undefined;
+		});
+	});
+	tui.stop();
+	tui.clear();
+	return chosen;
+}
+
 export interface TuiOptions {
 	/** Steps the agent may take per message before it has to come back. */
 	maxSteps: number;
@@ -187,6 +232,8 @@ export interface TuiOptions {
 	verbose: boolean;
 	/** A first message, so `blit "fix the build"` reads the way it looks. */
 	opening?: string;
+	/** Whether this session was resumed, so its conversation is put back. */
+	resumed?: boolean;
 }
 
 /**
@@ -265,6 +312,9 @@ function footerLine(ws: Workspace): string {
 	const spent = ws.onScreen().concat(ws.docked).reduce((sum, win) => sum + win.budget, 0);
 	const where = ws.data.config.workdir.replace(process.env.HOME ?? "~", "~");
 	const bits = [
+		// Not the session's name. It is only ever needed to pass to `--resume`, and
+		// that is a thing done before starting, not while typing — `blit list` has
+		// it, and a footer read a hundred times a session should carry what changes.
 		ws.data.config.model ?? ws.data.config.provider,
 		where,
 		`screen ~${Math.round(spent / 1000)}k/${Math.round(budget / 1000)}k`,
@@ -425,9 +475,14 @@ async function pager(tui: TuiMainScreen, title: string, body: string): Promise<v
 	tui.requestRender(true);
 }
 
-export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> {
-	const chatWindow = ws.windows.find((win) => win.app === "chat");
-	if (!chatWindow) throw new Error("this workspace has no chat window — create it with `chat` in --apps");
+export async function runTui(session: Workspace, options: TuiOptions): Promise<void> {
+	let ws = session;
+	const findChat = (w: Workspace): WindowState => {
+		const win = w.windows.find((window) => window.app === "chat");
+		if (!win) throw new Error("this workspace has no chat window — create it with `chat` in --apps");
+		return win;
+	};
+	let chatWindow = findChat(ws);
 
 	const keys = new KeybindingsManager(KEYBINDINGS);
 	setKeybindings(keys);
@@ -507,7 +562,7 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 		const done = activity(journalWindow() ?? chatWindow);
 		if (options.verbose) {
 			for (const entry of done.slice(shownEntries)) {
-				if (entry.tool === "chat_say") continue; // already in the conversation
+				if (entry.tool === "chat_send") continue; // already in the conversation
 				emit(DIM(`  ${CYAN("·")} ${entry.tool.padEnd(11)} ${entry.note.split("\n")[0]}`));
 			}
 		}
@@ -651,6 +706,32 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 			wake?.();
 		} else if (verb === "screen") {
 			void show("the screen the agent sees", screenText(renderWorkspace(ws)));
+		} else if (verb === "delete") {
+			// Deleting the session you are in has to end it too: what is on screen
+			// stops existing, and staying would be talking to a directory that is
+			// gone. Everything else about it is already saved, so nothing is lost
+			// that was not chosen.
+			const id = ws.name;
+			Workspace.remove(id, ws.data.config.workdir);
+			quit = true;
+			wake?.();
+			emit(DIM(`  (deleted ${id})`));
+			tui.requestRender();
+		} else if (verb === "new") {
+			// Emptying the session in place was the old verb, and it destroyed
+			// something to get a blank screen. A session costs a directory, so
+			// starting another one is free and keeps the last one readable.
+			void (async () => {
+				const fresh = await newSession(ws);
+				emit(DIM(`  (new session ${fresh.name} — the last one is in \`blit list\`)`));
+				transcript.clear();
+				lastTurn = "";
+				shownEntries = 0;
+				ws = fresh;
+				chatWindow = findChat(ws);
+				refreshFooter();
+				tui.requestRender(true);
+			})();
 		} else if (verb === "journal") {
 			void show("everything it has done", journalText(activity(journalWindow() ?? chatWindow)));
 		} else if (verb === "help") {
@@ -664,7 +745,7 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 				].join("\n"),
 			);
 		} else {
-			emit(DIM(`  unknown command '${line}' — /screen, /journal, /help, /exit`));
+			emit(DIM(`  unknown command '${line}' — ${COMMANDS.map((c) => `/${c.name}`).join(", ")}`));
 			tui.requestRender();
 		}
 		return true;
@@ -676,7 +757,7 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 	// agent reads still holds the whole conversation, so the person's side can be
 	// rebuilt from the same place — the alternative is a blank screen that claims
 	// to be a continuation, and an agent answering something the person cannot see.
-	const history = conversation(chatWindow);
+	const history = options.resumed ? conversation(chatWindow) : [];
 	if (history.length) {
 		const recent = history.slice(-REPLAYED);
 		if (recent.length < history.length) {
