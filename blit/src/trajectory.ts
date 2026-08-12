@@ -24,7 +24,6 @@ export interface FrameWindow {
 	/** Position in the sequence, 0-based; -1 for docked windows. */
 	column: number;
 	onScreen: boolean;
-	pinned: boolean;
 	dock: boolean;
 	focused: boolean;
 	/** Total lines in the buffer, versus the visible range. */
@@ -83,7 +82,7 @@ export function captureFrame(
 	const windows: FrameWindow[] = ws.windows.map((win) => {
 		const view = slice(win);
 		// Must match `composited()`: docked windows are always in the prompt.
-		const rendered = onScreen.has(win.id) || win.pinned || win.dock;
+		const rendered = onScreen.has(win.id) || win.dock;
 		const app = getApp(win.app);
 		const status = app.status(win);
 		return {
@@ -94,7 +93,6 @@ export function captureFrame(
 			cost: rendered ? view.cost : 0,
 			column: win.dock ? -1 : ws.sequence.findIndex((w) => w.id === win.id),
 			onScreen: rendered,
-			pinned: win.pinned,
 			dock: win.dock,
 			focused: ws.data.focus === win.id,
 			buffered: view.total,

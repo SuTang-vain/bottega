@@ -139,7 +139,6 @@ function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice):
 	// appends on nearly every step, that one line was costing the entire
 	// scrollback below it.
 	if (win.dock) bits.push("docked");
-	else if (win.pinned) bits.push("pinned");
 	return `─── ${bits.join(" · ")} ───`;
 }
 
@@ -177,10 +176,10 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 }
 
 
-/** Windows in this turn's prompt: on screen, plus anything pinned or docked. */
+/** Windows in this turn's prompt: the sequence, plus the docked ones. */
 export function composited(ws: Workspace): WindowState[] {
 	const onScreen = new Set(ws.onScreen().map((w) => w.id));
-	return ws.windows.filter((win) => onScreen.has(win.id) || win.pinned || win.dock);
+	return ws.windows.filter((win) => onScreen.has(win.id) || win.dock);
 }
 
 /**

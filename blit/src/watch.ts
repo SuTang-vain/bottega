@@ -33,7 +33,6 @@ export interface WatchWindow {
 	budget: number;
 	focused: boolean;
 	dock: boolean;
-	pinned: boolean;
 	lines: string[];
 }
 
@@ -97,7 +96,6 @@ export function parseScreen(text: string): { windows: WatchWindow[]; tokens: num
 				budget: Number(cap),
 				focused: /FOCUS/.test(tail),
 				dock: /docked/.test(tail),
-				pinned: /pinned/.test(tail),
 				lines: [],
 			};
 			windows.push(current);

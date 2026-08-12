@@ -42,7 +42,7 @@ export interface RunCtx {
 	 * Hand an object to another app by opening a window for it — how `files`
 	 * reaches the `editor`. Injected by the dispatcher, which owns placement.
 	 */
-	openWindow(app: string, arg?: string): Promise<WindowState>;
+	openWindow(app: string, arg?: string, size?: { tokens?: number; result?: boolean }): Promise<WindowState>;
 }
 
 export interface AppDef {
@@ -67,7 +67,6 @@ export interface AppDef {
 	defaults: {
 		budget: number;
 		anchor: Anchor;
-		pinned?: boolean;
 		dock?: boolean;
 		volatile?: boolean;
 		minContent?: number;
@@ -172,6 +171,22 @@ export function splitVerb(text: string): { verb: string; rest: string } {
 	const brk = trimmed.search(/[\s\n]/);
 	if (brk < 0) return { verb: trimmed, rest: "" };
 	return { verb: trimmed.slice(0, brk), rest: trimmed.slice(brk + 1).replace(/^[ \t]+/, "") };
+}
+
+/**
+ * The window a search's results belong in: one per query, reused when repeated.
+ *
+ * Marked as a result so the app's own tools keep addressing the real window —
+ * the journal keeps recording into the journal, `chat_send` keeps speaking into
+ * the conversation — and so nothing appends to what is meant to be a snapshot.
+ */
+export async function result(ctx: RunCtx, app: string, title: string, key: string): Promise<WindowState> {
+	const found = ctx.ws.windows.find((win) => win.app === app && win.state.resultKey === key);
+	const win = found ?? (await ctx.openWindow(app, "", { result: true }));
+	win.state.result = true;
+	win.state.resultKey = key;
+	win.title = title;
+	return win;
 }
 
 /** Read a window's app-private state field. */
