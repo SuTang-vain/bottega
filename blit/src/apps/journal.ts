@@ -238,11 +238,11 @@ export const journal: AppDef = {
 	// the journal to notice it is repeating itself, and both of those runs took
 	// roughly twice the steps they had ever taken before.
 	//
-	// 6000 is about 240 entries: past any run this suite has produced, so it bounds
-	// a pathological one without touching a real one. The screen it sits on spends
-	// 10K of 219K, so the ceiling was never buying anything to begin with — and if
-	// it ever does bite, `resize` pins the window and skips the ceiling entirely.
-	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 6000 },
+	// 12000 holds about 500 entries of the length real runs produce, which is well
+	// past anything this suite has done — the longest was 100. The screen it sits
+	// on spends 10K of 219K, so a tighter ceiling was never buying anything, and if
+	// this one ever does bite, `resize` pins the window and skips it entirely.
+	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 12_000 },
 	tools: TOOLS,
 
 	open(_arg, win) {
