@@ -229,12 +229,20 @@ const TOOLS: Tool[] = [
 export const journal: AppDef = {
 	name: "journal",
 	summary: "a searchable log of every action you have taken, one elided line each; docked at the end of every screen",
-	// A log is the one window that grows without the agent deciding to grow it: it
-	// appends on every step whatever the agent does. Left uncapped on a screen with
-	// room to spare, the water-fill hands it everything it asks for, and a
-	// forty-step run ends with the record of the work larger than the work. The
-	// oldest entries are the ones to lose — `journal_find` reaches them.
-	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 1200 },
+	// A log is the one window that grows without the agent deciding to grow it, so
+	// it has a ceiling where a file window does not. But the first number chosen
+	// for that ceiling — 1200 tokens, about 48 entries — was far under what a real
+	// run holds, and it did real damage: on a 43-step task the journal was cut on
+	// 20 screens and on an 89-step one it was cut on 68, hiding the first 52
+	// actions from an agent whose only memory this is. The prompt tells it to read
+	// the journal to notice it is repeating itself, and both of those runs took
+	// roughly twice the steps they had ever taken before.
+	//
+	// 6000 is about 240 entries: past any run this suite has produced, so it bounds
+	// a pathological one without touching a real one. The screen it sits on spends
+	// 10K of 219K, so the ceiling was never buying anything to begin with — and if
+	// it ever does bite, `resize` pins the window and skips the ceiling entirely.
+	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 6000 },
 	tools: TOOLS,
 
 	open(_arg, win) {
