@@ -119,8 +119,8 @@ function draw() {
     + (s.ms ? " · " + (s.ms/1000).toFixed(1) + "s" : "");
 
   const strip = $("#strip"); strip.textContent = "";
-  const seq = s.windows.filter(w => !w.dock);
-  const dock = s.windows.filter(w => w.dock);
+  const seq = s.windows;
+  const dock = [];
   // Height is the share of the *screen* a window took, so the column reads as
   // the context itself: one look says which window is eating it. Scaled against
   // the largest step in the run, so heights are comparable while scrubbing.
@@ -132,7 +132,7 @@ function draw() {
     const node = el("div", { class: cls,
         style: "height:" + h + "px;border-left-color:" + hue(w.app),
         title: w.id + " " + w.app + "\n" + w.cost + " / " + w.budget + " tok"
-             + (w.pinned ? "\npinned" : "") + (w.dock ? "\ndocked" : "") },
+             + (w.locked ? "\nlocked" : "") },
       el("div", { class: "name" }, el("i", { class: "dot", style: "background:" + hue(w.app) }), w.id, " ", w.app),
       el("div", { class: "hold" }, w.holding || "—"),
       el("div", { class: "nums" }, w.cost.toLocaleString() + " tok"
@@ -142,7 +142,7 @@ function draw() {
   };
   for (const w of seq) strip.append(box(w));
   if (dock.length) {
-    strip.append(el("div", { class: "dockmark" }, "docked"));
+    strip.append(el("div", { class: "dockmark" }, "locked"));
     for (const w of dock) strip.append(box(w));
   }
   // What the screen budget did not spend — the headroom, which for this design

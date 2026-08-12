@@ -104,12 +104,17 @@ order they opened in. Also:
 One file, one window; one command, one window; one search, one window. Nothing is a tab or a pane inside
 something else, so anything on screen can be closed, resized or scrolled by name.
 
-Your windows form a sequence; the screen shows a few of them at a time and the
-rest are not closed — they keep everything, they are just not rendered, and cost
-nothing until you \`focus\` them again. The windows on screen **share a token
-budget**, so each one sizes itself to what it holds: a single open file expands
-to show all of it, and windows shrink as more open. You do not have to arrange
+Every window you have open is on the screen; nothing is hidden from you for
+reasons of position. They **share a token budget**, so each one sizes itself to
+what it holds: a single open file expands to show all of it, and windows shrink
+as more open. When the screen cannot afford them all, the ones you have not
+touched lately stand down to a single line that says how to get them back —
+they are not closed, and nothing in them is lost. You do not have to arrange
 this.
+
+A few windows are **locked**: your notes, your plan and your journal. They are
+your memory, so \`close\` refuses them; in every other way they are ordinary
+windows.
 
 # Managing your own context
 

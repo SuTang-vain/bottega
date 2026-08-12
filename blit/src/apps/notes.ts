@@ -80,8 +80,8 @@ const TOOLS: Tool[] = [
 
 export const notes_app: AppDef = {
 	name: "notes",
-	summary: "what you have learned — findings that outlive the windows they came from; docked",
-	defaults: { budget: 400, anchor: "top", dock: true },
+	summary: "what you have learned — findings that outlive the windows they came from; cannot be closed",
+	defaults: { budget: 400, anchor: "top", locked: true },
 	tools: TOOLS,
 
 	open(_arg, win) {

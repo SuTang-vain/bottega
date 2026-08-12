@@ -7,7 +7,7 @@
  *
  *     ─── w5 editor · #3 · main.py.c · 2 files · ~154/300 tok · FOCUS ───
  *
- * Budget, spend, what the app is holding, focus, docked. So a run recorded long
+ * Budget, spend, what the app is holding, focus, locked. So a run recorded long
  * ago, in a container that no longer exists, can still be watched: parse the
  * headers back out and draw the strip.
  *
@@ -26,13 +26,13 @@ import { TRACE_FRAMES, TRACE_JSONL, TRACE_META, TRACE_STEPS } from "./record.ts"
 export interface WatchWindow {
 	id: string;
 	app: string;
-	/** Position on the strip as the header prints it, or null for docked. */
+	/** Position as the header prints it, or null when it carries none. */
 	column: number | null;
 	holding: string;
 	cost: number;
 	budget: number;
 	focused: boolean;
-	dock: boolean;
+	locked: boolean;
 	lines: string[];
 }
 
@@ -95,7 +95,7 @@ export function parseScreen(text: string): { windows: WatchWindow[]; tokens: num
 				cost: Number(cost),
 				budget: Number(cap),
 				focused: /FOCUS/.test(tail),
-				dock: /docked/.test(tail),
+				locked: /locked/.test(tail),
 				lines: [],
 			};
 			windows.push(current);

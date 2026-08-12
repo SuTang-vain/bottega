@@ -79,8 +79,8 @@ header code { color: var(--accent); font-family: ui-monospace, Menlo, monospace;
 .win.repainted .bar { background: #3a2a17; }
 .win.repainted .bar .paint { color: var(--warm); }
 .win .paint { color: #46506a; }
-.win.docked { border-color: #3a4a63; }
-.win.docked .bar { background: #182233; }
+.win.locked { border-color: #3a4a63; }
+.win.locked .bar { background: #182233; }
 /* Off screen: still in the workspace, contributing nothing to the context. */
 .win.offscreen { opacity: .32; filter: grayscale(1); }
 .win.offscreen pre { display: none; }
@@ -164,7 +164,7 @@ function layout(frame) {
   const inContext = frame.windows.filter(w => w.onScreen);
   const outside = frame.windows.filter(w => !w.onScreen);
   // Paint order for what is in context; the rest listed after, collapsed.
-  const order = [...inContext].sort((a, b) => (a.dock ? 1 : 0) - (b.dock ? 1 : 0));
+  const order = [...inContext].sort((a, b) => a.paint - b.paint);
   const boxes = new Map();
   let y = 0;
   for (const w of order.concat(outside)) {
@@ -212,14 +212,14 @@ function draw(i) {
     el.classList.remove("leaving");
     el.classList.toggle("offscreen", !w.onScreen);
     el.classList.toggle("focused", !!w.focused);
-    el.classList.toggle("docked", !!w.dock);
+    el.classList.toggle("locked", !!w.locked);
     el.classList.toggle("repainted", repainted && w.onScreen);
     el.style.width = WIDTH + "px";
     el.style.top = box.y + "px";
     el.style.height = box.h + "px";
     const color = APP_COLOR[w.app] || "#9aa6bb";
     el.querySelector(".dot").style.background = color;
-    const place = w.dock ? "dock" : "#" + (w.column + 1);
+    const place = "#" + (w.column + 1);
     el.querySelector(".ttl").textContent = w.id + " " + w.app + " " + place + (w.title ? " · " + w.title : "");
     el.querySelector(".ttl").style.color = color;
     el.querySelector(".cost").textContent = w.onScreen

@@ -1,20 +1,14 @@
-/** The workspace: an unbounded sequence of app windows, plus a viewport.
+/** The workspace: a set of app windows and the token budget they share.
  *
  * This is the whole state of an agent. There is no message list — everything the
  * model will ever see is derived from these windows, so anything worth
  * remembering has to be *written into a window* by the agent itself.
  *
- * The logic is a scrollable tiling WM (PaperWM / niri); the geometry is not.
- * A context is one-dimensional, so there are no rows, no columns and no screen
- * edge — a window's size is simply how many **tokens** of it reach the model:
- *
- *   docked:   [scratch]                  always last, cannot be closed
- *   sequence: w1  w2 ┆ w3  w4 ┆ w5  w6   ordered, unbounded
- *                    └ fits in ┘         windows are packed from `left` until
- *                     budget            the screen's token budget is spent
- *
- * Windows outside that run cost nothing but keep their full state (scrollback,
- * open tabs, selection) and can be scrolled back in at any time.
+ * The logic is a tiling WM (PaperWM / niri); the geometry is not. A context is
+ * one-dimensional, so there are no rows, no columns and no screen edge — a
+ * window's size is simply how many **tokens** of it reach the model, and every
+ * window is rendered every turn. Pressure is answered by shrinking a window and
+ * then standing it down to a single line, never by hiding it.
  *
  * Persisted as one JSON file so the whole workspace can be diffed and hand-edited.
  */
@@ -201,11 +195,18 @@ export interface WindowState {
 	 */
 	collapsed?: boolean;
 	/**
-	 * Docked windows are not part of the sequence at all: always rendered, always
-	 * last, and `close` refuses them. For a window whose whole job is retention,
-	 * competing for screen space against the work is a competition it loses.
+	 * The window cannot be closed and there is only ever one of it: the agent's
+	 * own memory — its notes, its plan, its journal.
+	 *
+	 * Only that. It used to mean "and painted last, after everything else",
+	 * because a log that grows every step had to be kept from pushing the work off
+	 * the top. But that is what `volatile` says, and saying it twice cost the
+	 * other two: notes and a plan are usually the *stillest* things on the screen,
+	 * and nailing them behind every window that moved meant they could never sit
+	 * in the cached prefix they had earned. Unclosable and last are different
+	 * claims; a window may make either, or both.
 	 */
-	dock: boolean;
+	locked: boolean;
 	/** The window's full content. Only a `budget`-sized slice ever reaches the model. */
 	lines: string[];
 	/** App-private state (cwd, file path, url, ...). */
@@ -430,7 +431,8 @@ export class Workspace {
 		data.config.order ??= "stable";
 		data.config.retries ??= 3;
 		for (const win of data.windows) {
-			win.dock ??= false;
+			// `dock` until 2026-08-12, when it split into `locked` and `volatile`.
+			win.locked ??= (win as { dock?: boolean }).dock ?? false;
 			// weight seeds from whatever fixed budget the window used to carry.
 			win.weight ??= (win as { budget?: number }).budget ?? 300;
 			win.fixed ??= null;
@@ -504,13 +506,13 @@ export class Workspace {
 	// -- viewport ------------------------------------------------------------
 
 	/** Windows outside the sequence: always rendered, never packed. */
-	get docked(): WindowState[] {
-		return this.data.windows.filter((win) => win.dock);
+	get locked(): WindowState[] {
+		return this.data.windows.filter((win) => win.locked);
 	}
 
-	/** Windows in the sequence, in order. */
+	/** Every window, in the order they opened. */
 	get sequence(): WindowState[] {
-		return this.data.windows.filter((win) => !win.dock);
+		return this.data.windows;
 	}
 
 	/**
@@ -564,8 +566,7 @@ export class Workspace {
 	 * and as large as the whole budget when nothing else competes.
 	 */
 	allocateBudgets(): void {
-		const onScreen = new Set(this.onScreen().map((w) => w.id));
-		const visible = this.data.windows.filter((win) => win.dock || onScreen.has(win.id));
+		const visible = this.onScreen();
 		const fixed = visible.filter((win) => win.fixed != null);
 		const dynamic = visible.filter((win) => win.fixed == null);
 		// The screen budget is every window's real ceiling: none can render more

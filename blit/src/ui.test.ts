@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
-import { conversation } from "./apps/chat.ts";
+import { conversation, userSays } from "./apps/chat.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
@@ -107,6 +107,13 @@ function terminalFor(ws: Workspace): string {
 }
 
 /** The window showing one file. One file, one window — there are no panes. */
+/** The single window of a singleton app — notes, tasks, the journal. */
+function windowFor(ws: Workspace, app: string): string {
+	const win = ws.windows.find((w) => w.app === app);
+	assert.ok(win, `no ${app} window`);
+	return win.id;
+}
+
 function editorFor(ws: Workspace, name?: string): string {
 	const editors = ws.windows.filter((w) => w.app === "editor");
 	// Most tests touch one file, and then which window is meant is not in doubt.
@@ -768,7 +775,7 @@ describe("window controls", () => {
 		assert.match(after, /MARKER = "tests"/, "an ambiguous close still closed something");
 	});
 
-	test("a docked window in a batch is kept, and does not cost the batch", async () => {
+	test("a locked window in a batch is kept, and does not cost the batch", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "read", { path: "data.py" });
 		const jrn = windowOf(ws, "journal");
@@ -831,12 +838,12 @@ describe("window controls", () => {
 		assert.doesNotMatch(renderWorkspace(ws), new RegExp(`${files} files`));
 		assert.match(await act(ws, ctx, "open", { app: "files" }), /opened w\d+ files/);
 
-		// A docked singleton says so rather than handing back an empty second one.
+		// A locked singleton says so rather than handing back an empty second one.
 		assert.match(await act(ws, ctx, "open", { app: "notes" }), /already open/);
 		assert.match(await act(ws, ctx, "open", { app: "nope" }), /no app 'nope'/);
 	});
 
-	test("close removes a window from the context, and refuses the docked one", async () => {
+	test("close removes a window from the context, and refuses the locked one", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "ls");
 		const files = windowOf(ws, "files");
@@ -847,7 +854,7 @@ describe("window controls", () => {
 		const jrn = windowOf(ws, "journal");
 		const note = await act(ws, ctx, "close", { target: jrn });
 		assert.match(note, /cannot be closed and was kept/);
-		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "a docked window was closed");
+		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "a locked window was closed");
 		assert.match(renderWorkspace(ws), new RegExp(jrn + " journal"), "the journal must survive being closed");
 	});
 
@@ -896,6 +903,44 @@ describe("window controls", () => {
 		const terminal = screen.indexOf(`─── ${terminalFor(ws)} `);
 		const editor = screen.indexOf(`─── ${editorFor(ws)} `);
 		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
+	});
+
+	test("the agent's memory is unclosable without being nailed to the end", async () => {
+		const { ws, ctx } = await fixture();
+		// Notes written early and left alone, then a file opened long after.
+		await act(ws, ctx, "note_add", { text: "the schema lives in db.py" });
+		for (let step = 1; step <= 5; step += 1) recordStep(ws, step, "", []);
+		ws.data.step = 5;
+		await act(ws, ctx, "read", { path: "data.py" });
+
+		const screen = renderWorkspace(ws);
+		const notes = screen.indexOf("─── " + windowFor(ws, "notes") + " ");
+		const editor = screen.indexOf("─── " + editorFor(ws) + " ");
+		const journal = screen.indexOf("─── " + windowFor(ws, "journal") + " ");
+		// The stillest window on the screen earns the front of the prompt, where
+		// the cache can keep it. `dock` used to spend that on a promise about
+		// closing, which is a different claim entirely.
+		assert.ok(notes < editor, "a window nobody has touched in five steps must paint before one just opened");
+		// The journal is the one that really does belong last: it grows every step
+		// whatever the agent does.
+		assert.ok(journal > editor, "the journal grows on every step and must paint last");
+		// And the promise itself is intact.
+		const refused = await act(ws, ctx, "close", { target: "notes" });
+		assert.match(refused, /cannot be closed/);
+	});
+
+	test("closing the chat is refused, because the conversation lives in it", async () => {
+		const { ws, ctx } = await fixture();
+		const chat = ws.windows.find((win) => win.app === "chat");
+		assert.ok(chat, "no chat window");
+		userSays(chat, "port the parser, keep the CLI flags identical", 0);
+
+		const note = await act(ws, ctx, "close", { target: "chat" });
+		assert.match(note, /cannot be closed/);
+		// The thing actually being protected: what the user asked for. When this
+		// window was closable, closing it dropped the task on the floor and the
+		// agent carried on with no record of what it had been asked to do.
+		assert.match(renderWorkspace(ws), /port the parser/);
 	});
 
 	test("the idle warning appears only after nothing has changed for a while", async () => {

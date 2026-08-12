@@ -106,22 +106,22 @@ const TOOLS: Tool[] = [
 export const chat: AppDef = {
 	name: "chat",
 	summary: "the conversation with the user",
-	// Not pinned, and not anchored to an edge. It was both, from when the task
-	// arrived as a chat message and had to stay on screen; the task is in the
-	// system prompt now, and what is left is a window that changes every time the
-	// person speaks. Pinning that one to the front is the worst possible place
-	// for it — everything painted behind it loses its cache entry each turn — and
-	// the paint order already does the right thing on its own: a conversation
-	// nobody has added to drifts forward, and the turn it is used it goes last.
-	// Closable like anything else, and back the moment anything happens in it —
-	// somebody speaks, the agent answers — because a window here is a consequence
-	// of what was done, not a fixture. Nothing is lost by closing it: the
-	// conversation is state, and the window is a view of it.
+	// Locked, and painted like anything else. It was once pinned to the front,
+	// which is the worst place for a window that changes every time the person
+	// speaks — everything behind it loses its cache entry each turn. The fix then
+	// was to make it closable, on the theory that nothing was lost because the
+	// conversation is state and the window is only a view of it. That was wrong:
+	// the state *is* the window's, so closing the chat threw away what the user
+	// had asked for, and the agent went on with no record of the task.
+	//
+	// `locked` says only that it cannot be closed, so both things now hold: the
+	// conversation cannot be lost, and it still drifts forward through the paint
+	// order when nobody has spoken for a while, which is where it belongs.
 	//
 	// Capped, because it is the other window that grows without the agent choosing
 	// to: measured over 400 exchanges it reached 8,030 tokens and was still
 	// climbing. `chat_find` reaches what has scrolled off, as `journal_find` does.
-	defaults: { budget: 350, anchor: "bottom", maxContent: 12_000 },
+	defaults: { budget: 350, anchor: "bottom", locked: true, maxContent: 12_000 },
 	tools: TOOLS,
 
 	open(arg, win) {

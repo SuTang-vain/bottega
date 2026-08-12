@@ -309,7 +309,7 @@ class Status extends Text {
 function footerLine(ws: Workspace): string {
 	const usage = ws.totalUsage();
 	const budget = ws.data.viewport.budget;
-	const spent = ws.onScreen().concat(ws.docked).reduce((sum, win) => sum + win.budget, 0);
+	const spent = ws.onScreen().reduce((sum, win) => sum + win.budget, 0);
 	const where = ws.data.config.workdir.replace(process.env.HOME ?? "~", "~");
 	const bits = [
 		// Not the session's name. It is only ever needed to pass to `--resume`, and

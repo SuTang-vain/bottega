@@ -166,8 +166,8 @@ export async function bootstrapWorkspace(
 	// A workspace with no windows cannot be talked to. Open the chat the user
 	// speaks through, and a files window on the workdir as the way in.
 	//
-	// Then every docked app, because that is what docked means: a singleton the
-	// screen always carries. Naming them here instead would mean a new docked app
+	// Then every locked app, because that is what locked means: a singleton the
+	// screen always carries. Naming them here instead would mean a new locked app
 	// is added in two files, and the one in this file is the one that gets
 	// forgotten — the agent's own memory would exist, be reachable by tool, and
 	// simply never be on screen unless something happened to open it.
@@ -176,7 +176,7 @@ export async function bootstrapWorkspace(
 		if (config.apps.includes("chat")) await openWindow(ws, "chat", "user", ctx);
 		if (config.apps.includes("files")) await openWindow(ws, "files", "", ctx);
 		for (const name of config.apps) {
-			if (getApp(name).defaults.dock) await openWindow(ws, name, "", ctx);
+			if (getApp(name).defaults.locked) await openWindow(ws, name, "", ctx);
 		}
 	}
 	ws.save();
@@ -210,11 +210,11 @@ export async function openWindow(
 	size?: { tokens?: number; result?: boolean },
 ): Promise<WindowState> {
 	const def = getApp(app);
-	// A docked window is a singleton: a second journal is not a feature. A window
+	// A locked window is a singleton: a second journal is not a feature. A window
 	// holding a *search* of one is not a second journal — it never grows, nothing
 	// is recorded into it, and it closes like any other result — so it is allowed
-	// through, and it does not dock.
-	if (def.defaults.dock && !size?.result) {
+	// through, and it is not locked.
+	if (def.defaults.locked && !size?.result) {
 		const existing = ws.windows.find((win) => win.app === app);
 		if (existing) return existing;
 	}
@@ -229,7 +229,7 @@ export async function openWindow(
 		fixed: size?.tokens ? clamp(size.tokens, MIN_BUDGET, ws.data.viewport.budget) : null,
 		anchor: def.defaults.anchor as Anchor,
 		scroll: 0,
-		dock: (def.defaults.dock ?? false) && !size?.result,
+		locked: (def.defaults.locked ?? false) && !size?.result,
 		lines: [],
 		state: {},
 		blockHash: "",
@@ -428,15 +428,15 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 					throw new Error(`nothing called '${unknown.join("', '")}' is open (windows: ${open})${kept}`);
 				}
 
-				// A docked window refuses, and refusing does not stop the rest: one
+				// A locked window refuses, and refusing does not stop the rest: one
 				// undroppable window in a batch should not silently cost the agent the
 				// close it asked for.
-				const docked = wanted.filter((w) => w.dock);
-				const closing = wanted.filter((w) => !w.dock);
+				const locked = wanted.filter((w) => w.locked);
+				const closing = wanted.filter((w) => !w.locked);
 				for (const win of closing) ws.remove(win.id);
 
 				const also = [
-					docked.length ? `${docked.map((w) => w.id).join(", ")} cannot be closed and was kept` : "",
+					locked.length ? `${locked.map((w) => w.id).join(", ")} cannot be closed and was kept` : "",
 					unknown.length ? `nothing called '${unknown.join("', '")}'` : "",
 				].filter(Boolean);
 				const tail = `${also.length ? `; ${also.join("; ")}` : ""}${kept}`;
@@ -454,10 +454,10 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				if (!apps.includes(app)) throw new Error(`no app '${app}' (have: ${apps.join(", ")})`);
 				const existing = ws.windows.filter((win) => win.app === app).length;
 				const win = await openWindow(ws, app, stringArg(args, "arg"), ctx);
-				// A docked app is a singleton, so this is how the agent gets one back
+				// A locked app is a singleton, so this is how the agent gets one back
 				// — and saying which happened matters: an empty second notes window
 				// would look like the notes had been lost.
-				const already = existing > 0 && win.dock;
+				const already = existing > 0 && win.locked;
 				return { note: already ? `${win.id} ${app} is already open` : `opened ${win.id} ${app}` };
 			}
 			case "focus": {

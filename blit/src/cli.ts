@@ -22,7 +22,7 @@ import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
-import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
+import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { conversation, userSays } from "./apps/chat.ts";
 import { converse } from "./chat.ts";
 import { pickSession, runTui } from "./tui.ts";
@@ -644,31 +644,35 @@ const COMMANDS: Record<string, Command> = {
 	},
 
 	windows: {
-		summary: "list the windows on the strip",
+		summary: "list the windows, in the order they are painted",
 		usage: "blit windows <workspace>",
 		run(_values, positionals) {
 			const ws = requireWorkspace(positionals);
-			const onScreen = new Set(ws.onScreen().map((w) => w.id));
-			ws.windows.forEach((win) => {
+			ws.allocateBudgets();
+			// In paint order, because that is the order the model reads them in and
+			// the only order that explains a cache number.
+			const painted = paintOrder(ws, composited(ws), ws.data.config.order ?? "stable");
+			painted.forEach((win, index) => {
 				const view = slice(win);
 				const marks = [
-					win.dock ? "always rendered" : onScreen.has(win.id) ? "on-screen" : "off-screen",
+					win.locked ? "locked" : "",
+					win.collapsed ? "stood down" : "",
 					ws.data.focus === win.id ? "focus" : "",
 				].filter(Boolean);
-				const place = win.dock ? "dock" : `#${String(ws.sequence.findIndex((w) => w.id === win.id) + 1).padStart(2)}`;
 				console.log(
-					`${place.padEnd(4)} ${win.id.padEnd(5)} ${win.app.padEnd(8)} ` +
+					`#${String(index + 1).padStart(2)} ${win.id.padEnd(5)} ${win.app.padEnd(8)} ` +
 						`${(win.title || "-").padEnd(24)} ~${String(view.cost).padStart(4)}/${String(win.budget).padEnd(5)} tok ` +
-						`ln ${view.from}-${view.to}/${view.total} [${marks.join(", ")}]`,
+						`ln ${view.from}-${view.to}/${view.total}${marks.length ? ` [${marks.join(", ")}]` : ""}`,
 				);
 			});
 			const { budget: screen } = ws.data.viewport;
 			console.log(
-				`\nscreen: ${ws.onScreen().length} of ${ws.sequence.length} window(s) in ~${screen} tok` +
-					`${ws.docked.length ? `; docked: ${ws.docked.map((w) => w.id).join(", ")}` : ""}`,
+				`\nscreen: ${painted.length} window(s) in ~${screen} tok` +
+					`${ws.locked.length ? `; locked: ${ws.locked.map((w) => w.id).join(", ")}` : ""}`,
 			);
 		},
 	},
+
 
 	wm: {
 		summary: "run any window-manager action by hand (focus, close, resize, ...)",

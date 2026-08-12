@@ -138,7 +138,10 @@ function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice):
 	// window behind it. In the terminal, which is 55% of a typical screen and
 	// appends on nearly every step, that one line was costing the entire
 	// scrollback below it.
-	if (win.dock) bits.push("docked");
+	// Locked says one thing and it is about `close`: this window will refuse. It
+	// used to read "docked", which also promised a position — and the position is
+	// no longer part of the promise.
+	if (win.locked) bits.push("locked");
 	return `─── ${bits.join(" · ")} ───`;
 }
 
@@ -176,10 +179,9 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 }
 
 
-/** Windows in this turn's prompt: the sequence, plus the docked ones. */
+/** Windows in this turn's prompt: all of them. */
 export function composited(ws: Workspace): WindowState[] {
-	const onScreen = new Set(ws.onScreen().map((w) => w.id));
-	return ws.windows.filter((win) => onScreen.has(win.id) || win.dock);
+	return ws.onScreen();
 }
 
 /**
@@ -191,7 +193,10 @@ export function composited(ws: Workspace): WindowState[] {
  * damaged windows go first and freshly changed ones go last, where a change
  * costs one cache miss instead of invalidating everything behind it.
  *
- * Docked windows are exempt — they are always last, by definition.
+ * Every window sorts by this rule, including the ones the agent cannot close.
+ * Notes and a plan are typically the *stillest* things on a screen, so a rule
+ * that exempted them was spending their earned place in the prefix on a
+ * guarantee they never needed.
  */
 export function paintOrder(ws: Workspace, windows: WindowState[], order: Order): WindowState[] {
 	if (order === "spatial") return windows;
@@ -217,18 +222,12 @@ export function renderWorkspace(ws: Workspace): string {
 	// below all reflect the same, current allocation.
 	ws.allocateBudgets();
 	const config = ws.data.config;
-	const visible = composited(ws);
-	const docked = visible.filter((win) => win.dock);
-	const packed = visible.filter((win) => !win.dock);
-	// Nothing is off screen for reasons of position any more: the sequence is
-	// shown whole, and pressure is answered by shrinking and standing windows
-	// down rather than by hiding them behind a count.
-	const offScreen = ws.sequence.filter((win) => !visible.includes(win));
+	const visible = paintOrder(ws, composited(ws), config.order ?? "stable");
 
 	// Everything above the windows must be invariant across steps, or the whole
 	// body misses the cache on line one.
 	const parts: string[] = [`WORKSPACE · workdir ${config.workdir}`];
-	if (packed.length) parts.push(paintOrder(ws, packed, config.order ?? "stable").map((win) => renderWindow(ws, win).join("\n")).join("\n\n"));
+	if (visible.length) parts.push(visible.map((win) => renderWindow(ws, win).join("\n")).join("\n\n"));
 	else parts.push("(no windows — `open` one)");
 
 	// The volatile globals live after the stable window prefix.
@@ -247,7 +246,7 @@ export function renderWorkspace(ws: Workspace): string {
 	if (idle >= 3) {
 		status.push(
 			`! nothing has changed in ${idle} steps — you have been looking, not acting. ` +
-				`Make the next concrete change, or \`done\`.`,
+				`Make the next concrete change, or say what is blocking you with \`chat_send\`.`,
 		);
 	}
 	// A busier loop that idle misses: the same call made again and again with the
@@ -257,17 +256,14 @@ export function renderWorkspace(ws: Workspace): string {
 	if (loop.repeats >= STALL_WARN) {
 		status.push(
 			`! \`${loop.label}\` has run ${loop.repeats} times with the same result — repeating it will not ` +
-				`change the outcome. Try a different approach, or if the task cannot be finished, \`done\` and say so.`,
+				`change the outcome. Try a different approach, or if the task cannot be finished, say so with \`chat_send\`.`,
 		);
 	}
-	// Docked next: the last windows read before deciding.
-	for (const win of docked) parts.push(renderWindow(ws, win).join("\n"));
-
-	// And the status line at the very end, because it carries the step number and
+	// The status line goes at the very end, because it carries the step number and
 	// so changes on every single turn by construction. It used to sit between the
-	// packed windows and the docked ones, which meant notes, tasks and the journal
-	// sat behind a line that could never match — they were structurally excluded
-	// from the reusable prefix no matter how still they held.
+	// windows and the memory ones, which meant notes, tasks and the journal sat
+	// behind a line that could never match — they were structurally excluded from
+	// the reusable prefix no matter how still they held.
 	parts.push(status.join("\n"));
 	return `${parts.join("\n\n").trimEnd()}\n`;
 }

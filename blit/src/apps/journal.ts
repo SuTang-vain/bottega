@@ -22,9 +22,11 @@
  *   or step; `journal_expand` opens one entry in full. That is how a log is
  *   read.
  *
- * It is **docked**: not part of the sequence, never scrolled off, `close`
- * refuses it. A window whose only job is retention loses every competition for
- * screen space, because it is never the thing that looks urgent.
+ * It is **locked**, so `close` refuses it: a window whose only job is retention
+ * loses every competition for screen space, because it is never the thing that
+ * looks urgent. It is also **volatile**, so it paints last — it grows on every
+ * step whatever the agent does, and a window like that anywhere but the end
+ * throws away the cache of everything behind it, every turn.
  */
 
 import { Type, type Tool } from "@earendil-works/pi-ai";
@@ -228,7 +230,7 @@ const TOOLS: Tool[] = [
 
 export const journal: AppDef = {
 	name: "journal",
-	summary: "a searchable log of every action you have taken, one elided line each; docked at the end of every screen",
+	summary: "a searchable log of every action you have taken, one elided line each; always the last window on the screen",
 	// A log is the one window that grows without the agent deciding to grow it, so
 	// it has a ceiling where a file window does not. But the first number chosen
 	// for that ceiling — 1200 tokens, about 48 entries — was far under what a real
@@ -242,7 +244,12 @@ export const journal: AppDef = {
 	// past anything this suite has done — the longest was 100. The screen it sits
 	// on spends 10K of 219K, so a tighter ceiling was never buying anything, and if
 	// this one ever does bite, `resize` pins the window and skips it entirely.
-	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 12_000 },
+	// Locked *and* volatile, which is the whole of what `dock` used to mean rolled
+	// into one app. It cannot be closed because it is the agent's memory, and it
+	// paints last because it grows on every step whatever the agent does — a
+	// window like that in the middle of the screen throws away everything behind
+	// it, every turn. The notes and the plan claim only the first half.
+	defaults: { budget: 450, anchor: "bottom", locked: true, volatile: true, maxContent: 12_000 },
 	tools: TOOLS,
 
 	open(_arg, win) {

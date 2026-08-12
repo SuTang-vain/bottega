@@ -119,8 +119,8 @@ const TOOLS: Tool[] = [
 
 export const tasks: AppDef = {
 	name: "tasks",
-	summary: "your plan: projects and tasks, each with how it will be verified done; docked at the end of the screen",
-	defaults: { budget: 500, anchor: "top", dock: true },
+	summary: "your plan: projects and tasks, each with how it will be verified done; cannot be closed",
+	defaults: { budget: 500, anchor: "top", locked: true },
 	tools: TOOLS,
 
 	open(_arg, win) {

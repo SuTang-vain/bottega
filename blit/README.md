@@ -17,7 +17,7 @@ against a token budget.
   ┌ w6 editor · solver.py ─────────┐   one file, one window
   ┌ w7 terminal · $ pytest -q ─────┐   one command, one window
   ┌ w8 files · grep "connect" ─────┐   one search, one window
-  ┌ w3 notes ─┐ ┌ w4 tasks ─┐ ┌ w5 journal ─┐   docked: the agent's memory
+  ┌ w3 notes ─┐ ┌ w4 tasks ─┐ ┌ w5 journal ─┐   locked: the agent's memory
   ─── screen · step 14 · ~9k/219k tok ───
 ```
 
@@ -140,19 +140,26 @@ One turn of "basket.py does not follow SPEC.md", rendered in full — this is th
 entire prompt body, and there is nothing else from earlier steps:
 
 ```text
-WORKSPACE · workdir /…/basket
+WORKSPACE · workdir /tmp/rd
 
 ─── w1 chat · user · ln 1-1/1 ───
 user: basket.py does not follow SPEC.md — find every disagreement and fix it.
 
-─── w2 files · basket/ · 2 entries · ln 1-2/2 ───
+─── w2 files · rd/ · 2 entries · ln 1-2/2 ───
 basket.py                      76 B
 SPEC.md                        46 B
+
+─── w3 notes · what I have learned · empty · ln 1-1/1 · locked ───
+(nothing noted yet)
+
+─── w4 tasks · plan · empty · ln 1-1/1 · locked ───
+(no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
 
 ─── w6 editor · SPEC.md · ln 1-4/4 ───
 1│# spec
 2│
 3│A line total is quantity times price.
+4│
 
 ─── w7 editor · basket.py · ln 1-7/7 ───
 1│ITEMS = [
@@ -161,17 +168,12 @@ SPEC.md                        46 B
 4│
 5│def line_total(q, p):
 6│    return q * p
+7│
 
 ─── w8 terminal · $ python3 -c 'import basket; print(basket.line_total(3,1.25))' · exit 0 · ln 1-1/1 ───
 3.75
 
-─── w3 notes · what I have learned · empty · ln 1-1/1 · docked ───
-(nothing noted yet)
-
-─── w4 tasks · plan · empty · ln 1-1/1 · docked ───
-(no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
-
-─── w5 journal · what I have done · 5 ops · ln 1-5/5 · docked ───
+─── w5 journal · what I have done · 5 ops · ln 1-5/5 · locked ───
 ── 5 operations · s1.0…s2.2 ──
 s1.0    think Reading the spec first.
 s1.1    read(path=SPEC.md) → read SPEC.md, 3/3 line(s) shown
@@ -180,6 +182,7 @@ s2.1    edit(path=basket.py old=q + p new=q * p) → edited basket.py at line 6
 s2.2    sh(command=python3 -c 'import basket; …') → exit 0, 1 line(s) of output
 
 ─── screen · step 2 · 8 window(s) · ~2400/3000 tok budgeted ───
+(windows above are ordered least-recently-changed first, not by when they opened)
 ```
 
 Every marker names the action that reaches it — `⋮ N line(s) above` means
@@ -200,15 +203,22 @@ agent never opens a window on purpose and never names an app.
 | `editor` | one window per file read or changed, showing the file as it is now |
 | `terminal` | one window per command: the line, its exit code, its output |
 | `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
-| `chat` | the conversation with the user; `chat_send` speaks and ends the turn |
-| `notes` | what it has learned, in its own words; docked |
-| `tasks` | its plan, each task with an `acceptance` for how it is known done; docked |
-| `journal` | every action taken, one elided line each, searchable; docked |
+| `chat` | the conversation with the user; `chat_send` speaks and ends the turn; locked |
+| `notes` | what it has learned, in its own words; locked |
+| `tasks` | its plan, each task with an `acceptance` for how it is known done; locked |
+| `journal` | every action taken, one elided line each, searchable; locked |
 
-The three docked apps are the agent's memory and are pinned to the end of the
-screen, where a growing log cannot push the work off the top. Everything else is
-a view of something outside — the file, the output, the directory — so closing
-it costs nothing but the tokens to look again.
+Those three and the chat are the agent's memory, so they are **locked**: `close`
+refuses them and there is only ever one of each. That is the whole of the claim. They are
+painted like everything else, which matters more than it sounds — notes and a
+plan are usually the *stillest* windows on a screen, and a rule that nailed them
+to the end put them behind every window that moved, so they could never sit in
+the prefix the cache keeps. Being painted last is a separate property,
+`volatile`, and only the journal claims it: it grows every step whatever the
+agent does.
+
+Everything else is a view of something outside — the file, the output, the
+directory — so closing it costs nothing but the tokens to look again.
 
 `--apps` picks which of them a workspace may open, which is an experimental
 control rather than a convenience: it is how "does this window get used" is
@@ -252,6 +262,15 @@ Everything volatile is pushed to where it does the least damage: the header is
 only `workdir`, and the step counter and window count live in a status line
 *after* the windows. `--order spatial` turns the reordering off for comparison.
 
+Nothing is exempt from this ordering, which took one correction. The agent's
+memory — its notes, its plan, its journal — used to be a group painted after
+everything else, on the reasoning that a log must not push the work off the top.
+That is true of the journal and false of the other two: notes and a plan are
+usually the stillest windows on the screen, and pinning them behind everything
+that moved meant they could never sit in the prefix they had earned. Splitting
+the flag in two (`locked` for what cannot be closed, `volatile` for what paints
+last) moved the shared prefix from 41% to 55% over a 14-step run.
+
 This only pays if the cache breakpoints follow: reuse is worth nothing unless a
 `cache_control` mark sits at the boundary between the part that held still and
 the part that moved. The loop computes two per turn — one at the longest prefix
@@ -278,7 +297,7 @@ far as the agent is concerned, and nearly every bug this harness has produced
 was that shape: an interface quietly doing something other than what it was
 asked, with the screen never saying so. So the suite checks that an edit reaches
 both the window and the disk, that a wrongly aimed edit leaves an `[error]` in
-the window and the file untouched, that a docked window refuses to close, that a
+the window and the file untouched, that a locked window refuses to close, that a
 search opens its own window instead of overwriting the live one, and that the
 journal reports its total rather than only what fits.
 
@@ -355,13 +374,13 @@ benefit arrives next turn always loses to one that visibly advances the task now
   **editing is saving**, and the dirty flag went with it. That single change
   turned the first fully correct run.
 - **A `scratch` window with an append tool went unused** — once in 24 steps,
-  then zero in 24 steps — even docked at the end of the context where it could
-  not be closed. Note-taking is a deferred-payoff action; making the surface
+  then zero in 24 steps — even locked into the context where it could not be
+  closed. Note-taking is a deferred-payoff action; making the surface
   available is not enough. It was replaced by a `journal` the loop writes.
 - **The agent closed its own memory.** In an earlier run it closed the `notes`
   and `journal` windows on step 2 to free up screen. It had been told windows
   cost tokens, and it judged correctly. Anything whose only job is retention
-  must not compete for space: hence `dock`.
+  must not compete for space: hence `locked`.
 
 A second principle, from the other half of the failures:
 

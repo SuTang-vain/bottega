@@ -10,7 +10,7 @@
  */
 
 import { getApp } from "./apps/index.ts";
-import { estimateTokens, slice } from "./render.ts";
+import { composited, estimateTokens, paintOrder, slice } from "./render.ts";
 import type { Workspace } from "./workspace.ts";
 
 export interface FrameWindow {
@@ -21,10 +21,12 @@ export interface FrameWindow {
 	budget: number;
 	/** What it actually spent this turn. */
 	cost: number;
-	/** Position in the sequence, 0-based; -1 for docked windows. */
+	/** Position in the order the windows opened, 0-based. */
 	column: number;
+	/** Position in the *prompt*, 0-based — the paint order for this turn. */
+	paint: number;
 	onScreen: boolean;
-	dock: boolean;
+	locked: boolean;
 	focused: boolean;
 	/** Total lines in the buffer, versus the visible range. */
 	buffered: number;
@@ -79,10 +81,15 @@ export function captureFrame(
 ): Omit<Frame, "thinking" | "text" | "actions" | "usage" | "damaged" | "reusablePrefixTokens" | "reusablePrefixShare"> {
 	ws.allocateBudgets();
 	const onScreen = new Set(ws.onScreen().map((w) => w.id));
+	// Where each window actually landed in the prompt this turn. Recomputed here
+	// rather than stored, exactly as the renderer does it.
+	const painted = new Map(
+		paintOrder(ws, composited(ws), ws.data.config.order ?? "stable").map((win, index) => [win.id, index]),
+	);
 	const windows: FrameWindow[] = ws.windows.map((win) => {
 		const view = slice(win);
-		// Must match `composited()`: docked windows are always in the prompt.
-		const rendered = onScreen.has(win.id) || win.dock;
+		// Must match `composited()`: every window is in the prompt.
+		const rendered = onScreen.has(win.id);
 		const app = getApp(win.app);
 		const status = app.status(win);
 		return {
@@ -91,9 +98,10 @@ export function captureFrame(
 			title: win.title || (status !== win.title ? status : ""),
 			budget: win.budget,
 			cost: rendered ? view.cost : 0,
-			column: win.dock ? -1 : ws.sequence.findIndex((w) => w.id === win.id),
+			column: ws.sequence.findIndex((w) => w.id === win.id),
+			paint: painted.get(win.id) ?? -1,
 			onScreen: rendered,
-			dock: win.dock,
+			locked: win.locked,
 			focused: ws.data.focus === win.id,
 			buffered: view.total,
 			from: view.from,

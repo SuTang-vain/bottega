@@ -67,7 +67,14 @@ export interface AppDef {
 	defaults: {
 		budget: number;
 		anchor: Anchor;
-		dock?: boolean;
+		/**
+		 * The window cannot be closed and there is only ever one of it — the agent's
+		 * own memory. It says nothing about where the window is painted: notes and a
+		 * plan are usually the stillest windows on the screen and should be allowed
+		 * to drift into the cached prefix like anything else. Being painted last is
+		 * `volatile`, and a window may want one, the other, or both.
+		 */
+		locked?: boolean;
 		volatile?: boolean;
 		minContent?: number;
 		/**
