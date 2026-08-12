@@ -34,6 +34,7 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TARGET = join(HERE, "..", "node_modules", "@earendil-works", "pi-ai", "dist", "api", "openai-completions.js");
 const MARK = "/* viewport: honour per-block cacheControl */";
+const MARK2 = "/* viewport: an explicit breakpoint wins over the automatic one */";
 
 // The converter rebuilds every user text part, which is where the flag is lost.
 const FROM = `                const content = msg.content.map((item) => {
@@ -53,6 +54,20 @@ const TO = `                const content = msg.content.map((item) => {
                         return {
                             type: "text",`;
 
+// The automatic breakpoint walks the last user message backwards and lands on the
+// last text block — which, once the screen is split at its stable prefix, is the
+// *volatile tail*. Anthropic then writes a cache entry ending there on every
+// step, and the next step's tail is different, so it is read exactly zero times.
+// A write costs 12.5x a read and 1.25x sending the tokens uncached, so marking a
+// tail is a loss under every arithmetic. Measured over 486 long-run steps it was
+// 5,980 tokens written per step against a 3,984-token screen, and 71% of the bill.
+const AUTO_FROM = `function addCacheControlToTextContent(message, cacheControl) {`;
+const AUTO_TO = `function addCacheControlToTextContent(message, cacheControl) {
+    ${MARK2}
+    if (Array.isArray(message.content) && message.content.some((part) => part?.cache_control)) {
+        return true;
+    }`;
+
 function main() {
 	let source;
 	try {
@@ -61,19 +76,33 @@ function main() {
 		console.error(`pi-ai not installed at ${TARGET} — run npm install first`);
 		process.exit(1);
 	}
-	if (source.includes(MARK)) {
+
+	// Two independent patches, each guarded by its own marker. A reinstall reverts
+	// both and an earlier build of this script applied only the first, so "already
+	// patched" has to be answered per patch rather than for the file.
+	const patches = [
+		{ mark: MARK, from: FROM, to: TO, what: "pi-ai's user-message converter" },
+		{ mark: MARK2, from: AUTO_FROM, to: AUTO_TO, what: "pi-ai's automatic breakpoint helper" },
+	];
+	let applied = 0;
+	for (const patch of patches) {
+		if (source.includes(patch.mark)) continue;
+		if (!source.includes(patch.from)) {
+			// Fail loudly rather than half-applying: a silent miss would look like the
+			// cache simply not helping, which is the exact symptom this fixes.
+			console.error(`${patch.what} does not look the way this patch expects.\n` +
+				"Check dist/api/openai-completions.js — the shape changed, and the patch must be re-derived.");
+			process.exit(1);
+		}
+		source = source.replace(patch.from, patch.to);
+		applied += 1;
+	}
+	if (!applied) {
 		console.log("already patched");
 		return;
 	}
-	if (!source.includes(FROM)) {
-		// Fail loudly rather than half-applying: a silent miss would look like the
-		// cache simply not helping, which is the exact symptom this fixes.
-		console.error("pi-ai's user-message converter does not look the way this patch expects.\n" +
-			"Check dist/api/openai-completions.js — the shape changed, and the patch must be re-derived.");
-		process.exit(1);
-	}
-	writeFileSync(TARGET, source.replace(FROM, TO));
-	console.log("patched: a text block with `cacheControl` now becomes a cache breakpoint");
+	writeFileSync(TARGET, source);
+	console.log(`patched ${TARGET} (${applied} of ${patches.length})`);
 }
 
 main();
