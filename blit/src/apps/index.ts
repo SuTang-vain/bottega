@@ -71,6 +71,18 @@ export interface AppDef {
 		dock?: boolean;
 		volatile?: boolean;
 		minContent?: number;
+		/**
+		 * The largest budget worth giving this window, however much is going spare.
+		 *
+		 * The other end of the same rule as `minContent`, and it exists for one kind
+		 * of window: the sort that grows without the agent choosing to grow it. The
+		 * journal appends on every step whatever the agent does, so on a 219K screen
+		 * against a 10K demand the water-fill hands it everything it asks for
+		 * forever, and a log crowds out the work it is a log of. A file window needs
+		 * no such ceiling — it is as big as the file the agent asked to see, and the
+		 * agent closes it when it is done.
+		 */
+		maxContent?: number;
 	};
 	/** Fill in a freshly created window (title, buffer, state). */
 	open(arg: string, win: WindowState, ctx: AppCtx): Promise<void> | void;

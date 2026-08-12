@@ -89,6 +89,13 @@ export function setMinContentSource(fn: (win: WindowState) => number): void {
 	minContentOf = fn;
 }
 
+/** The ceiling on what a window may ask for, for the few that need one. */
+let maxContentOf: (win: WindowState) => number = () => 0;
+
+export function setMaxContentSource(fn: (win: WindowState) => number): void {
+	maxContentOf = fn;
+}
+
 /** Hard cap on a window's scrollback, in lines. Old lines fall off the top. */
 const MAX_BUFFER_LINES = 4000;
 
@@ -458,7 +465,17 @@ export class Workspace {
 		// than a window can actually use — a three-line chat does not need an
 		// editor's worth of tokens, and the surplus should fill the editor. Cap at
 		// demand, return the overflow, repeat until nobody wants more.
-		const want = new Map(dynamic.map((win) => [win.id, Math.max(MIN_WINDOW_BUDGET, demand(win))]));
+		// Demand, with a ceiling for the windows that grow on their own. Water-filling
+		// caps a share at what a window can use, so a window whose content grows every
+		// step asks for more every step and — on a screen with room to spare — gets
+		// it, forever.
+		const want = new Map(
+			dynamic.map((win) => {
+				const ceiling = maxContentOf(win);
+				const asked = Math.max(MIN_WINDOW_BUDGET, demand(win));
+				return [win.id, ceiling > 0 ? Math.min(asked, ceiling) : asked];
+			}),
+		);
 		const budget = new Map(dynamic.map((win) => [win.id, 0]));
 		let active = [...dynamic];
 		while (pool > 1 && active.length) {

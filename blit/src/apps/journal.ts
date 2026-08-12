@@ -229,7 +229,12 @@ const TOOLS: Tool[] = [
 export const journal: AppDef = {
 	name: "journal",
 	summary: "a searchable log of every action you have taken, one elided line each; docked at the end of every screen",
-	defaults: { budget: 450, anchor: "bottom", dock: true },
+	// A log is the one window that grows without the agent deciding to grow it: it
+	// appends on every step whatever the agent does. Left uncapped on a screen with
+	// room to spare, the water-fill hands it everything it asks for, and a
+	// forty-step run ends with the record of the work larger than the work. The
+	// oldest entries are the ones to lose — `journal_find` reaches them.
+	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 1200 },
 	tools: TOOLS,
 
 	open(_arg, win) {
