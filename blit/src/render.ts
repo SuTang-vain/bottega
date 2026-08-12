@@ -162,7 +162,15 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 	}
 	const view = slice(win);
 	const out = [titleBar(ws, win, view.cost, view), ...chromeOf(win)];
-	if (view.above) out.push(`⋮ ${view.above} line(s) above`);
+	// A window that is short of its own content because it hit its *ceiling* —
+	// rather than because the screen is crowded — has to say how to get past the
+	// ceiling. Every other hiding in this layout names its way back (a collapsed
+	// window names `focus`), and a log quietly missing its oldest entries is the
+	// one the agent is least able to notice: what it cannot see there is what it
+	// did, which is exactly what it consults the log to find out.
+	const ceiling = getApp(win.app).defaults.maxContent ?? 0;
+	const capped = ceiling > 0 && win.budget >= ceiling && view.above > 0;
+	if (view.above) out.push(`⋮ ${view.above} line(s) above${capped ? ` — \`resize ${win.id}\` to see all of it` : ""}`);
 	out.push(...view.lines);
 	if (view.below) out.push(`⋮ ${view.below} line(s) below`);
 	return out;

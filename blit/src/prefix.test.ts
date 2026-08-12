@@ -34,7 +34,7 @@ import { applyAction, bootstrapWorkspace } from "./actions.ts";
 import { cacheMarks, commonPrefix, splitForCache } from "./loop.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import type { AppCtx } from "./apps/index.ts";
-import type { Workspace, WorkspaceConfig } from "./workspace.ts";
+import { push, type Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const roots: string[] = [];
 
@@ -194,6 +194,31 @@ describe("a window collapses instead of starving", () => {
 
 		await act(ws, ctx, "read", { path: file });
 		assert.match(renderWorkspace(ws), new RegExp(`# ${collapsed[1]} line 1$`, "m"), "reading it did not bring it back");
+	});
+
+	test("a window cut short by its own ceiling says how to get past it", async () => {
+		// Every other hiding in this layout names its way back. A log quietly missing
+		// its oldest entries is the one the agent is least able to notice — what it
+		// cannot see there is what it did, which is what it consults the log to find
+		// out — and a ceiling set too low once cost two tasks twice their usual steps.
+		const root = mkdtempSync(join(tmpdir(), "viewport-ceiling-"));
+		roots.push(root);
+		const ws = await bootstrapWorkspace(
+			"ceiling",
+			{ provider: "faux", model: "faux", workdir: root, apps: ["journal", "terminal"], order: "stable", retries: 0 },
+			{ cwd: root },
+		);
+		const journal = ws.windows.find((w) => w.app === "journal");
+		assert.ok(journal);
+		// Long enough entries that 900 of them pass the ceiling, as a real run's do.
+		for (let i = 1; i <= 900; i += 1) {
+			push(journal, `s${i}.0 sh(command=cd /app && for s in ...; do cp ...; done) → exit 0, 12 line(s)`);
+		}
+		ws.allocateBudgets();
+		const screen = renderWorkspace(ws);
+		const marker = screen.split("\n").find((line) => line.includes("line(s) above"));
+		assert.ok(marker, "the journal was not cut short at all");
+		assert.match(marker, /`resize w\d+` to see all of it/);
 	});
 
 	test("the window you just asked for is never the one that stands down", async () => {
