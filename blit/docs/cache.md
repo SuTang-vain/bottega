@@ -288,6 +288,62 @@ name is assigned when the window opens and never reused, so closing `w7` does no
 renumber `w8` — a screen that renumbers its windows invalidates itself from the
 first one that moved.
 
+### The breakpoint we were paying for and never using
+
+Everything above is about *where the bytes stop matching*. None of it asks what
+the four breakpoints were actually spent on, and one of them was being spent on
+the worst possible place.
+
+pi-ai marks the last text block of the last user message — the shape that makes a
+growing conversation cache itself, and the reason claude-code reaches 97% without
+trying. Once the screen is split at its stable prefix, that block is the
+**volatile tail**: the part that is different next turn by construction. So every
+request wrote a cache entry ending there, and every one of those entries was read
+exactly zero times.
+
+The arithmetic has no case in which that wins. A write costs 12.5x a read, and
+1.25x simply sending the same tokens uncached — so an entry has to be read at
+least twice before marking it beats not marking it, and this one could never be
+read once. Measured over 486 long-run steps it was **5,980 tokens written per
+step against a 3,984-token screen**, and 71% of the entire bill:
+
+| | tokens | $/M | cost | share |
+|---|---|---|---|---|
+| cache_read | 4.85M | 0.50 | \$2.43 | 8% |
+| **cache_write** | **3.59M** | **6.25** | **\$22.47** | **71%** |
+| fresh | 1K | 5.00 | \$0.01 | 0% |
+| output | 277K | 25.00 | \$6.92 | 22% |
+
+An explicit breakpoint now wins over the automatic one, and the tail carries
+none. On cobol-modernization, writes go to zero from step four and stay there.
+
+### Then the stickiness had to be undone, because its premise was gone
+
+Holding the mark still was the change that made caching work at all — and it was
+right *while the tail was being written anyway*. A mark that stayed put cost
+nothing extra then. With no breakpoint on the tail, everything past the mark is
+billed as fresh on every step, and the same run showed the mark freezing at step
+three while fresh input climbed 1,158 → 4,268 tokens a step.
+
+So the mark moves again, and there are two of them. The **deep** mark is the entry
+already held: a floor, so a screen that shrinks past the near mark costs one block
+instead of everything. The **near** mark goes as far as the screens agree and
+advances whenever the delta is worth a block. Writing that delta costs 1.25x
+sending it fresh once and saves 0.9x of it on every step after, so it repays in
+under two steps.
+
+| cobol-modernization | write/step | read/step | fresh/step | input \$/step |
+|---|---|---|---|---|
+| before | 6,493 | 7,329 | 2 | \$0.0563 |
+| no breakpoint on the tail | **0** | 11,731 | 2,966 | \$0.0326 |
+| **+ two breakpoints** | **0** | 11,746 | 2,750 | **\$0.0277** |
+
+Half the input cost of a step, on a task that still passes. Note what `cache hit`
+does across those rows — 64% to 66%, almost nothing — because that ratio counts
+reads against reads plus writes plus fresh, and cannot tell "wrote 6K it will
+never read" from "paid fresh for 3K it needed". **Cost per step is the only
+honest number here**, and it was not the one this document was tracking.
+
 ## What is left
 
 The biggest structural item is unchanged: the agent's whole context is replaced
