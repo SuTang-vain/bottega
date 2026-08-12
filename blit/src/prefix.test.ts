@@ -38,6 +38,11 @@ import { push, type Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const roots: string[] = [];
 
+// Sessions live under a home directory, and a test's must not be the person's:
+// without this every temporary workspace leaves a project directory behind in
+// ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
+process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
+
 async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string }> {
 	const root = mkdtempSync(join(tmpdir(), "viewport-prefix-"));
 	roots.push(root);

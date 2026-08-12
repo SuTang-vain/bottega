@@ -83,6 +83,8 @@ function aside(text: string): string {
 export interface ChatOptions {
 	/** Steps the agent may take per message before it has to come back. */
 	maxSteps: number;
+	/** Whether this session was resumed, so its conversation is put back. */
+	resumed?: boolean;
 	/** Print what the agent did, action by action. */
 	verbose: boolean;
 	/** A first message, so `blit "fix the build"` reads the way it looks. */
@@ -118,8 +120,19 @@ export async function converse(ws: Workspace, options: ChatOptions): Promise<voi
 		terminal: stdout.isTTY,
 		prompt: `${BOLD}› ${RESET}`,
 	});
-	console.log(`${DIM}talking to ${ws.data.config.model ?? ws.data.config.provider} · working in ${ws.data.config.workdir}`);
+	console.log(`${DIM}${ws.name} · ${ws.data.config.model ?? ws.data.config.provider} · ${ws.data.config.workdir}`);
 	console.log(`type a message, or /exit${RESET}\n`);
+
+	// A resumed session shows what it is a continuation of, after the banner that
+	// says which session it is. Without it the screen is blank and the agent
+	// answers something the person cannot see.
+	if (options.resumed) {
+		for (const turn of conversation(chatWindow).slice(-6)) {
+			if (turn.who === "user") stdout.write(`${BOLD}› ${RESET}${turn.text}\n`);
+			else stdout.write(`\n${reply(turn.text)}\n`);
+		}
+		stdout.write("\n");
+	}
 
 	// Queue lines rather than awaiting `question()`: a piped script delivers every
 	// line at once and then closes, and `question()` throws on the second one.

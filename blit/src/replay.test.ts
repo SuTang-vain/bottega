@@ -28,10 +28,15 @@ const TURNS = [
 	'think: start by reading it\naction: read {"path": "data.py"}',
 	'text: the operator is wrong\naction: edit {"path": "data.py", "old": "return q + p", "new": "return q * p"}',
 	'action: sh {"command": "grep -c return data.py"}',
-	'action: chat_say {"text": "multiplied instead of added"}',
+	'action: chat_send {"text": "multiplied instead of added"}',
 ];
 
 const roots: string[] = [];
+
+// Sessions live under a home directory, and a test's must not be the person's:
+// without this every temporary workspace leaves a project directory behind in
+// ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
+process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 
 function scratch(label: string): string {
 	const root = mkdtempSync(join(tmpdir(), `viewport-${label}-`));

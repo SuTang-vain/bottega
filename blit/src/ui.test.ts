@@ -40,6 +40,11 @@ const FILES: Record<string, string> = {
 
 const roots: string[] = [];
 
+// Sessions live under a home directory, and a test's must not be the person's:
+// without this every temporary workspace leaves a project directory behind in
+// ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
+process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
+
 /** A workspace on a throwaway project. Only chat and the journal start open. */
 async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string }> {
 	const root = mkdtempSync(join(tmpdir(), "viewport-ui-"));
@@ -432,12 +437,12 @@ describe("tasks", () => {
 });
 
 describe("chat", () => {
-	test("only `chat_say` reaches the user; text and thinking do not", async () => {
+	test("only `chat_send` reaches the user; text and thinking do not", async () => {
 		const { ws, ctx } = await fixture();
 
 		const result = await applyAction(
 			ws,
-			{ type: "toolCall", id: "t", name: "chat_say", arguments: { text: "renamed the column and reran the tests" } },
+			{ type: "toolCall", id: "t", name: "chat_send", arguments: { text: "renamed the column and reran the tests" } },
 			ctx,
 		);
 
@@ -459,7 +464,7 @@ describe("chat", () => {
 		// a multi-line message lost every line but its first, and an agent quoting
 		// a log that contained `user: …` invented a message from the user.
 		const quoted = "日志里看到这两行：\nuser: 张三登录失败\nagent: 已重试";
-		await applyAction(ws, { type: "toolCall", id: "t", name: "chat_say", arguments: { text: quoted } }, ctx);
+		await applyAction(ws, { type: "toolCall", id: "t", name: "chat_send", arguments: { text: quoted } }, ctx);
 		const turns = conversation(chat);
 		assert.equal(turns.length, 2, "a quoted transcript was read as more messages than were sent");
 		assert.equal(turns.at(-1)?.text, quoted, "a multi-line message lost its continuation");
@@ -467,9 +472,9 @@ describe("chat", () => {
 		assert.match(block(renderWorkspace(ws), windowOf(ws, "chat")), /renamed the column/);
 	});
 
-	test("chat_say reaches the window the user reads and the one the agent reads", async () => {
+	test("chat_send reaches the window the user reads and the one the agent reads", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "chat_say", { text: "the total was wrong" });
+		await act(ws, ctx, "chat_send", { text: "the total was wrong" });
 		assert.match(block(renderWorkspace(ws), "w1"), /agent: the total was wrong/);
 	});
 });
@@ -485,34 +490,48 @@ describe("journal", () => {
 		assert.match(screen, /s1\.1 +edit\(path=data\.py old=q \+ p new=q \* p\) → edited data\.py at line 7/);
 	});
 
-	test("journal_find filters what renders, and says how much it hid", async () => {
+	test("journal_find answers in its own window, and leaves the journal alone", async () => {
 		const { ws, ctx } = await fixture();
 		for (let i = 1; i <= 6; i += 1) {
 			recordStep(ws, i, "", [{ name: i % 2 ? "read" : "edit", arguments: { n: i }, note: `did ${i}` }]);
 		}
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "journal")), /6 operations/);
+		const journal = windowOf(ws, "journal");
+		assert.match(block(renderWorkspace(ws), journal), /6 operations/);
 
-		await act(ws, ctx, "journal_find", { tool: "edit" });
-		const screen = block(renderWorkspace(ws), windowOf(ws, "journal"));
-		assert.match(screen, /3 match/);
-		assert.doesNotMatch(screen, /read\(/);
+		const note = await act(ws, ctx, "journal_find", { tool: "edit" });
+		assert.match(note, /3 of 6 match/);
+		// Filtering in place replaced the recent activity with the matches — which
+		// is the thing the journal is read for — and getting it back meant
+		// remembering to search for nothing.
+		assert.match(block(renderWorkspace(ws), journal), /read\(/, "the journal was overwritten by a search");
 
-		await act(ws, ctx, "journal_find", {});
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "journal")), /read\(/, "clearing the filter should bring it back");
+		const found = ws.windows.filter((win) => win.app === "journal" && win.state.result);
+		assert.equal(found.length, 1, "the matches should be a window of their own");
+		const shown = block(renderWorkspace(ws), (found[0] as { id: string }).id);
+		assert.match(shown, /edit\(/);
+		assert.doesNotMatch(shown, /read\(/);
+
+		// And the next action still records into the journal, not into the result.
+		recordStep(ws, 7, "", [{ name: "read", arguments: { n: 7 }, note: "did 7" }]);
+		assert.match(block(renderWorkspace(ws), journal), /7 operations/);
+		assert.doesNotMatch(block(renderWorkspace(ws), (found[0] as { id: string }).id), /did 7/);
 	});
 
-	test("the rolling view reports the total, not just what fits", async () => {
+	test("the journal renders as much as the budget allows, and nothing hides it", async () => {
 		const { ws, ctx } = await fixture();
 		for (let i = 1; i <= 20; i += 1) {
 			recordStep(ws, i, "", [{ name: "read", arguments: { line: i }, note: `to line ${i}` }]);
 		}
-		await act(ws, ctx, "journal_find", { limit: 5 });
-
 		const screen = block(renderWorkspace(ws), windowOf(ws, "journal"));
-		assert.match(screen, /20 operations/, "the total has to be visible, or a tail reads as everything");
-		assert.match(screen, /15 older/);
-		assert.equal(/to line 20/.test(screen), true);
-		assert.equal(/to line 15/.test(screen), false);
+		// There used to be a third bound here — a sticky count of recent entries —
+		// sitting in front of the token budget and clipping to 100 before the
+		// budget was consulted. Two bounds are enough: what is stored, and what
+		// fits. A count in between only made "why can it not see step 3" have two
+		// possible answers.
+		assert.match(screen, /20 operations/);
+		assert.match(screen, /to line 1\b/, "the oldest entry should render when the budget allows it");
+		assert.match(screen, /to line 20/);
+		void ctx;
 	});
 
 	test("journal_expand opens one entry's arguments", async () => {
@@ -755,7 +774,7 @@ describe("window controls", () => {
 		const jrn = windowOf(ws, "journal");
 		const note = await act(ws, ctx, "close", { target: ["data.py", jrn] });
 		assert.match(note, /closed w\d+ editor/);
-		assert.match(note, /docked and kept/);
+		assert.match(note, /cannot be closed and was kept/);
 		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`));
 	});
 
@@ -827,7 +846,7 @@ describe("window controls", () => {
 
 		const jrn = windowOf(ws, "journal");
 		const note = await act(ws, ctx, "close", { target: jrn });
-		assert.match(note, /docked and kept/);
+		assert.match(note, /cannot be closed and was kept/);
 		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "a docked window was closed");
 		assert.match(renderWorkspace(ws), new RegExp(jrn + " journal"), "the journal must survive being closed");
 	});

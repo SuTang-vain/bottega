@@ -9,7 +9,6 @@
  * edge — a window's size is simply how many **tokens** of it reach the model:
  *
  *   docked:   [scratch]                  always last, cannot be closed
- *   pinned:   [chat]                     always rendered, wherever it sits
  *   sequence: w1  w2 ┆ w3  w4 ┆ w5  w6   ordered, unbounded
  *                    └ fits in ┘         windows are packed from `left` until
  *                     budget            the screen's token budget is spent
@@ -20,7 +19,9 @@
  * Persisted as one JSON file so the whole workspace can be diffed and hand-edited.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 
@@ -193,8 +194,6 @@ export interface WindowState {
 	anchor: Anchor;
 	/** Lines scrolled away from the anchor. 0 = follow the anchor. */
 	scroll: number;
-	/** Pinned windows render regardless of where the viewport is. */
-	pinned: boolean;
 	/**
 	 * Set by the allocator when the screen could not afford this window's full
 	 * form, so it renders as one line instead. Recomputed every turn: it is a fact
@@ -282,11 +281,100 @@ export class Workspace {
 	// -- lifecycle -----------------------------------------------------------
 
 	/**
-	 * Where workspaces live, found by walking up from `cwd` the way git finds
-	 * `.git`. Without this, running the same command one directory deeper opens a
-	 * different, empty store — and says only that the workspace does not exist.
+	 * Where every session lives: one directory per project, under the home.
+	 *
+	 * It used to be a `.blit/` found by walking up from the working directory the
+	 * way git finds `.git`. That is right for something that belongs to a
+	 * checkout, and a session does not: it is a conversation someone had, not a
+	 * property of the code. Walking up also has a failure that is invisible until
+	 * it bites — a project with no directory of its own inherits the first one
+	 * above it, so a session started in one project quietly landed in the home
+	 * directory, next to the key file that made the home directory a candidate.
+	 *
+	 * Under the home, keyed by the project's absolute path, is where pi and Claude
+	 * Code both keep theirs, and for the same reasons: nothing to add to
+	 * `.gitignore`, nothing to leak in a commit, and it still works in a directory
+	 * you cannot write to.
 	 */
-	static baseDir(cwd: string = process.cwd()): string {
+	static projectDir(cwd: string = process.cwd()): string {
+		const home = Workspace.home();
+		const slug = resolve(cwd).replace(/^[/\\]/, "").replace(/[/\\:]/g, "-");
+		return join(home, ".blit", "projects", slug);
+	}
+
+	/**
+	 * Sessions for a project, newest first.
+	 *
+	 * By the directory's own timestamp rather than by name, because the name is a
+	 * label and the question being asked is "which one was I last in".
+	 */
+	static sessions(cwd?: string): { id: string; root: string; at: number }[] {
+		const dir = Workspace.projectDir(cwd);
+		if (!existsSync(dir)) return [];
+		return readdirSync(dir)
+			.filter((id) => existsSync(join(dir, id, "workspace.json")))
+			.map((id) => ({ id, root: join(dir, id), at: statSync(join(dir, id, "workspace.json")).mtimeMs }))
+			.sort((a, b) => b.at - a.at);
+	}
+
+	/**
+	 * Where the store lives, overridable.
+	 *
+	 * `BLIT_HOME` exists for the two callers that must not write to a person's
+	 * home directory: the test suite, which would otherwise leave a project
+	 * directory behind for every temporary workspace it makes — five hundred of
+	 * them before this was noticed — and a container, whose home is not where its
+	 * results are collected from.
+	 */
+	static home(): string {
+		return process.env.BLIT_HOME ?? process.env.HOME ?? tmpdir();
+	}
+
+	/**
+	 * Every project that has a session, as the paths they were held for.
+	 *
+	 * The slug is lossy — a path is encoded by replacing separators, so it cannot
+	 * be decoded — so each project directory records the path it stands for. This
+	 * reads those back, which is what makes a `--all` listing say where something
+	 * was rather than showing a mangled name.
+	 */
+	static projectRoots(): string[] {
+		const base = join(Workspace.home(), ".blit", "projects");
+		if (!existsSync(base)) return [];
+		const roots: string[] = [];
+		for (const slug of readdirSync(base)) {
+			const marker = join(base, slug, "project.txt");
+			if (existsSync(marker)) roots.push(readFileSync(marker, "utf8").trim());
+		}
+		return roots.sort();
+	}
+
+	/** Throw a session away, with everything it accumulated. */
+	static remove(id: string, cwd?: string): boolean {
+		const root = join(Workspace.projectDir(cwd), id);
+		if (!existsSync(join(root, "workspace.json"))) return false;
+		rmSync(root, { recursive: true, force: true });
+		return true;
+	}
+
+	/** A name for a session: when it started, which is how people look for one. */
+	static newSessionId(): string {
+		const now = new Date();
+		const stamp = [
+			String(now.getMonth() + 1).padStart(2, "0"),
+			String(now.getDate()).padStart(2, "0"),
+			"-",
+			String(now.getHours()).padStart(2, "0"),
+			String(now.getMinutes()).padStart(2, "0"),
+		].join("");
+		return `${stamp}-${randomBytes(2).toString("hex")}`;
+	}
+
+	/**
+	 * Where workspaces used to live. Still read, never written: a session someone
+	 * is in the middle of should not disappear because the storage moved.
+	 */
+	static legacyBaseDir(cwd: string = process.cwd()): string | undefined {
 		let dir = resolve(cwd);
 		for (;;) {
 			for (const name of [WORKSPACES_DIRNAME, LEGACY_DIRNAME]) {
@@ -294,14 +382,23 @@ export class Workspace {
 				if (existsSync(candidate)) return candidate;
 			}
 			const parent = dirname(dir);
-			if (parent === dir) break;
+			if (parent === dir) return undefined;
 			dir = parent;
 		}
-		return join(resolve(cwd), WORKSPACES_DIRNAME);
+	}
+
+	static baseDir(cwd: string = process.cwd()): string {
+		return Workspace.projectDir(cwd);
 	}
 
 	static create(name: string, config: WorkspaceConfig, cwd?: string): Workspace {
-		const root = join(Workspace.baseDir(cwd), name);
+		const project = Workspace.projectDir(cwd);
+		mkdirSync(project, { recursive: true });
+		// What the slug stands for, since the slug itself cannot be decoded back
+		// into a path. Written once per project rather than per session.
+		const marker = join(project, "project.txt");
+		if (!existsSync(marker)) writeFileSync(marker, `${resolve(cwd ?? process.cwd())}\n`);
+		const root = join(project, name);
 		if (existsSync(root)) throw new WorkspaceError(`workspace '${name}' already exists at ${root}`);
 		mkdirSync(root, { recursive: true });
 		const ws = new Workspace(root, {
@@ -318,11 +415,13 @@ export class Workspace {
 	}
 
 	static open(name: string, cwd?: string): Workspace {
-		const root = join(Workspace.baseDir(cwd), name);
+		const legacy = Workspace.legacyBaseDir(cwd);
+		const inProject = join(Workspace.projectDir(cwd), name);
+		const root = existsSync(join(inProject, "workspace.json")) || !legacy ? inProject : join(legacy, name);
 		const path = join(root, "workspace.json");
 		if (!existsSync(path)) {
 			throw new WorkspaceError(
-				`workspace '${name}' not found under ${Workspace.baseDir(cwd)} (create it with \`blit new ${name} ...\`)`,
+				`no session '${name}' for ${resolve(cwd ?? process.cwd())} — \`blit list\` shows them`,
 			);
 		}
 		const data = JSON.parse(readFileSync(path, "utf8")) as WorkspaceData;
@@ -342,12 +441,7 @@ export class Workspace {
 	}
 
 	static listAll(cwd?: string): Workspace[] {
-		const base = Workspace.baseDir(cwd);
-		if (!existsSync(base)) return [];
-		return readdirSync(base)
-			.sort()
-			.filter((name) => existsSync(join(base, name, "workspace.json")))
-			.map((name) => Workspace.open(name, cwd));
+		return Workspace.sessions(cwd).map((session) => Workspace.open(session.id, cwd));
 	}
 
 	save(): void {
@@ -471,7 +565,7 @@ export class Workspace {
 	 */
 	allocateBudgets(): void {
 		const onScreen = new Set(this.onScreen().map((w) => w.id));
-		const visible = this.data.windows.filter((win) => win.dock || win.pinned || onScreen.has(win.id));
+		const visible = this.data.windows.filter((win) => win.dock || onScreen.has(win.id));
 		const fixed = visible.filter((win) => win.fixed != null);
 		const dynamic = visible.filter((win) => win.fixed == null);
 		// The screen budget is every window's real ceiling: none can render more

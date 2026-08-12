@@ -23,9 +23,9 @@ import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
-import { conversation } from "./apps/chat.ts";
+import { conversation, userSays } from "./apps/chat.ts";
 import { converse } from "./chat.ts";
-import { runTui } from "./tui.ts";
+import { pickSession, runTui } from "./tui.ts";
 import { traceMeta } from "./record.ts";
 import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
@@ -234,20 +234,6 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }
 
-/**
- * The workspace for a directory, so a person does not have to name one.
- *
- * A coding agent is run *in a project*, and the project is the session: leaving
- * and coming back should find the same windows. The name is the directory's own
- * name plus a hash of its full path, because two checkouts of the same repo are
- * two sessions and `api` in one tree is not `api` in another.
- */
-function workspaceForDir(dir: string): string {
-	const full = resolve(dir);
-	const hash = createHash("sha1").update(full).digest("hex").slice(0, 6);
-	const leaf = basename(full).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "workspace";
-	return `${leaf}-${hash}`;
-}
 
 /**
  * The provider to use when nobody said: whichever one has a key.
@@ -283,30 +269,6 @@ function defaultProvider(): { provider: string; model: string } {
 }
 
 const COMMANDS: Record<string, Command> = {
-	chat: {
-		summary: "talk to the agent (creates the workspace if it does not exist)",
-		usage: "blit chat <workspace> [--provider <id> --model <id> --workdir <dir>] [--verbose]",
-		options: {
-			provider: { type: "string" },
-			model: { type: "string" },
-			"base-url": { type: "string" },
-			thinking: { type: "string" },
-			workdir: { type: "string" },
-			apps: { type: "string" },
-			context: { type: "string" },
-			steps: { type: "string" },
-			verbose: { type: "boolean" },
-		},
-		async run(values, positionals) {
-			const name = positionals[0];
-			if (!name) throw new UsageError("missing <workspace> argument");
-			const ws = existsSync(join(Workspace.baseDir(), name, "workspace.json"))
-				? Workspace.open(name)
-				: await createWorkspace(name, values);
-			await converse(ws, { maxSteps: num(values, "steps", 30), verbose: flag(values, "verbose") });
-		},
-	},
-
 	solve: {
 		summary: "one-shot: create a workspace, give it a task, run until it yields",
 		usage: "blit solve --provider <id> --model <id> [--workdir dir] [--steps N] \"<task>\"",
@@ -325,15 +287,17 @@ const COMMANDS: Record<string, Command> = {
 		async run(values, positionals) {
 			const task = positionals.join(" ").trim();
 			if (!task) throw new UsageError("give the task as a positional argument");
-			// The workspace lives outside the working directory, so a benchmark task
-			// never sees the harness's own state among its files.
-			const home = join(tmpdir(), `blit-solve-${process.pid}`);
-			mkdirSync(home, { recursive: true });
-			const ws = await createWorkspace("solve", values, home);
+			// Sessions live under the home directory, so a benchmark task never sees
+			// the harness's own state among its files wherever it is run.
+			const ws = await createWorkspace(Workspace.newSessionId(), values);
 
 			const chat = ws.windows.find((win) => win.app === "chat");
 			if (!chat) throw new UsageError("this workspace has no chat window");
-			push(chat, `user: ${task}`);
+			// Through the app. Pushing a `user: …` line into the buffer was how this
+			// worked when the buffer was the conversation; now the buffer is a
+			// rendering of it, so a line written straight into it survives exactly
+			// until the agent says something and the window is drawn again.
+			userSays(chat, task, 0);
 			chat.scroll = 0;
 			ws.save();
 
@@ -412,101 +376,65 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 
-	new: {
-		summary: "create a workspace",
-		usage: "blit new <workspace> --provider <id> --model <id> [options]",
-		options: {
-			provider: { type: "string" },
-			model: { type: "string" },
-			"base-url": { type: "string" },
-			thinking: { type: "string" },
-			workdir: { type: "string" },
-			order: { type: "string" },
-			context: { type: "string" },
-			retries: { type: "string" },
-			apps: { type: "string" },
-			instructions: { type: "string" },
-			"instructions-file": { type: "string" },
-			bare: { type: "boolean" },
-		},
-		async run(values, positionals) {
-			const name = positionals[0];
-			if (!name) throw new UsageError("missing <workspace> argument");
-			const created = await createWorkspace(name, values);
-			console.log(`created workspace '${name}' at ${created.root}`);
-			console.log(
-				`  provider=${created.data.config.provider} model=${created.data.config.model ?? "(none)"}`,
-			);
-			// Both numbers, always: the setting asked for and what it left the
-			// windows. Printing only one is how they get confused for each other.
-			console.log(`  ${budgetLine(created)}`);
-			console.log(`  apps=${created.data.config.apps.join(", ")}`);
-			console.log(`  workdir=${created.data.config.workdir}`);
-			console.log(`next: blit chat ${name}`);
+	list: {
+		summary: "sessions here, newest first",
+		usage: "blit list [--all]",
+		options: { all: { type: "boolean" } },
+		run(values) {
+			const everywhere = flag(values, "all");
+			const roots = everywhere ? Workspace.projectRoots() : [process.cwd()];
+			let found = 0;
+			for (const root of roots) {
+				const sessions = Workspace.sessions(root);
+				if (!sessions.length) continue;
+				if (everywhere) console.log(`\n${root}`);
+				for (const session of sessions) {
+					const ws = Workspace.open(session.id, root);
+					const said = conversation(ws.windows.find((win) => win.app === "chat") ?? ws.windows[0]!)
+						.find((turn) => turn.who === "user")?.text;
+					const when = new Date(session.at).toLocaleString();
+					console.log(
+						`  ${session.id.padEnd(14)} ${String(ws.data.step).padStart(3)} steps  ${when}` +
+							(said ? `  ${said.replace(/\s+/g, " ").slice(0, 46)}` : ""),
+					);
+					found += 1;
+				}
+			}
+			if (!found) console.log(everywhere ? "no sessions yet" : `no sessions in ${process.cwd()} — run \`blit\` to start one`);
 		},
 	},
 
-
-	list: {
-		summary: "list workspaces",
-		usage: "blit list",
-		run() {
-			const all = Workspace.listAll();
-			if (!all.length) {
-				console.log(`no workspaces under ${Workspace.baseDir()}`);
+	delete: {
+		summary: "delete sessions here",
+		usage: "blit delete <id>… | blit delete --all | blit delete --empty",
+		options: { all: { type: "boolean" }, empty: { type: "boolean" } },
+		run(values, positionals) {
+			const here = Workspace.sessions();
+			if (!here.length) {
+				console.log(`no sessions in ${process.cwd()}`);
 				return;
 			}
-			for (const ws of all) {
-				const { step: n, windows, finished } = ws.data;
-				console.log(
-					`${ws.name.padEnd(20)} step=${n} windows=${windows.length} ${finished ? "done" : "open"} ` +
-						`(${ws.data.config.provider}/${ws.data.config.model ?? "-"})`,
-				);
+			// `--empty` is the one worth having by default: a session is started by
+			// every bare `blit`, so a directory collects the ones where somebody
+			// looked at the screen and left. They hold nothing and are not history.
+			const doomed = flag(values, "all")
+				? here
+				: flag(values, "empty")
+					? here.filter((session) => Workspace.open(session.id).data.step === 0)
+					: positionals.map((wanted) => {
+							const matches = here.filter((session) => session.id === wanted || session.id.startsWith(wanted));
+							const exact = matches.find((session) => session.id === wanted);
+							if (!matches.length) throw new UsageError(`no session here starting with '${wanted}'`);
+							if (!exact && matches.length > 1) {
+								throw new UsageError(`'${wanted}' matches ${matches.map((s) => s.id).join(", ")} — say which`);
+							}
+							return (exact ?? matches[0]) as { id: string };
+						});
+			if (!doomed.length) throw new UsageError("say which — an id, or --all, or --empty");
+			for (const session of doomed) {
+				Workspace.remove(session.id);
+				console.log(`deleted ${session.id}`);
 			}
-		},
-	},
-
-	say: {
-		summary: "post a user message into the chat window",
-		usage: 'blit say <workspace> "<text>"',
-		options: { text: { type: "string" }, file: { type: "string" } },
-		async run(values, positionals) {
-			const ws = requireWorkspace(positionals);
-			const text = readText(values, positionals.slice(1).join(" ") || undefined);
-			const win = await chatWindow(ws);
-			push(win, `user: ${text.trim()}`);
-			win.scroll = 0;
-			ws.data.finished = false;
-			ws.save();
-			console.log(`posted to ${win.id} (chat)`);
-		},
-	},
-
-	step: {
-		summary: "one turn: render the workspace, infer, apply the actions",
-		usage: "blit step <workspace> [--verbose]",
-		options: { verbose: { type: "boolean" }, json: { type: "boolean" } },
-		async run(values, positionals) {
-			const ws = requireWorkspace(positionals);
-			const report = await step(ws);
-			if (flag(values, "json")) console.log(JSON.stringify(report, null, 2));
-			else printStep(report, flag(values, "verbose"));
-		},
-	},
-
-	run: {
-		summary: "step until the agent calls `done` (or the step budget runs out)",
-		usage: "blit run <workspace> [--steps 20] [--verbose]",
-		options: { steps: { type: "string" }, verbose: { type: "boolean" } },
-		async run(values, positionals) {
-			const ws = requireWorkspace(positionals);
-			const limit = num(values, "steps", 20);
-			for (let i = 0; i < limit; i += 1) {
-				const report = await step(ws);
-				printStep(report, flag(values, "verbose"));
-				if (report.finished || report.idle) return;
-			}
-			console.log(`stopped after ${limit} step(s) without \`done\``);
 		},
 	},
 
@@ -722,7 +650,6 @@ const COMMANDS: Record<string, Command> = {
 				const view = slice(win);
 				const marks = [
 					win.dock ? "always rendered" : onScreen.has(win.id) ? "on-screen" : "off-screen",
-					win.pinned ? "pinned" : "",
 					ws.data.focus === win.id ? "focus" : "",
 				].filter(Boolean);
 				const place = win.dock ? "dock" : `#${String(ws.sequence.findIndex((w) => w.id === win.id) + 1).padStart(2)}`;
@@ -737,42 +664,6 @@ const COMMANDS: Record<string, Command> = {
 				`\nscreen: ${ws.onScreen().length} of ${ws.sequence.length} window(s) in ~${screen} tok` +
 					`${ws.docked.length ? `; docked: ${ws.docked.map((w) => w.id).join(", ")}` : ""}`,
 			);
-		},
-	},
-
-	open: {
-		summary: "open a window by hand",
-		usage: "blit open <workspace> <app> [arg] [--tokens N]",
-		options: { tokens: { type: "string" } },
-		async run(values, positionals) {
-			const ws = requireWorkspace(positionals);
-			const app = positionals[1];
-			if (!app) throw new UsageError(`missing <app> (available: ${ALL_APPS.join(", ")})`);
-			const win = await openWindow(ws, app, positionals.slice(2).join(" ") || undefined, ctxOf(ws), {
-				tokens: values.tokens ? num(values, "tokens", 0) : undefined,
-			});
-			ws.save();
-			console.log(`opened ${win.id} ${app}${win.title ? ` (${win.title})` : ""}`);
-		},
-	},
-
-	type: {
-		summary: "type into a window by hand",
-		usage: 'blit type <workspace> <window> "<input>"',
-		options: { text: { type: "string" }, file: { type: "string" } },
-		async run(values, positionals) {
-			const ws = requireWorkspace(positionals);
-			const id = positionals[1];
-			if (!id) throw new UsageError("missing <window> argument");
-			const input = readText(values, positionals.slice(2).join(" ") || undefined);
-			const win = ws.find(id);
-			const app = getApp(win.app);
-			if (!app.input) {
-				throw new UsageError(`${win.app} takes tool calls, not typed input — use \`blit wm ${ws.name} <tool>\``);
-			}
-			const note = await app.input(input, win, ctxOf(ws));
-			ws.save();
-			console.log(note);
 		},
 	},
 
@@ -865,11 +756,37 @@ const COMMANDS: Record<string, Command> = {
 
 // -- entry point --------------------------------------------------------------
 
+/**
+ * Two audiences, said out loud.
+ *
+ * This is a coding agent and a harness for measuring one, and the commands for
+ * each have nothing to do with each other. A flat list put `blit "fix the
+ * build"` beside `blit wm <session> close w4` as though somebody might want
+ * both in the same minute.
+ */
+const GROUPS: [string, string[]][] = [
+	// Sessions here do not die of a full context, so a project tends to have one
+	// and keeping it is the whole of session management. These exist for the
+	// times that is not true, which is why they are not the first thing listed.
+	["sessions and models", ["list", "delete", "models"]],
+	["running it in batch", ["solve"]],
+	["looking inside", ["render", "windows", "budget", "wm", "set", "script"]],
+	["what a run left behind", ["trace", "watch", "replay"]],
+];
+
 function help(): void {
 	console.log("blit — an agent whose context is a screen of windows, not a message list\n");
+	console.log("  blit                       carry on here, or start if there is nothing to carry on");
+	console.log("  blit \"fix the build\"       ...starting with that");
+	console.log("  blit --new                 start a fresh session instead");
+	console.log("  blit --resume [id]         pick an older one to carry on");
 	const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
-	for (const [name, command] of Object.entries(COMMANDS)) {
-		console.log(`  ${name.padEnd(width)}  ${command.summary}`);
+	for (const [group, names] of GROUPS) {
+		console.log(`\n${group}`);
+		for (const name of names) {
+			const command = COMMANDS[name];
+			if (command) console.log(`  ${name.padEnd(width)}  ${command.summary}`);
+		}
 	}
 	console.log("\nrun `blit <command> --help` for usage");
 }
@@ -893,36 +810,66 @@ async function here(argv: string[]): Promise<void> {
 			quiet: { type: "boolean" },
 			verbose: { type: "boolean" },
 			plain: { type: "boolean" },
-			continue: { type: "boolean", short: "c" },
+			new: { type: "boolean" },
+			// A string so `--resume <id>` works, but declared to accept nothing so
+			// bare `--resume` lists instead of eating the next word.
+			resume: { type: "string" },
 		},
 		allowPositionals: true,
 		strict: false,
 	});
 	const workdir = process.cwd();
-	const name = workspaceForDir(workdir);
-	const saved = join(Workspace.baseDir(), name, "workspace.json");
-	let ws: Workspace;
-	if (existsSync(saved)) {
-		ws = Workspace.open(name);
-		// `--context` is the hyperparameter this harness exists to study, so it has
-		// to be reachable on a session you are already in — not only when creating
-		// one. Nobody knows the name of a workspace derived from a directory, and
-		// making them find it out to change one number is the kind of thing that
-		// stops a knob from being turned.
-		if (str(values, "context")) {
-			const config = ws.data.config;
-			const overhead =
-				estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
-				estimateTokens(JSON.stringify(toolsFor(config.apps)));
-			config.contextBudget = num(values, "context", DEFAULT_CONTEXT_BUDGET);
-			const affordable = screenBudgetFor(config, overhead);
-			const policy = screenFromContext(config.contextBudget, overhead);
-			ws.data.viewport.budget = affordable ? Math.min(policy, affordable) : policy;
-			ws.save();
+
+	// Carry on where you were, unless asked for a new one. A project is usually
+	// one piece of work over several sittings, so the last session here is nearly
+	// always the one meant — and when it is not, `--new` says so and costs
+	// nothing, because the old one stays in `blit list` either way.
+	const askedToResume = argv.includes("--resume");
+	const wanted = askedToResume ? (str(values, "resume") ?? "") : undefined;
+	const here = Workspace.sessions(workdir);
+	let resuming: string | undefined;
+	if (wanted !== undefined) {
+		if (!wanted) {
+			// `--resume` with nothing after it means "let me choose", which on a
+			// terminal is a list you move through — not a printout and an id to
+			// retype. `blit list` is the printout, for scripts and for `--all`.
+			if (!here.length) throw new UsageError(`no sessions in ${workdir} — run \`blit\` to start one`);
+			const first = (id: string) =>
+				conversation(Workspace.open(id, workdir).windows.find((win) => win.app === "chat")!)
+					.find((turn) => turn.who === "user")
+					?.text.replace(/\s+/g, " ")
+					.slice(0, 48) ?? "";
+			const picked =
+				process.stdout.isTTY && process.stdin.isTTY
+					? await pickSession(here, first)
+					: here[0]?.id;
+			if (!picked) return;
+			resuming = picked;
+		} else {
+			const matches = here.filter((session) => session.id === wanted || session.id.startsWith(wanted));
+			const exact = matches.find((session) => session.id === wanted);
+			if (!matches.length) throw new UsageError(`no session here starting with '${wanted}' — \`blit list\` shows them`);
+			// An ambiguous prefix is a question, not a coin toss: picking the newest
+			// silently is how somebody resumes the wrong conversation and only
+			// notices three messages in.
+			if (!exact && matches.length > 1) {
+				throw new UsageError(`'${wanted}' matches ${matches.map((session) => session.id).join(", ")} — say which`);
+			}
+			resuming = (exact ?? matches[0])!.id;
 		}
+	} else if (!flag(values, "new")) {
+		resuming = here[0]?.id;
+	}
+
+	let ws: Workspace;
+	if (resuming) {
+		ws = Workspace.open(resuming, workdir);
+		if (str(values, "context")) setContext(ws, num(values, "context", DEFAULT_CONTEXT_BUDGET));
 	} else {
-		const fallback = str(values, "provider") ? { provider: str(values, "provider") as string, model: "" } : defaultProvider();
-		ws = await createWorkspace(name, {
+		const fallback = str(values, "provider")
+			? { provider: str(values, "provider") as string, model: "" }
+			: defaultProvider();
+		ws = await createWorkspace(Workspace.newSessionId(), {
 			...values,
 			provider: str(values, "provider") ?? fallback.provider,
 			model: str(values, "model") ?? (fallback.model || undefined),
@@ -937,12 +884,31 @@ async function here(argv: string[]): Promise<void> {
 		// for using it.
 		verbose: flag(values, "verbose"),
 		opening: positionals.join(" ").trim() || undefined,
+		resumed: Boolean(resuming),
 	};
 	// The TUI needs a terminal to pin an editor to. Piped input — a script, a
 	// test, someone's shell heredoc — gets the line-at-a-time front end, which
 	// produces the same transcript without one.
 	if (process.stdout.isTTY && process.stdin.isTTY && !flag(values, "plain")) await runTui(ws, options);
 	else await converse(ws, options);
+}
+
+/** Fail with a usage message from an expression position. */
+function die(message: string): never {
+	throw new UsageError(message);
+}
+
+/** Re-derive the screen budget from a context size, on a session already made. */
+function setContext(ws: Workspace, contextBudget: number): void {
+	const config = ws.data.config;
+	const overhead =
+		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
+		estimateTokens(JSON.stringify(toolsFor(config.apps)));
+	config.contextBudget = contextBudget;
+	const affordable = screenBudgetFor(config, overhead);
+	const policy = screenFromContext(contextBudget, overhead);
+	ws.data.viewport.budget = affordable ? Math.min(policy, affordable) : policy;
+	ws.save();
 }
 
 async function main(): Promise<void> {
