@@ -24,8 +24,12 @@ from pathlib import Path
 import trials
 
 HERE = Path(__file__).resolve().parent
-AGENTS = ("viewport", "claude-code", "pi")
-COLOUR = {"viewport": "vp", "claude-code": "cc", "pi": "pi"}
+#: The current build is reported beside the three harnesses rather than as an
+#: arm, because that is the comparison being asked for — but it is one trial per
+#: task against three, and every table that shows it says so.
+NOW = "viewport 现在"
+AGENTS: list[str] = ["viewport", "claude-code", "pi"]
+COLOUR = {"viewport": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
 
 
 def esc(text: object) -> str:
@@ -92,7 +96,7 @@ def head(title: str) -> str:
   color-scheme: light;
   --surface-0:#f4f4f2; --surface-1:#fcfcfb; --surface-2:#eeeeea; --line:#e3e2dd;
   --ink:#0b0b0b; --ink-2:#52514e; --ink-3:#87857e;
-  --vp:#2a78d6; --cc:#eb6834; --pi:#1baf7a;
+  --vp:#2a78d6; --cc:#eb6834; --pi:#1baf7a; --now:#7b53d4;
   --good:#0ca30c; --bad:#d03b3b; --warn:#c98a00;
 }}
 @media (prefers-color-scheme: dark){{ :root:not([data-theme="light"]){{
@@ -124,9 +128,10 @@ tbody tr:hover{{background:var(--surface-2)}}
 .stat .k{{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3)}}
 .stat .v{{font-size:26px;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:2px}}
 .stat .d{{font-size:12px;color:var(--ink-3);margin-top:2px}}
-.vp{{color:var(--vp)}} .cc{{color:var(--cc)}} .pi{{color:var(--pi)}}
+.vp{{color:var(--vp)}} .cc{{color:var(--cc)}} .pi{{color:var(--pi)}} .now{{color:var(--now)}}
 .dot{{display:inline-block;width:9px;height:9px;border-radius:2px;vertical-align:baseline}}
 .dot.vp{{background:var(--vp)}} .dot.cc{{background:var(--cc)}} .dot.pi{{background:var(--pi)}}
+.dot.now{{background:var(--now)}}
 .runs{{font-variant-numeric:tabular-nums;letter-spacing:.12em}}
 .ok{{color:var(--good)}} .no{{color:var(--bad)}} .un{{color:var(--warn)}}
 .bar{{height:7px;border-radius:4px;background:var(--surface-2);overflow:hidden;min-width:90px}}
@@ -370,8 +375,7 @@ app 原来各自为政的三件事，现在窗口管理器替所有窗口做：<
 
 def section_headline(by: dict, holes: list[trials.Trial]) -> str:
     out = ["<h2>成绩</h2>"]
-    out.append("<p>每格三次独立的 pass@1，取平均。没有被评分器够到的 trial 不计入分母，"
-               "而是补跑；补跑仍失败的在下一节单列。</p>")
+    out.append("<p>没有被评分器够到的 trial 不计入分母，而是补跑；补跑仍失败的在下一节单列。</p>")
     # The comparison that survives unequal grader failures. Dropping a trial from
     # one harness's denominator and not another's is exactly how a three-way
     # comparison moved four points today before anyone opened the verifier log —
@@ -386,16 +390,27 @@ def section_headline(by: dict, holes: list[trials.Trial]) -> str:
         if not group:
             continue
         passed = sum(t.passed for t in group)
-        common = [t for task in everywhere for t in by.get((agent, task), []) if t.graded]
+        # Per task, not per trial: one harness ran three attempts at each task and
+        # another ran one, and pooling the trials weights the task set differently
+        # for each of them. Each task counts once, at its own pass rate.
+        rates = []
+        for task in everywhere:
+            ts = [t for t in by.get((agent, task), []) if t.graded]
+            if ts:
+                rates.append(sum(t.passed for t in ts) / len(ts))
         detail = f"{passed}/{len(group)} trials"
-        if everywhere:
-            detail += f" · 共同题 {pct(sum(t.passed for t in common), len(common))}"
+        if rates:
+            detail += f" · 共同题 {100 * statistics.mean(rates):.1f}%"
         out.append(stat(agent, f"{pct(passed, len(group))}", detail, COLOUR[agent]))
     out.append("</div>")
     if everywhere:
-        out.append(f'<p>大字是各自被评上分的全部 trial；第二行是把范围收窄到<b>三家都拿到分数的 '
-                   f'{len(everywhere)} 道题</b>。两者该一起读：今天有三类故障会让评分失败，'
-                   f'而它们在三家之间分布不均，只看第一行就会把「评分器装不上依赖」读成「这个 harness 更差」。</p>')
+        out.append(f'<p>大字是各自被评上分的全部 trial 混在一起；第二行是把范围收窄到'
+                   f'<b>每一家都拿到分数的 {len(everywhere)} 道题</b>，并且<b>每题只算一票</b>。'
+                   f'两者该一起读，而且第二行才是能比的那个：前三列每题跑了三次、最后一列只跑了一次，'
+                   f'混在一起的比率会按各自的题目分布加权，而不是按题目。</p>'
+                   f'<p class="note"><b>最后一列是单次采样。</b>21 道题里翻一题就是 4.8 个点，'
+                   f'所以它和前三列之间的几个点不构成差异。这一列能说的是「没有塌方」，'
+                   f'成本那几行才是这次真正测出来的东西。</p>')
     return "\n".join(out)
 
 
@@ -448,10 +463,14 @@ def section_cost(by: dict) -> str:
            "<p>三家各自报的账互不可比：pi 用的价目表早于这个模型，报的约是实际的八分之一。"
            "下表全部按同一张价卡从原始 token 重算——Opus 5：输入 $5/M，输出 $25/M，"
            "缓存读 $0.5/M，<b>缓存写 $6.25/M</b>。</p>",
+           "<p><b>主指标是「每步输入成本」</b>，不是缓存命中率。后者把「写了一份永远读不到的缓存」"
+           "和「该付的 fresh」放进同一个分母：在一次让每步成本减半的改动里，它只从 64% 动到 66%。"
+           "「$/run」则混进了步数变化，而步数会因为与缓存无关的原因移动。</p>",
            '<div class="wrap"><table><thead><tr><th>harness</th>'
-           '<th class="n">步/run</th><th class="n">输入 token/run</th><th class="n">输出/run</th>'
-           '<th class="n">缓存读</th><th class="n">缓存写</th><th>缓存命中</th>'
-           '<th class="n">真实 $/run</th><th class="n">自报 $/run</th></tr></thead><tbody>']
+           '<th class="n">步/run</th><th class="n">缓存读/步</th><th class="n">缓存写/步</th>'
+           '<th class="n">fresh/步</th><th>缓存命中</th>'
+           '<th class="n">输入 $/步</th><th class="n">真实 $/run</th>'
+           '<th class="n">自报 $/run</th></tr></thead><tbody>']
     for agent in AGENTS:
         group = [t for key, ts in by.items() if key[0] == agent for t in ts]
         if not group:
@@ -462,12 +481,16 @@ def section_cost(by: dict) -> str:
             tok.update(t.tokens)
         prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
         hit = tok["cache_read"] / max(1, prompt)
+        steps = max(1, sum(t.n_steps for t in group))
+        per_step = (tok["fresh"] * 5.0 + tok["cache_read"] * 0.5 + tok["cache_write"] * 6.25) / 1e6 / steps
         out.append(
             f'<tr><td><span class="dot {COLOUR[agent]}"></span> {esc(agent)}</td>'
-            f'<td class="n">{sum(t.n_steps for t in group) / n:.1f}</td>'
-            f'<td class="n">{num(prompt / n)}</td><td class="n">{num(tok["output"] / n)}</td>'
-            f'<td class="n">{num(tok["cache_read"] / n)}</td><td class="n">{num(tok["cache_write"] / n)}</td>'
+            f'<td class="n">{steps / n:.1f}</td>'
+            f'<td class="n">{num(tok["cache_read"] / steps)}</td>'
+            f'<td class="n">{num(tok["cache_write"] / steps)}</td>'
+            f'<td class="n">{num(tok["fresh"] / steps)}</td>'
             f'<td>{bar(hit, COLOUR[agent])}<span class="d">{100 * hit:.0f}%</span></td>'
+            f'<td class="n"><b>${per_step:.4f}</b></td>'
             f'<td class="n">{money(sum(t.cost for t in group) / n)}</td>'
             f'<td class="n" style="color:var(--ink-3)">{money(sum(t.reported_cost for t in group) / n)}</td></tr>')
     out.append("</tbody></table></div>")
@@ -593,12 +616,20 @@ def main() -> None:
     ap.add_argument("--stamp", action="append", required=True, help="job prefix; repeatable")
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--notes", default="", help="an HTML fragment to splice in before the appendix")
+    ap.add_argument("--now", default="", metavar="STAMP",
+                    help="a viewport job to report as a fourth harness column, the current build")
     ap.add_argument("--arm", action="append", default=[], metavar="STAMP:LABEL:NOTE",
                     help="a viewport-only job to report as one arm of the night's work; repeatable")
     ap.add_argument("--out", default=str(HERE / "final.html"))
     args = ap.parse_args()
 
     found = load(args.stamp, Path(args.jobs_dir))
+    if args.now:
+        AGENTS.append(NOW)
+        for trial in load([args.now], Path(args.jobs_dir)):
+            if trial.agent == "viewport":
+                trial.agent = NOW
+                found.append(trial)
     if not found:
         raise SystemExit(f"no trials under {args.stamp}")
     notes = Path(args.notes).read_text() if args.notes and Path(args.notes).exists() else ""
