@@ -35,6 +35,15 @@ import { appState, result, type AppDef } from "./index.ts";
  * "keep everything" has a real ceiling in write cost rather than in policy. The
  * answer is a database — an append-only log or SQLite beside the session, read
  * by range — and not another number.
+ *
+ * TODO: and this is still the one place where a growing thing is a single block
+ * with a cap on it, which is the shape every other app was split *out of* — one
+ * file, one command, one search, one window. A conversation is a run of turns
+ * and there is no reason it must arrive as one window: a turn, or a topic, could
+ * be its own, closable when it is finished with and reopened by `chat_find` the
+ * way a search result already is. It would also settle where the conversation
+ * paints, which is currently one flag for a window whose oldest half never
+ * changes and whose newest changes every turn.
  */
 /** One message. Both faces read these; neither reads the rendering. */
 export interface Turn {
