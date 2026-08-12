@@ -302,14 +302,17 @@ def fancy(stamp: str, state: dict, tasks: list[str], target: int):
     # Natural widths, not stretched: filling the screen is what the alternate
     # buffer is for, and a table pulled to 140 columns just spreads three marks
     # across sixty of them.
-    board = Table(title=f"{stamp} · {header(state)}", title_justify="left", expand=False, pad_edge=False)
+    # `pad_edge` on, so the first and last columns are not flush against the
+    # border. Rich's default is off, which reads as a rendering mistake rather
+    # than a tight layout.
+    board = Table(title=f"{stamp} · {header(state)}", title_justify="left", expand=False, padding=(0, 1))
     board.add_column("task", style="bold", no_wrap=True)
     for agent in order:
         board.add_column(agent, justify="left", no_wrap=True)
     for task in tasks:
         board.add_row(task, *(cell(grid[a].get(task, [])) for a in order))
 
-    summary = Table(show_header=True, expand=False, pad_edge=False)
+    summary = Table(show_header=True, expand=False, padding=(0, 1))
     for name, side in (("agent", "left"), ("", "left"), ("done", "right"), ("ok", "right"),
                        ("bad", "right"), ("slow", "right"), ("ungraded", "right"), ("cost", "right"), ("claimed", "right")):
         summary.add_column(name, justify=side, no_wrap=True)
