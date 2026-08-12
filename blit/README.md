@@ -67,12 +67,13 @@ Sources run on Node's built-in TypeScript stripping — no build step. Requires
 Node ≥ 24. `npm run check` typechecks. Without `npm link`, write
 `node blit/src/cli.ts` wherever this README says `blit`.
 
-Workspaces live in a `.blit/` directory, found by walking up from the
-working directory the way git finds `.git`, so any path inside the repo works.
+Sessions live under `~/.blit/projects/<project path>/`, one directory each —
+nothing to add to `.gitignore`, nothing to leak in a commit, and it still works
+in a directory you cannot write to. `BLIT_HOME` moves the lot.
 
 Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
 (`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi).
-API keys are read from the environment or the nearest `.env`.
+API keys are read from the environment, the nearest `.env`, or `~/.blit/.env`.
 
 ## Usage
 
@@ -80,16 +81,19 @@ From the outside it is a conversation. Nothing about windows, steps or tokens is
 exposed, because a person testing the agent should not have to care:
 
 ```sh
-blit chat mytask --provider openrouter --model anthropic/claude-opus-5 \
-    --workdir ./project
+cd ./project
+blit
 ```
 
-```text
-talking to anthropic/claude-opus-5 · working in /…/project
-type a message, or /exit
+Every invocation starts a **new session**; `-c` carries on the last one here and
+`--resume [id]` picks. The provider is whichever has a key and the model is its
+best, so there is nothing to pass.
 
-› rename fmt_row to format_row everywhere, docs included
-⠹ working
+```text
+0812-0533-af35 · anthropic/claude-opus-5 · /…/project
+
+▌ rename fmt_row to format_row everywhere, docs included
+⠹ grep pattern=fmt_row
 
   Done — fmt_row is now format_row in store.py, report.py, and README.md.
 
@@ -99,7 +103,7 @@ type a message, or /exit
 ```
 
 One typed line is a message posted into the agent's `chat` window plus a run of
-steps until it yields; `chat_say` comes back as the reply, rendered as markdown.
+steps until it yields; `chat_send` comes back as the reply, rendered as markdown.
 `--verbose` shows the actions underneath, and `/screen` prints the raw context.
 
 Two bugs in this front end were invisible to every piped test and obvious the
@@ -162,7 +166,7 @@ s1.1    files_select(name=SPEC.md) → selected SPEC.md
 s1.2    files_open() → opened SPEC.md (16 lines) in a new tab (w4)
 s2.1    files_select(name=data.py) → selected data.py
 s2.3    editor_replace(old=quantity + unit_price new=quantity * unit_price) → replaced 1 occurrence(s)
-s2.4    chat_say(text=Fixed the multiplication bug …) → sent to the user (40 chars)
+s2.4    chat_send(text=Fixed the multiplication bug …) → sent to the user (40 chars)
 ```
 
 Every marker names the action that reaches it — `⋮ N line(s) above` means
@@ -421,6 +425,6 @@ src/
 tasks/          # five agentic tasks with machine checks, and a runner
 ```
 
-State lives in `.blit/<name>/`: `workspace.json` (the whole workspace,
+State lives in `~/.blit/projects/<project>/<session>/`: `workspace.json` (the whole workspace,
 diffable and hand-editable), `frames.jsonl` (the trajectory `trace` replays),
 `usage.jsonl`, and `last-prompt.txt`.

@@ -330,7 +330,7 @@ export async function step(ws: Workspace, signal?: AbortSignal): Promise<StepRep
 	//
 	// The text of that turn is *not* a message. Text and thinking are the same
 	// thing here — neither has a window, so neither exists for anyone but the
-	// model. `chat_say` is the only way to speak, because saying something is an
+	// model. `chat_send` is the only way to speak, because saying something is an
 	// action taken in an app, like everything else the agent does.
 	if (!calls.length) finished = true;
 

@@ -165,11 +165,11 @@ ${appCatalog(apps)}
   stop at the first sign of success (one HTTP 200, one passing case) when the
   requirement was stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
-- **The user cannot see anything but \`chat_say\`.** Not your actions, not your
+- **The user cannot see anything but \`chat_send\`.** Not your actions, not your
   edits, not this turn's reasoning — those have no window, so for anyone but you
   they did not happen. A run that fixes the bug and never says so is a run that,
   from the other side, did nothing.
-- **\`chat_say\` ends your turn**, because saying something to someone is waiting
+- **\`chat_send\` ends your turn**, because saying something to someone is waiting
   for their answer. So it is the last thing you do: finish the work, then say
   what you did. To keep something without handing over, write a \`note\`.
 - A turn also ends if you call no tools at all. There is no verb for finishing —

@@ -16,7 +16,7 @@
  *   name is never abbreviated and the arguments are shown in call form, because
  *   what the agent needs to remember is *how it actually operated* — a log of
  *   prose summaries teaches it nothing about its own tool use, and makes
- *   repeated work hard to spot. Only the values are elided. `chat_say` records
+ *   repeated work hard to spot. Only the values are elided. `chat_send` records
  *   that a message was sent, not the message: the chat window already holds it.
  * - **the agent expands what it needs.** `journal_find` filters by text, tool,
  *   or step; `journal_expand` opens one entry in full. That is how a log is
@@ -29,21 +29,35 @@
 
 import { Type, type Tool } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { stateNumber, stateString, type AppDef } from "./index.ts";
+import { result, stateNumber, stateString, type AppDef } from "./index.ts";
 
 /**
  * Entries kept in storage. Search reaches all of them; only the view rolls, so
  * widening the view is always possible and never loses anything.
  */
-const MAX_ENTRIES = 2000;
-
-/** Recent entries the view rolls over, before the token budget clips further. */
-const DEFAULT_RETAIN = 100;
-
 /** Characters of an entry's summary before it is elided. */
 const SUMMARY = 64;
 
-export interface Entry {
+export /**
+ * Nothing bounds how many of these are kept, on purpose.
+ *
+ * A cap on storage is a cap on memory: it decides, months before anybody asks,
+ * which part of a session stops being answerable. Sessions here do not end when
+ * the context fills — there is no compaction — so a project's record is meant to
+ * outlast any one sitting, and throwing away the oldest is the one thing that
+ * cannot be undone.
+ *
+ * What bounds cost is `maxContent`, which decides how much of it is *rendered*.
+ * That is the right place: rendering is what is paid for every turn, and keeping
+ * is not.
+ *
+ * TODO: this array lives in `workspace.json`, rewritten whole on every save, so
+ * "keep everything" has a real ceiling in write cost rather than in policy. The
+ * answer is a database — an append-only log or SQLite beside the session, read
+ * by range — and not another number.
+ */
+
+interface Entry {
 	/** `s12.3`: step twelve, third action. Stable, so it can be expanded by name. */
 	id: string;
 	step: number;
@@ -61,17 +75,6 @@ function entries(win: WindowState): Entry[] {
 	return value as Entry[];
 }
 
-/**
- * How many recent entries the view holds.
- *
- * This is one of four independent controls, and they stack: retention decides
- * how much log the view covers, the window's token budget (`resize`) decides how
- * much of that actually renders, `scroll_window` reaches the rest, and
- * `journal_find` narrows it to what matters.
- */
-function retain(win: WindowState): number {
-	return Math.max(1, Math.min(MAX_ENTRIES, stateNumber(win, "retain", DEFAULT_RETAIN)));
-}
 
 function expanded(win: WindowState): string[] {
 	const value = win.state.expanded;
@@ -121,14 +124,7 @@ function view(win: WindowState): { rows: Entry[]; label: string; matched: number
 	const tool = stateString(win, "tool");
 	const since = stateNumber(win, "since", 0);
 
-	const keep = retain(win);
-	if (!query && !tool && !since) {
-		return {
-			rows: all.slice(-keep),
-			label: all.length > keep ? `last ${keep} of ${all.length}` : `${all.length}`,
-			matched: all.length,
-		};
-	}
+	if (!query && !tool && !since) return { rows: all, label: `${all.length}`, matched: all.length };
 	const rows = all.filter(
 		(entry) =>
 			(!tool || entry.tool === tool) &&
@@ -137,7 +133,7 @@ function view(win: WindowState): { rows: Entry[]; label: string; matched: number
 	);
 	const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`].filter(Boolean);
 	return {
-		rows: rows.slice(-keep),
+		rows,
 		label: `${rows.length} of ${all.length} matching ${terms.join(" ")}`,
 		matched: rows.length,
 	};
@@ -205,7 +201,6 @@ export function appendEntries(
 			note: action.note.replace(/^w\d+: /, ""),
 		});
 	}
-	if (all.length > MAX_ENTRIES) all.splice(0, all.length - MAX_ENTRIES);
 	redraw(win, true);
 }
 
@@ -213,20 +208,13 @@ const TOOLS: Tool[] = [
 	{
 		name: "journal_find",
 		description:
-			"Filter the journal. Call it with no arguments to go back to recent activity. Use it to answer questions " +
-			"about your own past — which files you have already opened, whether you have tried something before.",
+			"Search the journal. The matches open in a window of their own, so the recent activity stays where it " +
+			"was — use it to answer questions about your own past: which files you have already opened, whether you " +
+			"have tried something before. `close` the result when you are done with it.",
 		parameters: Type.Object({
 			query: Type.Optional(Type.String({ description: "Text to match against the tool, arguments and result." })),
 			tool: Type.Optional(Type.String({ description: "Only this tool, e.g. 'editor_replace'." })),
 			since_step: Type.Optional(Type.Number({ description: "Only steps at or after this one." })),
-			limit: Type.Optional(
-				Type.Number({
-					description:
-						"How many recent entries the view holds (default 100). Sticky — it survives later filters. The " +
-						"window's token budget still decides how many of those actually render: `resize` the journal " +
-						"for more at once, `scroll_window` to reach the rest.",
-				}),
-			),
 		}),
 	},
 	{
@@ -275,23 +263,14 @@ export const journal: AppDef = {
 	 */
 	chrome(win) {
 		const all = entries(win);
-		const { rows, matched } = view(win);
+		const { rows } = view(win);
 		const span = rows.length ? `${rows[0]?.id}…${rows[rows.length - 1]?.id}` : "nothing";
-		const filtering = Boolean(stateString(win, "query") || stateString(win, "tool") || stateNumber(win, "since", 0));
 
-		const bits = [`${all.length} operation${all.length === 1 ? "" : "s"}`];
-		if (filtering) {
-			// Saying only how many are shown, when a sticky limit hid some of the
-			// matches, would understate what the agent actually found.
-			bits.push(
-				matched > rows.length ? `${matched} match, newest ${rows.length} shown (${span})` : `${matched} match (${span})`,
-				"filtered — `journal_find()` with no arguments clears it",
-			);
-		} else if (all.length > rows.length) {
-			bits.push(`in view ${span}, newest ${retain(win)}`, `${all.length - rows.length} older, reach with \`journal_find\``);
-		} else {
-			bits.push(`all in view (${span})`);
-		}
+		// No count of "how many are hidden": nothing here hides anything any more.
+		// What does not fit is clipped by the screen budget, which says so itself on
+		// the line it clips at, and a search opens its own window rather than
+		// filtering this one.
+		const bits = [`${all.length} operation${all.length === 1 ? "" : "s"}`, `${span}`];
 		const open = expanded(win);
 		if (open.length) bits.push(`expanded ${open.join(" ")}`);
 		return [`── ${bits.join(" · ")} ──`];
@@ -301,23 +280,37 @@ export const journal: AppDef = {
 		return `${entries(win).length} ops`;
 	},
 
-	run(name, args, ctx) {
+	async run(name, args, ctx) {
 		const win = ctx.win;
 
 		if (name === "journal_find") {
-			// Sticky, and applied first so the reply describes the view that results.
-			if (args.limit !== undefined) win.state.retain = Math.max(1, Math.min(MAX_ENTRIES, Number(args.limit)));
 			const query = String(args.query ?? "").trim();
 			const tool = String(args.tool ?? "").trim();
 			const since = Number(args.since_step ?? 0);
-			win.state.query = query;
-			win.state.tool = tool;
-			win.state.since = Number.isFinite(since) ? since : 0;
-			redraw(win);
-			const { rows, label } = view(win);
-			const total = entries(win).length;
-			if (!query && !tool && !since) return `showing the newest ${retain(win)} of ${total} operations`;
-			return rows.length ? label : `nothing matches (${total} operations recorded)`;
+			if (!query && !tool && !since) {
+				return `the journal window is already showing what fits of its ${entries(win).length} operations`;
+			}
+			const all = entries(win);
+			const rows = all.filter(
+				(entry) =>
+					(!tool || entry.tool === tool) &&
+					(!since || entry.step >= since) &&
+					(!query || `${entry.tool} ${entry.args} ${entry.note}`.toLowerCase().includes(query.toLowerCase())),
+			);
+			const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`].filter(Boolean).join(" ");
+			// Into a window of its own. Filtering the journal in place replaced the
+			// recent activity with the matches — which is the thing the agent reads
+			// the journal for — and getting it back meant remembering to search for
+			// nothing. A result is its own object, like every other result here.
+			const found = await result(ctx, "journal", `journal ${terms}`, `find:${terms}`);
+			replaceBuffer(
+				found,
+				rows.length
+					? rows.map((entry) => `${entry.id.padEnd(7)} ${callForm(entry.tool, entry.args)} → ${entry.note}`).join("\n")
+					: `(nothing matches ${terms})`,
+			);
+			found.scroll = 0;
+			return `${rows.length} of ${all.length} match ${terms} — in ${found.id}`;
 		}
 
 		if (name === "journal_expand") {

@@ -183,17 +183,38 @@ export async function bootstrapWorkspace(
 	return ws;
 }
 
-/** Create and place a window. */
+/**
+ * Another session for the same project, configured the same way.
+ *
+ * There used to be a reset that emptied the workspace in place, and it had to
+ * destroy a conversation to produce a blank screen. A session is a directory —
+ * starting another costs nothing and leaves the last one where `blit list` can
+ * find it, so nothing has to be thrown away to start over.
+ *
+ * What carries is what the session is *about*: the working directory, the model,
+ * the context budget. What does not is everything the last one accumulated.
+ */
+export async function newSession(from: Workspace): Promise<Workspace> {
+	const config = { ...from.data.config };
+	const budget = from.data.viewport.budget;
+	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, { budget, cwd: config.workdir });
+	return ws;
+}
+
+/** Create and place a window. *//** Create and place a window. */
 export async function openWindow(
 	ws: Workspace,
 	app: string,
 	arg: string | undefined,
 	ctx: AppCtx,
-	size?: { tokens?: number },
+	size?: { tokens?: number; result?: boolean },
 ): Promise<WindowState> {
 	const def = getApp(app);
-	// A docked window is a singleton: a second journal is not a feature.
-	if (def.defaults.dock) {
+	// A docked window is a singleton: a second journal is not a feature. A window
+	// holding a *search* of one is not a second journal — it never grows, nothing
+	// is recorded into it, and it closes like any other result — so it is allowed
+	// through, and it does not dock.
+	if (def.defaults.dock && !size?.result) {
 		const existing = ws.windows.find((win) => win.app === app);
 		if (existing) return existing;
 	}
@@ -208,8 +229,7 @@ export async function openWindow(
 		fixed: size?.tokens ? clamp(size.tokens, MIN_BUDGET, ws.data.viewport.budget) : null,
 		anchor: def.defaults.anchor as Anchor,
 		scroll: 0,
-		pinned: def.defaults.pinned ?? false,
-		dock: def.defaults.dock ?? false,
+		dock: (def.defaults.dock ?? false) && !size?.result,
 		lines: [],
 		state: {},
 		blockHash: "",
@@ -232,9 +252,13 @@ export async function openWindow(
  * mistake an earlier version of this harness measured badly for.
  */
 async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<WindowState> {
+	// A search result is a window of the same app, and it is not the one a tool
+	// means. `journal_find` opening a result beside the journal must not make the
+	// next entry ambiguous, or land in the result.
+	const primary = (win: WindowState) => win.app === app && !win.state.result;
 	const focused = ws.focused();
-	if (focused?.app === app) return focused;
-	const candidates = ws.windows.filter((win) => win.app === app);
+	if (focused && primary(focused)) return focused;
+	const candidates = ws.windows.filter(primary);
 	if (candidates.length === 1) return candidates[0] as WindowState;
 	if (!candidates.length) return await openWindow(ws, app, "", ctx);
 	throw new Error(`several ${app} windows are open (${candidates.map((win) => win.id).join(", ")}) — \`focus\` one`);
@@ -280,7 +304,7 @@ function resolve(ws: Workspace, target: string): { kind: "id" | "title" | "leaf"
 async function keepNote(ws: Workspace, ctx: AppCtx, text: string, source: string): Promise<string> {
 	if (!ws.data.config.apps.includes("notes")) return "";
 	const win = await addressee(ws, "notes", ctx);
-	const runCtx: RunCtx = { ws, win, env: ctx, openWindow: (app, arg) => openWindow(ws, app, arg, ctx) };
+	const runCtx: RunCtx = { ws, win, env: ctx, openWindow: (app, arg, size) => openWindow(ws, app, arg, ctx, size) };
 	const note = await getApp("notes").run?.("note_add", { text, source }, runCtx);
 	return note ? `; ${note}` : "";
 }
@@ -328,12 +352,12 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				ws,
 				win,
 				env: ctx,
-				openWindow: (app, arg) => openWindow(ws, app, arg, ctx),
+				openWindow: (app, arg, size) => openWindow(ws, app, arg, ctx, size),
 			};
 			try {
 				const before = ws.data.finished;
 				const note = await def.run?.(call.name, args, runCtx);
-				// An app may hand the turn back — `chat_say` does, because speaking to
+				// An app may hand the turn back — `chat_send` does, because speaking to
 				// someone is waiting for them. It says so by setting the workspace's
 				// own flag rather than through a return type only one app would use.
 				const yielded = !before && ws.data.finished;
@@ -412,7 +436,7 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				for (const win of closing) ws.remove(win.id);
 
 				const also = [
-					docked.length ? `${docked.map((w) => w.id).join(", ")} docked and kept` : "",
+					docked.length ? `${docked.map((w) => w.id).join(", ")} cannot be closed and was kept` : "",
 					unknown.length ? `nothing called '${unknown.join("', '")}'` : "",
 				].filter(Boolean);
 				const tail = `${also.length ? `; ${also.join("; ")}` : ""}${kept}`;
@@ -518,7 +542,9 @@ export function recordStep(
 	if (!text.trim() && !actions.length) return;
 	const consequential = actions.some((action) => isConsequential(action.name));
 	for (const win of ws.windows) {
-		if (win.app !== "journal") continue;
+		// Not into a search result: it is a snapshot of what matched when it was
+		// asked for, and something that keeps growing is not a result.
+		if (win.app !== "journal" || win.state.result) continue;
 		appendEntries(win, step, text, actions);
 		if (consequential) win.state.lastChangeStep = step;
 	}

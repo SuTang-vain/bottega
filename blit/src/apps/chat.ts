@@ -16,8 +16,26 @@
 
 import { Type, type Tool } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { appState, type AppDef } from "./index.ts";
+import { appState, result, type AppDef } from "./index.ts";
 
+/**
+ * Nothing bounds how many of these are kept, on purpose.
+ *
+ * A cap on storage is a cap on memory: it decides, months before anybody asks,
+ * which part of a session stops being answerable. Sessions here do not end when
+ * the context fills — there is no compaction — so a project's record is meant to
+ * outlast any one sitting, and throwing away the oldest is the one thing that
+ * cannot be undone.
+ *
+ * What bounds cost is `maxContent`, which decides how much of it is *rendered*.
+ * That is the right place: rendering is what is paid for every turn, and keeping
+ * is not.
+ *
+ * TODO: this array lives in `workspace.json`, rewritten whole on every save, so
+ * "keep everything" has a real ceiling in write cost rather than in policy. The
+ * answer is a database — an append-only log or SQLite beside the session, read
+ * by range — and not another number.
+ */
 /** One message. Both faces read these; neither reads the rendering. */
 export interface Turn {
 	/** `m3`. Stable, so a front end can ask for what came after what it has. */
@@ -56,14 +74,27 @@ function render(win: WindowState): void {
 	replaceBuffer(win, turns.map((turn) => `${turn.who}: ${turn.text}`).join("\n\n"));
 }
 
-/** Post what the person said. The other half of `chat_say`, into the same state. */
+/** Post what the person said. The other half of `chat_send`, into the same state. */
 export function userSays(win: WindowState, text: string, step = 0): void {
 	post(win, "user", text, step);
 }
 
 const TOOLS: Tool[] = [
 	{
-		name: "chat_say",
+		name: "chat_find",
+		description:
+			"Search the conversation. The matches open in a window of their own, so the latest exchange stays " +
+			"where it is. A long session scrolls the early part out of the conversation window; this reaches it, " +
+			"so what somebody asked for an hour ago is still answerable. `close` the result when you are done.",
+		parameters: Type.Object({
+			query: Type.Optional(Type.String({ description: "Text to match against what either of you said." })),
+			who: Type.Optional(
+				Type.Union([Type.Literal("user"), Type.Literal("agent")], { description: "Only one side of it." }),
+			),
+		}),
+	},
+	{
+		name: "chat_send",
 		description:
 			"Send a message to the user, and hand the turn back to them. This is the only thing they ever see — " +
 			"your actions, your edits and your reasoning are all invisible from their side. Say it when the work " +
@@ -74,8 +105,23 @@ const TOOLS: Tool[] = [
 
 export const chat: AppDef = {
 	name: "chat",
-	summary: "the conversation with the user; pinned, so the task is always on screen",
-	defaults: { budget: 350, anchor: "bottom", pinned: true },
+	summary: "the conversation with the user",
+	// Not pinned, and not anchored to an edge. It was both, from when the task
+	// arrived as a chat message and had to stay on screen; the task is in the
+	// system prompt now, and what is left is a window that changes every time the
+	// person speaks. Pinning that one to the front is the worst possible place
+	// for it — everything painted behind it loses its cache entry each turn — and
+	// the paint order already does the right thing on its own: a conversation
+	// nobody has added to drifts forward, and the turn it is used it goes last.
+	// Closable like anything else, and back the moment anything happens in it —
+	// somebody speaks, the agent answers — because a window here is a consequence
+	// of what was done, not a fixture. Nothing is lost by closing it: the
+	// conversation is state, and the window is a view of it.
+	//
+	// Capped, because it is the other window that grows without the agent choosing
+	// to: measured over 400 exchanges it reached 8,030 tokens and was still
+	// climbing. `chat_find` reaches what has scrolled off, as `journal_find` does.
+	defaults: { budget: 350, anchor: "bottom", maxContent: 12_000 },
 	tools: TOOLS,
 
 	open(arg, win) {
@@ -87,10 +133,31 @@ export const chat: AppDef = {
 		return "";
 	},
 
-	run(name, args, ctx) {
-		if (name !== "chat_say") throw new Error(`chat: unknown tool '${name}'`);
+	async run(name, args, ctx) {
+		if (name === "chat_find") {
+			const query = String(args.query ?? "").trim();
+			const who = args.who === "user" || args.who === "agent" ? args.who : undefined;
+			if (!query && !who) return "the conversation window is already showing the latest of it";
+			const turns = conversation(ctx.win);
+			const found = turns.filter(
+				(turn) => (!who || turn.who === who) && (!query || turn.text.toLowerCase().includes(query.toLowerCase())),
+			);
+			const terms = [query && `"${query}"`, who].filter(Boolean).join(" ");
+			// A window of its own, so the conversation stays where it was. Filtering
+			// it in place hid the last thing anybody said, which is the part being
+			// answered.
+			const win = await result(ctx, "chat", `chat ${terms}`, `find:${terms}`);
+			replaceBuffer(
+				win,
+				found.length ? found.map((turn) => `${turn.id} ${turn.who}: ${turn.text}`).join("\n\n") : `(nothing matches ${terms})`,
+			);
+			win.scroll = 0;
+			return `${found.length} of ${turns.length} message(s) match ${terms} — in ${win.id}`;
+		}
+
+		if (name !== "chat_send") throw new Error(`chat: unknown tool '${name}'`);
 		const message = String(args.text ?? "").trim();
-		if (!message) throw new Error("chat_say needs a message");
+		if (!message) throw new Error("chat_send needs a message");
 		post(ctx.win, "agent", message, ctx.ws.data.step);
 		// And saying it hands the floor back. Speaking to someone and not waiting
 		// for their answer is not a thing conversations do — an agent that said its
