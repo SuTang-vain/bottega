@@ -61,9 +61,6 @@ export function screenFromContext(contextTokens: number, overheadTokens: number)
 /** Window content a screen shows when nothing has worked out a real budget. */
 export const DEFAULT_SCREEN_BUDGET = 200_000;
 
-/** How many sequence windows are shown at once by default. */
-export const DEFAULT_SLOTS = 5;
-
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;
 
@@ -75,6 +72,29 @@ export const MIN_WINDOW_BUDGET = 300;
  * from producing an absurd buffer, and never bites in practice.
  */
 export const MAX_WINDOW_BUDGET = 1_000_000;
+
+/** What a collapsed window costs: its title bar and the one line standing in. */
+const COLLAPSED_BUDGET = 40;
+
+/**
+ * The smallest budget at which a window's full form is still worth rendering.
+ *
+ * Supplied by the render layer rather than read from the app registry directly,
+ * because `apps/` imports this module and the cycle would be real. The default
+ * says "always worth it", which is what every window did before this existed.
+ */
+let minContentOf: (win: WindowState) => number = () => 0;
+
+export function setMinContentSource(fn: (win: WindowState) => number): void {
+	minContentOf = fn;
+}
+
+/** The ceiling on what a window may ask for, for the few that need one. */
+let maxContentOf: (win: WindowState) => number = () => 0;
+
+export function setMaxContentSource(fn: (win: WindowState) => number): void {
+	maxContentOf = fn;
+}
 
 /** Hard cap on a window's scrollback, in lines. Old lines fall off the top. */
 const MAX_BUFFER_LINES = 4000;
@@ -168,6 +188,12 @@ export interface WindowState {
 	/** Pinned windows render regardless of where the viewport is. */
 	pinned: boolean;
 	/**
+	 * Set by the allocator when the screen could not afford this window's full
+	 * form, so it renders as one line instead. Recomputed every turn: it is a fact
+	 * about this turn's budget and nothing else.
+	 */
+	collapsed?: boolean;
+	/**
 	 * Docked windows are not part of the sequence at all: always rendered, always
 	 * last, and `close` refuses them. For a window whose whole job is retention,
 	 * competing for screen space against the work is a competition it loses.
@@ -193,14 +219,21 @@ export interface WorkspaceData {
 	/** The sequence, in order. */
 	windows: WindowState[];
 	/**
-	 * `left` is where the on-screen run of the sequence starts; `budget` is the
-	 * total token budget shared out across everything visible; `slots` caps how
-	 * many sequence windows are shown at once, so no one window is starved when
-	 * many are open.
+	 * The one bound on a screen: the total token budget shared out across
+	 * everything visible. There is no second one. A count of windows used to sit
+	 * beside it and was the only one that ever bit — hiding windows while 95% of
+	 * the budget went unspent — because a count cannot know what a window costs.
 	 */
-	viewport: { left: number; budget: number; slots: number };
+	viewport: { budget: number };
 	focus: string | null;
 	step: number;
+	/**
+	 * Where this run's cache breakpoint sits, in characters of the rendered
+	 * screen. Carried between turns on purpose: a breakpoint that moves is a
+	 * breakpoint that never hits, because the entry written at one offset is not
+	 * the entry the next turn asks for. See `loop.ts`.
+	 */
+	cacheMark?: number;
 	nextWindow: number;
 	/** Set when the agent yields with `done`. */
 	finished: boolean;
@@ -253,7 +286,7 @@ export class Workspace {
 		const ws = new Workspace(root, {
 			config,
 			windows: [],
-			viewport: { left: 0, budget: DEFAULT_SCREEN_BUDGET, slots: DEFAULT_SLOTS },
+			viewport: { budget: DEFAULT_SCREEN_BUDGET },
 			focus: null,
 			step: 0,
 			nextWindow: 1,
@@ -276,7 +309,6 @@ export class Workspace {
 		// letting `undefined` leak into geometry or sort keys.
 		data.config.order ??= "stable";
 		data.config.retries ??= 3;
-		data.viewport.slots ??= DEFAULT_SLOTS;
 		for (const win of data.windows) {
 			win.dock ??= false;
 			// weight seeds from whatever fixed budget the window used to carry.
@@ -348,7 +380,6 @@ export class Workspace {
 			const next = this.data.windows[Math.min(index, this.data.windows.length - 1)];
 			this.data.focus = next?.id ?? null;
 		}
-		this.clampViewport();
 	}
 
 	newId(): string {
@@ -368,45 +399,41 @@ export class Workspace {
 	}
 
 	/**
-	 * Windows currently on screen: up to `slots` of the sequence, from `left`,
-	 * plus any pinned window that sits earlier.
+	 * Windows currently on screen: all of them.
 	 *
-	 * By count, not by budget — the budget is shared out across whatever is
-	 * visible (see `allocateBudgets`), so it cannot also decide what is visible
-	 * without chasing its own tail. A tiling WM shows a fixed number of columns
-	 * and lets them share the width; this is that, with tokens for width.
+	 * There is no fourth rung below "one line". A window manager can see how long
+	 * ago something changed, which is enough to decide what to *shrink*; it cannot
+	 * see whether a file still matters, so it must not decide what to drop. The
+	 * agent decides that, with `close`, which is why `close` takes a list and an
+	 * app's name — putting down a phase of work has to be one call, or nobody will
+	 * do it.
+	 *
+	 * The one thing that does need a ceiling is a window that grows without the
+	 * agent choosing to grow it: the journal appends on every step whatever the
+	 * agent does. That is `maxContent`, applied to its demand, and it is the
+	 * opposite end of the same rule as `minContent` rather than a new mechanism.
 	 */
 	onScreen(): WindowState[] {
-		const seq = this.sequence;
-		if (!seq.length) return [];
-		const start = Math.min(Math.max(0, this.data.viewport.left), Math.max(0, seq.length - 1));
-		const run = seq.slice(start, start + Math.max(1, this.data.viewport.slots));
-		// A pinned window earlier in the sequence stays on screen too.
-		const pinnedBefore = seq.slice(0, start).filter((win) => win.pinned);
-		return [...pinnedBefore, ...run];
+		return this.sequence;
 	}
 
-	/** Focus a window, scrolling the sequence until it is on screen. */
+	/**
+	 * Focus a window: the agent's way of saying *this one*.
+	 *
+	 * Nothing has to be scrolled to, because nothing is off screen for reasons of
+	 * position any more. What it does do is bring a window back from standing
+	 * down, and that is the only signal that can: a collapsed window renders one
+	 * line, so its render hash stops changing, and anything keyed on *damage*
+	 * would leave it collapsed forever while its own line promised the way back.
+	 * Every syscall focuses the window its result landed in, so "the agent acted
+	 * on it" is exactly this call.
+	 */
 	focus(id: string): void {
-		const index = this.sequence.findIndex((w) => w.id === id);
 		this.data.focus = id;
-		if (index < 0) return; // docked windows are always visible
-		if (index < this.data.viewport.left) {
-			this.data.viewport.left = index;
-		} else if (!this.onScreen().some((win) => win.id === id)) {
-			this.data.viewport.left = index;
+		const win = this.data.windows.find((w) => w.id === id);
+		if (win) {
+			win.collapsed = false;
 		}
-		this.clampViewport();
-	}
-
-	scrollStrip(by: number): void {
-		this.data.viewport.left += by;
-		this.clampViewport();
-	}
-
-	clampViewport(): void {
-		const max = Math.max(0, this.sequence.length - 1);
-		this.data.viewport.left = Math.min(max, Math.max(0, this.data.viewport.left));
 	}
 
 	/**
@@ -438,7 +465,17 @@ export class Workspace {
 		// than a window can actually use — a three-line chat does not need an
 		// editor's worth of tokens, and the surplus should fill the editor. Cap at
 		// demand, return the overflow, repeat until nobody wants more.
-		const want = new Map(dynamic.map((win) => [win.id, Math.max(MIN_WINDOW_BUDGET, demand(win))]));
+		// Demand, with a ceiling for the windows that grow on their own. Water-filling
+		// caps a share at what a window can use, so a window whose content grows every
+		// step asks for more every step and — on a screen with room to spare — gets
+		// it, forever.
+		const want = new Map(
+			dynamic.map((win) => {
+				const ceiling = maxContentOf(win);
+				const asked = Math.max(MIN_WINDOW_BUDGET, demand(win));
+				return [win.id, ceiling > 0 ? Math.min(asked, ceiling) : asked];
+			}),
+		);
 		const budget = new Map(dynamic.map((win) => [win.id, 0]));
 		let active = [...dynamic];
 		while (pool > 1 && active.length) {
@@ -459,7 +496,74 @@ export class Workspace {
 			if (handedOut < 1) break;
 			active = next;
 		}
-		for (const win of dynamic) win.budget = clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
+		// Collapse rather than starve — and decided on the *share*, before the floor.
+		//
+		// Water-filling alone has one move when the screen cannot hold everything:
+		// make everyone smaller. Past a point that is the wrong move — six files at
+		// a sixth of a budget each is six slivers, none of them readable, at the
+		// same price as three whole ones. The floor that guarantees every window
+		// something was papering over this: it kept handing out 300 tokens to
+		// windows that needed 3000, which is not "something", it is a tease.
+		//
+		// So a window whose share cannot reach the minimum its app calls useful
+		// stands down to one line, and what it frees is shared out again. Least
+		// recently changed first, so the window being worked on is the last to go:
+		// the same locality the paint order runs on.
+		// Standing down is *sticky*, and that is a cache decision rather than a
+		// display one. Decided afresh every render, a window that stood down under
+		// pressure springs back open the moment a neighbour closes — rewriting text
+		// the model has already been shown, in a window it never touched. Reuse is
+		// prefix-only, so everything painted behind it pays for that. A collapsed
+		// window comes back when the *agent* returns to it and not before: a window
+		// that changed is the hot one, sorted to the end of the paint order, where
+		// rewriting it costs nothing behind it.
+		//
+		// This is the terminal's sticky folding lifted a level. The terminal needed
+		// it because it was the one big window; every window needs it once every file
+		// and every command is one.
+		const share = (win: WindowState) => budget.get(win.id) ?? 0;
+		let spare = 0;
+		for (const win of dynamic) {
+			if (!win.collapsed) continue;
+			spare += Math.max(0, share(win) - COLLAPSED_BUDGET);
+			budget.set(win.id, COLLAPSED_BUDGET);
+		}
+		// Only a *starved* window stands down. A window that got everything it
+		// asked for is not starved however small that was: a two-line file needs
+		// forty tokens, and collapsing it because forty is under some minimum would
+		// hide a file that was rendering perfectly well. The bar to clear is
+		// whichever is smaller — what it wants, or what its app calls useful.
+		const floorFor = (win: WindowState) => Math.min(minContentOf(win), want.get(win.id) ?? 0);
+		// Never the focused window. It is the one the agent just asked for by name,
+		// and standing it down is how "`focus w6` to bring it back" became a lie —
+		// focusing cleared the flag and the very same allocation set it again. If
+		// the screen cannot fit it even with everything else stood down, it renders
+		// starved rather than hidden: a sliver of what was asked for beats a line
+		// about what was not.
+		const candidates = dynamic
+			.filter((win) => win.id !== this.data.focus && minContentOf(win) > 0 && share(win) < floorFor(win))
+			.sort((a, b) => a.changedAt - b.changedAt);
+		for (const win of candidates) {
+			if (share(win) + spare >= floorFor(win)) {
+				// It fits once the freed budget is counted, so nothing more stands down.
+				break;
+			}
+			win.collapsed = true;
+			spare += Math.max(0, share(win) - COLLAPSED_BUDGET);
+			budget.set(win.id, COLLAPSED_BUDGET);
+		}
+		if (spare > 0) {
+			const survivors = dynamic.filter((win) => !win.collapsed);
+			const totalW = survivors.reduce((sum, win) => sum + Math.max(1, win.weight), 0) || 1;
+			for (const win of survivors) {
+				budget.set(win.id, share(win) + (spare * Math.max(1, win.weight)) / totalW);
+			}
+		}
+		for (const win of dynamic) {
+			win.budget = win.collapsed
+				? COLLAPSED_BUDGET
+				: clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
+		}
 
 		// Off-screen windows keep a nominal budget so their title bars read sanely
 		// if inspected directly; they render nothing until visible.

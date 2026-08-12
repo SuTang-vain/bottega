@@ -1,8 +1,15 @@
-/** files — a directory listing, rendered.
+/** files — one window per question asked of the filesystem.
  *
  * No tools and no cursor. `ls` names a path and the OS shows the result here;
  * there is nothing to select, because nothing downstream needs a selection —
  * `read`, `write` and `edit` all name their own file.
+ *
+ * One window per query, not one window for the app. A single window meant every
+ * search overwrote the last one: the prompt promised that matches "stay there",
+ * and they stayed exactly until the next `grep`, so an agent comparing two
+ * searches had to re-run the first. It was also the worst shape for the cache —
+ * a window that is rewritten in place costs its whole self every time, where one
+ * that is only ever added to costs nothing it has already been paid for.
  *
  * The earlier version had a `▸` cursor that every other files tool aimed at, to
  * test whether a model can track UI state instead of stating an address. It
@@ -41,7 +48,8 @@ export function showDir(win: WindowState, path: string, root: string): string {
 	win.state.cwd = path;
 	win.state.root = root;
 	win.state.mode = "list";
-	win.title = label(root, path);
+	win.state.query = `ls ${path}`;
+	win.title = `${label(root, path)}/`;
 	replaceBuffer(
 		win,
 		entries.length
@@ -200,6 +208,7 @@ export function grepFiles(
 	win.state.root = root;
 	const flags = [options.include ? `--include ${options.include}` : "", around ? `-C${around}` : ""].filter(Boolean);
 	win.title = `grep "${pattern}"${flags.length ? ` ${flags.join(" ")}` : ""}`;
+	win.state.query = `grep ${pattern} ${path} ${flags.join(" ")} ${mode}`;
 
 	let body: string;
 	if (!matches) body = `(no match for "${pattern}" in ${scanned} file(s))`;
@@ -228,6 +237,7 @@ export function globFiles(win: WindowState, glob: string, path: string, root: st
 	win.state.mode = "match";
 	win.state.cwd = statSync(path).isDirectory() ? path : dirname(path);
 	win.state.root = root;
+	win.state.query = `glob ${glob} ${path}`;
 	win.title = `glob "${glob}"`;
 	replaceBuffer(win, found.length ? found.join("\n") : `(no file matching "${glob}")`);
 	win.scroll = 0;
@@ -236,19 +246,23 @@ export function globFiles(win: WindowState, glob: string, path: string, root: st
 
 export const files: AppDef = {
 	name: "files",
-	summary: "a directory listing, wherever `ls` last pointed",
+	summary: "listings and search results; `ls`, `glob` and `grep` each open a window of their own",
 	defaults: { budget: 300, anchor: "top" },
+
+	collapsed(win) {
+		return `${win.lines.length} line(s) — no room to show them; \`focus ${win.id}\` to bring them back`;
+	},
 
 	open(arg, win, ctx) {
 		showDir(win, arg?.trim() || ctx.workdir, ctx.workdir);
 	},
 
-	chrome(win) {
-		const where = `${label(stateString(win, "root"), stateString(win, "cwd"))}/`;
-		return [stateString(win, "mode") === "match" ? `${where}  ·  ${win.title}` : where];
-	},
+	// No chrome. It printed the directory a second time under a title bar that
+	// already said it — and being redrawn on every render, in a window whose
+	// content had not changed, it was the one line that could cost the window its
+	// cache entry.
 
 	status(win) {
-		return `${win.lines.length} entries`;
+		return `${win.lines.length} ${stateString(win, "mode") === "match" ? "match(es)" : "entries"}`;
 	},
 };

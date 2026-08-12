@@ -229,7 +229,20 @@ const TOOLS: Tool[] = [
 export const journal: AppDef = {
 	name: "journal",
 	summary: "a searchable log of every action you have taken, one elided line each; docked at the end of every screen",
-	defaults: { budget: 450, anchor: "bottom", dock: true },
+	// A log is the one window that grows without the agent deciding to grow it, so
+	// it has a ceiling where a file window does not. But the first number chosen
+	// for that ceiling — 1200 tokens, about 48 entries — was far under what a real
+	// run holds, and it did real damage: on a 43-step task the journal was cut on
+	// 20 screens and on an 89-step one it was cut on 68, hiding the first 52
+	// actions from an agent whose only memory this is. The prompt tells it to read
+	// the journal to notice it is repeating itself, and both of those runs took
+	// roughly twice the steps they had ever taken before.
+	//
+	// 12000 holds about 500 entries of the length real runs produce, which is well
+	// past anything this suite has done — the longest was 100. The screen it sits
+	// on spends 10K of 219K, so a tighter ceiling was never buying anything, and if
+	// this one ever does bite, `resize` pins the window and skips it entirely.
+	defaults: { budget: 450, anchor: "bottom", dock: true, maxContent: 12_000 },
 	tools: TOOLS,
 
 	open(_arg, win) {

@@ -20,8 +20,9 @@
 
 import { isAbsolute, resolve } from "node:path";
 import { Type, type Tool } from "@earendil-works/pi-ai";
-import { applyEdit, replaceLines, showFile, writeFile } from "./apps/editor.ts";
+import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
+import { stateString } from "./apps/index.ts";
 import { runCommand } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
@@ -131,10 +132,38 @@ async function windowFor(
 	app: string,
 	ctx: AppCtx,
 	openWindow: (app: string, arg?: string) => Promise<WindowState>,
+	/**
+	 * Which window, when an app has more than one. The editor has one per file, so
+	 * a read either lands in the window already showing that file or opens a new
+	 * one — the OS decides, and the agent never names a window to work in.
+	 */
+	match?: (win: WindowState) => boolean,
+	arg?: string,
 ): Promise<WindowState> {
+	if (match) {
+		const found = ws.windows.find((win) => win.app === app && match(win));
+		if (found) return found;
+		return openWindow(app, arg);
+	}
 	const existing = ws.windows.find((win) => win.app === app);
 	if (existing) return existing;
 	return await openWindow(app);
+}
+
+/**
+ * The files window holding the answer to one query, or a new one.
+ *
+ * The query itself is the identity — not the path, and not the app — because two
+ * greps over the same directory are two different questions with two different
+ * answers, and the second must not destroy the first.
+ */
+async function queryWindow(
+	ws: Workspace,
+	ctx: AppCtx,
+	openWindow: (app: string, arg?: string) => Promise<WindowState>,
+	query: string,
+): Promise<WindowState> {
+	return windowFor(ws, "files", ctx, openWindow, (win) => stateString(win, "query") === query, ctx.workdir);
 }
 
 export async function runSyscall(
@@ -146,40 +175,57 @@ export async function runSyscall(
 ): Promise<{ note: string; window: WindowState }> {
 	switch (name) {
 		case "read": {
-			const win = await windowFor(ws, "editor", ctx, openWindow);
+			const target = at(ctx, String(args.path));
+			const win = await windowFor(ws, "editor", ctx, openWindow, (w) => pathOf(w) === target, target);
 			const offset = typeof args.offset === "number" ? args.offset : undefined;
 			const limit = typeof args.limit === "number" ? args.limit : undefined;
-			const note = showFile(win, at(ctx, String(args.path)), offset, limit);
+			const note = showFile(win, target, offset, limit);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "write": {
-			const win = await windowFor(ws, "editor", ctx, openWindow);
-			const note = writeFile(win, at(ctx, String(args.path)), String(args.content ?? ""));
+			const target = at(ctx, String(args.path));
+			const win = await windowFor(ws, "editor", ctx, openWindow, (w) => pathOf(w) === target, target);
+			const note = writeFile(win, target, String(args.content ?? ""));
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "edit": {
-			const win = await windowFor(ws, "editor", ctx, openWindow);
-			const path = at(ctx, String(args.path));
+			const target = at(ctx, String(args.path));
+			const win = await windowFor(ws, "editor", ctx, openWindow, (w) => pathOf(w) === target, target);
+			const path = target;
 			const replacement = String(args.new ?? "");
 			const byLine = typeof args.offset === "number";
 			if (byLine && args.old) throw new Error("edit takes either `old` or `offset`/`limit`, not both");
 			const note = byLine
 				? replaceLines(win, path, args.offset as number, typeof args.limit === "number" ? args.limit : 1, replacement)
-				: applyEdit(win, path, String(args.old ?? ""), replacement, args.all === true);
+				: editFile(win, path, String(args.old ?? ""), replacement, args.all === true);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "ls": {
-			const win = await windowFor(ws, "files", ctx, openWindow);
-			const note = showDir(win, args.path ? at(ctx, String(args.path)) : ctx.workdir, ctx.workdir);
+			// One window per question. Asking the same one again refreshes the window
+			// that already holds the answer, so a listing repeated to check on it does
+			// not stack up copies; asking a different one leaves the first standing,
+			// which a single overwritten window could not do.
+			const path = args.path ? at(ctx, String(args.path)) : ctx.workdir;
+			const win = await queryWindow(ws, ctx, openWindow, `ls ${path}`);
+			const note = showDir(win, path, ctx.workdir);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
 		case "grep": {
-			const win = await windowFor(ws, "files", ctx, openWindow);
 			const mode = args.mode === "files" || args.mode === "count" ? args.mode : undefined;
+			const where = args.path ? at(ctx, String(args.path)) : ctx.workdir;
+			const flags = [args.include ? `--include ${args.include}` : "", args.context ? `-C${args.context}` : ""]
+				.filter(Boolean)
+				.join(" ");
+			const win = await queryWindow(
+				ws,
+				ctx,
+				openWindow,
+				`grep ${String(args.pattern ?? "")} ${where} ${flags} ${mode ?? "lines"}`,
+			);
 			const note = grepFiles(
 				win,
 				String(args.pattern ?? ""),
@@ -195,7 +241,8 @@ export async function runSyscall(
 			return { note, window: win };
 		}
 		case "glob": {
-			const win = await windowFor(ws, "files", ctx, openWindow);
+			const where = args.path ? at(ctx, String(args.path)) : ctx.workdir;
+			const win = await queryWindow(ws, ctx, openWindow, `glob ${String(args.pattern ?? "")} ${where}`);
 			const note = globFiles(
 				win,
 				String(args.pattern ?? ""),
@@ -206,7 +253,16 @@ export async function runSyscall(
 			return { note, window: win };
 		}
 		case "sh": {
-			const win = await windowFor(ws, "terminal", ctx, openWindow);
+			// A window each, and never an existing one: a command's output is written
+			// once and then finished with, so the only way it can dirty a screen is by
+			// sharing a window with the next command.
+			//
+			// And a working directory each. There is no session behind these windows
+			// carrying a current directory from one to the next — that directory was
+			// state the agent could not see, and both failures this design produced
+			// came from it. `cd build && make` is one command; `cd build` alone is a
+			// command that changes nothing.
+			const win = await openWindow("terminal", ctx.workdir);
 			const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
 			const note = await runCommand(win, String(args.command ?? ""), seconds);
 			ws.focus(win.id);

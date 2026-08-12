@@ -15,7 +15,8 @@ is either a gap that got filled, or a blank on purpose with a reason.
 | **task** | automatic | always on screen | `task_add` | `task_update` | — small | `task_update dropped` | — |
 | **journal** | automatic | `journal_expand` | written for you | — | `journal_find` | — | — |
 | **chat** | automatic | always on screen | `chat_say` | — | — | — | — |
-| **command** | `sh` | on screen, folding with age | `sh` | — | — | — | `close c3` |
+| **command** | `sh` | on screen, standing down with age | `sh` | — | — | — | `close w7` |
+| **search** | `grep` `glob` `ls` | on screen | re-run it | — | — | — | `close w6` |
 | **window** | `open` | rendered | — | `resize` `scroll_window` `focus` | — | — | `close w4` |
 
 ## What the blanks mean
@@ -63,11 +64,39 @@ editor's files are on disk; the terminal's commands can be run again; the files
 list is the filesystem. Chat, notes, tasks and the journal are the only copy of
 what they hold, so they are docked and cannot be closed.
 
-**Close granularity is the app's to decide.** Some windows hold one thing and
-close whole; some hold several the agent can name, and those implement
-`AppDef.close` — the editor drops one file, the terminal drops one command's
-output, everything else falls through to closing the window. One verb, `close`,
-resolved by what was named rather than by where it lives.
+**Close granularity is not an app's business.** It used to be: an app that held
+several things implemented `AppDef.close` and dropped one of them. That is gone
+along with the panes, because an app holding several things was the problem. One
+file, one window; one command, one window; one search, one window — so closing
+one of them is closing a window, and there is one mechanism rather than one per
+app. `close` still names the *thing* (`close solver.py`) and the window manager
+resolves it to the window showing it; what changed is that there is always such a
+window.
+
+## Which windows hold one thing
+
+The split is not "every app is a multi-window app". It is between the two kinds
+of window this harness has, and the line falls where it does for a reason.
+
+**Sequence windows hold one object each.** A file, a command, a search. These are
+*results* — the agent made one, looked at it, and will not touch it again. They
+arrive one at a time, they go cold in the order they arrived, and the screen has
+no room for all of them. All three properties are the window manager's to
+exploit: paint the cold ones first and they stay byte-identical, stand the
+poorest one down to a line, retire the oldest. An app that kept them internally
+did all of this worse, and invisibly.
+
+**Docked windows hold a collection, on purpose.** The plan, the notebook, the
+log, the conversation. These are not results but *memory*, and a collection is
+what they are for — a plan split across nine windows is not a plan. They are
+small, they are always on screen, and they change rarely enough that keeping them
+whole costs nothing. Where a sequence window is a thing the agent produced, a
+docked window is the thing it is thinking with.
+
+So `notes` keeping many notes is not the same shape of mistake as the editor
+keeping many files, even though both are "several things in one window". The test
+is whether the app is imposing a layout on independent objects, or holding one
+object that happens to have parts.
 
 ## Open
 

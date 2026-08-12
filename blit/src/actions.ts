@@ -18,6 +18,7 @@ import { sayToUser } from "./apps/chat.ts";
 import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
+import { basename } from "node:path";
 import { push, Workspace, type Anchor, type WindowState, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
@@ -64,13 +65,20 @@ export function wmTools(apps: string[] = []): Tool[] {
 		{
 			name: "close",
 			description:
-				"Stop showing something, and stop paying for it: a window id, a file open in the editor, one " +
-				"command's output in the terminal. Nothing is destroyed — the file is still on disk and reads back " +
-				"— but you will not be looking at it. Docked windows cannot be closed.",
+				"Stop showing something, and stop paying for it. Names one or more things — a window id, a file " +
+				"open in the editor, a command, a search — or an app, which stands for every window it has: " +
+				"`close terminal` puts down forty commands at once. Nothing is destroyed: the file is still on " +
+				"disk and reads back. Docked windows cannot be closed, and are simply kept.",
 			parameters: Type.Object({
-				target: Type.String({
-					description: "A window id ('w4'), a file in the editor ('solver.py'), or a command ('c3').",
-				}),
+				target: Type.Union(
+					[Type.String(), Type.Array(Type.String())],
+					{
+						description:
+							"What to close: a window id ('w4'), what a window is showing ('src/solver.py'), or an " +
+							"app name standing for all of its windows ('terminal'). Pass a list to close several " +
+							"at once — ['w7', 'src/solver.py'].",
+					},
+				),
 				...(canKeep
 					? {
 							note: Type.Optional(
@@ -254,6 +262,30 @@ async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<Windo
  * before it is allowed to put a file down is a tax on exactly the behaviour this
  * is trying to buy.
  */
+/**
+ * The windows one name stands for, most specific reading first.
+ *
+ * A window id, then what a window is showing, then that name's last segment,
+ * then an app. So `close w4` can never be ambiguous, `close src/utils.py` closes
+ * the one it names, `close utils.py` still works when only one is open, and a
+ * file that happens to be called `terminal` still wins over the app.
+ *
+ * `kind` is reported because the caller has to treat one of these differently: a
+ * bare `utils.py` matching both `src/utils.py` and `tests/utils.py` is not a
+ * request to close both, it is a question the agent has to answer.
+ */
+function resolve(ws: Workspace, target: string): { kind: "id" | "title" | "leaf" | "app" | "none"; wins: WindowState[] } {
+	const byId = ws.windows.find((w) => w.id === target);
+	if (byId) return { kind: "id", wins: [byId] };
+	const byTitle = ws.windows.find((w) => w.title === target);
+	if (byTitle) return { kind: "title", wins: [byTitle] };
+	const leaf = basename(target);
+	const byLeaf = ws.windows.filter((w) => w.title && basename(w.title) === leaf);
+	if (byLeaf.length) return { kind: "leaf", wins: byLeaf };
+	const byApp = ws.windows.filter((w) => w.app === target);
+	return byApp.length ? { kind: "app", wins: byApp } : { kind: "none", wins: [] };
+}
+
 async function keepNote(ws: Workspace, ctx: AppCtx, text: string, source: string): Promise<string> {
 	if (!ws.data.config.apps.includes("notes")) return "";
 	const win = await addressee(ws, "notes", ctx);
@@ -321,32 +353,81 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 		switch (call.name) {
 			case "close": {
 				// One verb for everything closable, resolved by what was named rather
-				// than by where it lives — ⌘W, not a per-app `_close` tool. A window
-				// id closes the window; anything else is offered to the windows that
-				// hold nameable things of their own (an editor's files), so an editor
-				// holding six files is not all-or-nothing.
-				const target = (stringArg(args, "target") ?? stringArg(args, "window") ?? "").trim();
-				if (!target) throw new Error("close needs a target: a window id, or a file open in the editor");
+				// than by where it lives — ⌘W, not a per-app `_close` tool. Since one
+				// file, one command and one search each get a window, a name is enough:
+				// there is always a window showing the thing being named.
+				//
+				// It also takes *several* names, and an app's name stands for all of its
+				// windows — ⌘⌥W. Splitting the composites multiplied the window count by
+				// ten, and a verb that can only close one of them at a time turns "I am
+				// finished with this phase" into forty calls.
+				// A list, or one name. Never a name that gets split: a filename may
+				// contain a space and a path may contain anything, so the tool takes
+				// the several-things case as several strings rather than guessing
+				// where one name ends. Splitting is a parser, and a parser here is a
+				// way to close the wrong file.
+				const given = args.target ?? args.window;
+				const named = (Array.isArray(given) ? given : [given])
+					.map((name) => String(name ?? "").trim())
+					.filter(Boolean);
+				if (!named.length) throw new Error("close needs a target: a window id, what a window is showing, or an app name");
+				const raw = named.join(", ");
 
 				// The note is taken *before* anything closes, and only if it lands: an
 				// agent that meant to keep something should not discover afterwards
-				// that the target name was wrong and the finding went with it.
+				// that the target name was wrong and the finding went with it. One note
+				// for the batch, because the batch is the thought.
 				const keep = stringArg(args, "note")?.trim();
-				const kept = keep ? await keepNote(ws, ctx, keep, target) : "";
+				const kept = keep ? await keepNote(ws, ctx, keep, raw) : "";
 
-				const win = ws.windows.find((w) => w.id === target);
-				if (win) {
-					if (win.dock) return { note: `${target} is docked and cannot be closed${kept}` };
-					ws.remove(target);
-					return { note: `closed ${target} ${win.app}${kept}` };
+				const wanted: WindowState[] = [];
+				const unknown: string[] = [];
+				for (const target of named) {
+					const { kind, wins } = resolve(ws, target);
+					if (kind === "none") {
+						unknown.push(target);
+						continue;
+					}
+					if (kind === "leaf" && wins.length > 1) {
+						const which = wins.map((w) => `${w.id} ${w.title}`).join(", ");
+						throw new Error(`'${target}' could be any of ${which} — name which one${kept}`);
+					}
+					for (const win of wins) if (!wanted.includes(win)) wanted.push(win);
 				}
 
-				for (const candidate of ws.windows) {
-					const note = getApp(candidate.app).close?.(target, candidate, ctx);
-					if (note) return { note: `${candidate.id}: ${note}${kept}` };
+				// Anything inside a window that is not a window — nothing implements this
+				// any more, and it stays because an app may hold something nameable again.
+				if (!wanted.length && named.length === 1) {
+					for (const candidate of ws.windows) {
+						const note = getApp(candidate.app).close?.(named[0] as string, candidate, ctx);
+						if (note) return { note: `${candidate.id}: ${note}${kept}` };
+					}
 				}
-				const open = ws.windows.map((w) => `${w.id} ${w.app}`).join(", ");
-				throw new Error(`nothing called '${target}' is open (windows: ${open})${kept}`);
+				if (!wanted.length) {
+					const open = ws.windows.map((w) => `${w.id} ${w.app}`).join(", ");
+					throw new Error(`nothing called '${unknown.join("', '")}' is open (windows: ${open})${kept}`);
+				}
+
+				// A docked window refuses, and refusing does not stop the rest: one
+				// undroppable window in a batch should not silently cost the agent the
+				// close it asked for.
+				const docked = wanted.filter((w) => w.dock);
+				const closing = wanted.filter((w) => !w.dock);
+				for (const win of closing) ws.remove(win.id);
+
+				const also = [
+					docked.length ? `${docked.map((w) => w.id).join(", ")} docked and kept` : "",
+					unknown.length ? `nothing called '${unknown.join("', '")}'` : "",
+				].filter(Boolean);
+				const tail = `${also.length ? `; ${also.join("; ")}` : ""}${kept}`;
+				if (!closing.length) return { note: `closed nothing${tail}` };
+				if (closing.length === 1) {
+					const win = closing[0] as WindowState;
+					const what = win.title && !named.includes(win.title) ? `${win.id} ${win.app} (${win.title})` : `${win.id} ${win.app}`;
+					return { note: `closed ${what}${tail}` };
+				}
+				const apps_ = [...new Set(closing.map((w) => w.app))].join(", ");
+				return { note: `closed ${closing.length} window(s) — ${closing.map((w) => w.id).join(" ")} (${apps_})${tail}` };
 			}
 			case "open": {
 				const app = (stringArg(args, "app") ?? "").trim();
@@ -389,7 +470,6 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 			case "screen_budget": {
 				const tokens = clamp(numberArg(args, "tokens") ?? ws.data.viewport.budget, 200, 200_000);
 				ws.data.viewport.budget = tokens;
-				ws.clampViewport();
 				return { note: `screen budget is ~${tokens} tokens (${ws.onScreen().length} window(s) fit)` };
 			}
 			case "done": {

@@ -124,6 +124,25 @@ MEMORY_HEADROOM = 0.7
 # behaves exactly as before, just slower and more fragile at grading time.
 GRADER_CACHE = HERE / "grader-cache.yaml"
 
+#: The uv the overlay puts on the grader's path, so scoring does not depend on
+#: apt, astral.sh and PyPI all being reachable at the moment a trial finishes.
+#: Mounted read-only over /root/.local/bin, so it must be *populated* — an empty
+#: directory would hide the uv a working install had just put there, turning a
+#: fallback into a new way to fail.
+UV_BIN = Path(os.environ.get("HARBOR_UV_BIN", "/tmp/harbor-uv-bin"))
+
+
+def uv_bin_ready() -> bool:
+    """Whether the mounted bin directory has what `test.sh` will look for.
+
+    Both architectures, because the images do not agree on one: `uv` and `uvx` are
+    shims that exec `$(uname -m)/uv`, and a bin directory holding only the host's
+    architecture is worse than none at all — read-only over the install directory,
+    it replaces a grader that would have worked with one that cannot exec.
+    """
+    names = ("uv", "uvx", "env", "aarch64/uv", "aarch64/uvx", "x86_64/uv", "x86_64/uvx")
+    return all((UV_BIN / name).exists() for name in names)
+
 
 # ──────────────────────────── screening tasks ───────────────────────────
 
@@ -464,8 +483,10 @@ def run_agent(
     # torch. Share one cache from the host and give the fetch a timeout that fits
     # what it is fetching; without this the grader dies mid-download and the trial
     # is recorded as a plain zero.
-    if GRADER_CACHE.exists():
+    if GRADER_CACHE.exists() and uv_bin_ready():
         cmd += ["--extra-docker-compose", str(GRADER_CACHE)]
+    elif GRADER_CACHE.exists():
+        print(f"  (no uv at {UV_BIN}, so no grader overlay: scoring will install its own)")
     for task in tasks:
         cmd += ["--include-task-name", task]
     for key, value in (kwargs or {}).items():

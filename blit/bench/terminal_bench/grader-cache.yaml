@@ -15,9 +15,17 @@
 #
 #     harbor run --extra-docker-compose grader-cache.yaml …
 #
-# The mount lands on /root/.cache/uv, outside anything a task hands the agent, and
-# the environment variables only relax a timeout that exists because the download
-# was expected to be small.
+# The uv *binary* is mounted for the same reason one level earlier. `test.sh`
+# starts by apt-installing curl and piping astral.sh's installer into sh, so a
+# grader needs three network services up before it can begin scoring — and when
+# any of them is down the trial is recorded as `reward: 0.0`, indistinguishable
+# from the agent getting it wrong. A five-minute proxy outage cost five trials
+# this way. With uv already on the path the installer's failure is harmless: the
+# script does not set -e, and the `uvx` on line 19 resolves anyway.
+#
+# The mounts land on /root/.cache/uv and /root/.local/bin, outside anything a task
+# hands the agent, and the environment variables only relax a timeout that exists
+# because the download was expected to be small.
 
 services:
   main:
@@ -28,3 +36,11 @@ services:
       UV_CACHE_DIR: /root/.cache/uv
     volumes:
       - ${HARBOR_UV_CACHE:-/tmp/harbor-uv-cache}:/root/.cache/uv
+      # `uv`, `uvx` and the `env` that test.sh sources to put them on the path.
+      # Both are two-line shims that exec `$(uname -m)/uv`: the tasks do not agree
+      # on an architecture — some images are arm64 and some are amd64 under
+      # emulation — and a single binary mounted read-only over the install
+      # directory turns a grader that would have worked into one that cannot
+      # exec what it finds. That is exactly the "new way to fail" this mount is
+      # supposed to avoid, and it cost a run before the shim went in.
+      - ${HARBOR_UV_BIN:-/tmp/harbor-uv-bin}:/root/.local/bin:ro

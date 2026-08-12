@@ -16,6 +16,13 @@
 import { createHash } from "node:crypto";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 import { getApp } from "./apps/index.ts";
+import { setMaxContentSource, setMinContentSource } from "./workspace.ts";
+
+// The allocator decides who collapses, but the minimum belongs to the app, and
+// `workspace` cannot import `apps` without a cycle. This closes the loop from
+// the side that already knows both.
+setMinContentSource((win) => getApp(win.app).defaults.minContent ?? 0);
+setMaxContentSource((win) => getApp(win.app).defaults.maxContent ?? 0);
 
 /**
  * Cheap, provider-agnostic token estimate.
@@ -108,27 +115,43 @@ const MIN_CONTENT_TOKENS = 12;
  */
 function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice): string {
 	const app = getApp(win.app);
+	// `w7` is the whole of a window's identity: assigned when it opens, never
+	// reused, never renumbered. The bar used to also carry `#N`, the window's
+	// current place in the sequence — which is a fact about *everything else*, so
+	// closing one window rewrote the title of every window after it, and a title
+	// sits in front of its own content. An immutable name costs nothing to keep
+	// still; a position cannot be kept still by anyone.
 	const bits = [`${win.id} ${win.app}`];
-	if (!win.dock) {
-		// Position in the sequence. Deliberately not `N/M`: a total on every bar
-		// would make opening one window repaint all of them.
-		bits.push(`#${ws.sequence.findIndex((w) => w.id === win.id) + 1}`);
-	}
 	if (win.title) bits.push(win.title);
 	const status = app.status(win);
 	// Apps whose status *is* their title shouldn't say it twice.
 	if (status && status !== win.title) bits.push(status);
 	if (range) bits.push(range.total ? `ln ${range.from}-${range.to}/${range.total}` : "empty");
-	bits.push(`~${cost}/${win.budget} tok`);
+	// No token readout, and no focus marker.
+	//
+	// Both existed to inform controls the agent has never once reached for: across
+	// 69 benchmark runs and 2019 tool calls, `resize`, `screen_budget`,
+	// `scroll_window` and `focus` were called zero times each. What they did do was
+	// change. A window's budget is reallocated every render, so any window whose
+	// demand moved rewrote every other window's title bar — and a title sits *in
+	// front of* its own content, so a bar that twitches throws away the whole
+	// window behind it. In the terminal, which is 55% of a typical screen and
+	// appends on nearly every step, that one line was costing the entire
+	// scrollback below it.
 	if (win.dock) bits.push("docked");
 	else if (win.pinned) bits.push("pinned");
-	if (ws.data.focus === win.id) bits.push("FOCUS");
 	return `─── ${bits.join(" · ")} ───`;
 }
 
 /** One window as a block of text: title bar, the app's chrome, then content. */
 function renderWindow(ws: Workspace, win: WindowState): string[] {
 	const app = getApp(win.app);
+	// Collapsed: the screen could not afford this window's full form, so it stands
+	// down to a line saying what it holds. The line has to name the way back —
+	// from the agent's side a collapsed window and a lost one look the same.
+	if (win.collapsed && app.collapsed) {
+		return [titleBar(ws, win, 1), app.collapsed(win)];
+	}
 	// An app may own its whole body given the now-known budget — the editor lays
 	// out several files this way, each with a share, rather than one file and a
 	// sliver of the rest.
@@ -139,15 +162,20 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 	}
 	const view = slice(win);
 	const out = [titleBar(ws, win, view.cost, view), ...chromeOf(win)];
-	if (view.above) out.push(`⋮ ${view.above} line(s) above`);
+	// A window that is short of its own content because it hit its *ceiling* —
+	// rather than because the screen is crowded — has to say how to get past the
+	// ceiling. Every other hiding in this layout names its way back (a collapsed
+	// window names `focus`), and a log quietly missing its oldest entries is the
+	// one the agent is least able to notice: what it cannot see there is what it
+	// did, which is exactly what it consults the log to find out.
+	const ceiling = getApp(win.app).defaults.maxContent ?? 0;
+	const capped = ceiling > 0 && win.budget >= ceiling && view.above > 0;
+	if (view.above) out.push(`⋮ ${view.above} line(s) above${capped ? ` — \`resize ${win.id}\` to see all of it` : ""}`);
 	out.push(...view.lines);
 	if (view.below) out.push(`⋮ ${view.below} line(s) below`);
 	return out;
 }
 
-function stub(win: WindowState): string {
-	return win.title ? `${win.id} ${win.app}(${win.title})` : `${win.id} ${win.app}`;
-}
 
 /** Windows in this turn's prompt: on screen, plus anything pinned or docked. */
 export function composited(ws: Workspace): WindowState[] {
@@ -193,9 +221,10 @@ export function renderWorkspace(ws: Workspace): string {
 	const visible = composited(ws);
 	const docked = visible.filter((win) => win.dock);
 	const packed = visible.filter((win) => !win.dock);
-	const onScreen = new Set(ws.onScreen().map((w) => w.id));
-	const offBefore = ws.sequence.filter((win, i) => i < ws.data.viewport.left && !visible.includes(win));
-	const offAfter = ws.sequence.filter((win) => !onScreen.has(win.id) && !visible.includes(win) && !offBefore.includes(win));
+	// Nothing is off screen for reasons of position any more: the sequence is
+	// shown whole, and pressure is answered by shrinking and standing windows
+	// down rather than by hiding them behind a count.
+	const offScreen = ws.sequence.filter((win) => !visible.includes(win));
 
 	// Everything above the windows must be invariant across steps, or the whole
 	// body misses the cache on line one.
@@ -207,13 +236,10 @@ export function renderWorkspace(ws: Workspace): string {
 	const spent = visible.reduce((sum, win) => sum + win.budget, 0);
 	const status = [
 		`─── screen · step ${ws.data.step} · ${ws.windows.length} window(s) · ` +
-			`~${spent}/${ws.data.viewport.budget} tok budgeted · showing #${ws.sequence.length ? ws.data.viewport.left + 1 : 0}` +
-			`${onScreen.size > 1 ? `-#${ws.data.viewport.left + onScreen.size}` : ""} of ${ws.sequence.length} ───`,
+			`~${spent}/${ws.data.viewport.budget} tok budgeted ───`,
 	];
-	if (offBefore.length) status.push(`↑ earlier, off screen: ${offBefore.map(stub).join(", ")}`);
-	if (offAfter.length) status.push(`↓ later, off screen: ${offAfter.map(stub).join(", ")}`);
 	if (config.order !== "spatial") {
-		status.push("(windows above are ordered least-recently-changed first; `#N` is their place in the sequence)");
+		status.push("(windows above are ordered least-recently-changed first, not by when they opened)");
 	}
 	// A navigation loop is invisible from the inside: every screen looks like a
 	// reasonable place to look next. Saying how long it has been since anything
@@ -235,10 +261,15 @@ export function renderWorkspace(ws: Workspace): string {
 				`change the outcome. Try a different approach, or if the task cannot be finished, \`done\` and say so.`,
 		);
 	}
-	parts.push(status.join("\n"));
-
-	// Docked last, always: the final thing read before deciding.
+	// Docked next: the last windows read before deciding.
 	for (const win of docked) parts.push(renderWindow(ws, win).join("\n"));
+
+	// And the status line at the very end, because it carries the step number and
+	// so changes on every single turn by construction. It used to sit between the
+	// packed windows and the docked ones, which meant notes, tasks and the journal
+	// sat behind a line that could never match — they were structurally excluded
+	// from the reusable prefix no matter how still they held.
+	parts.push(status.join("\n"));
 	return `${parts.join("\n\n").trimEnd()}\n`;
 }
 

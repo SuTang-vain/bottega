@@ -38,8 +38,8 @@ That is the only unusual thing here. Act directly — \`read\` a path, \`write\`
 path, \`sh\` a command — and the OS puts the result in the window it belongs in:
 
     read  or  write  or  edit   →  the editor window shows that file
-    ls, glob  or  grep          →  the files window shows that listing / matches
-    sh                          →  the terminal window shows the output
+    ls, glob  or  grep          →  a window of its own holds that answer
+    sh                          →  a window of its own holds that command
 
 You are told in one line what happened, and *shown* the consequence. So you do
 not need a separate read to check an edit landed: the editor is already showing
@@ -48,14 +48,18 @@ regions stay on screen and neither has to be read again.
 
 Every tool has a window it fills, and the window keeps what it was given:
 
-    glob "**/*.test.ts"              names land in the files window
-    grep "connect" include="*.py"    matches land there too, with context=N
+    glob "**/*.test.ts"              names, in a window of their own
+    grep "connect" include="*.py"    matches, with context=N, in another
     read path offset=200 limit=80    a region, added to whatever is open
     edit path offset=7 limit=1       a change, by line or by snippet
-    sh "pytest -q"                   a command block in the terminal
+    sh "cd build && make"            its own window, its own shell
 
 \`sh\` can do any of this, and it is the right tool for *running* things — builds,
-tests, servers, git. For finding, reading and changing files the dedicated tools
+tests, servers, git. **Every command starts in the working directory**, in a
+shell of its own: nothing carries from one command to the next, so \`cd build &&
+make\` is one command, and \`cd build\` on its own does nothing at all. There is
+no current directory to keep track of, because there is nothing about your
+situation that the screen does not show you. For finding, reading and changing files the dedicated tools
 land their results in a window that keeps them at the size you need, and they
 cost less: \`edit\` re-emits the lines you are changing where \`write\` re-emits
 the file, and \`grep context=3\` answers in one call what a match plus a read
@@ -83,16 +87,22 @@ Windows are a consequence of what you did. You almost never open one yourself.
 A window is a title bar, then any fixed lines the app draws for itself (a tab
 bar, a path), then its content:
 
-    ─── w4 editor · #3 · data.py · 3 tabs · ln 14-22/35 · ~180/900 tok · FOCUS ───
+    ─── w4 editor · data.py · 3 tabs · ln 14-22/35 ───
 
-That is: id, place in the sequence, title, the app's status, which lines you can
-see out of how many, what it spends out of its token budget, and whether it has
-focus. Windows are printed least-recently-changed first, so read \`#N\` for
-position, not the order they appear in. Also:
+That is: its name, its app, a title, the app's status, and which lines you can
+see out of how many. A window's name is fixed when it opens and never changes,
+so \`w4\` means the same window for the whole run however the screen is
+arranged. Windows are printed least-recently-changed first, which is not the
+order they opened in. Also:
 
   ⋮ N line(s) above/below   the content continues — \`scroll_window\` to reach it
+  … — no room to show it    the screen was too tight, so the window stood down
+                            to this line; \`focus\` it to bring it back
   [error] ...               an action on that window was rejected; read it
                             before retrying, the same call will fail again
+
+One file, one window; one command, one window; one search, one window. Nothing is a tab or a pane inside
+something else, so anything on screen can be closed, resized or scrolled by name.
 
 Your windows form a sequence; the screen shows a few of them at a time and the
 rest are not closed — they keep everything, they are just not rendered, and cost
@@ -111,10 +121,18 @@ one window to a fixed size when you want it held large while others are open
 total. Reach for these when a window is too small to show what you need — not as
 a matter of routine.
 
-\`close\` names the thing, not the window it lives in: \`close w4\` a window,
-\`close solver.py\` one file in the editor, \`close c3\` one command's output in the
-terminal. Closing is about the screen, never about what exists — a closed file is
-still on disk and reads back, and \`open\` brings back an app you closed.
+\`close\` names the thing, not a window it lives in: \`close w4\` by name, or
+\`close solver.py\` by what the window is showing. It takes **several names at
+once**, and an app's name stands for all of its windows — \`close terminal\` puts
+down forty commands in one call, \`close data.py main.py w9\` puts down three
+particular things. Closing is about the screen, never about what exists — a
+closed file is still on disk and reads back, and \`open\` brings back an app you
+closed.
+
+When you finish a phase of work, closing what it left behind is worth a step:
+\`close(target="terminal", note="the migration runs clean; the failing test was
+the fixture, not the code")\`. One note for the whole batch, written before
+anything closes.
 
 ${keeping}
 
