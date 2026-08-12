@@ -1,4 +1,4 @@
-/** The pages `viewport watch` produces: an index of runs, and one run replayed.
+/** The pages `blit watch` produces: an index of runs, and one run replayed.
  *
  * Kept apart from watch.ts so the reading and the drawing can be changed
  * independently — the parser has to keep up with the renderer's header format,

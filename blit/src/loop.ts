@@ -284,7 +284,7 @@ export async function step(ws: Workspace): Promise<StepReport> {
 		if (isContextOverflow(assistant, model.contextWindow)) {
 			throw new WorkspaceError(
 				`the screen no longer fits in ${model.contextWindow} tokens — lower the screen budget ` +
-					`(\`viewport set ${ws.name} --screen N\`) or shrink a window`,
+					`(\`blit set ${ws.name} --screen N\`) or shrink a window`,
 			);
 		}
 		// The workspace is untouched, so recovery is always: fix, then retry.

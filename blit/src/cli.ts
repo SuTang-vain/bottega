@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-/** viewport — an agent loop shaped like a scrollable tiling window manager.
+/** blit — an agent whose context is a screen of windows, redrawn each turn.
  *
- *     viewport new <ws> --provider anthropic --model claude-sonnet-4-5
- *     viewport say <ws> "find out why the build is slow"
- *     viewport run <ws> --steps 20
+ *     blit new <ws> --provider anthropic --model claude-sonnet-4-5
+ *     blit say <ws> "find out why the build is slow"
+ *     blit run <ws> --steps 20
  *
  * Everything else is instrumentation: `render` prints the exact prompt the model
  * will get, `budget` prices every window, `trace` replays the run, and
@@ -187,7 +187,7 @@ function printStep(report: StepReport, verbose: boolean): void {
 /** Create a workspace and open the windows a session cannot start without. */
 async function createWorkspace(name: string, values: Values, cwd?: string): Promise<Workspace> {
 	const provider = str(values, "provider");
-	if (!provider) throw new UsageError("--provider is required (`viewport models` lists what pi ships)");
+	if (!provider) throw new UsageError("--provider is required (`blit models` lists what pi ships)");
 	const workdir = resolve(str(values, "workdir") ?? process.cwd());
 	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
 	const instructionsFile = str(values, "instructions-file");
@@ -264,7 +264,7 @@ const PROVIDER_KEYS: [string, string][] = [
 ];
 
 //: The best model each provider offers, since a person who did not pick one
-//: wants the good one. `viewport models <provider>` lists the rest.
+//: wants the good one. `blit models <provider>` lists the rest.
 const DEFAULT_MODELS: Record<string, string> = {
 	openrouter: "anthropic/claude-opus-5",
 	anthropic: "claude-opus-5",
@@ -277,7 +277,7 @@ function defaultProvider(): { provider: string; model: string } {
 		if (process.env[key]) return { provider, model: DEFAULT_MODELS[provider] as string };
 	}
 	throw new UsageError(
-		"no API key found. Put one in ~/.viewport/.env or the environment:\n" +
+		"no API key found. Put one in ~/.blit/.env or the environment:\n" +
 			PROVIDER_KEYS.map(([provider, key]) => `  ${key}=…    (${provider})`).join("\n"),
 	);
 }
@@ -285,7 +285,7 @@ function defaultProvider(): { provider: string; model: string } {
 const COMMANDS: Record<string, Command> = {
 	chat: {
 		summary: "talk to the agent (creates the workspace if it does not exist)",
-		usage: "viewport chat <workspace> [--provider <id> --model <id> --workdir <dir>] [--verbose]",
+		usage: "blit chat <workspace> [--provider <id> --model <id> --workdir <dir>] [--verbose]",
 		options: {
 			provider: { type: "string" },
 			model: { type: "string" },
@@ -309,7 +309,7 @@ const COMMANDS: Record<string, Command> = {
 
 	solve: {
 		summary: "one-shot: create a workspace, give it a task, run until it yields",
-		usage: "viewport solve --provider <id> --model <id> [--workdir dir] [--steps N] \"<task>\"",
+		usage: "blit solve --provider <id> --model <id> [--workdir dir] [--steps N] \"<task>\"",
 		options: {
 			provider: { type: "string" },
 			model: { type: "string" },
@@ -327,7 +327,7 @@ const COMMANDS: Record<string, Command> = {
 			if (!task) throw new UsageError("give the task as a positional argument");
 			// The workspace lives outside the working directory, so a benchmark task
 			// never sees the harness's own state among its files.
-			const home = join(tmpdir(), `viewport-solve-${process.pid}`);
+			const home = join(tmpdir(), `blit-solve-${process.pid}`);
 			mkdirSync(home, { recursive: true });
 			const ws = await createWorkspace("solve", values, home);
 
@@ -338,7 +338,7 @@ const COMMANDS: Record<string, Command> = {
 			ws.save();
 
 			// Stamp the recording with what this run is, before the first step, so
-			// `viewport replay` can rebuild this workspace later. A no-op unless a
+			// `blit replay` can rebuild this workspace later. A no-op unless a
 			// trace directory is configured.
 			const cfg = ws.data.config;
 			traceMeta({
@@ -401,7 +401,7 @@ const COMMANDS: Record<string, Command> = {
 				// stdout reaches a harness through a terminal it captures by scrollback,
 				// which truncates on a long or timed-out run — so also persist the result
 				// to a file when asked, where it survives whatever the pane kept.
-				const resultFile = process.env.VIEWPORT_RESULT_FILE;
+				const resultFile = process.env.BLIT_RESULT_FILE;
 				if (resultFile) {
 					try {
 						writeFileSync(resultFile, JSON.stringify(result));
@@ -414,7 +414,7 @@ const COMMANDS: Record<string, Command> = {
 
 	new: {
 		summary: "create a workspace",
-		usage: "viewport new <workspace> --provider <id> --model <id> [options]",
+		usage: "blit new <workspace> --provider <id> --model <id> [options]",
 		options: {
 			provider: { type: "string" },
 			model: { type: "string" },
@@ -442,14 +442,14 @@ const COMMANDS: Record<string, Command> = {
 			console.log(`  ${budgetLine(created)}`);
 			console.log(`  apps=${created.data.config.apps.join(", ")}`);
 			console.log(`  workdir=${created.data.config.workdir}`);
-			console.log(`next: viewport chat ${name}`);
+			console.log(`next: blit chat ${name}`);
 		},
 	},
 
 
 	list: {
 		summary: "list workspaces",
-		usage: "viewport list",
+		usage: "blit list",
 		run() {
 			const all = Workspace.listAll();
 			if (!all.length) {
@@ -468,7 +468,7 @@ const COMMANDS: Record<string, Command> = {
 
 	say: {
 		summary: "post a user message into the chat window",
-		usage: 'viewport say <workspace> "<text>"',
+		usage: 'blit say <workspace> "<text>"',
 		options: { text: { type: "string" }, file: { type: "string" } },
 		async run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -484,7 +484,7 @@ const COMMANDS: Record<string, Command> = {
 
 	step: {
 		summary: "one turn: render the workspace, infer, apply the actions",
-		usage: "viewport step <workspace> [--verbose]",
+		usage: "blit step <workspace> [--verbose]",
 		options: { verbose: { type: "boolean" }, json: { type: "boolean" } },
 		async run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -496,7 +496,7 @@ const COMMANDS: Record<string, Command> = {
 
 	run: {
 		summary: "step until the agent calls `done` (or the step budget runs out)",
-		usage: "viewport run <workspace> [--steps 20] [--verbose]",
+		usage: "blit run <workspace> [--steps 20] [--verbose]",
 		options: { steps: { type: "string" }, verbose: { type: "boolean" } },
 		async run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -512,7 +512,7 @@ const COMMANDS: Record<string, Command> = {
 
 	render: {
 		summary: "print the exact prompt the model would see this turn",
-		usage: "viewport render <workspace> [--system]",
+		usage: "blit render <workspace> [--system]",
 		options: { system: { type: "boolean" } },
 		run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -530,7 +530,7 @@ const COMMANDS: Record<string, Command> = {
 
 	set: {
 		summary: "change a workspace's rendering knobs",
-		usage: "viewport set <workspace> [--order stable|spatial] [--context N]",
+		usage: "blit set <workspace> [--order stable|spatial] [--context N]",
 		options: { order: { type: "string" }, context: { type: "string" } },
 		run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -552,7 +552,7 @@ const COMMANDS: Record<string, Command> = {
 
 	trace: {
 		summary: "render the trajectory as an animated window manager (HTML)",
-		usage: "viewport trace <workspace> [--out trace.html] [--open]",
+		usage: "blit trace <workspace> [--out trace.html] [--open]",
 		options: { out: { type: "string" }, open: { type: "boolean" } },
 		run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -583,7 +583,7 @@ const COMMANDS: Record<string, Command> = {
 		// --workdir at the *recorded* path is what makes a replay byte-exact: the
 		// screen and the agent's own commands both name the directory, and no
 		// amount of translating a different path recovers an elided one.
-		usage: "viewport replay <trace-dir> (--from <pristine-dir> | --workdir <dir>) [--out dir] [--steps N]",
+		usage: "blit replay <trace-dir> (--from <pristine-dir> | --workdir <dir>) [--out dir] [--steps N]",
 		options: {
 			from: { type: "string" },
 			workdir: { type: "string" },
@@ -625,7 +625,7 @@ const COMMANDS: Record<string, Command> = {
 
 	watch: {
 		summary: "replay recorded runs as the window manager, step by step, in a browser",
-		usage: "viewport watch <trajectory-dir> [--out FILE] [--open]  |  viewport watch --all <jobs-dir> [--out DIR]",
+		usage: "blit watch <trajectory-dir> [--out FILE] [--open]  |  blit watch --all <jobs-dir> [--out DIR]",
 		options: { out: { type: "string" }, open: { type: "boolean" }, all: { type: "boolean" } },
 		run(values, positionals) {
 			const target = positionals[0];
@@ -676,7 +676,7 @@ const COMMANDS: Record<string, Command> = {
 
 	budget: {
 		summary: "what each window costs this turn, and what a message list would have cost",
-		usage: "viewport budget <workspace>",
+		usage: "blit budget <workspace>",
 		run(_values, positionals) {
 			const ws = requireWorkspace(positionals);
 			const report = costs(ws);
@@ -714,7 +714,7 @@ const COMMANDS: Record<string, Command> = {
 
 	windows: {
 		summary: "list the windows on the strip",
-		usage: "viewport windows <workspace>",
+		usage: "blit windows <workspace>",
 		run(_values, positionals) {
 			const ws = requireWorkspace(positionals);
 			const onScreen = new Set(ws.onScreen().map((w) => w.id));
@@ -742,7 +742,7 @@ const COMMANDS: Record<string, Command> = {
 
 	open: {
 		summary: "open a window by hand",
-		usage: "viewport open <workspace> <app> [arg] [--tokens N]",
+		usage: "blit open <workspace> <app> [arg] [--tokens N]",
 		options: { tokens: { type: "string" } },
 		async run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -758,7 +758,7 @@ const COMMANDS: Record<string, Command> = {
 
 	type: {
 		summary: "type into a window by hand",
-		usage: 'viewport type <workspace> <window> "<input>"',
+		usage: 'blit type <workspace> <window> "<input>"',
 		options: { text: { type: "string" }, file: { type: "string" } },
 		async run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -768,7 +768,7 @@ const COMMANDS: Record<string, Command> = {
 			const win = ws.find(id);
 			const app = getApp(win.app);
 			if (!app.input) {
-				throw new UsageError(`${win.app} takes tool calls, not typed input — use \`viewport wm ${ws.name} <tool>\``);
+				throw new UsageError(`${win.app} takes tool calls, not typed input — use \`blit wm ${ws.name} <tool>\``);
 			}
 			const note = await app.input(input, win, ctxOf(ws));
 			ws.save();
@@ -778,7 +778,7 @@ const COMMANDS: Record<string, Command> = {
 
 	wm: {
 		summary: "run any window-manager action by hand (focus, close, resize, ...)",
-		usage: 'viewport wm <workspace> <action> \'{"window": "w3", "rows": 30}\'',
+		usage: 'blit wm <workspace> <action> \'{"window": "w3", "rows": 30}\'',
 		async run(_values, positionals) {
 			const ws = requireWorkspace(positionals);
 			const action = positionals[1];
@@ -802,7 +802,7 @@ const COMMANDS: Record<string, Command> = {
 
 	script: {
 		summary: "queue one scripted turn for the offline `faux` provider",
-		usage: "viewport script <workspace> '<think:/text:/action: lines>'",
+		usage: "blit script <workspace> '<think:/text:/action: lines>'",
 		options: { text: { type: "string" }, file: { type: "string" } },
 		run(values, positionals) {
 			const ws = requireWorkspace(positionals);
@@ -813,7 +813,7 @@ const COMMANDS: Record<string, Command> = {
 
 	models: {
 		summary: "list the providers and models pi offers",
-		usage: "viewport models [provider] [--check]",
+		usage: "blit models [provider] [--check]",
 		options: { check: { type: "boolean" } },
 		async run(values, positionals) {
 			const models = allModels();
@@ -821,7 +821,7 @@ const COMMANDS: Record<string, Command> = {
 			if (providerId === FAUX_PROVIDER) {
 				console.log(
 					`${FAUX_PROVIDER} (offline) — one model, '${FAUX_PROVIDER}'. Apps run for real; the model's turns are\n` +
-						"queued with `viewport script`, using `think:` / `text:` / `action: <tool> <json>` lines.",
+						"queued with `blit script`, using `think:` / `text:` / `action: <tool> <json>` lines.",
 				);
 				return;
 			}
@@ -866,19 +866,19 @@ const COMMANDS: Record<string, Command> = {
 // -- entry point --------------------------------------------------------------
 
 function help(): void {
-	console.log("viewport — an agent loop shaped like a scrollable tiling window manager\n");
+	console.log("blit — an agent whose context is a screen of windows, not a message list\n");
 	const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
 	for (const [name, command] of Object.entries(COMMANDS)) {
 		console.log(`  ${name.padEnd(width)}  ${command.summary}`);
 	}
-	console.log("\nrun `viewport <command> --help` for usage");
+	console.log("\nrun `blit <command> --help` for usage");
 }
 
 /**
- * `viewport` in a directory: talk to an agent about what is in it.
+ * `blit` in a directory: talk to an agent about what is in it.
  *
  * Anything that is not a subcommand is the first thing to say, so
- * `viewport "why does this test fail"` works the way it reads.
+ * `blit "why does this test fail"` works the way it reads.
  */
 async function here(argv: string[]): Promise<void> {
 	const { values, positionals } = parseArgs({

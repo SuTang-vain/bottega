@@ -1,0 +1,9 @@
+# Everything a run leaves behind. Kept here rather than in the repository root
+# so that renaming this directory cannot silently stop it from matching.
+bench/.data/
+bench/terminal_bench/.cache/
+bench/terminal_bench/jobs/
+bench/terminal_bench/watch/
+
+# Workspaces created by running the agent from inside this directory.
+*__*/

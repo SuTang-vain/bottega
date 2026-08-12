@@ -111,7 +111,7 @@ export interface TuiOptions {
 	maxSteps: number;
 	/** Show what the agent did, action by action. */
 	verbose: boolean;
-	/** A first message, so `viewport "fix the build"` reads the way it looks. */
+	/** A first message, so `blit "fix the build"` reads the way it looks. */
 	opening?: string;
 }
 

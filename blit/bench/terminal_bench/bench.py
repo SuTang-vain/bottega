@@ -15,9 +15,9 @@ machine is now *computed* rather than learned by exhausting the box.
     python bench.py --pick 4 --dry-run
 
     # three harnesses, four tasks, one trial each
-    python bench.py --pick 4 --agents viewport,claude-code,codex
+    python bench.py --pick 4 --agents blit,claude-code,codex
 
-Only viewport needs a local adapter (`viewport_agent.py`), which Harbor loads by
+Only blit needs a local adapter (`blit_agent.py`), which Harbor loads by
 import path exactly as the old driver did.
 """
 
@@ -49,7 +49,7 @@ TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
 # away with the container. `offline_agents` subclasses them to upload a cached
 # artifact instead, exactly as viewport's adapter does, and changes nothing else.
 AGENTS: dict[str, str] = {
-    "viewport": "viewport_agent:ViewportAgent",
+    "blit": "blit_agent:BlitAgent",
     "claude-code": "offline_agents:ClaudeCodeOffline",
     "pi": "offline_agents:PiOffline",
     "codex": "codex",
@@ -63,12 +63,12 @@ OPENROUTER_BASE = "https://openrouter.ai/api"
 
 
 def base_agent(label: str) -> str:
-    """The harness behind a label. `viewport@notes` is viewport, configured."""
+    """The harness behind a label. `blit@notes` is blit, configured."""
     return label.split("@", 1)[0]
 
 
 def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
-    """`viewport@notes:apps=chat,editor;steps=200` → label and agent kwargs.
+    """`blit@notes:apps=chat,editor;steps=200` → label and agent kwargs.
 
     Semicolons separate kwargs because the values themselves contain commas —
     `apps` is a comma-separated list, and the obvious separator is already taken.
@@ -91,7 +91,7 @@ def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
 def agent_model(label: str, model: str) -> str:
     """`--model` in the spelling this agent's adapter parses."""
     # These split a leading `provider/` off to pick an API key and a client.
-    if label in ("viewport", "pi"):
+    if label in ("blit", "pi"):
         return f"openrouter/{model}"
     # Claude Code and Codex reach OpenRouter by base URL instead, and want the
     # model name exactly as the endpoint knows it.
@@ -628,7 +628,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Compare harnesses on Terminal-Bench 2.0 (Harbor).")
     ap.add_argument("-t", "--task", action="append", default=[], dest="tasks",
                     help="task id (repeatable); must exist in the dataset")
-    ap.add_argument("--agents", default="viewport,claude-code",
+    ap.add_argument("--agents", default="blit,claude-code",
                     help="comma-separated subset of: " + ", ".join(AGENTS))
     ap.add_argument("--trials", type=int, default=1, help="attempts per task")
     ap.add_argument("--model", default="anthropic/claude-opus-5",

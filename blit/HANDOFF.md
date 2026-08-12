@@ -1,4 +1,4 @@
-# Foil / viewport — session handoff
+# Foil / blit — session handoff
 
 A complete pick-up-from-here for the next session. Written 2026-08-09 at the end
 of a long working session, because the live chat is being abandoned. Everything
@@ -11,7 +11,7 @@ below is either in the code already or is a decision/observation worth keeping.
 An experimental agent harness where the model's context is **not a message list**
 but a **set of app windows** — a scrollable tiling window manager (PaperWM / niri)
 turned into the agent loop. Codename **Foil** (二向箔 / "dual-vector foil", from 三体);
-the code still says `viewport`.
+the code still says `blit`.
 
 **Core principles (settled, do not re-litigate):**
 
@@ -34,7 +34,7 @@ score, with token efficiency *higher* than Claude Code.
 ## How it's built (the map)
 
 - `src/workspace.ts` — the whole agent state: an unbounded sequence of windows + a
-  viewport. `allocateBudgets()` is the two-level water-fill. `DEFAULT_SCREEN_BUDGET`
+  blit. `allocateBudgets()` is the two-level water-fill. `DEFAULT_SCREEN_BUDGET`
   200k; `MIN_WINDOW_BUDGET` 300; **no fixed per-window cap** — a window's ceiling is
   the screen budget itself (`clampBudget(tokens, screenBudget)`); `MAX_WINDOW_BUDGET`
   is now a 1M safety backstop, not a policy.
@@ -102,15 +102,15 @@ is gone; nothing was kept for compatibility.
 
 - Framework: **Harbor 0.20.0** (`uv tool install harbor`), dataset
   **`terminal-bench@2.0`** (89 tasks, 4E/55M/30H, 16 categories).
-- Custom agents load by **import path** — `--agent viewport_agent:ViewportAgent` —
+- Custom agents load by **import path** — `--agent blit_agent:BlitAgent` —
   exactly like tb's `--agent-import-path`, despite the migration doc only
-  mentioning subclassing. Only `viewport_agent.py` remains; claude-code, codex
+  mentioning subclassing. Only `blit_agent.py` remains; claude-code, codex
   and pi are **built into Harbor**, so there are no comparison adapters left to
   maintain (`openrouter_agents.py`, `pilot.sh`, the `.j2` setup scripts and
   `collect.mjs` were all deleted).
 - Harbor **records tokens and cost per trial itself** (`AgentContext`), so the
-  scrape-the-asciinema-recording collector is gone. `viewport_agent` fills that
-  context from its own `viewport-result.json` in `populate_context_post_run`,
+  scrape-the-asciinema-recording collector is gone. `blit_agent` fills that
+  context from its own `blit-result.json` in `populate_context_post_run`,
   and puts steps/outcome/peak/cache-write in `context.metadata`.
 - `bench/terminal_bench/bench.py` rewritten for Harbor: screens tasks from
   `task.toml`, computes concurrency, runs each harness into its own job, reads
@@ -119,7 +119,7 @@ is gone; nothing was kept for compatibility.
   empty there**; the per-trial `TrialResult` lives at
   `jobs/<job>/<task>__<id>/result.json`).
 - `/logs/agent` in the container is synced back to the host trial dir, which is
-  how `viewport-result.json` and the whole `trajectory/` survive the container.
+  how `blit-result.json` and the whole `trajectory/` survive the container.
 
 **Hard-won operational facts (corrected this session):**
 - **The 2.0 task images are `linux/amd64`.** On this Apple Silicon box every
@@ -142,9 +142,9 @@ is gone; nothing was kept for compatibility.
   graders (nginx-request-logging, password-recovery) so expensive. Re-populate
   only with evidence.
 
-## What we knew about viewport vs Claude Code (all of it on core 0.1.1 — historical)
+## What we knew about blit vs Claude Code (all of it on core 0.1.1 — historical)
 
-- **On small-file tasks viewport is token-lean**: ~half claude-code's cumulative
+- **On small-file tasks blit is token-lean**: ~half claude-code's cumulative
   prompt tokens at parity cost (fix-git 176k vs 362k, organization 176k vs 360k,
   fix-permissions 66k vs 95k, fix-pandas 248k vs 454k). Peak prompt stays small.
 - **Success rate roughly ties** on cleanly-graded tasks (both ~7/9 after accounting
@@ -154,7 +154,7 @@ is gone; nothing was kept for compatibility.
   guard** was added (same call + same result N times → warn at 3, stop at 6) but is
   **not yet behaviorally validated on a real melt**.
 - **NEW concern from tonight's editor changes:** on chess-best-move (solved, isolated,
-  36 steps) viewport cost **$7.06**, peak_prompt **49k**, cache_write **1.02M** vs
+  36 steps) blit cost **$7.06**, peak_prompt **49k**, cache_write **1.02M** vs
   cache_read **165K** (6:1). The "fill the window" direction plausibly amplified
   cache-write on edit-heavy tasks — a large editor at the tail is invalidated every
   edit. **Needs a controlled before/after (pre-editor commit vs now) on chess.**
@@ -170,31 +170,31 @@ code than it added. See the benchmarking section above for what changed.
 Six tasks, one trial each, same model (`anthropic/claude-opus-5` via OpenRouter),
 after the infrastructure stopped being the thing under test.
 
-**Completion — viewport 6/6, pi 4/6, claude-code in progress.** viewport passed
+**Completion — blit 6/6, pi 4/6, claude-code in progress.** blit passed
 both tasks pi failed (`kv-store-grpc`, `polyglot-c-py`). This is the first direct
 evidence that the window-manager context is *functionally* competitive, which is
 the question that matters before any efficiency argument.
 
-**Steps — viewport needs 1.3–2.2x more than pi** (fix-git 12 v 9,
+**Steps — blit needs 1.3–2.2x more than pi** (fix-git 12 v 9,
 prove-plus-comm 8 v 6, openssl 7 v 5, cobol 24 v 11). An earlier run had cobol at
 49 steps, so run-to-run variance on one task is large; treat single numbers as
 noise and the direction as real.
 
 **The token claim survives; the cost claim does not.** Against claude-code,
-viewport uses 3.8–5.4x fewer input tokens at the *same* cost (fix-git 95,940 v
+blit uses 3.8–5.4x fewer input tokens at the *same* cost (fix-git 95,940 v
 338,092 for $0.38 v $0.33; openssl 54,877 v 297,374 for $0.27 v $0.32). Against
 pi it is 3–4x more expensive. The reason is cache direction, below.
 
 ### The cache finding (measured, and the biggest open lever)
 
-On cobol-modernization, 49 steps: **81% of viewport's input was cache *write*
+On cobol-modernization, 49 steps: **81% of blit's input was cache *write*
 and `cache_read` was a constant 4,571 every single step** — the system prompt and
 tool definitions, nothing else. The screen is never read back.
 
 pi-ai places its cache breakpoint at the end of the last user message
 (`anthropic-messages.js:961`, "cache conversation history"). For a message list
 that is right: the next request starts with the previous one, so the whole
-history hits. viewport's user message is the *whole screen*, replaced every turn,
+history hits. blit's user message is the *whole screen*, replaced every turn,
 so the breakpoint lands on something that is different next turn — the screen is
 written at 1.25x and read back never.
 
@@ -230,7 +230,7 @@ so it was recorded as a pass *and* an AgentTimeoutError.
 
 Fixed by giving the shell its own process group and resolving the call at the
 timeout instead of waiting for a `close` a surviving child can withhold. Tests in
-`src/terminal.test.ts`. **viewport's 6/6 above was measured before this fix**, so
+`src/terminal.test.ts`. **blit's 6/6 above was measured before this fix**, so
 those numbers are, if anything, pessimistic.
 
 ## TODO / action items (in rough priority order)
@@ -240,13 +240,13 @@ those numbers are, if anything, pessimistic.
    hang without it being obvious.
 2. **Decide the cache-breakpoint question** (see above). It is the difference
    between "cheaper than claude-code" and "3-4x more expensive than pi", and it
-   is a change to pi-ai, not to viewport.
+   is a change to pi-ai, not to blit.
 3. **Look at why the paint order puts the terminal third.** Most windows are
    stable; the volatile ones are not last. This costs prefix stability whether or
    not breakpoints ever land.
 4. **Widen the task set.** Six tasks with one trial each is a direction, not a
    score. `bench.py --pick N` now screens by declared cost and skips known-bad.
-5. **Fall back to `trace.jsonl` when `viewport-result.json` is missing.** A trial
+5. **Fall back to `trace.jsonl` when `blit-result.json` is missing.** A trial
    killed by the agent timeout writes no result file, so a run that passed is
    reported with no tokens or steps at all — `kv-store-grpc` had to be recovered
    by hand from its trajectory.

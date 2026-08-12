@@ -1,8 +1,8 @@
 # What the cache actually pays for
 
-viewport spent $1.53 a run against claude-code's $1.26, while sending **a third
+blit spent $1.53 a run against claude-code's $1.26, while sending **a third
 as many tokens**. The whole of that inversion is one number: claude-code reuses
-97% of its input from cache, viewport 39%. A cache write costs 12.5× a cache
+97% of its input from cache, blit 39%. A cache write costs 12.5× a cache
 read, so the harness that repaints its prompt pays an order of magnitude more for
 the same tokens than the one that appends to it.
 

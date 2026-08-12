@@ -7,7 +7,7 @@
  * `faux` matters more here than in a normal harness: the interesting behaviour
  * of this experiment is *what the workspace looks like after N steps*, and that
  * can be exercised without an API key by queueing scripted turns
- * (`viewport script <ws> '...'`).
+ * (`blit script <ws> '...'`).
  */
 
 import {
@@ -72,18 +72,18 @@ export function resolveTarget(config: WorkspaceConfig, script = ""): Target {
 
 	if (!config.model) {
 		throw new ModelError(
-			`workspace has no model set — pi has no per-provider default, pick one with \`viewport models ${config.provider}\``,
+			`workspace has no model set — pi has no per-provider default, pick one with \`blit models ${config.provider}\``,
 		);
 	}
 	const models = allModels();
 	if (!models.getProvider(config.provider)) {
-		throw new ModelError(`unknown provider '${config.provider}' — \`viewport models\` lists the available ones`);
+		throw new ModelError(`unknown provider '${config.provider}' — \`blit models\` lists the available ones`);
 	}
 	const found = models.getModel(config.provider, config.model);
 	if (!found) {
 		throw new ModelError(
 			`unknown model '${config.model}' for provider '${config.provider}' — ` +
-				`\`viewport models ${config.provider}\` lists the available ones`,
+				`\`blit models ${config.provider}\` lists the available ones`,
 		);
 	}
 	const model = config.baseUrl ? { ...found, baseUrl: config.baseUrl } : found;
@@ -117,7 +117,7 @@ export function fauxTurnLine(turn: FauxTurn): string {
  * `action:` is spelled that way because that is what the tools are here.
  *
  * The first three are for humans to write. `json:` is the lossless form the
- * trajectory recorder emits and `viewport replay` consumes: the line-oriented
+ * trajectory recorder emits and `blit replay` consumes: the line-oriented
  * spellings eat leading whitespace, which is fine for a hand-written script and
  * fatal for a replay meant to reproduce a recording byte for byte.
  */
@@ -165,7 +165,7 @@ function fauxTarget(script: string): Target {
 	const blocks = parseFauxScript(script);
 	const content: FauxContentBlock[] = blocks.length
 		? blocks
-		: [fauxText("(faux: no scripted turns left — queue one with `viewport script <workspace> '...'`)")];
+		: [fauxText("(faux: no scripted turns left — queue one with `blit script <workspace> '...'`)")];
 	const faux = fauxProvider({ provider: FAUX_PROVIDER, models: [{ id: FAUX_MODEL, reasoning: true }] });
 	faux.setResponses([
 		fauxAssistantMessage(content, {

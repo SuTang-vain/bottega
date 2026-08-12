@@ -27,7 +27,7 @@ from pathlib import Path
 import trials
 
 HERE = Path(__file__).resolve().parent
-AGENTS = ("viewport", "claude-code", "pi")
+AGENTS = ("blit", "viewport", "claude-code", "pi")
 
 
 def _int(v) -> int:

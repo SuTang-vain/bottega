@@ -1,4 +1,4 @@
-# viewport
+# blit
 
 An agent whose context is not a message list but a **set of app windows**.
 
@@ -9,7 +9,7 @@ tool call, tool result, forever. Everything that ever happened is still in the
 prompt, in the order it happened, and the only tools for shaping it are
 truncation and compaction.
 
-`viewport` replaces that transcript with a workspace, borrowed from a scrollable
+`blit` replaces that transcript with a workspace, borrowed from a scrollable
 tiling window manager (PaperWM / niri): an unbounded **sequence** of windows,
 each owned by an app, with a screen that shows as many of them as fit.
 
@@ -57,17 +57,17 @@ pretending to a dimension that does not exist.
 ## Install
 
 ```sh
-cd viewport
+cd blit
 npm install
-npm link          # optional: puts `viewport` on your PATH
+npm link          # optional: puts `blit` on your PATH
 cd ..
 ```
 
 Sources run on Node's built-in TypeScript stripping — no build step. Requires
 Node ≥ 24. `npm run check` typechecks. Without `npm link`, write
-`node viewport/src/cli.ts` wherever this README says `viewport`.
+`node blit/src/cli.ts` wherever this README says `blit`.
 
-Workspaces live in a `.viewport/` directory, found by walking up from the
+Workspaces live in a `.blit/` directory, found by walking up from the
 working directory the way git finds `.git`, so any path inside the repo works.
 
 Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
@@ -80,7 +80,7 @@ From the outside it is a conversation. Nothing about windows, steps or tokens is
 exposed, because a person testing the agent should not have to care:
 
 ```sh
-viewport chat mytask --provider openrouter --model anthropic/claude-opus-5 \
+blit chat mytask --provider openrouter --model anthropic/claude-opus-5 \
     --workdir ./project
 ```
 
@@ -118,15 +118,15 @@ Neither is subtle; both needed a terminal rather than a pipe to see at all.
 The workspace is still there when you want it:
 
 ```sh
-viewport render mytask       # the exact prompt body, and its token count
-viewport windows mytask      # the sequence: budgets, what is on screen
-viewport budget mytask       # what every window costs, on screen and off
-viewport trace mytask --open # the trajectory, as an animated window manager
-viewport wm mytask resize '{"window":"w3","tokens":1200}'
+blit render mytask       # the exact prompt body, and its token count
+blit windows mytask      # the sequence: budgets, what is on screen
+blit budget mytask       # what every window costs, on screen and off
+blit trace mytask --open # the trajectory, as an animated window manager
+blit wm mytask resize '{"window":"w3","tokens":1200}'
 ```
 
 For offline work there is the `faux` provider: apps run for real, the model's
-turns come from a queue (`viewport script`).
+turns come from a queue (`blit script`).
 
 ## What the model sees
 
@@ -228,7 +228,7 @@ survives the reordering.
 
 Everything volatile is pushed to where it does the least damage: the header is
 only `workdir`, and the step counter, window count and off-screen lists live in
-a status block *after* the windows. `viewport step` reports what this buys
+a status block *after* the windows. `blit step` reports what this buys
 (`prefix reused from last turn: ~91 tok (18%)`), and `--order spatial` turns it
 off for comparison.
 
@@ -243,7 +243,7 @@ is tested through the DOM — dispatch a real tool call, then assert on what
 `renderWorkspace` produced.
 
 ```sh
-cd viewport && npm test        # node --test, no framework
+cd blit && npm test        # node --test, no framework
 ```
 
 Every assertion is about **rendered output**, never internal state. An action
@@ -294,16 +294,16 @@ so the only variable is the harness.
 | | first try | after retry | steps | cost | peak prompt |
 | --- | --- | --- | --- | --- | --- |
 | baseline (message list) | 10/10 | 10/10 | 44 | $0.79 | 19.0k |
-| viewport | 9/10 | **10/10** | 76 | $1.44 | **6.9k** |
+| blit | 9/10 | **10/10** | 76 | $1.44 | **6.9k** |
 
 Correctness is equal, the prompt is a third smaller, and on the simplest
-exercises viewport is the faster one — three steps against four, because after
-an edit the baseline reads the file back to see what it did while viewport is
+exercises blit is the faster one — three steps against four, because after
+an edit the baseline reads the file back to see what it did while blit is
 already being shown the region that changed.
 
 It is still behind on steps and cost, and both numbers carry a caveat. Much of
-the step gap is viewport running the tests itself, which the baseline has no
-shell to do. The cost gap is not prompt length but cache behaviour: viewport
+the step gap is blit running the tests itself, which the baseline has no
+shell to do. The cost gap is not prompt length but cache behaviour: blit
 writes 2.4x as much cache, because its screen is small but changes every turn,
 while a message list grows around a stable prefix. See
 [bench/README.md](bench/README.md).
@@ -421,6 +421,6 @@ src/
 tasks/          # five agentic tasks with machine checks, and a runner
 ```
 
-State lives in `.viewport/<name>/`: `workspace.json` (the whole workspace,
+State lives in `.blit/<name>/`: `workspace.json` (the whole workspace,
 diffable and hand-editable), `frames.jsonl` (the trajectory `trace` replays),
 `usage.jsonl`, and `last-prompt.txt`.

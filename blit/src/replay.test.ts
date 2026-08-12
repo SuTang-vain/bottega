@@ -47,7 +47,7 @@ function project(root: string): string {
 	return workdir;
 }
 
-/** Run the scripted turns with recording on, exactly as `viewport solve` does. */
+/** Run the scripted turns with recording on, exactly as `blit solve` does. */
 async function record(turns: string[]): Promise<{ dir: string; pristine: string }> {
 	const root = scratch("record");
 	const workdir = project(root);

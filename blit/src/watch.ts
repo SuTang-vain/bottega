@@ -15,8 +15,8 @@
  * including windows that were pushed off the strip and therefore appear nowhere
  * in the projection — and the viewer uses that when it is there.
  *
- *     viewport watch <trajectory-dir> [--out watch.html] [--open]
- *     viewport watch --index <jobs-dir> [--out index.html]
+ *     blit watch <trajectory-dir> [--out watch.html] [--open]
+ *     blit watch --index <jobs-dir> [--out index.html]
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";

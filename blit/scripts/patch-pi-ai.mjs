@@ -7,7 +7,7 @@
  * third one lands where the next request's prefix ends, which is why Claude Code
  * reuses 97% of its input without doing anything clever.
  *
- * viewport's context is not a conversation. Every turn is one screen that
+ * blit's context is not a conversation. Every turn is one screen that
  * replaces the last, so the useful boundary is *inside* that screen — after the
  * windows that did not change. Making that boundary stable took a week's worth of
  * render work and moved the byte-identical prefix from 15% to 64% of the screen,
@@ -33,8 +33,8 @@ import { dirname, join } from "node:path";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TARGET = join(HERE, "..", "node_modules", "@earendil-works", "pi-ai", "dist", "api", "openai-completions.js");
-const MARK = "/* viewport: honour per-block cacheControl */";
-const MARK2 = "/* viewport: an explicit breakpoint wins over the automatic one */";
+const MARK = "/* blit: honour per-block cacheControl */";
+const MARK2 = "/* blit: an explicit breakpoint wins over the automatic one */";
 
 // The converter rebuilds every user text part, which is where the flag is lost.
 const FROM = `                const content = msg.content.map((item) => {

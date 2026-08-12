@@ -24,7 +24,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, append
 import { dirname, join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 
-export const WORKSPACES_DIRNAME = ".viewport";
+export const WORKSPACES_DIRNAME = ".blit";
+
+/**
+ * What this store used to be called. Sessions are kept on disk and outlive a
+ * rename, so a directory that already holds one keeps working — a project you
+ * were mid-conversation with should not lose its windows because the tool got a
+ * better name.
+ */
+const LEGACY_DIRNAME = ".viewport";
 
 /**
  * How much *context* a run is meant to occupy, all in — a policy, not a limit.
@@ -270,8 +278,10 @@ export class Workspace {
 	static baseDir(cwd: string = process.cwd()): string {
 		let dir = resolve(cwd);
 		for (;;) {
-			const candidate = join(dir, WORKSPACES_DIRNAME);
-			if (existsSync(candidate)) return candidate;
+			for (const name of [WORKSPACES_DIRNAME, LEGACY_DIRNAME]) {
+				const candidate = join(dir, name);
+				if (existsSync(candidate)) return candidate;
+			}
 			const parent = dirname(dir);
 			if (parent === dir) break;
 			dir = parent;
@@ -301,7 +311,7 @@ export class Workspace {
 		const path = join(root, "workspace.json");
 		if (!existsSync(path)) {
 			throw new WorkspaceError(
-				`workspace '${name}' not found under ${Workspace.baseDir(cwd)} (create it with \`viewport new ${name} ...\`)`,
+				`workspace '${name}' not found under ${Workspace.baseDir(cwd)} (create it with \`blit new ${name} ...\`)`,
 			);
 		}
 		const data = JSON.parse(readFileSync(path, "utf8")) as WorkspaceData;

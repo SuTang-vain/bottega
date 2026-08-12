@@ -1,4 +1,4 @@
-"""Harbor adapter for viewport.
+"""Harbor adapter for blit.
 
 Terminal-Bench exists to compare *harnesses*: the agent is pluggable, the tasks
 and the grading are not, and Claude Code, Codex and pi are all first-class
@@ -9,7 +9,7 @@ equal terms — identical tasks, identical containers, identical scoring, and
 Harbor takes a custom agent as an import path, exactly as terminal-bench 0.2 did:
 
     harbor run --dataset terminal-bench@2.0 \
-        --agent viewport_agent:ViewportAgent --model openrouter/anthropic/claude-opus-5
+        --agent blit_agent:BlitAgent --model openrouter/anthropic/claude-opus-5
 
 Everything is installed **offline**. The task base images ship no node, and some
 tasks break the network before the agent runs (cron-broken-network cuts egress in
@@ -37,7 +37,7 @@ from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
-# viewport/ — three levels up from bench/terminal_bench/viewport_agent.py
+# blit/ — three levels up from bench/terminal_bench/blit_agent.py
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(__file__).resolve().parent / ".cache"
 INCLUDE = ("src", "package.json", "package-lock.json", "node_modules")
@@ -57,14 +57,14 @@ NODE_BY_MACHINE = {
 # Where the agent writes inside the container. Harbor downloads this whole
 # directory to the host after the run, so anything here survives the trial.
 AGENT_LOGS = "/logs/agent"
-RESULT_FILE = "viewport-result.json"
+RESULT_FILE = "blit-result.json"
 TRACE_DIR = "trajectory"
 
 
 def _dist_tarball() -> Path:
     """Package the app — source and dependencies — into a gzip tarball.
 
-    Harbor runs trials concurrently, so several `ViewportAgent`s call this at
+    Harbor runs trials concurrently, so several `BlitAgent`s call this at
     once. Writing the final path in place means one trial can upload a
     half-written tarball another trial is still gzipping — the upload succeeds,
     the archive is truncated, and the container dies at startup with a missing
@@ -79,15 +79,15 @@ def _dist_tarball() -> Path:
     # flag and the run costs what it used to — so check it here, loudly, rather
     # than discover it as "the cache stopped helping" three hours into a suite.
     converter = PACKAGE_ROOT / "node_modules" / "@earendil-works" / "pi-ai" / "dist" / "api" / "openai-completions.js"
-    if converter.exists() and "viewport: honour per-block cacheControl" not in converter.read_text():
+    if converter.exists() and "blit: honour per-block cacheControl" not in converter.read_text():
         raise RuntimeError(
-            "pi-ai is not patched — run `node scripts/patch-pi-ai.mjs` in viewport/.\n"
+            "pi-ai is not patched — run `node scripts/patch-pi-ai.mjs` in blit/.\n"
             "Without it the screen ships as one block and the cache breakpoint is lost."
         )
 
-    out = CACHE / "viewport-dist.tar.gz"
+    out = CACHE / "blit-dist.tar.gz"
     CACHE.mkdir(exist_ok=True)
-    tmp = CACHE / f"viewport-dist.{os.getpid()}.tmp.tar.gz"
+    tmp = CACHE / f"blit-dist.{os.getpid()}.tmp.tar.gz"
 
     def strip(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
         if ".test." in Path(info.name).name:
@@ -101,7 +101,7 @@ def _dist_tarball() -> Path:
             for name in INCLUDE:
                 path = PACKAGE_ROOT / name
                 if not path.exists():
-                    raise FileNotFoundError(f"cannot package viewport: {path} is missing")
+                    raise FileNotFoundError(f"cannot package blit: {path} is missing")
                 tar.add(path, arcname=name, filter=strip)
         os.replace(tmp, out)  # atomic: readers never see a partial archive
     finally:
@@ -118,19 +118,19 @@ export PATH="/opt/node/bin:$PATH"
 # container: the result summary (which outlives a truncated console capture) and
 # the full trajectory — every step's screen, response, actions and cost — so an
 # expensive run can be analysed and replayed afterwards without re-running it.
-export VIEWPORT_RESULT_FILE="{AGENT_LOGS}/{RESULT_FILE}"
+export BLIT_RESULT_FILE="{AGENT_LOGS}/{RESULT_FILE}"
 export VIEWPORT_TRACE_DIR="{AGENT_LOGS}/{TRACE_DIR}"
-exec node --experimental-strip-types /opt/viewport/src/cli.ts "$@"
+exec node --experimental-strip-types /opt/blit/src/cli.ts "$@"
 """
 
 
-class ViewportAgent(BaseInstalledAgent):
-    """viewport, driven non-interactively by `viewport solve`."""
+class BlitAgent(BaseInstalledAgent):
+    """blit, driven non-interactively by `blit solve`."""
 
     @staticmethod
     @override
     def name() -> str:
-        return "viewport"
+        return "blit"
 
     def __init__(
         self,
@@ -159,7 +159,7 @@ class ViewportAgent(BaseInstalledAgent):
 
     @override
     def get_version_command(self) -> str | None:
-        # viewport ships no version command, and a package version would say
+        # blit ships no version command, and a package version would say
         # nothing anyway: what identifies a build here is the commit, which the
         # trajectory's meta.json already records.
         return None
@@ -186,18 +186,18 @@ class ViewportAgent(BaseInstalledAgent):
         node_tarball = await self._node_tarball(environment)
         await self.exec_as_root(
             environment,
-            command=f"mkdir -p /opt/node-dist /opt/viewport-dist /opt/node /opt/viewport {AGENT_LOGS}",
+            command=f"mkdir -p /opt/node-dist /opt/blit-dist /opt/node /opt/blit {AGENT_LOGS}",
         )
         # Upload before unpacking: the install must not need the network, whatever
         # state the task's own setup left it in.
         await environment.upload_file(node_tarball, "/opt/node-dist/node.tar.gz")
-        await environment.upload_file(_dist_tarball(), "/opt/viewport-dist/viewport.tar.gz")
+        await environment.upload_file(_dist_tarball(), "/opt/blit-dist/blit.tar.gz")
 
         with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as handle:
             handle.write(LAUNCHER)
             launcher = Path(handle.name)
         try:
-            await environment.upload_file(launcher, "/usr/local/bin/viewport")
+            await environment.upload_file(launcher, "/usr/local/bin/blit")
         finally:
             launcher.unlink(missing_ok=True)
 
@@ -206,8 +206,8 @@ class ViewportAgent(BaseInstalledAgent):
             command=(
                 "set -eu; "
                 "tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1; "
-                "tar -xzf /opt/viewport-dist/viewport.tar.gz -C /opt/viewport; "
-                "chmod +x /usr/local/bin/viewport; "
+                "tar -xzf /opt/blit-dist/blit.tar.gz -C /opt/blit; "
+                "chmod +x /usr/local/bin/blit; "
                 f"chmod 777 {AGENT_LOGS}"
             ),
         )
@@ -220,7 +220,7 @@ class ViewportAgent(BaseInstalledAgent):
             )
         provider, model = self.model_name.split("/", 1)
         return (
-            "viewport solve "
+            "blit solve "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
             f"--steps {self._steps} "
             + (f"--context {self._context} " if self._context else "")
@@ -255,7 +255,7 @@ class ViewportAgent(BaseInstalledAgent):
         command = self._solve_command(self.render_instruction(instruction))
         await self.exec_as_agent(
             environment,
-            command=f"{command} 2>&1 | tee {AGENT_LOGS}/viewport.log",
+            command=f"{command} 2>&1 | tee {AGENT_LOGS}/blit.log",
             env=env,
         )
 

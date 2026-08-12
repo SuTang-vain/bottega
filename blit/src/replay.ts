@@ -11,7 +11,7 @@
  * against changed rendering code and the diff tells you, for free and with no API
  * key, exactly which step the change first altered and by how much:
  *
- *     viewport replay ./trajectory --from ./task-fixture
+ *     blit replay ./trajectory --from ./task-fixture
  *
  * Divergence is the signal, not the failure: a render change is *supposed* to
  * diverge, and the report says where. What it cannot promise is a run whose

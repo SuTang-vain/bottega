@@ -215,7 +215,10 @@ def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
     return tokens, steps
 
 
-READERS = {"viewport": _viewport, "claude-code": _claude_code, "pi": _pi}
+# `blit` was called `viewport` until 2026-08-12. Both names read the same way,
+# because a rename must not make a night's measurements unreadable — every job
+# recorded before it carries the old one in its directory name.
+READERS = {"blit": _viewport, "viewport": _viewport, "claude-code": _claude_code, "pi": _pi}
 
 
 # ──────────────────────────────── reading ───────────────────────────────
@@ -224,6 +227,7 @@ READERS = {"viewport": _viewport, "claude-code": _claude_code, "pi": _pi}
 #: What each harness prints on its own last line. Present means the agent decided
 #: to stop; absent means something else stopped it.
 FINISHED = {
+    "blit": "BLIT_RESULT",
     "viewport": "VIEWPORT_RESULT",
     "claude-code": "total_cost_usd",
     "pi": "usage",
