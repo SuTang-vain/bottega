@@ -84,7 +84,16 @@ export interface AppDef {
 		 * locked windows, three are painted last and the conversation is not.
 		 */
 		locked?: boolean;
-		volatile?: boolean;
+		/**
+		 * `"interactive"` is the same claim, conditional on a person being attached:
+		 * see the conversation, whose change rate is a fact about how the session is
+		 * being *run* rather than about the app. Handed a task and left alone it
+		 * changes twice in a whole run; talked to, it changes twice every few steps.
+		 * Measured on the same runs with a person's half put back, the crossover is
+		 * around one message every six steps, which a real conversation is well
+		 * inside.
+		 */
+		volatile?: boolean | "interactive";
 		minContent?: number;
 		/**
 		 * The largest budget worth giving this window, however much is going spare.

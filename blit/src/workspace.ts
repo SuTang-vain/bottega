@@ -243,7 +243,15 @@ export interface WorkspaceData {
 	 */
 	cacheMark?: number;
 	nextWindow: number;
-	/** Set when the agent yields with `done`. */
+	/**
+	 * A person is attached to this session, rather than a task handed to it once.
+	 *
+	 * Not a preference: it changes how often the conversation window changes, from
+	 * twice in a whole run to twice every few steps, and that decides where the
+	 * window should be painted. See `volatile` in `apps/index.ts`.
+	 */
+	interactive?: boolean;
+	/** Set when the agent stops without more to do. */
 	finished: boolean;
 }
 

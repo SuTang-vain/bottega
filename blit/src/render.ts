@@ -207,13 +207,25 @@ export function paintOrder(ws: Workspace, windows: WindowState[], order: Order):
 	// it moved, and by then it has already displaced everything behind it. This
 	// is the console docked at the bottom of an IDE: not a judgement about how
 	// noisy it has been lately, a decision about where noise belongs.
-	const rank = (win: WindowState): number => (getApp(win.app).defaults.volatile ? 1 : 0);
+	const rank = (win: WindowState): number => (paintsLast(ws, win) ? 1 : 0);
 	return [...windows].sort(
 		(a, b) =>
 			rank(a) - rank(b) ||
 			a.changedAt - b.changedAt ||
 			(position.get(a.id) ?? 0) - (position.get(b.id) ?? 0),
 	);
+}
+
+/**
+ * Whether this window belongs at the end, behind everything that holds still.
+ *
+ * The flag is the app's, except where it cannot be: the conversation's change
+ * rate is a fact about how the session is being run — handed one task, or talked
+ * to — and the session is the only thing that knows which.
+ */
+export function paintsLast(ws: Workspace, win: WindowState): boolean {
+	const flag = getApp(win.app).defaults.volatile;
+	return flag === "interactive" ? ws.data.interactive === true : flag === true;
 }
 
 /** The complete prompt body: everything the model sees this turn. */

@@ -203,7 +203,7 @@ agent never opens a window on purpose and never names an app.
 | `editor` | one window per file read or changed, showing the file as it is now |
 | `terminal` | one window per command: the line, its exit code, its output |
 | `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
-| `chat` | the conversation with the user; `chat_send` speaks and ends the turn; locked |
+| `chat` | the conversation with the user; `chat_send` speaks and ends the turn; locked, painted last when a person is attached |
 | `notes` | what it has learned, in its own words; locked, painted last |
 | `tasks` | its plan, each task with an `acceptance` for how it is known done; locked, painted last |
 | `journal` | every action taken, one elided line each, searchable; locked, painted last |
@@ -282,15 +282,30 @@ real runs under each candidate and reports the prefix each would have kept.
 | ...and the terminal | 22.5% |
 | no flag: each window ranked by its own measured change rate | 50.1% |
 
-Two things fall out of that table. **The last place is not free real estate** — a
-window at the end is re-written whenever anything ahead of it changes, so it only
-belongs there if it was going to be re-written anyway; the terminal is 55% of a
-typical screen and written once per command, and putting it last costs 26 points.
-And the conversation is not memory in this sense: it changes twice a turn across
-ten or more steps, so recency predicts it well and it earns its place in the
-prefix. Measuring per-window change rates and sorting by *that* — no flag at all
-— lands in between, because re-ranking a window breaks the prefix exactly as
-changing it does.
+**The last place is not free real estate.** A window at the end is re-written
+whenever anything ahead of it changes, so it belongs there only if it was going
+to be re-written anyway — the terminal is 55% of a typical screen and written
+once per command, and putting it last costs 26 points. Measuring per-window
+change rates and sorting by *that* — no flag at all — lands in between, because
+re-ranking a window breaks the prefix exactly as changing it does.
+
+The conversation is the interesting one, and the first version of that table got
+it wrong: those runs are benchmark runs, where a task is handed over once and
+nobody speaks again, so the chat window is nearly static *by construction*. Put
+the person's half back — the same recorded screens, with a message injected
+every K steps — and the answer inverts:
+
+| a person speaks | leaving chat in the order | painting chat last |
+| --- | --- | --- |
+| never (a benchmark run) | **54.9%** | 47.4% |
+| every 8 steps | **47.8%** | 46.9% |
+| every 4 steps | 42.9% | **46.3%** |
+| every 2 steps | 34.9% | **44.5%** |
+
+The crossover is around one message every six steps, and a real conversation is
+well inside that. So `volatile` on the chat is not a flag but a fact about the
+session — `"interactive"`, set when a front end attaches a person to it — and
+both answers are right for the session they describe.
 
 This only pays if the cache breakpoints follow: reuse is worth nothing unless a
 `cache_control` mark sits at the boundary between the part that held still and

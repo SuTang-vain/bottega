@@ -118,15 +118,18 @@ export const chat: AppDef = {
 	// conversation cannot be lost, and it still drifts forward through the paint
 	// order when nobody has spoken for a while, which is where it belongs.
 	//
-	// Not `volatile`, though its neighbours in the agent's memory are. It changes
-	// twice per turn — the person speaks, the agent answers — across ten or more
-	// steps, so recency predicts it well and it earns its place in the prefix.
-	// Painting it last measured 8 points of reuse *worse* over 1,134 turns.
+	// Volatile only when somebody is actually talking to it, which is the one
+	// window where that distinction exists. In a benchmark run the conversation is
+	// one message and then silence, so recency predicts it perfectly and painting
+	// it last costs 8 points of reuse; in a real session it changes at both ends of
+	// every turn, and leaving it in the paint order costs 12. Neither number is
+	// wrong — they are different sessions, and this says so rather than averaging
+	// them into one flag that is mildly wrong twice.
 	//
 	// Capped, because it is the other window that grows without the agent choosing
 	// to: measured over 400 exchanges it reached 8,030 tokens and was still
 	// climbing. `chat_find` reaches what has scrolled off, as `journal_find` does.
-	defaults: { budget: 350, anchor: "bottom", locked: true, maxContent: 12_000 },
+	defaults: { budget: 350, anchor: "bottom", locked: true, volatile: "interactive", maxContent: 12_000 },
 	tools: TOOLS,
 
 	open(arg, win) {

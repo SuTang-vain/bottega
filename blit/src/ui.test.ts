@@ -905,7 +905,7 @@ describe("window controls", () => {
 		assert.ok(terminal > editor, "a window that grows every command must not displace the ones that do not");
 	});
 
-	test("the agent's memory paints last, and the conversation does not", async () => {
+	test("the agent's memory paints last, and the conversation depends on who is there", async () => {
 		const { ws, ctx } = await fixture();
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
@@ -916,18 +916,24 @@ describe("window controls", () => {
 		ws.data.step = 5;
 		await act(ws, ctx, "read", { path: "data.py" });
 
-		const screen = renderWorkspace(ws);
-		const at = (id: string) => screen.indexOf(`─── ${id} `);
-		const editor = at(editorFor(ws));
+		const at = (screen: string, id: string) => screen.indexOf(`─── ${id} `);
+		const batch = renderWorkspace(ws);
+		const editor = at(batch, editorFor(ws));
 		// The three memory windows change when the agent decides to, which recency
 		// cannot predict — so they are painted last, where a change costs only
 		// themselves. Measured: +5 points of prefix reuse over 1,134 turns.
-		assert.ok(at(windowFor(ws, "notes")) > editor, "notes must paint behind the work");
-		assert.ok(at(windowFor(ws, "tasks")) > editor, "the plan must paint behind the work");
-		assert.ok(at(windowFor(ws, "journal")) > editor, "the journal must paint behind the work");
-		// The conversation is not one of them: it changes twice a turn over ten or
-		// more steps, so it earns its place in the prefix like any other window.
-		assert.ok(at(windowFor(ws, "chat")) < editor, "a conversation nobody has added to must drift forward");
+		assert.ok(at(batch, windowFor(ws, "notes")) > editor, "notes must paint behind the work");
+		assert.ok(at(batch, windowFor(ws, "tasks")) > editor, "the plan must paint behind the work");
+		assert.ok(at(batch, windowFor(ws, "journal")) > editor, "the journal must paint behind the work");
+		// Handed one task and left alone, the conversation is the stillest window
+		// on the screen and belongs in the prefix.
+		assert.ok(at(batch, windowFor(ws, "chat")) < editor, "a conversation nobody is adding to must drift forward");
+
+		// With somebody actually talking to it, the same window changes at both ends
+		// of every turn and belongs at the back with the rest of the memory.
+		ws.data.interactive = true;
+		const live = renderWorkspace(ws);
+		assert.ok(at(live, windowFor(ws, "chat")) > at(live, editorFor(ws)), "a live conversation must paint last");
 	});
 
 	test("closing the chat is refused, because the conversation lives in it", async () => {

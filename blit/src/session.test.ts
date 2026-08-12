@@ -103,6 +103,18 @@ describe("session", () => {
 		assert.equal(view.busyStates.at(-1), null);
 	});
 
+	test("a session with a person in it says so, because it changes the screen", async () => {
+		const { ws, view } = await fixture();
+		assert.notEqual(ws.data.interactive, true, "a fresh workspace is not interactive");
+		const session = new Session(ws, view, { maxSteps: 1 });
+		assert.equal(session.ws.data.interactive, true);
+		// It has to survive the save, or `blit render` on this session would show a
+		// screen the agent never saw.
+		session.leave();
+		await session.run();
+		assert.equal(Workspace.open(ws.name, ws.data.config.workdir).data.interactive, true);
+	});
+
 	test("every slash command works, and an unknown one says what does", async () => {
 		const { ws, view } = await fixture();
 		const session = new Session(ws, view, { maxSteps: 1 });

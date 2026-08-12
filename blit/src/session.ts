@@ -138,7 +138,25 @@ export class Session {
 		this.ws = ws;
 		this.view = view;
 		this.options = options;
-		this.chat = Session.chatWindow(ws);
+		this.chat = Session.attach(ws);
+	}
+
+	/**
+	 * Take a workspace over, and record that somebody is talking to it.
+	 *
+	 * The flag is written into the workspace rather than held here because it
+	 * changes the *screen*: a session with a person in it is one where the
+	 * conversation changes at both ends of every turn, and a window like that is
+	 * painted last. `blit render` on the saved session then shows what the agent
+	 * actually saw, instead of what a batch run would have.
+	 */
+	private static attach(ws: Workspace): WindowState {
+		ws.data.interactive = true;
+		// Saved now rather than at the first message: a session somebody opened and
+		// then closed without typing is still a session with a person in it, and
+		// `blit render` on it should show the screen that person would have seen.
+		ws.save();
+		return Session.chatWindow(ws);
 	}
 
 	private static chatWindow(ws: Workspace): WindowState {
@@ -198,7 +216,7 @@ export class Session {
 	async startFresh(): Promise<void> {
 		const fresh = await newSession(this.ws);
 		this.ws = fresh;
-		this.chat = Session.chatWindow(fresh);
+		this.chat = Session.attach(fresh);
 		this.lastTurn = "";
 		this.shownEntries = 0;
 		this.view.reset?.(fresh);
