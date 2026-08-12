@@ -41,18 +41,13 @@ import {
 	type EditorTheme,
 	type SelectListTheme,
 } from "@earendil-works/pi-tui";
-import { conversation, userSays } from "./apps/chat.ts";
-import { activity } from "./apps/journal.ts";
-import { newSession } from "./actions.ts";
-import { step } from "./loop.ts";
+import { conversation } from "./apps/chat.ts";
+import type { Turn } from "./apps/chat.ts";
+import { BOLD, CYAN, COMMANDS, DIM, journalText, REPLAYED, Session, type Doc, type Entry, type Presenter } from "./session.ts";
 import { renderWorkspace } from "./render.ts";
-import { Workspace, type WindowState } from "./workspace.ts";
+import type { Workspace } from "./workspace.ts";
 
 const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
-const DIM = ansi("2");
-const BOLD = ansi("1");
-const CYAN = ansi("36");
-const YELLOW = ansi("33");
 
 const THEME = {
 	heading: ansi("1"),
@@ -83,21 +78,6 @@ const EDITOR_THEME: EditorTheme = { borderColor: DIM, selectList: SELECT_THEME }
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
-/**
- * The front end's own verbs, offered as you type `/`.
- *
- * These never reach the agent — they are the person's controls over what they
- * are looking at, which is why they are listed here and not among the tools.
- */
-const COMMANDS = [
-	{ name: "screen", description: "the exact context the agent sees this turn" },
-	{ name: "journal", description: "everything it has done, in full" },
-	{ name: "new", description: "start a fresh session here (this one stays in `blit list`)" },
-	{ name: "delete", description: "delete this session and leave" },
-	{ name: "help", description: "keys and commands" },
-	{ name: "exit", description: "leave (the workspace is kept)" },
-];
-
 // The library's registry is an interface so that a downstream package can add
 // its own bindings to it by declaration merging. pi does exactly this; so does
 // this, with the same three names, so a `matches` call type-checks against them.
@@ -126,20 +106,11 @@ const KEYBINDINGS = {
 };
 
 /** The keys worth listing in `/help`, which the completion list cannot offer. */
-const KEYS = [
+const KEYS: [string, string][] = [
 	["esc", "cancel or abort"],
 	["ctrl-c", "clear the editor, or exit when it is empty"],
 	["ctrl-d", "exit when the editor is empty"],
 ];
-
-/**
- * How much of a resumed conversation to put back on the screen.
- *
- * Enough to remember where you were, not the whole session — a hundred replayed
- * messages is a wall to scroll past before you can type, and the part worth
- * seeing is always the end.
- */
-const REPLAYED = 8;
 
 /** Terminals use these to mark where one prompt's output begins and ends. */
 const ZONE_START = "\x1b]133;A\x07";
@@ -328,88 +299,6 @@ function footerLine(ws: Workspace): string {
 }
 
 /**
- * One tool call's arguments, for a person rather than for a parser.
- *
- * The stored form is the JSON that was sent, and half its width is punctuation:
- * `{"window":"w5","to":"74"}` says `w5` and `74`. Keys that the tool's own name
- * already implies are dropped — `sh` takes a command, `read` takes a path — and
- * the rest keep theirs, because `to=74` means nothing without the `to`.
- */
-function callArgs(raw: string): string {
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(raw || "{}");
-	} catch {
-		return raw;
-	}
-	if (!parsed || typeof parsed !== "object") return raw;
-	return Object.entries(parsed as Record<string, unknown>)
-		.map(([key, value]) => {
-			const text = typeof value === "string" ? value : JSON.stringify(value);
-			const short = text.length > 72 ? `${text.slice(0, 72)}…` : text;
-			return OBVIOUS.has(key) ? short : `${key}=${short}`;
-		})
-		.join("  ")
-		.replace(/\n/g, " ⏎ ");
-}
-
-/** Argument names a tool's own name already tells you. */
-const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
-
-/**
- * The agent's screen, with its structure picked out and nothing else changed.
- *
- * Drawing the windows as actual boxes was tried and put back: the question this
- * view answers is "what is it looking at", and the moment a frame is added the
- * answer is "something close to that". Colour is the most that can be done
- * without making it a different screen — title bars are where one window ends
- * and the next begins, and in one flat grey they are the hardest thing to find.
- */
-function screenText(screen: string): string {
-	return screen
-		.split("\n")
-		.map((line) => {
-			if (line.startsWith("─── screen ·")) return DIM(line);
-			if (line.startsWith("─── ")) return BOLD(CYAN(line));
-			if (line.startsWith("WORKSPACE ·")) return DIM(line);
-			if (line.startsWith("⋮ ") || line.startsWith("(windows above")) return DIM(line);
-			if (line.startsWith("!") || line.startsWith("[error]")) return YELLOW(line);
-			return line;
-		})
-		.join("\n");
-}
-
-/**
- * The activity log, grouped by step.
- *
- * The grouping is the point. Everything in one step was issued at once and could
- * not inform anything else in it — that is the rule the agent is told and the
- * one a person is trying to check when they open this — and a flat list of calls
- * hides exactly that, since `s29.1` and `s29.2` differ by one character.
- */
-function journalText(entries: { id: string; step: number; tool: string; args: string; note: string }[]): string {
-	if (!entries.length) return "(nothing done yet)";
-	const out: string[] = [];
-	let step = -1;
-	for (const entry of entries) {
-		if (entry.step !== step) {
-			step = entry.step;
-			out.push(`${out.length ? "\n" : ""}${DIM(`── step ${step} ${"─".repeat(48)}`)}`);
-		}
-		// `think` carries its whole content in the note and nothing in its
-		// arguments, so printing the two on separate lines left the tool sitting
-		// alone above a blank. Anything with no arguments takes its first line of
-		// note up beside its name.
-		const shown = callArgs(entry.args);
-		const note = entry.note.split("\n");
-		const head = shown || (note.shift() ?? "");
-		out.push(`  ${CYAN(entry.tool.padEnd(13))} ${head}`);
-		for (const line of note) out.push(DIM(`  ${" ".repeat(13)} ${line}`));
-	}
-	return out.join("\n");
-}
-
-/**
  * Show something long on its own screen, and give the screen back on escape.
  *
  * The transcript is a conversation and should stay one. A four-hundred-line
@@ -475,14 +364,8 @@ async function pager(tui: TuiMainScreen, title: string, body: string): Promise<v
 	tui.requestRender(true);
 }
 
-export async function runTui(session: Workspace, options: TuiOptions): Promise<void> {
-	let ws = session;
-	const findChat = (w: Workspace): WindowState => {
-		const win = w.windows.find((window) => window.app === "chat");
-		if (!win) throw new Error("this workspace has no chat window — create it with `chat` in --apps");
-		return win;
-	};
-	let chatWindow = findChat(ws);
+export async function runTui(workspace: Workspace, options: TuiOptions): Promise<void> {
+	let ws = workspace;
 
 	const keys = new KeybindingsManager(KEYBINDINGS);
 	setKeybindings(keys);
@@ -527,68 +410,58 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 	const emit = (lines: string): void => {
 		transcript.addChild(new Text(lines, 0, 0));
 	};
-	const width = () => Math.min(88, Math.max(40, (process.stdout.columns ?? 80) - 4));
 
-	// What the person has already been shown, so `drain` can tell what is new.
-	// The transcript is *derived* from the two windows rather than accumulated
-	// beside them: a second copy of a conversation is a copy that can disagree
-	// with it, and this one cannot, because there is nothing to disagree with.
-	// What the person has been shown, by the id of the last of it. Counting would
-	// do until the day something is removed or amended, and then it would quietly
-	// show the wrong messages; an id says exactly where the person got to.
-	let lastTurn = "";
-	let shownEntries = 0;
-	const journalWindow = (): WindowState | undefined => ws.windows.find((win) => win.app === "journal");
+	/** Open something on the alternate screen, once at a time. */
+	let paging = false;
+	const show = async (doc: Doc): Promise<void> => {
+		if (paging) return;
+		paging = true;
+		try {
+			await pager(tui, doc.title, doc.body);
+		} finally {
+			paging = false;
+		}
+	};
 
-	/**
-	 * Show what the conversation has gained, and put the rest on the status line.
-	 *
-	 * The transcript is the conversation and nothing else. Activity is not history
-	 * — it is what is happening *now* — and letting it settle into the transcript
-	 * both buries the messages and, when a reply arrives mid-step, cuts a
-	 * multi-line answer in half. So it lives on one line above the editor, rewritten
-	 * as it goes and gone when the agent speaks. `/journal` has all of it, in full,
-	 * for when the question is what it did rather than what it is doing.
-	 */
-	const drain = (): void => {
-		const turns = conversation(chatWindow);
-		const from = lastTurn ? turns.findIndex((turn) => turn.id === lastTurn) + 1 : 0;
-		for (const turn of turns.slice(from)) {
+	// What the person is shown, and nothing about when. The session decides what
+	// happened; this decides what it looks like.
+	const view: Presenter = {
+		turn(turn: Turn) {
 			transcript.addChild(new Spacer(1));
 			if (turn.who === "user") transcript.addChild(new UserMessage(turn.text));
 			else transcript.addChild(new Markdown(turn.text, 1, 0, THEME));
-		}
-		lastTurn = turns[turns.length - 1]?.id ?? lastTurn;
-		const done = activity(journalWindow() ?? chatWindow);
-		if (options.verbose) {
-			for (const entry of done.slice(shownEntries)) {
-				if (entry.tool === "chat_send") continue; // already in the conversation
-				emit(DIM(`  ${CYAN("·")} ${entry.tool.padEnd(11)} ${entry.note.split("\n")[0]}`));
-			}
-		}
-		shownEntries = done.length;
-		tui.requestRender();
+			refreshFooter();
+			tui.requestRender();
+		},
+		action(entry: Entry) {
+			emit(DIM(`  ${CYAN("·")} ${entry.tool.padEnd(11)} ${entry.note.split("\n")[0]}`));
+			tui.requestRender();
+		},
+		note(text: string) {
+			emit(DIM(`  ${text}`));
+			tui.requestRender();
+		},
+		show,
+		busy(what: string | null) {
+			if (what === null) {
+				status.idle();
+				refreshFooter();
+			} else status.working(what);
+			tui.requestRender();
+		},
+		reset(fresh: Workspace) {
+			ws = fresh;
+			transcript.clear();
+			refreshFooter();
+			tui.requestRender(true);
+		},
+		keys: KEYS,
 	};
 
-	/** The one live line: what it is doing right now, in its own words. */
-	const doing = (): string => {
-		const done = activity(journalWindow() ?? chatWindow);
-		const last = done[done.length - 1];
-		if (!last) return `working · step ${ws.data.step + 1}`;
-		const detail = last.args.length > 48 ? `${last.args.slice(0, 48)}…` : last.args;
-		return `${last.tool}${detail ? ` ${detail}` : ""}`;
-	};
+	const session = new Session(ws, view, options);
 
 	tui.setFocus(editor);
 	tui.start();
-
-	// Typed lines are queued rather than handled inline: one may arrive while the
-	// agent is mid-step, and it belongs in the chat window at the next step
-	// boundary rather than in the middle of applying an action.
-	const queue: string[] = [];
-	let wake: (() => void) | undefined;
-	let running = false;
-	let quit = false;
 
 	editor.onSubmit = (text: string) => {
 		const line = text.trim();
@@ -598,9 +471,6 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 		// told about — it cannot see a submission it did not handle itself.
 		editor.addToHistory(line);
 		ws.rememberInput(line);
-		// The editor keeps a history for the arrow keys, but only of what it is
-		// told about — it cannot see a submission it did not handle itself.
-		editor.addToHistory(line);
 		// Not echoed here: it is echoed when it reaches the chat window, which is
 		// the only place a message exists. A slash command never gets there, so it
 		// is echoed on the spot.
@@ -608,8 +478,7 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 			transcript.addChild(new Spacer(1));
 			transcript.addChild(new UserMessage(line, true));
 		}
-		queue.push(line);
-		wake?.();
+		session.submit(line);
 		tui.requestRender();
 	};
 
@@ -618,10 +487,6 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 	// thing a person will have used most recently. Esc interrupts the work rather
 	// than the process: an agent halfway through a wrong idea should be stoppable
 	// without losing the session it is stopped in.
-	// Cancels the model call that is in flight. An interrupt that waits for the
-	// current turn to finish is not an interrupt — the whole reason to press esc
-	// is that the thing you want stopped is happening now.
-	let stopping: AbortController | undefined;
 	tui.addInputListener((data: string) => {
 		// A key press and its release are two events under the Kitty protocol, and
 		// the TUI only filters releases for the focused component — a listener sees
@@ -632,8 +497,7 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 		// sequence rather than as \x03 — so a comparison against the raw byte works
 		// in Terminal.app and silently does nothing in every terminal worth using.
 		if (keys.matches(data, "app.interrupt")) {
-			if (running) {
-				stopping?.abort();
+			if (session.interrupt()) {
 				emit(DIM("  (stopped)"));
 				tui.requestRender();
 				return { consume: true };
@@ -650,16 +514,13 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 				tui.requestRender();
 				return { consume: true };
 			}
-			quit = true;
-			wake?.();
+			session.leave();
 			return { consume: true };
 		}
-
 		if (keys.matches(data, "app.exit")) {
 			// Ctrl-D on an empty line is end of input, which here means goodbye.
 			if (!editor.getText().length) {
-				quit = true;
-				wake?.();
+				session.leave();
 				return { consume: true };
 			}
 			return undefined;
@@ -668,171 +529,10 @@ export async function runTui(session: Workspace, options: TuiOptions): Promise<v
 		return undefined;
 	});
 
-	/** Open something on the alternate screen, once at a time. */
-	let paging = false;
-	const show = async (title: string, body: string): Promise<void> => {
-		if (paging) return;
-		paging = true;
-		try {
-			await pager(tui, title, body);
-		} finally {
-			paging = false;
-		}
-	};
-
-	const say = (text: string): void => {
-		// Through the app, not around it. The person's half of the conversation
-		// belongs in the same buffer the agent's half does.
-		userSays(chatWindow, text, ws.data.step);
-		ws.data.finished = false;
-		ws.save();
-		drain();
-	};
-
-	/**
-	 * Slash commands are the front end's, and never reach the agent.
-	 *
-	 * A leading `//` is not one: it is how you say a line that begins with a
-	 * slash and means it. Completion is why this matters — typing `/` twice makes
-	 * the completer offer *paths*, since a leading slash is an absolute path, and
-	 * accepting one used to leave a line that was neither a command nor anything
-	 * the person had decided to send.
-	 */
-	const command = (line: string): boolean => {
-		if (!line.startsWith("/") || line.startsWith("//")) return false;
-		const [verb] = line.slice(1).split(/\s+/);
-		if (verb === "exit" || verb === "quit") {
-			quit = true;
-			wake?.();
-		} else if (verb === "screen") {
-			void show("the screen the agent sees", screenText(renderWorkspace(ws)));
-		} else if (verb === "delete") {
-			// Deleting the session you are in has to end it too: what is on screen
-			// stops existing, and staying would be talking to a directory that is
-			// gone. Everything else about it is already saved, so nothing is lost
-			// that was not chosen.
-			const id = ws.name;
-			Workspace.remove(id, ws.data.config.workdir);
-			quit = true;
-			wake?.();
-			emit(DIM(`  (deleted ${id})`));
-			tui.requestRender();
-		} else if (verb === "new") {
-			// Emptying the session in place was the old verb, and it destroyed
-			// something to get a blank screen. A session costs a directory, so
-			// starting another one is free and keeps the last one readable.
-			void (async () => {
-				const fresh = await newSession(ws);
-				emit(DIM(`  (new session ${fresh.name} — the last one is in \`blit list\`)`));
-				transcript.clear();
-				lastTurn = "";
-				shownEntries = 0;
-				ws = fresh;
-				chatWindow = findChat(ws);
-				refreshFooter();
-				tui.requestRender(true);
-			})();
-		} else if (verb === "journal") {
-			void show("everything it has done", journalText(activity(journalWindow() ?? chatWindow)));
-		} else if (verb === "help") {
-			const width = Math.max(...COMMANDS.map((c) => c.name.length)) + 1;
-			void show(
-				"commands and keys",
-				[
-					...COMMANDS.map((c) => `/${c.name.padEnd(width)} ${c.description}`),
-					"",
-					...KEYS.map(([key, what]) => `${(key as string).padEnd(width + 1)} ${what}`),
-				].join("\n"),
-			);
-		} else {
-			emit(DIM(`  unknown command '${line}' — ${COMMANDS.map((c) => `/${c.name}`).join(", ")}`));
-			tui.requestRender();
-		}
-		return true;
-	};
-
 	for (const line of ws.inputHistory()) editor.addToHistory(line);
 
-	// Coming back to a session should look like coming back to it. The window the
-	// agent reads still holds the whole conversation, so the person's side can be
-	// rebuilt from the same place — the alternative is a blank screen that claims
-	// to be a continuation, and an agent answering something the person cannot see.
-	const history = options.resumed ? conversation(chatWindow) : [];
-	if (history.length) {
-		const recent = history.slice(-REPLAYED);
-		if (recent.length < history.length) {
-			emit(DIM(`  ⋯ ${history.length - recent.length} earlier message(s)`));
-		}
-		for (const turn of recent) {
-			transcript.addChild(new Spacer(1));
-			if (turn.who === "user") transcript.addChild(new UserMessage(turn.text));
-			else transcript.addChild(new Markdown(turn.text, 1, 0, THEME));
-		}
-		lastTurn = history[history.length - 1]?.id ?? "";
-		shownEntries = activity(journalWindow() ?? chatWindow).length;
-		tui.requestRender();
-	}
-
-	if (options.opening) queue.push(options.opening);
-
 	try {
-		for (;;) {
-			if (!queue.length) {
-				if (quit) break;
-				await new Promise<void>((resolve) => {
-					wake = resolve;
-				});
-				wake = undefined;
-				continue;
-			}
-			const line = queue.shift() as string;
-			if (command(line)) continue;
-			say(line);
-			if (running) continue;
-
-			running = true;
-			// "Did it say anything" is a question about the conversation, so ask the
-			// conversation rather than counting callbacks.
-			const before = conversation(chatWindow).length;
-			let taken = 0;
-			try {
-				for (; taken < options.maxSteps; taken += 1) {
-					// Anything typed while the last step ran goes in before this one, so
-					// a correction lands as early as it possibly can.
-					for (const queued of queue.splice(0)) {
-						if (!command(queued)) say(queued);
-					}
-					if (quit) break;
-					status.working(doing());
-					tui.requestRender();
-					stopping = new AbortController();
-					const report = await step(ws, stopping.signal);
-					refreshFooter();
-					drain();
-					status.working(doing());
-					if (report.finished || report.idle) break;
-					if (stopping.signal.aborted) break;
-				}
-			} catch (error) {
-				// A stop the person asked for is not an error to report back to them.
-				if (!stopping?.signal.aborted) {
-					emit(DIM(`  (the agent hit an error: ${error instanceof Error ? error.message : String(error)})`));
-				}
-			}
-			status.idle();
-			refreshFooter();
-			running = false;
-			// Both of these are the agent's doing, not the person's, so say them
-			// rather than letting the prompt come back in silence.
-			const spoke = conversation(chatWindow).length > before;
-			if (quit) continue;
-			if (!spoke && taken >= options.maxSteps) {
-				emit(DIM(`  (still working after ${options.maxSteps} steps and hasn't said anything — ask it to continue)`));
-			} else if (!spoke) {
-				emit(DIM("  (the agent stopped without saying anything)"));
-			}
-			tui.requestRender();
-		}
+		await session.run();
 	} finally {
 		status.idle();
 		tui.stop();

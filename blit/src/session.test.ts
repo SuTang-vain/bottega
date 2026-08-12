@@ -1,0 +1,166 @@
+/** The session loop, with a presenter that only writes things down.
+ *
+ * Both front ends are this loop plus a way of drawing it, so this is where the
+ * behaviour they share is checked: what a typed line does, what the slash
+ * commands do, and what the person is told when the agent says nothing. It
+ * needs no terminal, which is the point — the version of these tests that
+ * existed before drove `readline` and could only ever cover one of the two.
+ */
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { bootstrapWorkspace } from "./actions.ts";
+import { conversation } from "./apps/chat.ts";
+import { COMMANDS, Session, type Doc, type Entry, type Presenter } from "./session.ts";
+import { Workspace, type WorkspaceConfig } from "./workspace.ts";
+import type { Turn } from "./apps/chat.ts";
+
+const roots: string[] = [];
+process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
+roots.push(process.env.BLIT_HOME);
+
+after(() => {
+	for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+/** A presenter that keeps what it was told, so a test can read it back. */
+class Recorder implements Presenter {
+	turns: Turn[] = [];
+	actions: Entry[] = [];
+	notes: string[] = [];
+	docs: Doc[] = [];
+	busyStates: (string | null)[] = [];
+	keys: [string, string][] = [["esc", "cancel or abort"]];
+	/** Called when a turn ends — where a real front end goes back to waiting. */
+	onIdle: (() => void) | undefined;
+
+	turn(turn: Turn): void {
+		this.turns.push(turn);
+	}
+	action(entry: Entry): void {
+		this.actions.push(entry);
+	}
+	note(text: string): void {
+		this.notes.push(text);
+	}
+	show(doc: Doc): void {
+		this.docs.push(doc);
+	}
+	busy(what: string | null): void {
+		this.busyStates.push(what);
+		if (what === null) this.onIdle?.();
+	}
+}
+
+async function fixture(turns: string[] = []): Promise<{ ws: Workspace; view: Recorder }> {
+	const root = mkdtempSync(join(tmpdir(), "blit-session-"));
+	roots.push(root);
+	const workdir = join(root, "project");
+	mkdirSync(workdir, { recursive: true });
+	writeFileSync(join(workdir, "data.py"), "def line_total(q, p):\n    return q + p\n");
+	const config: WorkspaceConfig = {
+		provider: "faux",
+		model: "faux",
+		workdir,
+		apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
+		order: "stable",
+		retries: 0,
+	};
+	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, { budget: 8000, cwd: workdir });
+	for (const turn of turns) ws.pushScript(turn);
+	return { ws, view: new Recorder() };
+}
+
+describe("session", () => {
+	test("a typed line reaches the agent, and what it says comes back", async () => {
+		const { ws, view } = await fixture([
+			'think: read it first\naction: read {"path": "data.py"}',
+			'action: chat_send {"text": "it adds where it should multiply"}',
+		]);
+		const session = new Session(ws, view, { maxSteps: 4, verbose: true, opening: "what is wrong with data.py?" });
+		// A front end leaves when its input ends; a test leaves when the turn does.
+		view.onIdle = () => session.leave();
+		await session.run();
+
+		// The person's line and the agent's reply, in that order, and nothing else:
+		// thinking and plain text have no window, so from out here they did not
+		// happen.
+		assert.deepEqual(
+			view.turns.map((turn) => `${turn.who}: ${turn.text}`),
+			["user: what is wrong with data.py?", "agent: it adds where it should multiply"],
+		);
+		// The line is in the window the agent reads, not in a copy beside it.
+		const chat = ws.windows.find((win) => win.app === "chat");
+		assert.ok(chat);
+		assert.equal(conversation(chat).length, 2);
+		// Verbose shows what it did, minus the reply, which is already above.
+		assert.ok(view.actions.some((entry) => entry.tool === "read"));
+		assert.ok(!view.actions.some((entry) => entry.tool === "chat_send"));
+		// Busy goes back to idle at the end of the turn, or the status line lies.
+		assert.equal(view.busyStates.at(-1), null);
+	});
+
+	test("every slash command works, and an unknown one says what does", async () => {
+		const { ws, view } = await fixture();
+		const session = new Session(ws, view, { maxSteps: 1 });
+		const running = session.run();
+
+		session.submit("/screen");
+		session.submit("/journal");
+		session.submit("/help");
+		session.submit("/nope");
+		session.submit("/exit");
+		await running;
+
+		assert.deepEqual(view.docs.map((doc) => doc.kind), ["screen", "journal", "help"]);
+		// `/screen` is the actual prompt body, not a description of it.
+		assert.match(view.docs[0]?.body ?? "", /WORKSPACE · workdir/);
+		// `/help` is generated from the same table that dispatches, so a command
+		// cannot exist without being listed.
+		for (const command of COMMANDS) assert.match(view.docs[2]?.body ?? "", new RegExp(`/${command.name}\\b`));
+		assert.match(view.docs[2]?.body ?? "", /esc/, "the front end's keys belong in its help");
+		assert.ok(view.notes.some((note) => note.includes("unknown command '/nope'")));
+	});
+
+	test("a line beginning with // is a message, not a command", async () => {
+		const { ws, view } = await fixture();
+		const session = new Session(ws, view, { maxSteps: 1, opening: "//screen is a filename, not the command" });
+		view.onIdle = () => session.leave();
+		await session.run();
+
+		assert.equal(view.docs.length, 0, "`//` must not run anything");
+		assert.equal(view.turns[0]?.text, "//screen is a filename, not the command");
+	});
+
+	test("/new starts another session and the last one stays on disk", async () => {
+		const { ws, view } = await fixture();
+		const session = new Session(ws, view, { maxSteps: 1, opening: "remember this" });
+		view.onIdle = () => {
+			session.submit("/new");
+			session.submit("/exit");
+		};
+		await session.run();
+
+		assert.notEqual(session.ws.name, ws.name, "the session should have been replaced");
+		assert.equal(conversation(session.ws.windows.find((win) => win.app === "chat")!).length, 0);
+		const here = Workspace.sessions(ws.data.config.workdir).map((found) => found.id);
+		assert.ok(here.includes(ws.name), "the old session must still be listed");
+		assert.ok(here.includes(session.ws.name));
+	});
+
+	test("silence is reported, because a prompt coming back in silence is not an answer", async () => {
+		// One scripted turn that does something and says nothing at all.
+		const { ws, view } = await fixture(['action: read {"path": "data.py"}']);
+		const session = new Session(ws, view, { maxSteps: 1, opening: "look at data.py" });
+		view.onIdle = () => session.leave();
+		await session.run();
+
+		assert.ok(
+			view.notes.some((note) => note.includes("hasn't said anything") || note.includes("without saying anything")),
+			`expected a note about silence, got: ${view.notes.join(" | ")}`,
+		);
+	});
+});

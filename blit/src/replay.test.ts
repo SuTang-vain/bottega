@@ -18,7 +18,8 @@ import { bootstrapWorkspace } from "./actions.ts";
 import { step } from "./loop.ts";
 import { traceMeta, TRACE_META, TRACE_SCRIPT } from "./record.ts";
 import { replayTrace } from "./replay.ts";
-import { push, type WorkspaceConfig } from "./workspace.ts";
+import { type WorkspaceConfig } from "./workspace.ts";
+import { userSays } from "./apps/chat.ts";
 
 const TASK = "fix the line total";
 const APPS = ["chat", "files", "editor", "terminal", "tasks", "journal"];
@@ -73,7 +74,10 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 	const ws = await bootstrapWorkspace("rec", config, { budget: 8000, cwd: root });
 	const chat = ws.windows.find((win) => win.app === "chat");
 	assert.ok(chat, "the workspace has no chat window");
-	push(chat, `user: ${TASK}`);
+	// Through the app: a line pushed into the buffer is wiped the moment the
+	// window renders, because the buffer is a rendering of the conversation and
+	// not the conversation itself.
+	userSays(chat, TASK, 0);
 	chat.scroll = 0;
 	ws.save();
 

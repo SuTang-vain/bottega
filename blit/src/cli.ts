@@ -781,12 +781,39 @@ const GROUPS: [string, string[]][] = [
 	["what a run left behind", ["trace", "watch", "replay"]],
 ];
 
+/**
+ * The flags `blit` itself takes — one table, read by both the parser and `--help`.
+ *
+ * They were two lists, and the second one did not exist: `--context` has been
+ * the most interesting knob in the whole harness since the day it was added and
+ * a person running `blit --help` had no way to learn it was there.
+ */
+const HERE_FLAGS: { name: string; type: "string" | "boolean"; form: string; help: string }[] = [
+	{ name: "new", type: "boolean", form: "--new", help: "start a fresh session instead of carrying on" },
+	{ name: "resume", type: "string", form: "--resume [id]", help: "carry on an older session; bare, it lists them" },
+	{
+		name: "context",
+		type: "string",
+		form: "--context N",
+		help: `how much context to render into — 32k, 256k, 1M (default ${human(DEFAULT_CONTEXT_BUDGET)})`,
+	},
+	{ name: "model", type: "string", form: "--model <id>", help: "the model, as its provider names it" },
+	{ name: "provider", type: "string", form: "--provider <id>", help: "anthropic, openai, openrouter, google, faux" },
+	{ name: "base-url", type: "string", form: "--base-url <url>", help: "point a provider somewhere else" },
+	{ name: "thinking", type: "string", form: "--thinking <level>", help: "off, low, medium, high" },
+	{ name: "steps", type: "string", form: "--steps N", help: "give up after N steps in one turn" },
+	{ name: "verbose", type: "boolean", form: "--verbose", help: "print every action the agent takes" },
+	{ name: "quiet", type: "boolean", form: "--quiet", help: "say nothing but the replies" },
+	{ name: "plain", type: "boolean", form: "--plain", help: "no TUI: a line-based conversation, for pipes and tests" },
+];
+
 function help(): void {
 	console.log("blit — an agent whose context is a screen of windows, not a message list\n");
 	console.log("  blit                       carry on here, or start if there is nothing to carry on");
 	console.log("  blit \"fix the build\"       ...starting with that");
-	console.log("  blit --new                 start a fresh session instead");
-	console.log("  blit --resume [id]         pick an older one to carry on");
+	const flagWidth = Math.max(...HERE_FLAGS.map((flag) => flag.form.length));
+	console.log("\noptions");
+	for (const flag of HERE_FLAGS) console.log(`  ${flag.form.padEnd(flagWidth)}  ${flag.help}`);
 	const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
 	for (const [group, names] of GROUPS) {
 		console.log(`\n${group}`);
@@ -807,21 +834,10 @@ function help(): void {
 async function here(argv: string[]): Promise<void> {
 	const { values, positionals } = parseArgs({
 		args: argv,
-		options: {
-			provider: { type: "string" },
-			model: { type: "string" },
-			"base-url": { type: "string" },
-			thinking: { type: "string" },
-			context: { type: "string" },
-			steps: { type: "string" },
-			quiet: { type: "boolean" },
-			verbose: { type: "boolean" },
-			plain: { type: "boolean" },
-			new: { type: "boolean" },
-			// A string so `--resume <id>` works, but declared to accept nothing so
-			// bare `--resume` lists instead of eating the next word.
-			resume: { type: "string" },
-		},
+		// From the same table `--help` prints, so a flag cannot exist without being
+		// documented. `--resume` is a string so `--resume <id>` works; bare, it
+		// lists, because `strict: false` lets it arrive with no value.
+		options: Object.fromEntries(HERE_FLAGS.map((flag) => [flag.name, { type: flag.type }])) as ParseArgsConfig["options"],
 		allowPositionals: true,
 		strict: false,
 	});

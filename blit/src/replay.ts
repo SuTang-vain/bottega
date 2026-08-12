@@ -49,7 +49,8 @@ import { bootstrapWorkspace } from "./actions.ts";
 import { commonPrefix, step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
 import { TRACE_META, TRACE_SCRIPT, TRACE_STEPS, type RunMeta } from "./record.ts";
-import { push, WorkspaceError, type Order, type WorkspaceConfig } from "./workspace.ts";
+import { WorkspaceError, type Order, type WorkspaceConfig } from "./workspace.ts";
+import { userSays } from "./apps/chat.ts";
 
 /** How one replayed step compared with the one it was replaying. */
 export interface ReplayStep {
@@ -198,11 +199,14 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	};
 	const ws = await bootstrapWorkspace("replay", config, { budget: meta.screenBudget, cwd: home });
 
-	// The task reaches the agent exactly as `solve` posts it, because the first
-	// recorded screen contains that chat window and must match it.
+	// The task reaches the agent exactly as `solve` posts it — through the app,
+	// not into the buffer — because the first recorded screen contains that chat
+	// window and must match it byte for byte. When this said `push` and `solve`
+	// said `userSays`, the two produced the same text right up until the window
+	// re-rendered, and then step 1 diverged.
 	const chat = ws.windows.find((win) => win.app === "chat");
 	if (chat) {
-		push(chat, `user: ${meta.task}`);
+		userSays(chat, meta.task, 0);
 		chat.scroll = 0;
 	}
 	ws.save();

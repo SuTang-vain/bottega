@@ -1,0 +1,3 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit,fix-git,fix-git__AvKxVNA,pass,reward=1.0,,done,11,117470,3072,76650,0.36589375,2947
+blit,regex-log,regex-log__CD7JD3h,pass,reward=1.0,,done,14,158011,6545,108561,0.50578175,3263

@@ -1,42 +1,21 @@
-/** The human side: a plain terminal conversation.
+/** The human side without a terminal: lines in, lines out.
  *
- * Everything this experiment is about — windows, token budgets, paint order,
- * steps — is machinery, and a person testing the agent should not have to see
- * any of it. From out here it is a chat: you type, the agent goes away and does
- * something, and it answers.
+ * `--plain` and every piped test run through here. It is the same session as the
+ * TUI — same loop, same slash commands, both from `session.ts` — drawn with
+ * `console.log` instead of a component tree, because a pipe has no cursor to
+ * pin an editor to and a test should not have to drive one.
  *
- * Underneath, one typed line is a message posted into the agent's `chat` window
- * and then a run of steps until it yields. That is the only coupling: the
- * conversation is the interface, the workspace is the implementation.
+ * What it does not have is a live input while the agent works. That is the whole
+ * reason the TUI exists, and pretending otherwise here would be a worse version
+ * of it rather than a smaller one.
  */
 
 import { Markdown, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import { conversation, userSays } from "./apps/chat.ts";
-import { step } from "./loop.ts";
-import { renderWorkspace } from "./render.ts";
-import { push, type Workspace } from "./workspace.ts";
-
-const DIM = "\x1b[2m";
-const BOLD = "\x1b[1m";
-const RESET = "\x1b[0m";
-const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
-
-/** A spinner that says the agent is working without saying what it is doing. */
-function spinner(): { stop: () => void } {
-	if (!stdout.isTTY) return { stop: () => {} };
-	let i = 0;
-	const timer = setInterval(() => {
-		stdout.write(`\r${DIM}${FRAMES[i++ % FRAMES.length]} working${RESET} `);
-	}, 90);
-	return {
-		stop: () => {
-			clearInterval(timer);
-			stdout.write("\r\x1b[2K");
-		},
-	};
-}
+import type { Turn } from "./apps/chat.ts";
+import { BOLD, CYAN, DIM, Session, type Doc, type Entry, type Presenter, type SessionOptions } from "./session.ts";
+import type { Workspace } from "./workspace.ts";
 
 const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
 
@@ -69,10 +48,6 @@ function columns(): number {
 	return Math.min(88, Math.max(40, (stdout.columns ?? 80) - 2));
 }
 
-function reply(text: string): string {
-	return new Markdown(text, 2, 0, THEME).render(columns()).join("\n");
-}
-
 /** Plain wrapped text, for the harness's own asides. */
 function aside(text: string): string {
 	return wrapTextWithAnsi(text, columns())
@@ -80,37 +55,9 @@ function aside(text: string): string {
 		.join("\n");
 }
 
-export interface ChatOptions {
-	/** Steps the agent may take per message before it has to come back. */
-	maxSteps: number;
-	/** Whether this session was resumed, so its conversation is put back. */
-	resumed?: boolean;
-	/** Print what the agent did, action by action. */
-	verbose: boolean;
-	/** A first message, so `blit "fix the build"` reads the way it looks. */
-	opening?: string;
-}
+export type ChatOptions = SessionOptions;
 
 export async function converse(ws: Workspace, options: ChatOptions): Promise<void> {
-	const chatWindow = ws.windows.find((win) => win.app === "chat");
-	if (!chatWindow) throw new Error("this workspace has no chat window — create it with `chat` in --apps");
-
-	// The conversation lives in the window; this front end shows whatever it has
-	// gained since it last looked, rather than being told through a side channel.
-	let lastTurn = conversation(chatWindow).at(-1)?.id ?? "";
-	const drain = (): boolean => {
-		const turns = conversation(chatWindow);
-		const from = lastTurn ? turns.findIndex((turn) => turn.id === lastTurn) + 1 : 0;
-		let spoke = false;
-		for (const turn of turns.slice(from)) {
-			if (turn.who !== "agent") continue;
-			spoke = true;
-			stdout.write(`\r\x1b[2K\n${reply(turn.text)}\n\n`);
-		}
-		lastTurn = turns.at(-1)?.id ?? lastTurn;
-		return spoke;
-	};
-
 	// `output` is what makes readline echo. Without it the prompt can still be
 	// drawn by hand and everything looks fine — until a person actually types
 	// into a real terminal and sees nothing appear.
@@ -118,130 +65,48 @@ export async function converse(ws: Workspace, options: ChatOptions): Promise<voi
 		input: stdin,
 		output: stdout,
 		terminal: stdout.isTTY,
-		prompt: `${BOLD}› ${RESET}`,
+		prompt: `${BOLD("›")} `,
 	});
-	console.log(`${DIM}${ws.name} · ${ws.data.config.model ?? ws.data.config.provider} · ${ws.data.config.workdir}`);
-	console.log(`type a message, or /exit${RESET}\n`);
+	console.log(DIM(`${ws.name} · ${ws.data.config.model ?? ws.data.config.provider} · ${ws.data.config.workdir}`));
+	console.log(DIM("type a message, or /help"));
 
-	// A resumed session shows what it is a continuation of, after the banner that
-	// says which session it is. Without it the screen is blank and the agent
-	// answers something the person cannot see.
-	if (options.resumed) {
-		for (const turn of conversation(chatWindow).slice(-6)) {
-			if (turn.who === "user") stdout.write(`${BOLD}› ${RESET}${turn.text}\n`);
-			else stdout.write(`\n${reply(turn.text)}\n`);
-		}
-		stdout.write("\n");
-	}
-
-	// Queue lines rather than awaiting `question()`: a piped script delivers every
-	// line at once and then closes, and `question()` throws on the second one.
-	const pending: string[] = [];
-	let waiting: ((line: string | null) => void) | undefined;
-	let closed = false;
-	rl.on("line", (line) => {
-		if (waiting) {
-			const resolve = waiting;
-			waiting = undefined;
-			resolve(line);
-		} else pending.push(line);
-	});
-	rl.on("close", () => {
-		closed = true;
-		waiting?.(null);
-		waiting = undefined;
-	});
-	const nextLine = (): Promise<string | null> => {
-		const queued = pending.shift();
-		if (queued !== undefined) return Promise.resolve(queued);
-		if (closed) return Promise.resolve(null);
-		return new Promise((resolve) => {
-			waiting = resolve;
-		});
+	const view: Presenter = {
+		turn(turn: Turn) {
+			if (turn.who === "user") stdout.write(`${BOLD("›")} ${turn.text}\n`);
+			else stdout.write(`\n${new Markdown(turn.text, 2, 0, THEME).render(columns()).join("\n")}\n`);
+		},
+		action(entry: Entry) {
+			console.log(DIM(`  ${CYAN("·")} ${entry.tool.padEnd(11)} ${entry.note.split("\n")[0]}`));
+		},
+		note(text: string) {
+			console.log(DIM(aside(text)));
+		},
+		// No alternate screen and nothing to restore: a pipe reads what it is given,
+		// in the order it was given it.
+		show(doc: Doc) {
+			console.log(`\n${DIM(`── ${doc.title} ${"─".repeat(Math.max(0, columns() - doc.title.length - 4))}`)}\n${doc.body}\n`);
+		},
 	};
 
-	/** Post a line into the chat window the agent reads. */
-	const say = (text: string): void => {
-		userSays(chatWindow, text, ws.data.step);
-		ws.data.finished = false;
-		ws.save();
-		lastTurn = conversation(chatWindow).at(-1)?.id ?? lastTurn;
+	const session = new Session(ws, view, options);
+	const running = session.run();
+
+	// Lines are handed straight over. A piped script delivers every line at once
+	// and then closes, so they queue in the session rather than being awaited one
+	// at a time — `question()` throws on the second of them.
+	// Only where somebody is watching: a pipe delivers its lines all at once, and
+	// prompting for each of them writes a row of `›` with nothing between them.
+	const prompt = () => {
+		if (stdout.isTTY && !session.busy) rl.prompt();
 	};
+	rl.on("line", (line: string) => {
+		const text = line.trim();
+		if (text) session.submit(text);
+		prompt();
+	});
+	rl.on("close", () => session.leave());
+	prompt();
 
-	/**
-	 * Front-end commands, which never reach the agent.
-	 *
-	 * Checked wherever a line arrives, including lines typed while the agent is
-	 * working — a `/exit` that has to wait for a turn to finish is not an exit,
-	 * and one that gets posted into the chat window is a message the agent has to
-	 * puzzle over.
-	 */
-	let leaving = false;
-	const command = (line: string): boolean => {
-		if (!line.startsWith("/")) return false;
-		if (line === "/exit" || line === "/quit") leaving = true;
-		else if (line === "/screen") console.log(`${DIM}${renderWorkspace(ws)}${RESET}`);
-		else console.log(`${DIM}  unknown command '${line}'${RESET}`);
-		return true;
-	};
-
-	let opening = options.opening;
-	for (;;) {
-		if (leaving) break;
-		if (opening === undefined && !closed) rl.prompt();
-		// A first message given on the command line is typed for the person, and
-		// echoed so the transcript reads the same either way.
-		const raw = opening === undefined ? await nextLine() : (stdout.write(`${BOLD}› ${RESET}${opening}\n`), opening);
-		opening = undefined;
-		if (raw === null) break;
-		const line = raw.trim();
-		if (!line) continue;
-		if (command(line)) continue;
-
-		say(line);
-
-		// The prompt stays live while the agent works. Steering it — "no, not that
-		// file" — is most of what a person does with a coding agent, and it cannot
-		// be done from behind a paused prompt: by the time the turn ends, the thing
-		// worth stopping has happened. Anything typed here lands in the same chat
-		// window the first message did, and the agent reads it on its next step.
-		let replied = false;
-		const spin = spinner();
-		let taken = 0;
-		try {
-			for (; taken < options.maxSteps; taken += 1) {
-				for (const queued of pending.splice(0)) {
-					const text = queued.trim();
-					if (!text) continue;
-					spin.stop();
-					if (command(text)) continue;
-					stdout.write(`${BOLD}› ${RESET}${text}\n${DIM}  (the agent will see this on its next step)${RESET}\n`);
-					say(text);
-				}
-				if (leaving) break;
-				const report = await step(ws);
-				if (options.verbose) {
-					spin.stop();
-					for (const action of report.actions) console.log(`${DIM}  · ${action.name} → ${action.note}${RESET}`);
-				}
-				if (drain()) replied = true;
-				if (report.finished || report.idle) break;
-			}
-		} catch (error) {
-			spin.stop();
-			console.log(`${DIM}${aside(`(the agent hit an error: ${error instanceof Error ? error.message : String(error)})`)}${RESET}\n`);
-			continue;
-		}
-		spin.stop();
-
-		// Both of these are the agent's fault, not the user's, so say so plainly
-		// rather than leaving the prompt to come back in silence.
-		if (leaving) break;
-		if (!replied && taken >= options.maxSteps) {
-			console.log(`${DIM}${aside(`(still working after ${options.maxSteps} steps and hasn't said anything — ask it again to continue)`)}${RESET}\n`);
-		} else if (!replied) {
-			console.log(`${DIM}${aside("(the agent stopped without saying anything)")}${RESET}\n`);
-		}
-	}
+	await running;
 	rl.close();
 }
