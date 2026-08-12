@@ -164,6 +164,23 @@ def trial_state(trial_dir: Path, agent: str = "") -> str:
     return trial.verdict + ("_slow" if trial.timed_out else "")
 
 
+def attempts_of(stamp: str) -> int:
+    """How many attempts per task this run is actually making.
+
+    Read from the run rather than assumed. The dashboard used to draw three
+    columns whatever it was watching, so a one-trial run looked two thirds
+    unfinished forever — a progress bar that cannot reach its end is worse than
+    none, and this one was reporting a suite as incomplete that had finished.
+    """
+    most = 0
+    for job in JOBS.glob(f"{stamp}*"):
+        per: Counter = Counter()
+        for trial_dir in job.glob("*__*"):
+            per[trial_dir.name.split("__")[0]] += 1
+        most = max([most, *per.values()]) if per else most
+    return most or 1
+
+
 def read_run(stamp: str, tasks: list[str], attempts: int) -> dict:
     """Everything the dashboard shows, gathered once."""
     grid: dict[str, dict[str, list[str]]] = {}
@@ -341,7 +358,8 @@ def main() -> None:
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--every", type=float, default=5.0)
     ap.add_argument("--suite", default=str(HERE / "suite-baseline.txt"))
-    ap.add_argument("--trials", type=int, default=3, help="attempts per task")
+    ap.add_argument("--trials", type=int, default=0,
+                    help="attempts per task; inferred from the run when not given")
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--plain", action="store_true", help="skip rich even when it is installed")
     ap.add_argument("--ascii", action="store_true", help="+ and x, for a terminal that draws ✓ wide")
@@ -353,7 +371,8 @@ def main() -> None:
     if not stamp:
         raise SystemExit("no runs in jobs/")
     tasks = suite_tasks(Path(args.suite))
-    gather = lambda: read_run(stamp, tasks, args.trials)
+    attempts = args.trials or attempts_of(stamp)
+    gather = lambda: read_run(stamp, tasks, attempts)
 
     if Console is not None and not (args.plain or args.ascii):
         console = Console(no_color=args.no_color)
