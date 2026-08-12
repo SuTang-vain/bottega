@@ -19,13 +19,22 @@
  */
 
 import {
+	Box,
+	CombinedAutocompleteProvider,
 	Container,
 	Editor,
+	ScrollView,
 	Markdown,
 	ProcessTerminal,
 	Spacer,
+	KeybindingsManager,
+	isKeyRelease,
+	TUI_KEYBINDINGS,
 	Text,
+	TuiAltScreen,
 	TuiMainScreen,
+	matchesKey,
+	setKeybindings,
 	type EditorTheme,
 	type SelectListTheme,
 } from "@earendil-works/pi-tui";
@@ -69,6 +78,62 @@ const EDITOR_THEME: EditorTheme = { borderColor: DIM, selectList: SELECT_THEME }
 
 const FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
+/**
+ * The front end's own verbs, offered as you type `/`.
+ *
+ * These never reach the agent — they are the person's controls over what they
+ * are looking at, which is why they are listed here and not among the tools.
+ */
+const COMMANDS = [
+	{ name: "screen", description: "the exact context the agent sees this turn" },
+	{ name: "journal", description: "everything it has done, in full" },
+	{ name: "help", description: "keys and commands" },
+	{ name: "exit", description: "leave (the workspace is kept)" },
+];
+
+// The library's registry is an interface so that a downstream package can add
+// its own bindings to it by declaration merging. pi does exactly this; so does
+// this, with the same three names, so a `matches` call type-checks against them.
+declare module "@earendil-works/pi-tui" {
+	interface Keybindings {
+		"app.interrupt": true;
+		"app.clear": true;
+		"app.exit": true;
+	}
+}
+
+/**
+ * The application's keys, spelled the way pi spells them.
+ *
+ * Its definitions rather than ones invented here, and its manager rather than a
+ * comparison written by hand: the keys a person expects are the keys of the tool
+ * they used last, and pi is the reference implementation for this library. It is
+ * also what makes them configurable, since the manager is where a user's own
+ * bindings would be read in.
+ */
+const KEYBINDINGS = {
+	...TUI_KEYBINDINGS,
+	"app.interrupt": { defaultKeys: "escape" as const, description: "Cancel or abort" },
+	"app.clear": { defaultKeys: "ctrl+c" as const, description: "Clear editor" },
+	"app.exit": { defaultKeys: "ctrl+d" as const, description: "Exit when editor is empty" },
+};
+
+/** The keys worth listing in `/help`, which the completion list cannot offer. */
+const KEYS = [
+	["esc", "cancel or abort"],
+	["ctrl-c", "clear the editor, or exit when it is empty"],
+	["ctrl-d", "exit when the editor is empty"],
+];
+
+/**
+ * How much of a resumed conversation to put back on the screen.
+ *
+ * Enough to remember where you were, not the whole session — a hundred replayed
+ * messages is a wall to scroll past before you can type, and the part worth
+ * seeing is always the end.
+ */
+const REPLAYED = 8;
+
 /** Terminals use these to mark where one prompt's output begins and ends. */
 const ZONE_START = "\x1b]133;A\x07";
 const ZONE_END = "\x1b]133;B\x07\x1b]133;C\x07";
@@ -86,11 +151,17 @@ const ZONE_END = "\x1b]133;B\x07\x1b]133;C\x07";
  * terminal that understands them can jump between messages.
  */
 class UserMessage extends Text {
-	constructor(text: string) {
+	constructor(text: string, local = false) {
+		// A slash command is you speaking too, so it keeps the bar — but it never
+		// left this side, and colour is how that gets said. Giving it a different
+		// shape would file it with the agent's output; giving it no mark at all
+		// would leave the transcript looking like the agent ignored you.
+		const paint = local ? DIM : (line: string) => BOLD(CYAN(line));
+		const bar = local ? DIM("▌") : CYAN("▌");
 		super(
 			text
 				.split("\n")
-				.map((line) => `${CYAN("▌")} ${BOLD(CYAN(line))}`)
+				.map((line) => `${bar} ${paint(line)}`)
 				.join("\n"),
 			1,
 			0,
@@ -126,22 +197,37 @@ class Status extends Text {
 	private frame = 0;
 	private label = "";
 	private timer: ReturnType<typeof setInterval> | undefined;
+	/** When the person last touched the keyboard. */
+	private typedAt = 0;
 
 	private readonly redraw: () => void;
 
 	constructor(redraw: () => void) {
-		super("", 1, 0);
+		super("", 2, 0);
 		this.redraw = redraw;
+	}
+
+	/**
+	 * Called on every keystroke, so the animation can get out of the way.
+	 *
+	 * A spinner is a redraw on a timer, and a redraw while someone is typing is a
+	 * cursor that jumps: the frame was 90ms, which is fast enough to look like
+	 * flicker on the line you are working in. Nobody is watching an animation
+	 * while they type, so it stands still until they stop.
+	 */
+	typing(): void {
+		this.typedAt = Date.now();
 	}
 
 	working(label: string): void {
 		this.label = label;
 		if (!this.timer) {
 			this.timer = setInterval(() => {
+				if (Date.now() - this.typedAt < 500) return;
 				this.frame += 1;
 				this.paint();
 				this.redraw();
-			}, 90);
+			}, 200);
 			// A spinner should not be a reason for the process to stay alive.
 			this.timer.unref?.();
 		}
@@ -188,13 +274,86 @@ function footerLine(ws: Workspace): string {
 	return DIM(bits.join("  ·  "));
 }
 
+/**
+ * Show something long on its own screen, and give the screen back on escape.
+ *
+ * The transcript is a conversation and should stay one. A four-hundred-line
+ * render of the agent's context dumped into it is not something anybody wants
+ * to scroll past for the rest of the session — it is a thing you *look at*, and
+ * a thing you look at goes somewhere you can leave.
+ *
+ * The terminal's alternate screen is exactly that place: nothing written there
+ * touches the scrollback, so leaving restores what was underneath. The dance is
+ * pi's own: capture the main screen's render state, stop it while preserving
+ * what it drew, hand the terminal to a second TUI, and put it all back after.
+ */
+async function pager(tui: TuiMainScreen, title: string, body: string): Promise<void> {
+	const children = [...tui.children];
+	const focus = tui.getFocusedComponent();
+	const state = tui.captureRenderState();
+	tui.stop({ preserveScreen: true });
+	tui.setFocus(null);
+	tui.clear();
+
+	const alt = new TuiAltScreen(tui.terminal);
+	const view = new ScrollView(new Text(body, 1, 0));
+	const head = new Text(DIM(`${title}  ·  ↑↓ to scroll  ·  esc to close`), 1, 0);
+	alt.addChild(head);
+	alt.addChild(view);
+	alt.setLayoutRoot(view);
+	alt.start();
+	await new Promise<void>((done) => {
+		const stop = alt.addInputListener((data: string) => {
+			if (matchesKey(data, "escape") || matchesKey(data, "q") || matchesKey(data, "ctrl+c")) {
+				stop();
+				done();
+				return { consume: true };
+			}
+			if (matchesKey(data, "up")) view.scrollBy(-1);
+			else if (matchesKey(data, "down")) view.scrollBy(1);
+			else if (matchesKey(data, "pageUp")) view.scrollBy(-20);
+			else if (matchesKey(data, "pageDown")) view.scrollBy(20);
+			else if (matchesKey(data, "home")) view.scrollToStart();
+			else if (matchesKey(data, "end")) view.scrollToEnd();
+			else return undefined;
+			alt.requestRender();
+			return { consume: true };
+		});
+	});
+	alt.stop();
+	alt.setFocus(null);
+	alt.clear();
+
+	tui.restoreRenderState(state);
+	for (const child of children) tui.addChild(child);
+	tui.invalidate();
+	tui.setFocus(focus);
+	tui.start();
+	tui.requestRender(true);
+}
+
 export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> {
 	const chatWindow = ws.windows.find((win) => win.app === "chat");
 	if (!chatWindow) throw new Error("this workspace has no chat window — create it with `chat` in --apps");
 
+	const keys = new KeybindingsManager(KEYBINDINGS);
+	setKeybindings(keys);
 	const tui = new TuiMainScreen(new ProcessTerminal());
 	const status = new Status(() => tui.requestRender());
-	const editor = new Editor(tui, EDITOR_THEME, { paddingX: 1 });
+	// The editor draws its rules with `"─".repeat(width)` — the full width it is
+	// handed, not the width inside its own padding — so padding the text moves the
+	// text and leaves the lines running edge to edge. Handing it a narrower width
+	// moves both, which is what a margin means.
+	// No padding inside: the box around it supplies the margin, and doing it twice
+	// pushes the text a step further in than everything it lines up with.
+	const editor = new Editor(tui, EDITOR_THEME, { paddingX: 0 });
+	const editorBox = new Box(1, 0);
+	editorBox.addChild(editor);
+	// `/` offers the front end's commands and `@` offers paths under the working
+	// directory, both selected with the arrow keys. pi-tui owns the whole
+	// interaction, which is the point of building on the library its own CLI uses:
+	// the list, the filtering, the keys and the redraw are already right.
+	editor.setAutocompleteProvider(new CombinedAutocompleteProvider(COMMANDS, ws.data.config.workdir));
 
 	// Regions in order, and the order is the whole point: what has happened, then
 	// what is happening, then where you type. `addChild` appends, so the
@@ -204,11 +363,15 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 	// The same shape pi's own CLI uses, which is the reference implementation for
 	// this library: document, then status, then editor.
 	const transcript = new Container();
-	const footer = new Text("", 1, 0);
+	const footer = new Text("", 2, 0);
 	const refreshFooter = () => footer.setText(footerLine(ws));
 	tui.addChild(transcript);
+	// A line of air between the last thing said and the box you type in. Without
+	// it the editor's border sits directly under the reply and reads as part of
+	// it, and there is nowhere for the eye to stop.
+	tui.addChild(new Spacer(1));
 	tui.addChild(status);
-	tui.addChild(editor);
+	tui.addChild(editorBox);
 	tui.addChild(footer);
 	refreshFooter();
 
@@ -268,7 +431,6 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 		return `${last.tool}${detail ? ` ${detail}` : ""}`;
 	};
 
-	emit(DIM("esc interrupts · ctrl-c clears, twice exits · ctrl-d exits · /help\n"));
 	tui.setFocus(editor);
 	tui.start();
 
@@ -279,15 +441,25 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 	let wake: (() => void) | undefined;
 	let running = false;
 	let quit = false;
-	let clearArmed = false;
 
 	editor.onSubmit = (text: string) => {
 		const line = text.trim();
 		editor.setText("");
 		if (!line) return;
+		// The editor keeps a history for the arrow keys, but only of what it is
+		// told about — it cannot see a submission it did not handle itself.
+		editor.addToHistory(line);
+		ws.rememberInput(line);
+		// The editor keeps a history for the arrow keys, but only of what it is
+		// told about — it cannot see a submission it did not handle itself.
+		editor.addToHistory(line);
 		// Not echoed here: it is echoed when it reaches the chat window, which is
-		// the only place a message exists.
-		if (line.startsWith("/")) emit(`${BOLD("›")} ${line}`);
+		// the only place a message exists. A slash command never gets there, so it
+		// is echoed on the spot.
+		if (line.startsWith("/") && !line.startsWith("//")) {
+			transcript.addChild(new Spacer(1));
+			transcript.addChild(new UserMessage(line, true));
+		}
 		queue.push(line);
 		wake?.();
 		tui.requestRender();
@@ -298,36 +470,44 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 	// thing a person will have used most recently. Esc interrupts the work rather
 	// than the process: an agent halfway through a wrong idea should be stoppable
 	// without losing the session it is stopped in.
-	let interrupted = false;
+	// Cancels the model call that is in flight. An interrupt that waits for the
+	// current turn to finish is not an interrupt — the whole reason to press esc
+	// is that the thing you want stopped is happening now.
+	let stopping: AbortController | undefined;
 	tui.addInputListener((data: string) => {
-		if (data === "\x1b") {
+		// A key press and its release are two events under the Kitty protocol, and
+		// the TUI only filters releases for the focused component — a listener sees
+		// both. Acting on each meant one physical ctrl-c counted as two.
+		if (isKeyRelease(data)) return undefined;
+		// Through the library's matcher, not by comparing bytes. Ghostty, Kitty and
+		// WezTerm speak the Kitty keyboard protocol, where ctrl-c arrives as a CSI-u
+		// sequence rather than as \x03 — so a comparison against the raw byte works
+		// in Terminal.app and silently does nothing in every terminal worth using.
+		if (keys.matches(data, "app.interrupt")) {
 			if (running) {
-				interrupted = true;
-				emit(DIM("  (interrupted — the agent will stop after this step)"));
+				stopping?.abort();
+				emit(DIM("  (stopped)"));
 				tui.requestRender();
 				return { consume: true };
 			}
 			return undefined;
 		}
-		if (data === "\x03") {
-			// Ctrl-C clears what you were typing; twice in a row means you meant it.
+		if (keys.matches(data, "app.clear")) {
+			// Clears what you were typing, or leaves if there is nothing to clear.
+			// There was a "press again to exit" step here and it was noise: the state
+			// it needed was one more thing to get wrong, and it did — clearing counted
+			// as the first press, so changing your mind twice ended the session.
 			if (editor.getText().trim()) {
 				editor.setText("");
-				clearArmed = true;
 				tui.requestRender();
 				return { consume: true };
 			}
-			if (clearArmed) {
-				quit = true;
-				wake?.();
-				return { consume: true };
-			}
-			clearArmed = true;
-			emit(DIM("  (ctrl-c again to exit)"));
-			tui.requestRender();
+			quit = true;
+			wake?.();
 			return { consume: true };
 		}
-		if (data === "\x04") {
+
+		if (keys.matches(data, "app.exit")) {
 			// Ctrl-D on an empty line is end of input, which here means goodbye.
 			if (!editor.getText().length) {
 				quit = true;
@@ -336,9 +516,21 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 			}
 			return undefined;
 		}
-		clearArmed = false;
+		status.typing();
 		return undefined;
 	});
+
+	/** Open something on the alternate screen, once at a time. */
+	let paging = false;
+	const show = async (title: string, body: string): Promise<void> => {
+		if (paging) return;
+		paging = true;
+		try {
+			await pager(tui, title, body);
+		} finally {
+			paging = false;
+		}
+	};
 
 	const say = (text: string): void => {
 		// Through the app, not around it. The person's half of the conversation
@@ -349,41 +541,71 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 		drain();
 	};
 
-	/** Slash commands are the front end's, and never reach the agent. */
+	/**
+	 * Slash commands are the front end's, and never reach the agent.
+	 *
+	 * A leading `//` is not one: it is how you say a line that begins with a
+	 * slash and means it. Completion is why this matters — typing `/` twice makes
+	 * the completer offer *paths*, since a leading slash is an absolute path, and
+	 * accepting one used to leave a line that was neither a command nor anything
+	 * the person had decided to send.
+	 */
 	const command = (line: string): boolean => {
-		if (!line.startsWith("/")) return false;
+		if (!line.startsWith("/") || line.startsWith("//")) return false;
 		const [verb] = line.slice(1).split(/\s+/);
 		if (verb === "exit" || verb === "quit") {
 			quit = true;
 			wake?.();
 		} else if (verb === "screen") {
-			emit(DIM(renderWorkspace(ws)));
+			void show("the screen the agent sees", renderWorkspace(ws));
 		} else if (verb === "journal") {
 			// The other face of the same window the agent reads — unelided, because
 			// the eliding is there to fit a token budget this side does not have.
 			const done = activity(journalWindow() ?? chatWindow);
-			if (!done.length) emit(DIM("  (nothing done yet)"));
-			for (const entry of done) {
-				emit(DIM(`  ${entry.id.padEnd(7)} ${entry.tool}(${entry.args})`));
-				if (entry.note) emit(DIM(`  ${" ".repeat(7)}   → ${entry.note.split("\n")[0]}`));
-			}
+			const body = done.length
+				? done
+						.map((entry) => `${entry.id.padEnd(7)} ${entry.tool}(${entry.args})\n${" ".repeat(9)}→ ${entry.note}`)
+						.join("\n\n")
+				: "(nothing done yet)";
+			void show("everything it has done", body);
 		} else if (verb === "help") {
-			emit(
-				DIM(
-					"  /screen   the exact context the agent sees this turn\n" +
-						"  /journal  everything it has done, in full\n" +
-						"  /exit    leave (the workspace is kept)\n" +
-						"  esc      stop the agent after its current step\n" +
-						"  ctrl-c   clear the input; again on an empty line to exit\n" +
-						"  ctrl-d   exit",
-				),
+			const width = Math.max(...COMMANDS.map((c) => c.name.length)) + 1;
+			void show(
+				"commands and keys",
+				[
+					...COMMANDS.map((c) => `/${c.name.padEnd(width)} ${c.description}`),
+					"",
+					...KEYS.map(([key, what]) => `${(key as string).padEnd(width + 1)} ${what}`),
+				].join("\n"),
 			);
 		} else {
-			emit(DIM(`  unknown command '${line}' — /screen, /exit`));
+			emit(DIM(`  unknown command '${line}' — /screen, /journal, /help, /exit`));
+			tui.requestRender();
 		}
-		tui.requestRender();
 		return true;
 	};
+
+	for (const line of ws.inputHistory()) editor.addToHistory(line);
+
+	// Coming back to a session should look like coming back to it. The window the
+	// agent reads still holds the whole conversation, so the person's side can be
+	// rebuilt from the same place — the alternative is a blank screen that claims
+	// to be a continuation, and an agent answering something the person cannot see.
+	const history = conversation(chatWindow);
+	if (history.length) {
+		const recent = history.slice(-REPLAYED);
+		if (recent.length < history.length) {
+			emit(DIM(`  ⋯ ${history.length - recent.length} earlier message(s)`));
+		}
+		for (const turn of recent) {
+			transcript.addChild(new Spacer(1));
+			if (turn.who === "user") transcript.addChild(new UserMessage(turn.text));
+			else transcript.addChild(new Markdown(turn.text, 1, 0, THEME));
+		}
+		lastTurn = history[history.length - 1]?.id ?? "";
+		shownEntries = activity(journalWindow() ?? chatWindow).length;
+		tui.requestRender();
+	}
 
 	if (options.opening) queue.push(options.opening);
 
@@ -417,18 +639,19 @@ export async function runTui(ws: Workspace, options: TuiOptions): Promise<void> 
 					if (quit) break;
 					status.working(doing());
 					tui.requestRender();
-					const report = await step(ws);
+					stopping = new AbortController();
+					const report = await step(ws, stopping.signal);
 					refreshFooter();
 					drain();
 					status.working(doing());
 					if (report.finished || report.idle) break;
-					if (interrupted) {
-						interrupted = false;
-						break;
-					}
+					if (stopping.signal.aborted) break;
 				}
 			} catch (error) {
-				emit(DIM(`  (the agent hit an error: ${error instanceof Error ? error.message : String(error)})`));
+				// A stop the person asked for is not an error to report back to them.
+				if (!stopping?.signal.aborted) {
+					emit(DIM(`  (the agent hit an error: ${error instanceof Error ? error.message : String(error)})`));
+				}
 			}
 			status.idle();
 			refreshFooter();

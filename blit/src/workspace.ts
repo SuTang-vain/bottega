@@ -255,6 +255,16 @@ export class Workspace {
 	readonly fauxPath: string;
 	readonly promptPath: string;
 	readonly framesPath: string;
+	/**
+	 * Lines the person has typed here, for the editor's arrow keys.
+	 *
+	 * Beside the workspace, so it is per project: the workspace is derived from
+	 * the working directory, and what you were saying in one repository is not
+	 * what you want back in another. Kept separately from the conversation
+	 * because a slash command never reaches the chat window, and `/screen` is
+	 * exactly the sort of thing worth recalling with one keystroke.
+	 */
+	readonly historyPath: string;
 	data: WorkspaceData;
 
 	private constructor(root: string, data: WorkspaceData) {
@@ -265,6 +275,7 @@ export class Workspace {
 		this.fauxPath = join(root, "faux.jsonl");
 		this.promptPath = join(root, "last-prompt.txt");
 		this.framesPath = join(root, "frames.jsonl");
+		this.historyPath = join(root, "input-history.txt");
 		this.data = data;
 	}
 
@@ -583,6 +594,16 @@ export class Workspace {
 	}
 
 	// -- usage ---------------------------------------------------------------
+
+	/** What was typed here before, oldest first. */
+	inputHistory(): string[] {
+		if (!existsSync(this.historyPath)) return [];
+		return readFileSync(this.historyPath, "utf8").split("\n").filter((line) => line.trim());
+	}
+
+	rememberInput(line: string): void {
+		appendFileSync(this.historyPath, `${line.replace(/\n/g, " ")}\n`);
+	}
 
 	recordUsage(usage: Usage): void {
 		appendFileSync(this.usagePath, `${JSON.stringify({ step: this.data.step, ...usage })}\n`);

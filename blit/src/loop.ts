@@ -215,7 +215,7 @@ export async function runSession(
 	return { steps, outcome };
 }
 
-export async function step(ws: Workspace): Promise<StepReport> {
+export async function step(ws: Workspace, signal?: AbortSignal): Promise<StepReport> {
 	const config = ws.data.config;
 	const ctx: AppCtx = { workdir: config.workdir };
 	const tools = toolsFor(config.apps);
@@ -272,8 +272,12 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	const assistant = await retryAssistantCall(
 		() =>
 			models.completeSimple(model, context, {
-				sessionId: `viewport:${ws.name}`,
+				sessionId: `blit:${ws.name}`,
 				...(config.thinking ? { reasoning: config.thinking } : {}),
+				// So a person can stop a turn that is already in flight. Waiting for
+				// the model to finish before noticing is not an interrupt, it is a
+				// promise to interrupt later.
+				...(signal ? { signal } : {}),
 			}),
 		retry,
 		undefined,
