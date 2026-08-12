@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { cacheMark, commonPrefix } from "./loop.ts";
+import { cacheMark, commonPrefix, splitForCache } from "./loop.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { Workspace, WorkspaceConfig } from "./workspace.ts";
@@ -222,6 +222,33 @@ describe("a window collapses instead of starving", () => {
 		// as starvation hid a file that was rendering perfectly well — the bar is
 		// whichever is smaller, what it wants or what the app calls useful.
 		assert.match(renderWorkspace(ws), /return 1/, "a satisfied window was collapsed");
+	});
+});
+
+describe("cutting the screen into blocks does not change the screen", () => {
+	// The model must see the same characters it would have seen as one block, and
+	// the block framing itself goes into the cache key — so a screen that renders
+	// differently depending on where it was cut is a screen whose prefix moves for
+	// reasons the window manager cannot see. This was verified by hand on the wire
+	// once and never held anywhere; now it is held here.
+	const screen = ["─── w1 chat ───", "hello", "", "─── w2 terminal ───", "$ ls", "a  b  c", ""].join("\n");
+
+	test("whatever the cuts, the blocks concatenate to exactly the input", () => {
+		for (const marks of [[], [1], [screen.length - 1], [10], [10, 25], [25, 10], [10, 10], [0, 10, screen.length]]) {
+			const joined = splitForCache(screen, marks).map((b) => b.text).join("");
+			assert.equal(joined, screen, `cuts at ${marks.join(",")} changed the screen`);
+		}
+	});
+
+	test("every cut point is a breakpoint, and the tail is not", () => {
+		const cut = splitForCache(screen, [10, 25]);
+		assert.deepEqual(cut.map((b) => b.cacheControl ?? false), [true, true, false]);
+	});
+
+	test("a cut outside the text is dropped rather than producing an empty block", () => {
+		assert.equal(splitForCache(screen, [0]).length, 1, "a cut at zero is not a cut");
+		assert.equal(splitForCache(screen, [screen.length]).length, 1, "a cut at the end is not a cut");
+		assert.ok(splitForCache(screen, [10, 10, 10]).every((b) => b.text.length > 0));
 	});
 });
 

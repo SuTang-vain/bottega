@@ -59,7 +59,7 @@ export interface FrameAction {
 export interface Frame {
 	step: number;
 	at: number;
-	viewport: { left: number; budget: number };
+	viewport: { budget: number };
 	windows: FrameWindow[];
 	promptTokens: number;
 	systemTokens: number;

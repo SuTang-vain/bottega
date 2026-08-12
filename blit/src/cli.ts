@@ -667,9 +667,9 @@ const COMMANDS: Record<string, Command> = {
 						`ln ${view.from}-${view.to}/${view.total} [${marks.join(", ")}]`,
 				);
 			});
-			const { left, budget: screen } = ws.data.viewport;
+			const { budget: screen } = ws.data.viewport;
 			console.log(
-				`\nscreen: from #${left + 1}, ${ws.onScreen().length} of ${ws.sequence.length} window(s) fit in ~${screen} tok` +
+				`\nscreen: ${ws.onScreen().length} of ${ws.sequence.length} window(s) in ~${screen} tok` +
 					`${ws.docked.length ? `; docked: ${ws.docked.map((w) => w.id).join(", ")}` : ""}`,
 			);
 		},

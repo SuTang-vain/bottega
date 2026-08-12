@@ -215,9 +215,10 @@ export function renderWorkspace(ws: Workspace): string {
 	const visible = composited(ws);
 	const docked = visible.filter((win) => win.dock);
 	const packed = visible.filter((win) => !win.dock);
-	const onScreen = new Set(ws.onScreen().map((w) => w.id));
-	const offBefore = ws.sequence.filter((win, i) => i < ws.data.viewport.left && !visible.includes(win));
-	const offAfter = ws.sequence.filter((win) => !onScreen.has(win.id) && !visible.includes(win) && !offBefore.includes(win));
+	// Nothing is off screen for reasons of position any more: the sequence is
+	// shown whole, and pressure is answered by shrinking and standing windows
+	// down rather than by hiding them behind a count.
+	const offScreen = ws.sequence.filter((win) => !visible.includes(win));
 
 	// Everything above the windows must be invariant across steps, or the whole
 	// body misses the cache on line one.
@@ -229,11 +230,9 @@ export function renderWorkspace(ws: Workspace): string {
 	const spent = visible.reduce((sum, win) => sum + win.budget, 0);
 	const status = [
 		`─── screen · step ${ws.data.step} · ${ws.windows.length} window(s) · ` +
-			`~${spent}/${ws.data.viewport.budget} tok budgeted · showing #${ws.sequence.length ? ws.data.viewport.left + 1 : 0}` +
-			`${onScreen.size > 1 ? `-#${ws.data.viewport.left + onScreen.size}` : ""} of ${ws.sequence.length} ───`,
+			`~${spent}/${ws.data.viewport.budget} tok budgeted ───`,
 	];
-	if (offBefore.length) status.push(`↑ earlier, off screen: ${offBefore.map(stub).join(", ")}`);
-	if (offAfter.length) status.push(`↓ later, off screen: ${offAfter.map(stub).join(", ")}`);
+	if (offScreen.length) status.push(`off screen: ${offScreen.map(stub).join(", ")}`);
 	if (config.order !== "spatial") {
 		status.push("(windows above are ordered least-recently-changed first, not by when they opened)");
 	}

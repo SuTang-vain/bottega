@@ -470,7 +470,6 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 			case "screen_budget": {
 				const tokens = clamp(numberArg(args, "tokens") ?? ws.data.viewport.budget, 200, 200_000);
 				ws.data.viewport.budget = tokens;
-				ws.clampViewport();
 				return { note: `screen budget is ~${tokens} tokens (${ws.onScreen().length} window(s) fit)` };
 			}
 			case "done": {

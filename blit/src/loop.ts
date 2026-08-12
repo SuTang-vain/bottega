@@ -87,6 +87,33 @@ const CACHE_GROWTH = 1.5;
  * beneath it, and rises only when there is half again as much to be had — one
  * miss, repaid by the turns that follow. Returns 0 for "do not split".
  */
+/**
+ * Cut the screen into text blocks at the given offsets, marking each cut point.
+ *
+ * The invariant is that the blocks concatenate to exactly what was passed in.
+ * Nothing may be inserted between them — not a newline, not a separator — and
+ * nothing may be dropped, because the model must see the same characters it
+ * would have seen as one block, and because the block framing itself goes into
+ * the cache key. A screen that renders differently depending on how it was cut
+ * is a screen whose prefix moves for reasons the window manager cannot see.
+ *
+ * Offsets are sorted, de-duplicated, and any that fall outside the text are
+ * dropped, so a caller may pass candidates without having to reason about which
+ * of them survived.
+ */
+export function splitForCache(prompt: string, marks: number[]): { text: string; cacheControl?: true }[] {
+	const cuts = [...new Set(marks.filter((at) => at > 0 && at < prompt.length))].sort((a, b) => a - b);
+	if (!cuts.length) return [{ text: prompt }];
+	const blocks: { text: string; cacheControl?: true }[] = [];
+	let from = 0;
+	for (const at of cuts) {
+		blocks.push({ text: prompt.slice(from, at), cacheControl: true });
+		from = at;
+	}
+	blocks.push({ text: prompt.slice(from) });
+	return blocks;
+}
+
 export function cacheMark(previous: number, shared: number, promptLength: number): number {
 	let mark = 0;
 	if (previous && previous <= shared) {
@@ -213,12 +240,8 @@ export async function step(ws: Workspace): Promise<StepReport> {
 	// as much to be had — one miss, paid back by the turns that follow.
 	const mark = cacheMark(ws.data.cacheMark ?? 0, shared, prompt.length);
 	ws.data.cacheMark = mark;
-	const content = mark
-		? [
-				{ type: "text" as const, text: prompt.slice(0, mark), cacheControl: true },
-				{ type: "text" as const, text: prompt.slice(mark) },
-			]
-		: prompt;
+	const cut = splitForCache(prompt, [mark]);
+	const content = cut.length > 1 ? cut.map((block) => ({ type: "text" as const, ...block })) : prompt;
 	const context: Context = {
 		systemPrompt: systemPrompt(config.apps, config.instructions ?? undefined),
 		messages: [{ role: "user", content: content as never, timestamp: Date.now() }],

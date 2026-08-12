@@ -61,30 +61,6 @@ export function screenFromContext(contextTokens: number, overheadTokens: number)
 /** Window content a screen shows when nothing has worked out a real budget. */
 export const DEFAULT_SCREEN_BUDGET = 200_000;
 
-/**
- * How many sequence windows are shown at once by default.
- *
- * This cap used to be the only defence against starvation — with one editor
- * window holding every file, five slots was a generous screen. One window per
- * file, command and search changed the unit, and it was raised to sixteen on the
- * theory that what was left for it to do was bound the *floor*: every on-screen
- * window costs a title bar and a collapsed line even when it can afford nothing.
- *
- * Measured over 1084 real screens, that theory was wrong in both directions. Not
- * one window ever collapsed — a screen budget of 219K against a typical demand of
- * 10K means the pressure the ladder exists for never arrives — while 59 screens
- * had between one and eight windows pushed off entirely, holding commands the
- * agent had run and might still need. So the only constraint actually biting was
- * a count, applied while 95% of the budget sat unused, and it was hiding things
- * for no saving at all.
- *
- * The real bounds are the ones that respond to what is on the screen: the budget
- * water-fill sizes what fits, the collapse ladder degrades what does not, and the
- * terminal retires its own fortieth-oldest command. This number is now only a
- * backstop against a pathological run, and never reached in a normal one.
- */
-export const DEFAULT_SLOTS = 64;
-
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;
 
@@ -236,12 +212,12 @@ export interface WorkspaceData {
 	/** The sequence, in order. */
 	windows: WindowState[];
 	/**
-	 * `left` is where the on-screen run of the sequence starts; `budget` is the
-	 * total token budget shared out across everything visible; `slots` caps how
-	 * many sequence windows are shown at once, so no one window is starved when
-	 * many are open.
+	 * The one bound on a screen: the total token budget shared out across
+	 * everything visible. There is no second one. A count of windows used to sit
+	 * beside it and was the only one that ever bit — hiding windows while 95% of
+	 * the budget went unspent — because a count cannot know what a window costs.
 	 */
-	viewport: { left: number; budget: number; slots: number };
+	viewport: { budget: number };
 	focus: string | null;
 	step: number;
 	/**
@@ -303,7 +279,7 @@ export class Workspace {
 		const ws = new Workspace(root, {
 			config,
 			windows: [],
-			viewport: { left: 0, budget: DEFAULT_SCREEN_BUDGET, slots: DEFAULT_SLOTS },
+			viewport: { budget: DEFAULT_SCREEN_BUDGET },
 			focus: null,
 			step: 0,
 			nextWindow: 1,
@@ -326,7 +302,6 @@ export class Workspace {
 		// letting `undefined` leak into geometry or sort keys.
 		data.config.order ??= "stable";
 		data.config.retries ??= 3;
-		data.viewport.slots ??= DEFAULT_SLOTS;
 		for (const win of data.windows) {
 			win.dock ??= false;
 			// weight seeds from whatever fixed budget the window used to carry.
@@ -398,7 +373,6 @@ export class Workspace {
 			const next = this.data.windows[Math.min(index, this.data.windows.length - 1)];
 			this.data.focus = next?.id ?? null;
 		}
-		this.clampViewport();
 	}
 
 	newId(): string {
@@ -418,52 +392,41 @@ export class Workspace {
 	}
 
 	/**
-	 * Windows currently on screen: up to `slots` of the sequence, from `left`,
-	 * plus any pinned window that sits earlier.
+	 * Windows currently on screen: all of them.
 	 *
-	 * By count, not by budget — the budget is shared out across whatever is
-	 * visible (see `allocateBudgets`), so it cannot also decide what is visible
-	 * without chasing its own tail. A tiling WM shows a fixed number of columns
-	 * and lets them share the width; this is that, with tokens for width.
+	 * There is no fourth rung below "one line". A window manager can see how long
+	 * ago something changed, which is enough to decide what to *shrink*; it cannot
+	 * see whether a file still matters, so it must not decide what to drop. The
+	 * agent decides that, with `close`, which is why `close` takes a list and an
+	 * app's name — putting down a phase of work has to be one call, or nobody will
+	 * do it.
+	 *
+	 * The one thing that does need a ceiling is a window that grows without the
+	 * agent choosing to grow it: the journal appends on every step whatever the
+	 * agent does. That is `maxContent`, applied to its demand, and it is the
+	 * opposite end of the same rule as `minContent` rather than a new mechanism.
 	 */
 	onScreen(): WindowState[] {
-		const seq = this.sequence;
-		if (!seq.length) return [];
-		const start = Math.min(Math.max(0, this.data.viewport.left), Math.max(0, seq.length - 1));
-		const run = seq.slice(start, start + Math.max(1, this.data.viewport.slots));
-		// A pinned window earlier in the sequence stays on screen too.
-		const pinnedBefore = seq.slice(0, start).filter((win) => win.pinned);
-		return [...pinnedBefore, ...run];
+		return this.sequence;
 	}
 
-	/** Focus a window, scrolling the sequence until it is on screen. */
+	/**
+	 * Focus a window: the agent's way of saying *this one*.
+	 *
+	 * Nothing has to be scrolled to, because nothing is off screen for reasons of
+	 * position any more. What it does do is bring a window back from standing
+	 * down, and that is the only signal that can: a collapsed window renders one
+	 * line, so its render hash stops changing, and anything keyed on *damage*
+	 * would leave it collapsed forever while its own line promised the way back.
+	 * Every syscall focuses the window its result landed in, so "the agent acted
+	 * on it" is exactly this call.
+	 */
 	focus(id: string): void {
-		const index = this.sequence.findIndex((w) => w.id === id);
 		this.data.focus = id;
-		// Coming back to a window is what brings it back from standing down. Nothing
-		// else does: a collapsed window renders one line, so its render hash stops
-		// changing, and anything keyed on *damage* would leave it collapsed forever —
-		// while its own one line promises the way back. Every syscall focuses the
-		// window it landed in, so "the agent acted on it" is exactly this call.
 		const win = this.data.windows.find((w) => w.id === id);
-		if (win) win.collapsed = false;
-		if (index < 0) return; // docked windows are always visible
-		if (index < this.data.viewport.left) {
-			this.data.viewport.left = index;
-		} else if (!this.onScreen().some((win) => win.id === id)) {
-			this.data.viewport.left = index;
+		if (win) {
+			win.collapsed = false;
 		}
-		this.clampViewport();
-	}
-
-	scrollStrip(by: number): void {
-		this.data.viewport.left += by;
-		this.clampViewport();
-	}
-
-	clampViewport(): void {
-		const max = Math.max(0, this.sequence.length - 1);
-		this.data.viewport.left = Math.min(max, Math.max(0, this.data.viewport.left));
 	}
 
 	/**
