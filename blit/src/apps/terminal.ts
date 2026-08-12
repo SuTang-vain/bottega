@@ -13,6 +13,12 @@
  * block on every step while being 55% of a typical screen, so a single appended
  * command dirtied everything in it: false sharing, in the cache-line sense.
  *
+ * Nothing retires a command window but the agent. An earlier version dropped the
+ * fortieth-oldest, and that was the same overreach as the app folding its own
+ * scrollback: a window manager knows how long ago something changed, which is
+ * enough to decide what to shrink, and nothing at all about whether the agent is
+ * done with it. `close terminal` puts the whole lot down in one call.
+ *
  * Cut into one window per command it costs a title bar each and buys two things
  * the app could not do for itself. Only the new command's window is dirty, so the
  * paint order can sort the rest to the front and keep them byte-identical; and
@@ -42,14 +48,6 @@ const DEFAULT_TIMEOUT = 120;
 
 /** How much of a command fits in a title bar. */
 const TITLE_WIDTH = 60;
-
-/**
- * How many command windows to keep. Older ones are dropped entirely, as the
- * scrollback's oldest commands used to be — and dropped rather than collapsed
- * because a window nobody has looked at in forty commands is not worth even a
- * line, while the journal still records that it ran.
- */
-const KEEP_RUNS = 40;
 
 function tilde(path: string): string {
 	const home = process.env.HOME;
@@ -125,18 +123,6 @@ export function shellCwd(ws: Workspace, fallback: string): string {
 		if (win.app === "terminal") return stateString(win, "cwd", fallback);
 	}
 	return fallback;
-}
-
-/**
- * Drop the oldest command windows once there are more than `KEEP_RUNS`.
- *
- * Only ever the oldest, and only ever from the front: removing a window rewrites
- * the screen from wherever it sat, so removing a cold one at the front costs one
- * step's prefix and removing a warm one in the middle would cost it every time.
- */
-export function retireOldCommands(ws: Workspace): void {
-	const commands = ws.windows.filter((win) => win.app === "terminal" && win.state.command !== undefined);
-	for (const win of commands.slice(0, Math.max(0, commands.length - KEEP_RUNS))) ws.remove(win.id);
 }
 
 /** Run a command in its own window. */

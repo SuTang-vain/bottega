@@ -23,7 +23,7 @@ import { Type, type Tool } from "@earendil-works/pi-ai";
 import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
 import { stateString } from "./apps/index.ts";
-import { retireOldCommands, runCommand, shellCwd } from "./apps/terminal.ts";
+import { runCommand, shellCwd } from "./apps/terminal.ts";
 import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
 
@@ -261,7 +261,6 @@ export async function runSyscall(
 			const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
 			const note = await runCommand(win, String(args.command ?? ""), seconds);
 			ws.focus(win.id);
-			retireOldCommands(ws);
 			return { note, window: win };
 		}
 		default:
