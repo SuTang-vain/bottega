@@ -13,7 +13,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction } from "./actions.ts";
+import { applyAction, openWindow } from "./actions.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 
@@ -53,6 +53,24 @@ after(() => {
 });
 
 describe("sh", () => {
+	test("a directory that goes away does not take the shell with it", async () => {
+		const { ws, ctx } = await fixture();
+		// `cd` somewhere, then delete it — ordinary agent behaviour, and it used to
+		// end the run: the check ran when the window opened, so the very command
+		// that would have escaped the missing directory never got to start. On
+		// configure-git-webserver that cost four steps, and it only recovered
+		// because the agent thought to close the windows holding the stale path.
+		await sh(ws, ctx, "mkdir -p gone && cd gone");
+		await sh(ws, ctx, "cd .. && rm -rf gone");
+		const note = await sh(ws, ctx, "pwd");
+		assert.match(note, /exit 0/, `the shell did not recover: ${note}`);
+	});
+
+	test("but a directory the agent names by hand is checked", async () => {
+		const { ws, ctx } = await fixture();
+		await assert.rejects(() => openWindow(ws, "terminal", "/no/such/place", ctx), /not a directory/);
+	});
+
 	test("`set -x` does not corrupt the working directory", async () => {
 		const { ws, ctx } = await fixture();
 		// Bash traces the `printf` this appends, and that trace contains the marker

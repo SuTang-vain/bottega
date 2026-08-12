@@ -234,6 +234,18 @@ export interface WorkspaceData {
 	 * the entry the next turn asks for. See `loop.ts`.
 	 */
 	cacheMark?: number;
+	/**
+	 * Where the next command runs.
+	 *
+	 * The shell is one continuity across many windows — `cd` in one command is
+	 * still in effect for the next — so its directory belongs to the session, not
+	 * to whichever window happens to be last in the array. It used to be read back
+	 * out of the newest terminal window, and `insert` places a new window after
+	 * the *focused* one rather than at the end, so opening a fresh terminal to
+	 * escape a directory that had been deleted did not escape it: the scan found
+	 * an older window still holding the stale path.
+	 */
+	shellCwd?: string;
 	nextWindow: number;
 	/** Set when the agent yields with `done`. */
 	finished: boolean;

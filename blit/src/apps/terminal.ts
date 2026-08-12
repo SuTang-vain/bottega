@@ -116,12 +116,19 @@ function runBash(command: string, cwd: string, seconds: number): Promise<{ outpu
 	});
 }
 
-/** Where the next command should run: whatever the last one left behind. */
+/**
+ * Where the next command runs: wherever the last one finished, if that is still
+ * a directory.
+ *
+ * A `cd` into a directory the agent later deletes used to leave the shell
+ * unusable — and unrecoverable, because the check ran when the window opened,
+ * before the command that would have escaped it could run. Measured on
+ * configure-git-webserver: four steps spent failing, and it only recovered
+ * because the agent thought to close the windows holding the stale path.
+ */
 export function shellCwd(ws: Workspace, fallback: string): string {
-	for (let i = ws.windows.length - 1; i >= 0; i -= 1) {
-		const win = ws.windows[i] as WindowState;
-		if (win.app === "terminal") return stateString(win, "cwd", fallback);
-	}
+	const wanted = ws.data.shellCwd;
+	if (wanted && existsSync(wanted) && statSync(wanted).isDirectory()) return wanted;
 	return fallback;
 }
 
@@ -163,8 +170,12 @@ export const terminal: AppDef = {
 	},
 
 	open(arg, win, ctx) {
+		// An explicit directory is checked, because the agent named it and a typo
+		// should be said out loud. An inherited one is not: `shellCwd` has already
+		// fallen back if it went stale, and refusing to open the window would
+		// refuse the command that was about to fix it.
 		const cwd = arg?.trim() || ctx.workdir;
-		if (!existsSync(cwd) || !statSync(cwd).isDirectory()) throw new Error(`not a directory: ${cwd}`);
+		if (arg?.trim() && (!existsSync(cwd) || !statSync(cwd).isDirectory())) throw new Error(`not a directory: ${cwd}`);
 		win.state.cwd = cwd;
 		// Where the shell started, so a title bar can say where a command ran only
 		// when that is somewhere else. Repeated on every window it is a long string

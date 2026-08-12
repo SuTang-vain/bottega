@@ -257,9 +257,13 @@ export async function runSyscall(
 			// once and then finished with, so the only way it can dirty a screen is by
 			// sharing a window with the next command. The shell's own continuity — its
 			// working directory — is carried forward instead of the window.
-			const win = await openWindow("terminal", shellCwd(ws, ctx.workdir));
+			const cwd = shellCwd(ws, ctx.workdir);
+			const win = await openWindow("terminal", cwd);
 			const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
 			const note = await runCommand(win, String(args.command ?? ""), seconds);
+			// The shell is one continuity across many windows: `cd` here is still in
+			// effect for the next command, whichever window that lands in.
+			ws.data.shellCwd = stateString(win, "cwd", cwd);
 			ws.focus(win.id);
 			return { note, window: win };
 		}
