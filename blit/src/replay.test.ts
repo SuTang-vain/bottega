@@ -28,7 +28,7 @@ const TURNS = [
 	'think: start by reading it\naction: read {"path": "data.py"}',
 	'text: the operator is wrong\naction: edit {"path": "data.py", "old": "return q + p", "new": "return q * p"}',
 	'action: sh {"command": "grep -c return data.py"}',
-	'text: done here\naction: done {"summary": "multiplied instead of added"}',
+	'action: chat_say {"text": "multiplied instead of added"}',
 ];
 
 const roots: string[] = [];

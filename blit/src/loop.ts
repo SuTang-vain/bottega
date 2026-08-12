@@ -193,12 +193,17 @@ export async function runSession(
 		}
 		steps = report.step;
 		options.onStep?.(report);
-		if (report.finished) {
-			outcome = "done";
-			break;
-		}
+		// Both end the session, and they are not the same thing. An agent that said
+		// something chose to stop; an agent that called nothing at all may have
+		// finished, or may have produced an empty turn — which is a failure worth
+		// telling apart from success in a benchmark, and used to be told apart by
+		// the presence of a `done` call.
 		if (report.idle) {
 			outcome = "idle";
+			break;
+		}
+		if (report.finished) {
+			outcome = "done";
 			break;
 		}
 		const loop = stall(ws);
@@ -309,6 +314,21 @@ export async function step(ws: Workspace): Promise<StepReport> {
 		actions.push({ name: call.name, arguments: args, note: result.note });
 		if (result.finished) finished = true;
 	}
+
+	// A turn with no tool calls is the end of the turn.
+	//
+	// There used to be a `done` tool for this, and it was a tool for the harness's
+	// benefit rather than the agent's: something had to tell the loop to stop
+	// spending. But a model that has finished already signals it the way every
+	// model does — it stops calling tools — and making it also remember a verb
+	// bought nothing and cost a failure mode: the run that does the work and then
+	// burns its step budget because nobody said the word.
+	//
+	// The text of that turn is *not* a message. Text and thinking are the same
+	// thing here — neither has a window, so neither exists for anyone but the
+	// model. `chat_say` is the only way to speak, because saying something is an
+	// action taken in an app, like everything else the agent does.
+	if (!calls.length) finished = true;
 
 	recordStep(ws, stepNumber, text, actions);
 

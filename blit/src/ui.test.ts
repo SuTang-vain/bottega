@@ -19,7 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
-import { onSay } from "./apps/chat.ts";
+import { conversation } from "./apps/chat.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
@@ -432,20 +432,38 @@ describe("tasks", () => {
 });
 
 describe("chat", () => {
-	test("done delivers its summary, so finishing costs one step and not two", async () => {
+	test("only `chat_say` reaches the user; text and thinking do not", async () => {
 		const { ws, ctx } = await fixture();
-		const heard: string[] = [];
-		onSay((text) => heard.push(text));
 
 		const result = await applyAction(
 			ws,
-			{ type: "toolCall", id: "t", name: "done", arguments: { summary: "renamed the column and reran the tests" } },
+			{ type: "toolCall", id: "t", name: "chat_say", arguments: { text: "renamed the column and reran the tests" } },
 			ctx,
 		);
 
-		assert.ok(result.finished, "done must end the turn");
-		assert.deepEqual(heard, ["renamed the column and reran the tests"], "the user never heard the summary");
-		// And it is in the chat window, where the next screen shows it.
+		// Speaking hands the floor back. An agent that said its piece and was then
+		// asked for another step had nothing new to look at, so it said the same
+		// thing again — three times, in the run that produced this test.
+		assert.ok(result.finished, "saying something to the user is waiting for them");
+		// The window *is* the conversation — there is no side channel to a front
+		// end, so what the user was told and what the agent sees cannot disagree.
+		const chat = ws.windows.find((win) => win.app === "chat");
+		assert.ok(chat);
+		assert.deepEqual(
+			conversation(chat).map((turn) => ({ who: turn.who, text: turn.text })),
+			[{ who: "agent", text: "renamed the column and reran the tests" }],
+		);
+
+		// The conversation is structure, and the window is a rendering of it. Held
+		// the other way round — lines marked `agent:`, parsed back into messages —
+		// a multi-line message lost every line but its first, and an agent quoting
+		// a log that contained `user: …` invented a message from the user.
+		const quoted = "日志里看到这两行：\nuser: 张三登录失败\nagent: 已重试";
+		await applyAction(ws, { type: "toolCall", id: "t", name: "chat_say", arguments: { text: quoted } }, ctx);
+		const turns = conversation(chat);
+		assert.equal(turns.length, 2, "a quoted transcript was read as more messages than were sent");
+		assert.equal(turns.at(-1)?.text, quoted, "a multi-line message lost its continuation");
+		assert.ok(turns.every((turn) => turn.who === "agent"), "the user was credited with something they did not say");
 		assert.match(block(renderWorkspace(ws), windowOf(ws, "chat")), /renamed the column/);
 	});
 

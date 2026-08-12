@@ -43,7 +43,7 @@ const DEFAULT_RETAIN = 100;
 /** Characters of an entry's summary before it is elided. */
 const SUMMARY = 64;
 
-interface Entry {
+export interface Entry {
 	/** `s12.3`: step twelve, third action. Stable, so it can be expanded by name. */
 	id: string;
 	step: number;
@@ -172,6 +172,18 @@ function redraw(win: WindowState, follow = false): void {
 }
 
 /** Record one step's actions. `text` is the agent's own line, kept as an entry. */
+/**
+ * Everything the agent has done, in full.
+ *
+ * The window elides each entry to a line, because the agent is reading a log and
+ * nobody reads a log line by line. A person watching the same log wants the same
+ * entries without the eliding, and this is the other face of the same buffer —
+ * not a second record kept alongside it.
+ */
+export function activity(win: WindowState): Entry[] {
+	return entries(win);
+}
+
 export function appendEntries(
 	win: WindowState,
 	step: number,

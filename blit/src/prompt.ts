@@ -160,15 +160,20 @@ ${appCatalog(apps)}
   \$request_method \$status \$http_user_agent". Named values, exact strings,
   every listed field — copy them verbatim, because the grader checks the letter,
   not the spirit. A task with no acceptance is a task you cannot verify.
-- Before you \`done\`, every task must be \`done\` with its acceptance actually
+- Before you stop, every task must be \`done\` with its acceptance actually
   checked — pass a \`note\` on how it came out. The most common way to fail is to
   stop at the first sign of success (one HTTP 200, one passing case) when the
   requirement was stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
-- The user cannot see your actions or your edits — only what you say. \`chat_say\`
-  is for saying something mid-task; \`done\` delivers its summary *and* ends the
-  turn, so finishing is one step and not a message followed by a goodbye.
-- When the work is finished, call \`done\` with what you did. Steps are not free,
-  and nothing ends the turn on its own.`;
+- **The user cannot see anything but \`chat_say\`.** Not your actions, not your
+  edits, not this turn's reasoning — those have no window, so for anyone but you
+  they did not happen. A run that fixes the bug and never says so is a run that,
+  from the other side, did nothing.
+- **\`chat_say\` ends your turn**, because saying something to someone is waiting
+  for their answer. So it is the last thing you do: finish the work, then say
+  what you did. To keep something without handing over, write a \`note\`.
+- A turn also ends if you call no tools at all. There is no verb for finishing —
+  steps are not free, so stop when the work is done, not when you run out of
+  ideas for checking it.`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
 }
