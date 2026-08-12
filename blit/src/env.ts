@@ -54,6 +54,13 @@ export function loadEnv(start: string = process.cwd()): string | undefined {
 		if (parent === dir) break;
 		dir = parent;
 	}
+	// A coding agent is run from whatever directory the work is in, and that
+	// directory has no reason to hold anyone's API key. `~/.viewport/.env` is the
+	// one place a key can live that every project can see.
+	if (!found) {
+		const home = process.env.HOME ? join(process.env.HOME, ".viewport", ".env") : "";
+		if (home && existsSync(home)) found = home;
+	}
 	if (found) {
 		for (const [key, value] of Object.entries(parseDotenv(readFileSync(found, "utf8")))) {
 			process.env[key] ??= value;

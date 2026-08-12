@@ -11,9 +11,10 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions.ts";
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
@@ -22,8 +23,9 @@ import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { costs, estimateTokens, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
-import { onSay } from "./apps/chat.ts";
+import { conversation } from "./apps/chat.ts";
 import { converse } from "./chat.ts";
+import { runTui } from "./tui.ts";
 import { traceMeta } from "./record.ts";
 import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
@@ -232,6 +234,54 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }
 
+/**
+ * The workspace for a directory, so a person does not have to name one.
+ *
+ * A coding agent is run *in a project*, and the project is the session: leaving
+ * and coming back should find the same windows. The name is the directory's own
+ * name plus a hash of its full path, because two checkouts of the same repo are
+ * two sessions and `api` in one tree is not `api` in another.
+ */
+function workspaceForDir(dir: string): string {
+	const full = resolve(dir);
+	const hash = createHash("sha1").update(full).digest("hex").slice(0, 6);
+	const leaf = basename(full).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "workspace";
+	return `${leaf}-${hash}`;
+}
+
+/**
+ * The provider to use when nobody said: whichever one has a key.
+ *
+ * In the order they are worth reaching for, not alphabetically. Asking a person
+ * to pass `--provider` before they can say hello is the kind of thing a harness
+ * does and a tool does not.
+ */
+const PROVIDER_KEYS: [string, string][] = [
+	["openrouter", "OPENROUTER_API_KEY"],
+	["anthropic", "ANTHROPIC_API_KEY"],
+	["openai", "OPENAI_API_KEY"],
+	["google", "GEMINI_API_KEY"],
+];
+
+//: The best model each provider offers, since a person who did not pick one
+//: wants the good one. `viewport models <provider>` lists the rest.
+const DEFAULT_MODELS: Record<string, string> = {
+	openrouter: "anthropic/claude-opus-5",
+	anthropic: "claude-opus-5",
+	openai: "gpt-5.6-sol",
+	google: "gemini-3.1-pro-preview",
+};
+
+function defaultProvider(): { provider: string; model: string } {
+	for (const [provider, key] of PROVIDER_KEYS) {
+		if (process.env[key]) return { provider, model: DEFAULT_MODELS[provider] as string };
+	}
+	throw new UsageError(
+		"no API key found. Put one in ~/.viewport/.env or the environment:\n" +
+			PROVIDER_KEYS.map(([provider, key]) => `  ${key}=…    (${provider})`).join("\n"),
+	);
+}
+
 const COMMANDS: Record<string, Command> = {
 	chat: {
 		summary: "talk to the agent (creates the workspace if it does not exist)",
@@ -306,12 +356,27 @@ const COMMANDS: Record<string, Command> = {
 			});
 
 			const quiet = flag(values, "quiet");
-			onSay((text) => console.log(`\n${text}\n`));
+			// What the agent said is whatever the chat window has gained, which is
+			// the same thing the interactive front end reads. There is no channel
+			// from the app to a front end, because there is nothing a channel could
+			// carry that the window does not already hold.
+			const chatWindow = ws.windows.find((win) => win.app === "chat");
+			let lastTurn = chatWindow ? (conversation(chatWindow).at(-1)?.id ?? "") : "";
+			const drain = (): void => {
+				if (!chatWindow) return;
+				const turns = conversation(chatWindow);
+				const from = lastTurn ? turns.findIndex((turn) => turn.id === lastTurn) + 1 : 0;
+				for (const turn of turns.slice(from)) {
+					if (turn.who === "agent") console.log(`\n${turn.text}\n`);
+				}
+				lastTurn = turns.at(-1)?.id ?? lastTurn;
+			};
 			const limit = num(values, "steps", 40);
 
 			const { steps, outcome } = await runSession(ws, {
 				limit,
 				onStep(report) {
+					drain();
 					if (quiet) return;
 					for (const action of report.actions) console.log(`· ${action.name} → ${action.note}`);
 				},
@@ -809,11 +874,91 @@ function help(): void {
 	console.log("\nrun `viewport <command> --help` for usage");
 }
 
+/**
+ * `viewport` in a directory: talk to an agent about what is in it.
+ *
+ * Anything that is not a subcommand is the first thing to say, so
+ * `viewport "why does this test fail"` works the way it reads.
+ */
+async function here(argv: string[]): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args: argv,
+		options: {
+			provider: { type: "string" },
+			model: { type: "string" },
+			"base-url": { type: "string" },
+			thinking: { type: "string" },
+			context: { type: "string" },
+			steps: { type: "string" },
+			quiet: { type: "boolean" },
+			verbose: { type: "boolean" },
+			plain: { type: "boolean" },
+			continue: { type: "boolean", short: "c" },
+		},
+		allowPositionals: true,
+		strict: false,
+	});
+	const workdir = process.cwd();
+	const name = workspaceForDir(workdir);
+	const saved = join(Workspace.baseDir(), name, "workspace.json");
+	let ws: Workspace;
+	if (existsSync(saved)) {
+		ws = Workspace.open(name);
+		// `--context` is the hyperparameter this harness exists to study, so it has
+		// to be reachable on a session you are already in — not only when creating
+		// one. Nobody knows the name of a workspace derived from a directory, and
+		// making them find it out to change one number is the kind of thing that
+		// stops a knob from being turned.
+		if (str(values, "context")) {
+			const config = ws.data.config;
+			const overhead =
+				estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
+				estimateTokens(JSON.stringify(toolsFor(config.apps)));
+			config.contextBudget = num(values, "context", DEFAULT_CONTEXT_BUDGET);
+			const affordable = screenBudgetFor(config, overhead);
+			const policy = screenFromContext(config.contextBudget, overhead);
+			ws.data.viewport.budget = affordable ? Math.min(policy, affordable) : policy;
+			ws.save();
+		}
+	} else {
+		const fallback = str(values, "provider") ? { provider: str(values, "provider") as string, model: "" } : defaultProvider();
+		ws = await createWorkspace(name, {
+			...values,
+			provider: str(values, "provider") ?? fallback.provider,
+			model: str(values, "model") ?? (fallback.model || undefined),
+			workdir,
+		} as Values);
+	}
+	const options = {
+		maxSteps: num(values, "steps", 30),
+		// Off by default: what it is doing goes on one live line above the editor,
+		// and `/journal` has the whole record. `--verbose` puts every action into
+		// the transcript as well, which is for debugging the harness rather than
+		// for using it.
+		verbose: flag(values, "verbose"),
+		opening: positionals.join(" ").trim() || undefined,
+	};
+	// The TUI needs a terminal to pin an editor to. Piped input — a script, a
+	// test, someone's shell heredoc — gets the line-at-a-time front end, which
+	// produces the same transcript without one.
+	if (process.stdout.isTTY && process.stdin.isTTY && !flag(values, "plain")) await runTui(ws, options);
+	else await converse(ws, options);
+}
+
 async function main(): Promise<void> {
 	const argv = process.argv.slice(2);
 	const name = argv[0];
-	if (!name || name === "--help" || name === "-h" || name === "help") {
+	if (name === "--help" || name === "-h" || name === "help") {
 		help();
+		return;
+	}
+	// No subcommand, or a first word that is not one: this is somebody who wants
+	// to talk to an agent about the directory they are standing in, and every
+	// question a harness would ask first — which workspace, which provider, which
+	// model, which working directory — has a reasonable answer already.
+	if (!name || !COMMANDS[name]) {
+		loadEnv();
+		await here(argv);
 		return;
 	}
 	const command = COMMANDS[name];
