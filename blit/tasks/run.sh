@@ -10,7 +10,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-cli="$repo/viewport/src/cli.ts"
+cli="$repo/blit/src/cli.ts"
 
 provider="${1:?usage: run.sh <provider> <model> [steps] [tag]}"
 model="${2:?}"
@@ -31,27 +31,28 @@ for dir in "$here"/*/; do
 	sandbox="$out/$task"
 	cp -R "$dir/setup" "$sandbox"
 	log="$out/$task.log"
-	ws="bench_${tag}_${task//-/_}"
 
-	rm -rf "$repo/.viewport/$ws"
-	(cd "$repo" && node "$cli" new "$ws" --provider "$provider" --model "$model" \
-		--workdir "$sandbox" --thinking low >/dev/null &&
-		node "$cli" say "$ws" "$(cat "$dir/task.md")" >/dev/null &&
-		node "$cli" run "$ws" --steps "$steps" >"$log" 2>&1)
+	# `solve` makes its own session under $BLIT_HOME, so the sandbox the task is
+	# graded on never contains the harness's own state.
+	BLIT_HOME="$out/home" node "$cli" solve --provider "$provider" --model "$model" \
+		--workdir "$sandbox" --thinking low --steps "$steps" \
+		"$(cat "$dir/task.md")" >"$log" 2>&1
 
 	note="$(bash "$dir/check.sh" "$sandbox" "$log" 2>&1 | head -1)"
 	result=$([ -z "$note" ] && echo PASS || echo FAIL)
 
-	used=$(grep -cE '^── step' "$log")
+	# Everything the run reports about itself is on one line, printed last.
+	result_line="$(grep -o 'BLIT_RESULT .*' "$log" | tail -1)"
+	read -r used cost outcome <<<"$(printf '%s' "${result_line#BLIT_RESULT }" |
+		python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["steps"], round(d["cost_usd"],2), d["outcome"])' 2>/dev/null)"
+
 	# Navigation is everything that only changes what the agent is looking at.
-	nav=$(grep -oE '^  · [a-z_]+' "$log" | grep -cE 'editor_tab|editor_goto|editor_peek|scroll_|resize|focus|screen_budget|move|files_select|files_up|files_open')
-	act=$(grep -oE '^  · [a-z_]+' "$log" | grep -cvE 'editor_tab|editor_goto|editor_peek|scroll_|resize|focus|screen_budget|move|files_select|files_up|files_open')
-	cost=$(grep -oE '\$[0-9.]+' "$log" | tr -d '$' | awk '{s+=$1} END {printf "%.2f", s}')
-	done_called=$(grep -c 'status: done' "$log")
+	nav=$(grep -oE '^· [a-z_]+' "$log" | grep -cE 'read|ls|grep|glob|scroll_|resize|focus|screen_budget|close|open|journal_')
+	act=$(grep -oE '^· [a-z_]+' "$log" | grep -cvE 'read|ls|grep|glob|scroll_|resize|focus|screen_budget|close|open|journal_')
 
 	printf '%-13s %-6s %-6s %-6s %-6s %-7s %s\n' \
-		"$task" "$result" "$used" "$nav" "$act" "$cost" \
-		"${note:-$([ "$done_called" -gt 0 ] && echo "done" || echo "ran out of steps")}"
+		"$task" "$result" "${used:-?}" "$nav" "$act" "${cost:-?}" \
+		"${note:-${outcome:-no result line}}"
 done
 
 printf -- '---------------------------------------------------------------------------\n'

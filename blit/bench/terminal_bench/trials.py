@@ -226,11 +226,13 @@ READERS = {"blit": _viewport, "viewport": _viewport, "claude-code": _claude_code
 
 #: What each harness prints on its own last line. Present means the agent decided
 #: to stop; absent means something else stopped it.
+#: `blit` accepts both spellings: the CLI printed `VIEWPORT_RESULT` for the first
+#: day after the rename, so logs from either side of it must read the same.
 FINISHED = {
-    "blit": "BLIT_RESULT",
-    "viewport": "VIEWPORT_RESULT",
-    "claude-code": "total_cost_usd",
-    "pi": "usage",
+    "blit": ("BLIT_RESULT", "VIEWPORT_RESULT"),
+    "viewport": ("VIEWPORT_RESULT",),
+    "claude-code": ("total_cost_usd",),
+    "pi": ("usage",),
 }
 
 
@@ -241,13 +243,13 @@ def agent_finished(trial_dir: Path, agent: str) -> bool:
     trial and a finished one the same way. Unknown harnesses are assumed to have
     finished: guessing "interrupted" would silently drop real measurements.
     """
-    marker = FINISHED.get(agent)
-    if not marker:
+    markers = FINISHED.get(agent)
+    if not markers:
         return True
     logs = list(trial_dir.glob("agent/*.log")) + list(trial_dir.glob("agent/**/*.log"))
     if not logs:
         return True
-    return any(marker in log.read_text(errors="ignore") for log in logs)
+    return any(m in log.read_text(errors="ignore") for log in logs for m in markers)
 
 
 def read_trial(trial_dir: Path, agent: str) -> Trial | None:

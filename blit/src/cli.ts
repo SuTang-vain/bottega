@@ -361,7 +361,10 @@ const COMMANDS: Record<string, Command> = {
 					cost_usd: usage?.cost.total ?? 0,
 					peak_prompt_tokens: peak,
 				};
-				console.log(`\nVIEWPORT_RESULT ${JSON.stringify(result)}`);
+				// The marker a benchmark run greps for to tell "the agent stopped"
+				// from "something stopped the agent". `trials.py` still knows the old
+				// spelling, because jobs recorded before the rename carry it.
+				console.log(`\nBLIT_RESULT ${JSON.stringify(result)}`);
 				// stdout reaches a harness through a terminal it captures by scrollback,
 				// which truncates on a long or timed-out run — so also persist the result
 				// to a file when asked, where it survives whatever the pane kept.

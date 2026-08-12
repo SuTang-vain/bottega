@@ -9,32 +9,34 @@ tool call, tool result, forever. Everything that ever happened is still in the
 prompt, in the order it happened, and the only tools for shaping it are
 truncation and compaction.
 
-`blit` replaces that transcript with a workspace, borrowed from a scrollable
-tiling window manager (PaperWM / niri): an unbounded **sequence** of windows,
-each owned by an app, with a screen that shows as many of them as fit.
+`blit` replaces that transcript with a workspace borrowed from a tiling window
+manager: a set of windows, each owned by an app, rendered whole into one screen
+against a token budget.
 
 ```text
-    ↑ earlier         ┌──── in the context ────┐          later ↓
-      w1  w2          │  w3    w4    w5        │       w6  w7
-                      └ packed until the screen┘
-                        token budget is spent
-                                                         [journal]  ← always last
+  ┌ w6 editor · solver.py ─────────┐   one file, one window
+  ┌ w7 terminal · $ pytest -q ─────┐   one command, one window
+  ┌ w8 files · grep "connect" ─────┐   one search, one window
+  ┌ w3 notes ─┐ ┌ w4 tasks ─┐ ┌ w5 journal ─┐   docked: the agent's memory
+  ─── screen · step 14 · ~9k/219k tok ───
 ```
 
 Each turn is a **single-shot completion**: render the visible windows to text,
 infer once, apply the resulting actions to the workspace, throw the messages
 away. There is no history at all. What survives a step is what is *in a window*:
-the tabs an editor holds open, the directory a file manager is sitting in, the
-conversation in the chat window.
+the files it has open, the output of the command it ran, the conversation, the
+notes it took.
 
 Three things follow:
 
 - **The prompt cannot grow with time**, only with what the windows are allowed
   to spend. Context length is a budget, not a consequence.
-- **Forgetting is a first-class, reversible action.** A window that falls off the
-  screen leaves the context while keeping its state; scrolling back restores it.
-  Compare with compaction, which is lossy and permanent.
-- **The agent owns its own budget.** `resize` and `screen_budget` are the dials.
+- **Nothing is ever compacted**, because there is nothing to compact: the screen
+  is drawn from state each turn rather than appended to. In chess terms the
+  usual shape ships the PGN and this one ships the FEN.
+- **Pressure degrades a window, it does not delete one.** Too little budget and
+  a window shows less of itself, then stands down to a line naming what is
+  behind it and how to get it back. Only the agent closes things.
 
 ### The unit is tokens, not rows and columns
 
@@ -45,10 +47,12 @@ no physical edge to justify losing text — and "20 rows" is a meaningless budge
 when one row of prose and one row of code differ by an order of magnitude.
 
 So a window declares a **token budget**, its content is filled from its anchor
-until that budget is spent, and nothing is ever clipped or wrapped. The same
-rule applies to structure *inside* a window: an editor's peek at a background
-tab is a token allowance, not a line count. The window-manager *logic* is
-borrowed; the geometry is not.
+until that budget is spent, and nothing is ever clipped or wrapped. The screen
+budget is shared out the way water fills a row of vessels: each window is
+offered its weighted share, whatever it cannot use goes back, and the surplus
+runs round again until nothing is left to give or nobody wants more. A window
+asking for 200 tokens takes 200, not a fifth of the screen. The window-manager
+*logic* is borrowed; the geometry is not.
 
 The side-by-side `columns` layout that came with the 2-D model is gone. It cost
 3× the tokens of the sequential rendering for identical content, and it was
@@ -85,9 +89,10 @@ cd ./project
 blit
 ```
 
-Every invocation starts a **new session**; `-c` carries on the last one here and
-`--resume [id]` picks. The provider is whichever has a key and the model is its
-best, so there is nothing to pass.
+`blit` carries on the last session in this directory; `--new` starts another and
+`--resume [id]` picks an older one. The provider is whichever has a key and the
+model is its best, so there is nothing to pass. Sessions do not end when a
+context fills — there is no compaction — so a project usually has one.
 
 ```text
 0812-0533-af35 · anthropic/claude-opus-5 · /…/project
@@ -103,30 +108,27 @@ best, so there is nothing to pass.
 ```
 
 One typed line is a message posted into the agent's `chat` window plus a run of
-steps until it yields; `chat_send` comes back as the reply, rendered as markdown.
-`--verbose` shows the actions underneath, and `/screen` prints the raw context.
+steps until it yields; `chat_send` comes back as the reply. The input stays put
+while it works, so a correction lands at the next step rather than after the
+turn. `/screen` shows the exact context of the current turn and `/journal`
+everything it has done, both on the alternate screen with vim keys; `/new` and
+`/delete` handle sessions without leaving. `--verbose` streams every action into
+the transcript.
 
-Two bugs in this front end were invisible to every piped test and obvious the
-moment it ran in a real terminal (via `tmux`, driving an actual PTY):
-
-- **nothing the user typed appeared.** Switching the input to line events had
-  dropped readline's `output` stream, so it stopped echoing. The prompt was
-  still drawn by hand, so scripted runs looked perfect and a person would have
-  been typing blind.
-- **every double-width character wrapped short**, because the hand-rolled
-  wrapper measured lines with `String.length`. Anyone testing in Chinese would
-  have seen ragged output on every reply.
-
-Neither is subtle; both needed a terminal rather than a pipe to see at all.
+Every bug this front end has had was invisible to a pipe and obvious in a real
+terminal, so it is tested through one (`tmux`, driving an actual PTY): input
+that echoed nothing, double-width characters wrapping short because a
+hand-rolled wrapper measured with `String.length`, Ctrl-C doing nothing under
+the Kitty keyboard protocol and then exiting on the first of its two events.
 
 The workspace is still there when you want it:
 
 ```sh
-blit render mytask       # the exact prompt body, and its token count
-blit windows mytask      # the sequence: budgets, what is on screen
-blit budget mytask       # what every window costs, on screen and off
-blit trace mytask --open # the trajectory, as an animated window manager
-blit wm mytask resize '{"window":"w3","tokens":1200}'
+blit list                  # sessions here, newest first
+blit render <session>      # the exact prompt body, and its token count
+blit windows <session>     # every window and what it costs
+blit trace <session> --open  # the trajectory, as an animated window manager
+blit wm <session> resize '{"window":"w3","tokens":1200}'
 ```
 
 For offline work there is the `faux` provider: apps run for real, the model's
@@ -134,76 +136,95 @@ turns come from a queue (`blit script`).
 
 ## What the model sees
 
+One turn of "basket.py does not follow SPEC.md", rendered in full — this is the
+entire prompt body, and there is nothing else from earlier steps:
+
 ```text
 WORKSPACE · workdir /…/basket
 
-─── w1 chat · #1 · user · ln 1-3/3 · ~34/350 tok · pinned ───
-[chat opened]
-user: main.py does not follow SPEC.md. Find every way the code disagrees with it and fix them.
+─── w1 chat · user · ln 1-1/1 ───
+user: basket.py does not follow SPEC.md — find every disagreement and fix it.
 
-─── w2 files · #2 · basket · 3 entries · ln 1-4/4 · ~41/300 tok ───
-basket/ · 0 dir, 3 file(s)
-  ../
-▸ data.py                      906 B
-  main.py                      374 B
-  SPEC.md                      479 B
+─── w2 files · basket/ · 2 entries · ln 1-2/2 ───
+basket.py                      76 B
+SPEC.md                        46 B
 
-─── w4 editor · #3 · data.py · 2 tabs · ln 1-35/35 · ~263/900 tok · FOCUS ───
-SPEC.md(16) [data.py]
-┄ SPEC.md ln 1-14/16 (+2 more) ┄
-┄ - a line's total is its quantity multiplied by its unit price
-┄ - the report lists the lines from the most expensive line total to the least
- 17│def line_total(quantity, unit_price):
- 19│    return quantity + unit_price
+─── w6 editor · SPEC.md · ln 1-4/4 ───
+1│# spec
+2│
+3│A line total is quantity times price.
 
-─── screen · step 4 · 4 window(s) · ~1950/3000 tok budgeted · showing #1-#3 of 3 ───
-(windows above are ordered least-recently-changed first; `#N` is their place in the sequence)
+─── w7 editor · basket.py · ln 1-7/7 ───
+1│ITEMS = [
+2│    ("apple", 3, 1.25),
+3│]
+4│
+5│def line_total(q, p):
+6│    return q * p
 
-─── w3 journal · what I have done · 6 ops · ~96/450 tok · docked ───
-── 6 operations · all in view (s1.0…s2.4) ──
+─── w8 terminal · $ python3 -c 'import basket; print(basket.line_total(3,1.25))' · exit 0 · ln 1-1/1 ───
+3.75
+
+─── w3 notes · what I have learned · empty · ln 1-1/1 · docked ───
+(nothing noted yet)
+
+─── w4 tasks · plan · empty · ln 1-1/1 · docked ───
+(no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
+
+─── w5 journal · what I have done · 5 ops · ln 1-5/5 · docked ───
+── 5 operations · s1.0…s2.2 ──
 s1.0    think Reading the spec first.
-s1.1    files_select(name=SPEC.md) → selected SPEC.md
-s1.2    files_open() → opened SPEC.md (16 lines) in a new tab (w4)
-s2.1    files_select(name=data.py) → selected data.py
-s2.3    editor_replace(old=quantity + unit_price new=quantity * unit_price) → replaced 1 occurrence(s)
-s2.4    chat_send(text=Fixed the multiplication bug …) → sent to the user (40 chars)
+s1.1    read(path=SPEC.md) → read SPEC.md, 3/3 line(s) shown
+s1.2    read(path=basket.py) → read basket.py, 6/6 line(s) shown
+s2.1    edit(path=basket.py old=q + p new=q * p) → edited basket.py at line 6
+s2.2    sh(command=python3 -c 'import basket; …') → exit 0, 1 line(s) of output
+
+─── screen · step 2 · 8 window(s) · ~2400/3000 tok budgeted ───
 ```
 
 Every marker names the action that reaches it — `⋮ N line(s) above` means
-`scroll_window`, a small `~x/y tok` means `resize` — so nothing is silently
-lost.
+`scroll_window`, a `~x/y tok` readout means `resize` — so nothing is silently
+lost. The readouts only appear when a window is under pressure; on a screen with
+budget to spare there is nothing to say about them.
 
 ## Apps
 
-An app decides three things, and the window manager decides none of them: what
-its window looks like inside, what tools it contributes, and what they do.
+The agent's tools are the ordinary ones — `read`, `write`, `edit`, `ls`, `glob`,
+`grep`, `sh`. What differs is where the result goes: **a syscall opens the
+window its output belongs in**, and the window stays. Two files read are two
+editor windows; the same file read twice is the same window, refreshed. The
+agent never opens a window on purpose and never names an app.
 
 | app | what it is |
 | --- | --- |
-| `files` | a file manager with a selection cursor (`▸`); opening a file sends it to the editor |
-| `editor` | a multi-tab editor; background tabs peek under the tab bar |
-| `chat` | the conversation with the user; pinned, so the task is always on screen |
-| `journal` | every action it has taken, one elided line each, searchable; docked, unclosable |
-| `shell` | bash with its own cwd and scrollback |
-| `notes`, `web` | a scratchpad; a text-only browser |
+| `editor` | one window per file read or changed, showing the file as it is now |
+| `terminal` | one window per command: the line, its exit code, its output |
+| `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
+| `chat` | the conversation with the user; `chat_send` speaks and ends the turn |
+| `notes` | what it has learned, in its own words; docked |
+| `tasks` | its plan, each task with an `acceptance` for how it is known done; docked |
+| `journal` | every action taken, one elided line each, searchable; docked |
 
-`--apps` picks which of them a workspace may open; the default is
-`chat,files,editor,journal`. This is an experimental control, not a
-convenience — leave `shell` in and a capable model will `cat` and patch its way
-around the window system without ever opening an editor, which makes "does the
-window get used" unanswerable.
+The three docked apps are the agent's memory and are pinned to the end of the
+screen, where a growing log cannot push the work off the top. Everything else is
+a view of something outside — the file, the output, the directory — so closing
+it costs nothing but the tokens to look again.
 
-### App tools carry no object
+`--apps` picks which of them a workspace may open, which is an experimental
+control rather than a convenience: it is how "does this window get used" is
+asked.
 
-There is no `path` on `editor_replace` and no `name` on `files_delete`. They act
-on whatever the interface says is current — the tab in `[brackets]`, the entry
-marked `▸`. The addressing that a normal `edit_file(path, old, new)` states out
-loud has been moved into the UI.
+### The window is the state, the tool call is not
 
-That is the experiment. A conventional tool call cannot be aimed wrongly without
-the model saying the wrong path out loud; this one can. In practice the aiming
-works: across every run, `files_select` → `files_open` hit the right file first
-try, and `editor_replace` landed on the right tab.
+A conventional harness answers "what is in solver.py?" with the transcript of
+the `read` that returned it — a snapshot of a file that has since been edited
+four times, kept forever alongside the four edits. Here the same question is
+answered by the window, which shows the file *now*. Editing a file changes its
+window; the edit is not also a separate thing in the context.
+
+That is what makes re-reading cheap and repetition harmless. The failure mode of
+a message list — the model re-reads a file because it no longer trusts the
+version 40K tokens up — cannot arise, because there is only ever one version.
 
 ### In-window layout is the app's problem
 
@@ -213,28 +234,29 @@ no eyes to focus, so the human habit of hiding whatever you are not looking at
 is a bad default.
 
 Apps get a `chrome` hook: fixed lines under the title bar that never scroll and
-spend the budget like any other line. The editor's tab bar lives there, and so
-does a peek at every *background* tab, showing wherever that tab was last left
-(aim it with `editor_goto`, then switch away).
-
-Rendering only the current tab was tried first and failed inside a single run:
-asked to check an implementation against a spec, the agent could see only one of
-them and spent eighteen steps flipping between two tabs.
+spend the budget like any other line. Under pressure a window shows less of
+itself, and past a floor it stands down to a single line naming what is behind
+it and how to get it back — `min-content` and `visibility: collapse`, which
+flexbox has and this layout did not. Shrinking alone is the wrong move: six
+files at a sixth of a budget each is six slivers, none readable, at full price.
 
 ## Paint order
 
 Windows are written into the prompt **least-recently-changed first**, not in
-sequence order — each carries a digest of its last rendered block and the step it
+creation order — each carries a digest of its last rendered block and the step it
 last changed (damage tracking, as a compositor does). The stable part of the
 screen then sits in a prefix that does not move, and the window just touched
-lands at the tail. Every title bar carries `#N` so the sequence position
-survives the reordering.
+lands at the tail.
 
 Everything volatile is pushed to where it does the least damage: the header is
-only `workdir`, and the step counter, window count and off-screen lists live in
-a status block *after* the windows. `blit step` reports what this buys
-(`prefix reused from last turn: ~91 tok (18%)`), and `--order spatial` turns it
-off for comparison.
+only `workdir`, and the step counter and window count live in a status line
+*after* the windows. `--order spatial` turns the reordering off for comparison.
+
+This only pays if the cache breakpoints follow: reuse is worth nothing unless a
+`cache_control` mark sits at the boundary between the part that held still and
+the part that moved. The loop computes two per turn — one at the longest prefix
+shared with the previous render, one just behind the tail — which is what took
+reuse from 38% to 73%.
 
 One lesson is worth stating on its own: **a global counter inside a per-window
 line couples every window**. Title bars first read `col N/M`; that `M` meant one
@@ -256,8 +278,8 @@ far as the agent is concerned, and nearly every bug this harness has produced
 was that shape: an interface quietly doing something other than what it was
 asked, with the screen never saying so. So the suite checks that an edit reaches
 both the window and the disk, that a wrongly aimed edit leaves an `[error]` in
-the window and the file untouched, that `editor_peek` rejects the parameter it
-used to silently default, that a docked window refuses to close, and that the
+the window and the file untouched, that a docked window refuses to close, that a
+search opens its own window instead of overwriting the live one, and that the
 journal reports its total rather than only what fits.
 
 ## Tasks
@@ -272,7 +294,9 @@ an untouched copy before use.
 bash tasks/run.sh openrouter anthropic/claude-opus-5
 ```
 
-claude-opus-5, no `shell`, 24-step cap:
+claude-opus-5 with a 24-step cap, measured on the earlier design where the agent
+drove the apps directly (`files_select`, `editor_peek`) rather than through
+syscalls:
 
 | task | result | steps | navigate | change | $ |
 | --- | --- | --- | --- | --- | --- |
@@ -283,34 +307,37 @@ claude-opus-5, no `shell`, 24-step cap:
 | `spec-fix` — two defects, two files, checked against a spec | PASS | 24 | **45** | 2 | 0.32 |
 
 Four of them are brisk. `spec-fix` is pathological — 45 navigation actions to 2
-real ones, and it exhausted its steps without calling `done`, though it did fix
+real ones, and it exhausted its steps rather than stopping, though it did fix
 both defects. That is a correction to an earlier conclusion drawn from
 `spec-fix` alone: the navigation spiral is **specific to tasks that require
 cross-referencing two documents**, not a general property of this design.
 
-## Against a plain message list
+## Against other harnesses
 
-[`bench/`](bench/) runs ten exercises from the [Aider polyglot
-benchmark](https://github.com/Aider-AI/polyglot-benchmark) through this harness
-and through a deliberately ordinary message-list agent — same model, same tasks,
-so the only variable is the harness.
+[Terminal-Bench 2.0](https://www.tbench.ai) exists to compare *harnesses*: the
+tasks, containers and grading are fixed and the agent is pluggable, so Claude
+Code and pi can be run beside this one on the same model
+(`anthropic/claude-opus-5`) and the same 23 tasks, three trials each.
 
-| | first try | after retry | steps | cost | peak prompt |
-| --- | --- | --- | --- | --- | --- |
-| baseline (message list) | 10/10 | 10/10 | 44 | $0.79 | 19.0k |
-| blit | 9/10 | **10/10** | 76 | $1.44 | **6.9k** |
+| | solved | cost | cache reuse |
+| --- | --- | --- | --- |
+| claude-code | 51/69 | $87.17 | 96% |
+| pi | 48/69 | **$4.79** | 59% |
+| blit | 46/69 | $101.63 | 38% |
 
-Correctness is equal, the prompt is a third smaller, and on the simplest
-exercises blit is the faster one — three steps against four, because after
-an edit the baseline reads the file back to see what it did while blit is
-already being shown the region that changed.
+Correctness is within a few trials of both. Cost was not: the screen is a third
+of the size of a transcript and still cost more, because a small prompt that
+changes everywhere buys nothing from a KV cache, which is prefix-only.
 
-It is still behind on steps and cost, and both numbers carry a caveat. Much of
-the step gap is blit running the tests itself, which the baseline has no
-shell to do. The cost gap is not prompt length but cache behaviour: blit
-writes 2.4x as much cache, because its screen is small but changes every turn,
-while a message list grows around a stable prefix. See
-[bench/README.md](bench/README.md).
+Fixing that is what paint order and cache breakpoints are for, and it is
+measurable on its own. Across the same tasks, per-step input cost fell from
+**$0.0728 to $0.0321** — below claude-code's $0.0366 — and cache reuse from 38%
+to 73%, with cache *writes* per step down from 11,078 to 2,118 tokens. The
+single largest cause was one misplaced breakpoint: the client library's
+automatic one landed on the volatile tail, an entry written every request and
+read zero times, which was 71% of the bill.
+
+Details and the run-by-run table: [bench/terminal_bench](bench/terminal_bench/).
 
 ## Findings
 
@@ -341,6 +368,9 @@ A second principle, from the other half of the failures:
 > **An interface that quietly does something other than what it was asked will
 > be asked again, identically, forever.**
 
+These are from the design where the agent drove the apps directly; those tools
+are gone and the rule is not.
+
 - `refresh()` restored a tab's remembered scroll, so every editor tool silently
   undid the agent's last `scroll_window`. The window read as one that refuses to
   move, and the agent kept re-scrolling it.
@@ -350,14 +380,30 @@ A second principle, from the other half of the failures:
   *turn the peek off* — turned it on.
 
 Each of these produced a livelock that looked like a reasoning failure and was
-an interface failure. All now report the effective outcome or refuse outright.
+an interface failure. The rule that came out of them: report the effective
+outcome, or refuse outright.
+
+A third, from re-reading trajectories after the design settled:
+
+> **A limit set for pressure that does not occur is a bug with no symptom.**
+
+The screen budget is 219K and a typical screen spends 10K, so every cap written
+for a crowded screen fires only against the agent. A slot count of five hid up
+to eight windows on 59 screens while collapse never once triggered; a 1,200-token
+ceiling on the journal cut the agent's own memory on 68 of 89 screens and
+doubled the steps on two tasks. Both read as the model being forgetful. The caps
+that survive are the ones that answer a pressure that exists — `maxContent` on
+the journal, because a log grows whether or not the agent wants it to.
 
 And on the original question — does a context made of app windows get the model
 to reach for the tools we want:
 
-- **Discovery and implicit addressing work.** Five runs out of five opened the
-  file manager, selected, and opened the right file with no prompting about how
-  a file manager works. Edits landed on the correct tab without naming it.
+- **Discovery works, and the addressing question answered itself.** Given app
+  tools with no object — `files_select` then `files_open`, aimed by what the UI
+  said was current — five runs out of five hit the right file first try. What
+  ended that experiment was not a miss but the realisation that the agent should
+  not be operating the window manager at all: `read` opens a window, and there is
+  nothing to aim.
 - **Termination is the hard part.** In a message list, *reading is remembering*:
   a file you read is appended and stays. In a window, reading is a view change
   and nothing accumulates, so "have I seen enough to act?" never resolves on its
@@ -370,12 +416,12 @@ to reach for the tools we want:
 - **Does the idle warning actually help?** It only fires on `spec-fix`, so one
   sample. It is the first change aimed *directly* at the spiral rather than at
   making information easier to reach.
-- **Prefix reuse is real but unclaimed.** Paint order does what it claims —
-  measured reuse is 20-26% — but *reusable* is not *cached*: that needs a cache
-  breakpoint at the prefix boundary, which is not implemented.
-- **The journal is the main thing spoiling the prefix**, since it changes on
-  every step that does anything.
-- **Nobody has tuned the budgets.** Defaults were picked by eye.
+- **Cache reuse is at 73% and claude-code is at 96%.** The remaining gap is
+  structural: a transcript's prefix is immutable, a screen's merely tends not to
+  move. Whether the last quarter is reachable without pinning windows in place
+  is open.
+- **Nobody has tuned the budgets.** Defaults were picked by eye, and the section
+  above is about what happens when a guess is wrong in the tight direction.
 - **Only one model has been measured properly.** kimi-k3 was tested on the older
   design, where it spent eleven of sixteen steps scrolling one window.
 
@@ -383,12 +429,14 @@ to reach for the tools we want:
 
 Two of pi's packages are used, for the parts that are not this experiment.
 
-**`pi-tui`** renders the conversation: the markdown component for replies, and
-`wrapTextWithAnsi`/`visibleWidth` for terminal width — which is the part that
-actually mattered, since measuring a line with `String.length` mis-wraps every
-double-width character. The rest of its component set (`TuiMainScreen`,
-`Editor`, `Loader`, `ScrollView`) is a full component tree; the chat front end
-is a plain readline loop and does not need one yet.
+**`pi-tui`** is the terminal front end: `TuiMainScreen` and its component tree
+(`Editor` for the fixed input, `Markdown` for replies, `ScrollView` and
+`SelectList` for the pager and the session picker), plus `visibleWidth` and
+`truncateToWidth` — which is the part that actually mattered, since measuring a
+line with `String.length` mis-wraps every double-width character. Its
+`KeybindingsManager`/`matchesKey` also handle the Kitty keyboard protocol, where
+Ctrl-C arrives as a CSI-u sequence rather than `\x03` and press and release are
+two separate events.
 
 **`pi-ai`** does the model layer: provider catalogs
 and auth (`builtinModels`, `checkAuth`), the wire protocols (`completeSimple`),
@@ -411,20 +459,23 @@ inference per step, so streaming would only improve the chat display.
 
 ```text
 src/
-  cli.ts        # commands; `chat` is the front door, the rest is instrumentation
-  chat.ts       # the human side: a plain terminal conversation
-  loop.ts       # the step: render -> one inference -> apply actions
-  workspace.ts  # the sequence, the screen budget, window state, persistence
+  cli.ts        # commands; running `blit` in a directory is the front door
+  tui.ts        # the human side: fixed input, transcript, /screen and /journal
+  chat.ts       # the same session loop without a terminal, for scripts and tests
+  loop.ts       # the step: render -> one inference -> apply actions, and cache marks
+  workspace.ts  # windows, the screen budget, sessions on disk
   render.ts     # workspace -> prompt text, paint order, damage, token accounting
-  actions.ts    # window-manager tools, app-tool dispatch, UI-implicit addressing
+  syscalls.ts   # read/write/edit/ls/grep/glob/sh — each opens the window it belongs in
+  actions.ts    # window-manager tools, app-tool dispatch, window placement
   prompt.ts     # the system prompt (app catalog generated from the registry)
   trajectory.ts # per-step frames: geometry + content + damage + cost
   trace.ts      # frames -> a self-contained animated HTML window manager
   models.ts     # pi model resolution + the offline `faux` provider
-  apps/         # files, editor, chat, journal, shell, notes, web
+  apps/         # chat, files, editor, terminal, notes, tasks, journal
 tasks/          # five agentic tasks with machine checks, and a runner
+bench/          # the polyglot A/B, and terminal_bench/ for the harness comparison
 ```
 
-State lives in `~/.blit/projects/<project>/<session>/`: `workspace.json` (the whole workspace,
-diffable and hand-editable), `frames.jsonl` (the trajectory `trace` replays),
-`usage.jsonl`, and `last-prompt.txt`.
+A session is `~/.blit/projects/<project>/<id>/`: `workspace.json` (the whole
+workspace, diffable and hand-editable), `frames.jsonl` (the trajectory `trace`
+replays), `usage.jsonl`, and `last-prompt.txt`.
