@@ -1,0 +1,2 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit,query-optimize,query-optimize__mhvekNU,fail,reward=0.0,,done,10,116991,3471,75510,0.3660587500000001,2718

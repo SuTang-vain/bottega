@@ -161,15 +161,21 @@ KNOWN_BAD: dict[str, str] = {
 
 
 #: Tasks whose grader is itself a benchmark: it times the agent's answer against
-#: a reference and fails it for being slower. Eight of those in parallel on an
-#: emulated host measure CPU contention, not the answer — `query-optimize`
-#: produced byte-identical output to the golden query and was failed at 0.91x
-#: its speed, with the whole spread inside what contention costs. So they run
+#: a reference and fails it for being slower. A timing measurement taken while
+#: eight containers share an emulated host is not a measurement, so these run
 #: alone, after everything else.
 #:
-#: This is not the same as the concurrency ceiling already computed from memory
-#: and cores: that one keeps a *grader* from timing out, and would be satisfied
-#: by any load light enough to finish.
+#: Not the same as the concurrency ceiling already computed from memory and
+#: cores: that one keeps a *grader* from timing out, and is satisfied by any load
+#: light enough to finish.
+#:
+#: It is worth saying that this was added on a hypothesis that turned out to be
+#: wrong. `query-optimize` failed at 0.91x golden under eight-way parallelism and
+#: looked like a contention artifact; run alone it came out at 0.886x, against a
+#: threshold of 1.05x. The failure is real and the agent's query is genuinely
+#: slower. The pass stays because the argument for it never depended on that
+#: task — you cannot time anything under contention — but nobody should read
+#: this list as a list of tasks that were being failed unfairly.
 TIMED: dict[str, str] = {
     "query-optimize": "the grader times the query against a golden one",
 }
