@@ -343,7 +343,12 @@ export class Session {
 						if (!(await this.handle(queued))) this.say(queued);
 					}
 					if (this.quit) break;
-					this.view.busy?.(this.doing());
+					// While the call is in flight the journal holds only what the *last*
+					// step did, so showing it here reports finished work as work in
+					// progress — a stalled request read as an agent repeating its last
+					// action forever. Name the step instead, and let the front end say
+					// how long it has been.
+					this.view.busy?.(`thinking · step ${this.ws.data.step + 1}`);
 					this.stopping = new AbortController();
 					const report = await step(this.ws, this.stopping.signal);
 					this.drain();

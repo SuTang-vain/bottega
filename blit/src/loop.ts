@@ -215,6 +215,36 @@ export async function runSession(
 	return { steps, outcome };
 }
 
+/**
+ * How long one model call may take before it is treated as failed.
+ *
+ * Generous, because a long screen with thinking on can legitimately take a
+ * couple of minutes, and cutting off a real answer costs the whole turn. What it
+ * rules out is the case with no upper bound at all.
+ *
+ * `BLIT_CALL_TIMEOUT_MS` overrides it — for a model slow enough to need more, and
+ * for the test that proves this fires, which would otherwise take three minutes.
+ */
+export function callTimeoutMs(): number {
+	// Read per call, not once at import: a constant frozen at module load cannot be
+	// overridden by anything that happens afterwards, which includes every test
+	// that would like this to fire in two seconds rather than three minutes.
+	return Number(process.env.BLIT_CALL_TIMEOUT_MS) || 180_000;
+}
+
+/**
+ * The caller's signal and a deadline, kept separable.
+ *
+ * `AbortSignal.any` so the provider sees one signal, and the timer handed back
+ * as well so the caller can tell the two apart afterwards: a person pressing esc
+ * and a provider that stopped answering are the same event to `fetch` and very
+ * different news to report.
+ */
+function deadline(signal: AbortSignal | undefined, ms: number): { signal: AbortSignal; timer: AbortSignal } {
+	const timer = AbortSignal.timeout(ms);
+	return { signal: signal ? AbortSignal.any([signal, timer]) : timer, timer };
+}
+
 export async function step(ws: Workspace, signal?: AbortSignal): Promise<StepReport> {
 	const config = ws.data.config;
 	const ctx: AppCtx = { workdir: config.workdir };
@@ -268,6 +298,7 @@ export async function step(ws: Workspace, signal?: AbortSignal): Promise<StepRep
 	// A rate limit or a dropped connection should not end a conversation. pi
 	// classifies which failures are worth repeating and owns the backoff.
 	const retry: RetryPolicy = { enabled: config.retries > 0, maxRetries: config.retries, baseDelayMs: 1000 };
+	const limit = deadline(signal, callTimeoutMs());
 	const callStarted = Date.now();
 	const assistant = await retryAssistantCall(
 		() =>
@@ -277,12 +308,30 @@ export async function step(ws: Workspace, signal?: AbortSignal): Promise<StepRep
 				// So a person can stop a turn that is already in flight. Waiting for
 				// the model to finish before noticing is not an interrupt, it is a
 				// promise to interrupt later.
-				...(signal ? { signal } : {}),
+				//
+				// Also a deadline. A request that *fails* is retried by the policy
+				// below; a request that simply never answers is not, because a hang
+				// produces no error to classify — the socket stays open and the
+				// session waits on it for as long as anybody leaves it running. Seen
+				// in a real session: five minutes on an established connection with
+				// no bytes, looking from the outside exactly like an agent stuck in a
+				// loop. A deadline turns that into an abort, which the retry policy
+				// does understand.
+				signal: limit.signal,
 			}),
 		retry,
 		undefined,
 	);
 	if (assistant.stopReason === "error" || assistant.stopReason === "aborted") {
+		// A deadline, not a person. Said plainly, because the shape of this failure
+		// from the outside is silence: the request is open, nothing arrives, and
+		// without a name for it the session looks like an agent that has stopped
+		// thinking rather than a provider that has stopped answering.
+		if (limit.timer.aborted && !signal?.aborted) {
+			throw new WorkspaceError(
+				`no answer from ${config.provider} in ${callTimeoutMs() / 1000}s — the workspace is untouched, so say anything to try the step again`,
+			);
+		}
 		// Overflow is the one failure this design is supposed to prevent, so name it
 		// for what it is rather than reporting a generic provider error.
 		if (isContextOverflow(assistant, model.contextWindow)) {

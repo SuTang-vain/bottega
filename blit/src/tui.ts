@@ -217,6 +217,8 @@ export interface TuiOptions {
 class Status extends Text {
 	private frame = 0;
 	private label = "";
+	/** When the current label started, so the line can say how long it has been. */
+	private since = 0;
 	private timer: ReturnType<typeof setInterval> | undefined;
 	/** When the person last touched the keyboard. */
 	private typedAt = 0;
@@ -241,6 +243,7 @@ class Status extends Text {
 	}
 
 	working(label: string): void {
+		if (label !== this.label) this.since = Date.now();
 		this.label = label;
 		if (!this.timer) {
 			this.timer = setInterval(() => {
@@ -261,9 +264,20 @@ class Status extends Text {
 		this.setText("");
 	}
 
+	/**
+	 * The label, and how long it has been that for.
+	 *
+	 * The elapsed seconds are the whole point of the line. Without them a request
+	 * that has hung looks exactly like one that is working, and the last thing the
+	 * agent *did* stays on screen reading like something it is doing over and over
+	 * — which is precisely how a five-minute stall got reported as "stuck in a
+	 * loop on scroll_window".
+	 */
 	private paint(): void {
 		const spin = FRAMES[this.frame % FRAMES.length];
-		this.setText(DIM(`${spin} ${this.label}`));
+		const seconds = Math.floor((Date.now() - this.since) / 1000);
+		const age = seconds >= 5 ? DIM(`  ${seconds >= 60 ? `${Math.floor(seconds / 60)}m${seconds % 60}s` : `${seconds}s`}`) : "";
+		this.setText(DIM(`${spin} ${this.label}`) + age);
 	}
 }
 

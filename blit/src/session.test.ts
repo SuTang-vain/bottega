@@ -11,7 +11,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServer } from "node:http";
 import { after, describe, test } from "node:test";
+import { step } from "./loop.ts";
 import { bootstrapWorkspace } from "./actions.ts";
 import { conversation } from "./apps/chat.ts";
 import { COMMANDS, Session, type Doc, type Entry, type Presenter } from "./session.ts";
@@ -73,6 +75,36 @@ async function fixture(turns: string[] = []): Promise<{ ws: Workspace; view: Rec
 	for (const turn of turns) ws.pushScript(turn);
 	return { ws, view: new Recorder() };
 }
+
+describe("a model call that never answers", () => {
+	test("gives up on a deadline instead of waiting for as long as anybody leaves it running", async () => {
+		// The provider that hangs: a connection that stays open and sends nothing.
+		// This is what a real session did for five minutes, looking from the outside
+		// like an agent repeating its last action.
+		const server = createServer(() => {});
+		await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+		const port = (server.address() as { port: number }).port;
+
+		const { ws } = await fixture();
+		ws.data.config.provider = "anthropic";
+		ws.data.config.model = "claude-opus-5";
+		ws.data.config.baseUrl = `http://127.0.0.1:${port}`;
+		ws.data.config.retries = 0;
+		process.env.ANTHROPIC_API_KEY ??= "not-a-real-key";
+
+		// No caller signal: this is the deadline inside `step` and nothing else.
+		const started = Date.now();
+		process.env.BLIT_CALL_TIMEOUT_MS = "2000";
+		await assert.rejects(
+			() => step(ws),
+			(error: Error) => /no answer from anthropic in 2s/.test(error.message),
+			"a hung provider must end the step by itself, and say why",
+		);
+		delete process.env.BLIT_CALL_TIMEOUT_MS;
+		assert.ok(Date.now() - started < 20_000, "it must not wait on the socket");
+		server.close();
+	});
+});
 
 describe("session", () => {
 	test("a typed line reaches the agent, and what it says comes back", async () => {

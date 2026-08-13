@@ -394,6 +394,10 @@ read zero times, which was 71% of the bill.
 
 Details and the run-by-run table: [bench/terminal_bench](bench/terminal_bench/).
 
+The seven-day history behind all of this — what was asked, what was argued
+back and forth, and how the benchmark was optimized, regressed and re-optimized
+— is in [JOURNEY.md](JOURNEY.md).
+
 ## Findings
 
 Most of what this experiment produced is one design principle and its

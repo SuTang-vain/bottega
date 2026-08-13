@@ -4,6 +4,10 @@ A complete pick-up-from-here for the next session. Written 2026-08-09 at the end
 of a long working session, because the live chat is being abandoned. Everything
 below is either in the code already or is a decision/observation worth keeping.
 
+> **This document only covers up to 2026-08-09.** For the full arc through
+> 2026-08-13 — including everything after this handoff — see
+> [JOURNEY.md](JOURNEY.md).
+
 ---
 
 ## What this project is
