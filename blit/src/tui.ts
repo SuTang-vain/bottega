@@ -243,7 +243,10 @@ class Status extends Text {
 	}
 
 	working(label: string): void {
-		if (label !== this.label) this.since = Date.now();
+		// The clock measures the wait, not the label. A progress line changes on
+		// every delta, and restarting the timer on each of them would report a
+		// four-minute answer as permanently five seconds old.
+		if (!this.timer) this.since = Date.now();
 		this.label = label;
 		if (!this.timer) {
 			this.timer = setInterval(() => {

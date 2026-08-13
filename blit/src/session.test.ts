@@ -77,7 +77,7 @@ async function fixture(turns: string[] = []): Promise<{ ws: Workspace; view: Rec
 }
 
 describe("a model call that never answers", () => {
-	test("gives up on a deadline instead of waiting for as long as anybody leaves it running", async () => {
+	test("gives up when the provider goes quiet, not when the answer is long", async () => {
 		// The provider that hangs: a connection that stays open and sends nothing.
 		// This is what a real session did for five minutes, looking from the outside
 		// like an agent repeating its last action.
@@ -94,13 +94,13 @@ describe("a model call that never answers", () => {
 
 		// No caller signal: this is the deadline inside `step` and nothing else.
 		const started = Date.now();
-		process.env.BLIT_CALL_TIMEOUT_MS = "2000";
+		process.env.BLIT_IDLE_TIMEOUT_MS = "2000";
 		await assert.rejects(
 			() => step(ws),
-			(error: Error) => /no answer from anthropic in 2s/.test(error.message),
+			(error: Error) => /anthropic went quiet for 2s/.test(error.message),
 			"a hung provider must end the step by itself, and say why",
 		);
-		delete process.env.BLIT_CALL_TIMEOUT_MS;
+		delete process.env.BLIT_IDLE_TIMEOUT_MS;
 		assert.ok(Date.now() - started < 20_000, "it must not wait on the socket");
 		server.close();
 	});

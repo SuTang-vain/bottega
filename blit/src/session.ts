@@ -350,7 +350,14 @@ export class Session {
 					// how long it has been.
 					this.view.busy?.(`thinking · step ${this.ws.data.step + 1}`);
 					this.stopping = new AbortController();
-					const report = await step(this.ws, this.stopping.signal);
+					// What it is producing, as it produces it. The status line used to
+					// show the last thing the *previous* step did, so a four-minute
+					// answer read as an agent repeating itself; a character count that
+					// climbs reads as an agent writing.
+					const report = await step(this.ws, this.stopping.signal, (progress) => {
+						const size = progress.chars > 999 ? `${(progress.chars / 1000).toFixed(1)}k` : `${progress.chars}`;
+						this.view.busy?.(`${progress.doing} · step ${this.ws.data.step + 1} · ${size} chars`);
+					});
 					this.drain();
 					this.view.busy?.(this.doing());
 					if (report.finished || report.idle) break;
