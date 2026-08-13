@@ -20,5 +20,8 @@
 
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts"]
+  // bench too. It was `src` only, and the price was a benchmark that imported a
+  // function deleted three refactors ago and nobody heard about it until somebody
+  // tried to run it.
+  "include": ["src/**/*.ts", "bench/**/*.ts"]
 }

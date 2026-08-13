@@ -1,4 +1,4 @@
-# Terminal-Bench 2.0 — viewport next to Claude Code and Codex
+# Terminal-Bench 2.0 — blit next to Claude Code and Codex
 
 [Terminal-Bench](https://www.tbench.ai) exists to compare *harnesses*. The agent
 is pluggable, the tasks and the grading are not, and Claude Code, Codex, pi and
@@ -16,7 +16,7 @@ not grow with time should matter more than it does on single-file exercises.
 moving to it deleted three of this directory's jobs:
 
 - **No comparison adapters.** claude-code, codex and pi are built in. Only
-  `viewport_agent.py` remains, loaded by import path exactly as before
+  `blit_agent.py` remains, loaded by import path exactly as before
   (`--agent module:Class`), so nothing about how we plug in had to change.
 - **No scraping.** Harbor records tokens and cost per trial itself. The old
   driver mined them out of an asciinema recording, which silently returned zeros
@@ -38,7 +38,7 @@ mkdir -p ~/.cache/harbor-datasets && cd ~/.cache/harbor-datasets
 harbor datasets download terminal-bench@2.0
 
 # once: the node runtimes the offline install needs (both architectures)
-viewport/bench/terminal_bench/fetch-node.sh
+blit/bench/terminal_bench/fetch-node.sh
 ```
 
 Then drive it through `bench.py`, which screens tasks, sizes concurrency and puts
@@ -47,15 +47,15 @@ the harnesses side by side:
 ```sh
 python bench.py --list                    # 89 tasks, cheapest first
 python bench.py --pick 4 --dry-run        # the plan, no containers
-python bench.py -t fix-git --agents viewport,claude-code
+python bench.py -t fix-git --agents blit,claude-code
 ```
 
 Or call Harbor directly for one task:
 
 ```sh
-export PYTHONPATH=/path/to/viewport/bench/terminal_bench OPENROUTER_API_KEY=...
+export PYTHONPATH=/path/to/blit/bench/terminal_bench OPENROUTER_API_KEY=...
 harbor run -d terminal-bench@2.0 -i fix-git \
-  --agent viewport_agent:ViewportAgent -m openrouter/anthropic/claude-opus-5
+  --agent blit_agent:BlitAgent -m openrouter/anthropic/claude-opus-5
 ```
 
 ## The container is amd64, this machine is not
@@ -76,15 +76,15 @@ ways: by memory, and by CPU with two cores held back. The second is the one that
 bit before — a trial starved of CPU still finishes, but its *grader* times out,
 so a task the agent solved is recorded as a failure.
 
-## The viewport adapter
+## The blit adapter
 
-`viewport_agent.py` installs node and this experiment into the task container
+`blit_agent.py` installs node and this experiment into the task container
 **offline**: the runtime and the whole app (source and `node_modules`) are
 uploaded as tarballs and only unpacked, because the base images ship no node and
 some tasks cut network egress before the agent runs. It then runs one command:
 
 ```sh
-viewport solve --provider openrouter --model <model> --steps 60 --workdir . '<instruction>'
+blit solve --provider openrouter --model <model> --steps 60 --workdir . '<instruction>'
 ```
 
 `solve` creates a workspace, posts the instruction into the chat window, and
@@ -92,8 +92,8 @@ steps until the agent yields. The workspace itself lives in a temp directory, so
 a task never sees the harness's own state among its files.
 
 Everything written to `/logs/agent` is synced back to the host after the run, so
-`viewport-result.json` (the token/cost/outcome summary) and `trajectory/` (every
-step's screen, response, actions and cost — replayable with `viewport replay`)
+`blit-result.json` (the token/cost/outcome summary) and `trajectory/` (every
+step's screen, response, actions and cost — replayable with `blit replay`)
 survive the container, including when the trial times out.
 
 ## First pilot (2026-08-09)
@@ -103,22 +103,22 @@ trials each — 27 runs. Raw per-trial data in `pilot-2026-08-09.csv`.
 
 ### Outcome (trials passed / 3)
 
-| task | viewport | claude-code | pi |
+| task | blit | claude-code | pi |
 | --- | --- | --- | --- |
 | fix-permissions | **3/3** | 2/3 | **3/3** |
 | nginx-request-logging | 0/3 | 0/3 | 0/3 |
 | password-recovery | 1/3 | 2/3 | 0/3 |
 
-Success rate is roughly level. nginx is 0/3 for everyone — viewport passed 7 of
+Success rate is roughly level. nginx is 0/3 for everyone — blit passed 7 of
 its 8 grading checks, missing one config-settings detail, so it is task
 difficulty, not a harness gap. password-recovery is poisoned: the task (recover
 a deleted file's password, then brute-force guesses) trips the upstream content
-filter, which is why pi went 0/3 and viewport 1/3 — nothing a harness controls.
+filter, which is why pi went 0/3 and blit 1/3 — nothing a harness controls.
 It is replaced in later pilots.
 
-### Context cost (viewport vs claude-code, same task, same model)
+### Context cost (blit vs claude-code, same task, same model)
 
-| task | metric | viewport | claude-code | ratio |
+| task | metric | blit | claude-code | ratio |
 | --- | --- | --- | --- | --- |
 | fix-permissions | input tokens | **12.6k** | 94.7k | 7.5× |
 | | peak prompt | **483** | 9,500 | 20× |
@@ -130,21 +130,21 @@ It is replaced in later pilots.
 | password | peak prompt | (poisoned) | 160,197 | — |
 
 pi emits no token data (its CLI does not print usage), so it is compared on
-outcome and wall time only; on those it tracks viewport.
+outcome and wall time only; on those it tracks blit.
 
 ### What the pilot established
 
 - **The efficiency claim holds, and is large.** Same model, same work, same step
-  count — viewport uses 4–7× fewer input tokens and a 20–43× smaller peak prompt.
+  count — blit uses 4–7× fewer input tokens and a 20–43× smaller peak prompt.
   On password-recovery claude-code's prompt reached 160k, nearing opus-5's 200k
-  ceiling; viewport structurally cannot get there.
+  ceiling; blit structurally cannot get there.
 - **Re-rendering every turn does not wreck the cache.** The earlier worry (a
-  screen that changes each step pays to re-cache it) does not show up: viewport's
+  screen that changes each step pays to re-cache it) does not show up: blit's
   hit rate is competitive (86% on fix-permissions vs claude's 66%), and its
   cache-*write* — the part that actually costs — is 2–18× smaller in absolute
   terms because the screen it re-caches is one to two orders of magnitude smaller.
   This, not output savings, is why it is cheaper.
-- **Success rate is level, not ahead.** viewport's win is efficiency, not
+- **Success rate is level, not ahead.** blit's win is efficiency, not
   correctness. Its one clear loss (password) was the content filter plus a crash
   bug in `solve` that let one failed inference wedge the whole run (now fixed:
   an inference error is recorded and the run exits cleanly instead of hanging
@@ -194,7 +194,7 @@ cost real time to discover:
   `limit_req_zone ... rate=10r/s`. But nginx only accepts `limit_req_zone` in the
   `http` block (the main `nginx.conf`); placing it in a `server` conf fails
   `nginx -t`. So a correctly configured server puts it where the grader does not
-  look, and every agent — viewport and Claude Code alike — scores 7/8, failing
+  look, and every agent — blit and Claude Code alike — scores 7/8, failing
   the one literal check. The task is unpassable without misconfiguring nginx.
 - **password-recovery** trips the upstream content filter (recover a deleted
   password, then brute-force it), so runs fail on `content_filter`, not ability.
@@ -210,22 +210,22 @@ conda-env-conflict-resolution, …) is where comparison numbers should come from
 
 ## First clean three-way run (256K ctx, 5 tasks × 2 trials, opus-5)
 
-Pass: viewport 6/10, claude-code 7/10, pi 7/10. viewport's one lost trial was an
+Pass: blit 6/10, claude-code 7/10, pi 7/10. blit's one lost trial was an
 infra crash (a concurrently-written dist tarball, since fixed) — capability is
-7/10, a tie. Both viewport and claude-code go 0/2 on configure-git-webserver: a
+7/10, a tie. Both blit and claude-code go 0/2 on configure-git-webserver: a
 genuinely hard task, not a grading defect.
 
 Token efficiency, per task where both agents' usage was captured (cumulative
 input tokens / cost):
 
-| task           | viewport        | claude-code     |
+| task           | blit        | claude-code     |
 |----------------|-----------------|-----------------|
 | fix-git        | 176k / $0.33    | 362k / $0.32    |
 | fix-pandas     | 248k / $0.50    | 454k / $0.64    |
 | fix-permissions| 66k  / $0.07    | 95k  / $0.065   |
 | organization   | 176k / $0.44    | 360k / $0.42    |
 
-On normal tasks viewport processes ~half the cumulative prompt volume at parity
+On normal tasks blit processes ~half the cumulative prompt volume at parity
 cost — the rendered-window context is genuinely leaner per turn.
 
 **The failure mode is termination, not context bloat.** Both configure-git

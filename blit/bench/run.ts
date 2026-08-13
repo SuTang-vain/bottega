@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Run the polyglot exercises through one harness and score them.
  *
- *     node bench/run.ts --harness viewport --model anthropic/claude-opus-5
+ *     node bench/run.ts --harness blit --model anthropic/claude-opus-5
  *     node bench/run.ts --harness baseline --model anthropic/claude-opus-5
  *
  * Protocol, matching how the benchmark is normally run: give the agent the
@@ -17,11 +17,11 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
 import { openWindow } from "../src/actions.ts";
-import { onSay } from "../src/apps/chat.ts";
+import { conversation, userSays } from "../src/apps/chat.ts";
 import { loadEnv } from "../src/env.ts";
 import { step } from "../src/loop.ts";
 import { allModels } from "../src/models.ts";
-import { push, Workspace, type WorkspaceConfig } from "../src/workspace.ts";
+import { Workspace, type WorkspaceConfig } from "../src/workspace.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);
@@ -89,7 +89,7 @@ function retryMessage(output: string): string {
 
 // -- the two harnesses --------------------------------------------------------
 
-async function viewportAttempt(
+async function blitAttempt(
 	name: string,
 	sandbox: string,
 	message: string,
@@ -105,15 +105,18 @@ async function viewportAttempt(
 				provider,
 				model,
 				workdir: sandbox,
+				// The set this A/B was measured with. Left as it was on purpose: the
+				// numbers in bench/README.md are from these four apps, and quietly
+				// adding `terminal`, `notes` and `tasks` would compare a new harness
+				// against an old baseline and call the difference a result.
 				apps: ["chat", "files", "editor", "journal"],
 				order: "stable",
 				retries: 3,
 				thinking: "low",
 			};
-			// The store is pinned here. `Workspace.baseDir` walks up when it finds no
-			// `.viewport`, which would otherwise land the benchmark in the repo's own
-			// store and collide with whatever is already in it.
-			const store = join(HERE, ".data", ".viewport");
+			// The store is pinned here, so the benchmark cannot land in the repo's own
+			// and collide with whatever is already there.
+			const store = join(HERE, ".data", ".blit");
 			mkdirSync(store, { recursive: true });
 			rmSync(join(store, name), { recursive: true, force: true });
 			const created = Workspace.create(name, config, join(HERE, ".data"));
@@ -126,7 +129,11 @@ async function viewportAttempt(
 
 	const chat = ws.windows.find((win) => win.app === "chat");
 	if (!chat) throw new Error("no chat window");
-	push(chat, `user: ${message}`);
+	// Through the app. A line pushed into the buffer is wiped the moment the
+	// window renders, because the buffer is a rendering of the conversation and
+	// not the conversation itself — so this benchmark was handing the agent an
+	// empty chat window and asking why it did nothing.
+	userSays(chat, message, 0);
 	chat.scroll = 0;
 	ws.data.finished = false;
 	ws.save();
@@ -157,7 +164,7 @@ async function viewportAttempt(
 async function main(): Promise<void> {
 	const { values } = parseArgs({
 		options: {
-			harness: { type: "string", default: "viewport" },
+			harness: { type: "string", default: "blit" },
 			provider: { type: "string", default: "openrouter" },
 			model: { type: "string", default: "anthropic/claude-opus-5" },
 			steps: { type: "string", default: "30" },
@@ -186,10 +193,6 @@ async function main(): Promise<void> {
 	const outDir = join(HERE, ".data", `run-${harness}`);
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
-	// Replies are the agent talking to the user; the benchmark only needs them logged.
-	const said: string[] = [];
-	onSay((text) => said.push(text));
-
 	const results: Result[] = [];
 	console.log(`${harness} · ${provider}/${model} · ${tasks.length} exercise(s), ${maxAttempts} attempt(s) each · tests on ${runner}\n`);
 	console.log("exercise        1st   final  steps  peak-in  $      note");
@@ -213,8 +216,8 @@ async function main(): Promise<void> {
 			attempts = attempt + 1;
 			const message = attempt === 0 ? firstMessage(stub, testModule) : retryMessage(note);
 			try {
-				if (harness === "viewport") {
-					const run = await viewportAttempt(
+				if (harness === "blit" || harness === "viewport") {
+					const run = await blitAttempt(
 						`${task}-${attempt}`,
 						sandbox,
 						message,

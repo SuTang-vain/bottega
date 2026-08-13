@@ -160,6 +160,21 @@ KNOWN_BAD: dict[str, str] = {
 }
 
 
+#: Tasks whose grader is itself a benchmark: it times the agent's answer against
+#: a reference and fails it for being slower. Eight of those in parallel on an
+#: emulated host measure CPU contention, not the answer — `query-optimize`
+#: produced byte-identical output to the golden query and was failed at 0.91x
+#: its speed, with the whole spread inside what contention costs. So they run
+#: alone, after everything else.
+#:
+#: This is not the same as the concurrency ceiling already computed from memory
+#: and cores: that one keeps a *grader* from timing out, and would be satisfied
+#: by any load light enough to finish.
+TIMED: dict[str, str] = {
+    "query-optimize": "the grader times the query against a golden one",
+}
+
+
 @dataclass
 class TaskInfo:
     id: str
@@ -487,14 +502,28 @@ def run_agent(
         cmd += ["--extra-docker-compose", str(GRADER_CACHE)]
     elif GRADER_CACHE.exists():
         print(f"  (no uv at {UV_BIN}, so no grader overlay: scoring will install its own)")
-    for task in tasks:
-        cmd += ["--include-task-name", task]
     for key, value in (kwargs or {}).items():
         cmd += ["--agent-kwarg", f"{key}={value}"]
 
     env = {**os.environ, **keys, **agent_env(base, keys), "PYTHONPATH": str(HERE)}
+    # Timed tasks go in a pass of their own, one container at a time. Two harbor
+    # invocations rather than one, into the same job directory, so the result
+    # reads as a single run of the suite — which it is.
+    timed = [task for task in tasks if task in TIMED]
+    rest = [task for task in tasks if task not in TIMED]
+    passes = [(rest, concurrency)] if rest else []
+    if timed:
+        passes.append((timed, 1))
+        print(f"  {', '.join(timed)}: run alone — {TIMED[timed[0]]}")
+
     started = datetime.now()
-    proc = subprocess.run(cmd, cwd=HERE, env=env, capture_output=True, text=True)
+    proc = None
+    for batch, at_once in passes:
+        run = list(cmd)
+        run[run.index("--n-concurrent") + 1] = str(at_once)
+        for task in batch:
+            run += ["--include-task-name", task]
+        proc = subprocess.run(run, cwd=HERE, env=env, capture_output=True, text=True)
     out.wall_s = int((datetime.now() - started).total_seconds())
 
     job_dir = jobs_dir / job_name
@@ -502,7 +531,7 @@ def run_agent(
         out.job_dir = job_dir
         out.trials = collect(job_dir, label)
     if not out.trials:
-        tail = (proc.stderr or proc.stdout or "").strip().splitlines()
+        tail = ((proc.stderr if proc else "") or (proc.stdout if proc else "") or "").strip().splitlines()
         out.error = next(
             (ln for ln in reversed(tail) if "rror" in ln or "Exception" in ln),
             tail[-1] if tail else "no output",
