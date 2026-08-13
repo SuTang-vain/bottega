@@ -450,6 +450,37 @@ doubled the steps on two tasks. Both read as the model being forgetful. The caps
 that survive are the ones that answer a pressure that exists — `maxContent` on
 the journal, because a log grows whether or not the agent wants it to.
 
+A fourth, which is the deferred-payoff principle pointed at the end of the work
+rather than the middle of it:
+
+> **An agent stops at the first stopping condition it can prove — including one
+> it wrote itself.**
+
+The `tasks` app asks for an `acceptance` when a task is planned: the check that
+will decide it, written down before the work starts, so "have I finished?" is a
+question the screen keeps asking. On `query-optimize` — make this SQL query as
+fast as possible — the agent wrote:
+
+    acceptance: output identical (byte-for-byte) to the original; runs faster
+
+and then met it, spectacularly: 9m08s down to 1.35s, byte-identical output. It
+marked the task done, closed its terminals and reported success in fourteen
+actions. The grader compares against a hidden reference query and allows 5%; the
+answer came in 13% slower, and failed.
+
+The two runs that passed this task did one thing more: after a working version,
+they wrote a *second* formulation, timed both, and kept the faster one. Nothing
+told them to. Where the bar is invisible, the only strategy that wins is to keep
+going until the improvements stop, and an acceptance that can be met is a reason
+to stop before that.
+
+That is the cost of the mechanism, and it is worth stating beside the benefit.
+Writing the check down is what makes stopping a decision instead of a mood — and
+it also fixes a bar that the agent chose for its own convenience, then displays
+it, ticked, as evidence. Whether the tool's wording can push the bar toward what
+was *asked for* rather than what is easy to prove is an A/B, not an opinion, and
+it has not been run.
+
 And on the original question — does a context made of app windows get the model
 to reach for the tools we want:
 
@@ -471,6 +502,9 @@ to reach for the tools we want:
 - **Does the idle warning actually help?** It only fires on `spec-fix`, so one
   sample. It is the first change aimed *directly* at the spiral rather than at
   making information easier to reach.
+- **Can `acceptance` be worded so the bar comes from the task rather than from
+  the agent?** The finding above says the mechanism can end a run early; whether
+  the tool's own description can fix that is an A/B nobody has run.
 - **Cache reuse is at 73% and claude-code is at 96%.** The remaining gap is
   structural: a transcript's prefix is immutable, a screen's merely tends not to
   move. Whether the last quarter is reachable without pinning windows in place
