@@ -30,8 +30,23 @@ const said = new Map();
  * watching — and a pane you can lose the whole point of the app behind is a
  * setting nobody wants twice. The widths are yours.
  */
-const LAYOUT = "blit.layout";
-const layout = { rail: 244, conversation: 400, noRail: false, ...stored() };
+// The key is versioned so a changed default reaches somebody who already has a
+// width remembered — this is the only way a default is ever seen twice.
+const LAYOUT = "blit.layout.v2";
+const layout = { rail: 244, conversation: null, noRail: false, ...stored() };
+
+/**
+ * How wide the conversation is.
+ *
+ * `null` means "half of what is left", which is the default and follows the
+ * window as it resizes; dragging the divider replaces it with a number, and
+ * from then on the width is the reader's rather than the layout's.
+ */
+function conversationWidth() {
+	if (layout.conversation !== null) return layout.conversation;
+	const rail = layout.noRail ? 0 : layout.rail;
+	return Math.max(300, Math.round((window.innerWidth - rail) / 2));
+}
 
 function stored() {
 	try {
@@ -44,7 +59,7 @@ function stored() {
 function applyLayout(remember = true) {
 	const root = document.documentElement;
 	root.style.setProperty("--rail", `${layout.rail}px`);
-	root.style.setProperty("--conversation", `${layout.conversation}px`);
+	root.style.setProperty("--conversation", `${conversationWidth()}px`);
 	document.body.classList.toggle("no-rail", layout.noRail);
 	$("toggle-rail").classList.toggle("off", layout.noRail);
 	if (!remember) return;
@@ -59,7 +74,7 @@ function draggable(grip, key, min, max) {
 	grip.addEventListener("pointerdown", (event) => {
 		event.preventDefault();
 		const startX = event.clientX;
-		const startWidth = layout[key];
+		const startWidth = key === "conversation" ? conversationWidth() : layout[key];
 		grip.classList.add("dragging");
 		const move = (moved) => {
 			layout[key] = Math.max(min, Math.min(max, startWidth + moved.clientX - startX));
@@ -77,7 +92,11 @@ function draggable(grip, key, min, max) {
 }
 
 draggable($("grip-rail"), "rail", 168, 420);
-draggable($("grip-chat"), "conversation", 300, 780);
+draggable($("grip-chat"), "conversation", 300, 1200);
+// Half of what is left stays half of what is left, until somebody says otherwise.
+window.addEventListener("resize", () => {
+	if (layout.conversation === null) applyLayout(false);
+});
 
 const toggleRail = () => {
 	layout.noRail = !layout.noRail;

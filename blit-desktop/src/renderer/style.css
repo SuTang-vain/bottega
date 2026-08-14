@@ -212,7 +212,14 @@ textarea,
 	flex: none;
 	display: flex;
 	align-items: center;
-	padding: 4px 6px;
+	justify-content: center;
+	/* Square, so the hover reads as one hit area rather than as a box drawn round
+	   the glyph — the padding used to be 4 by 6, which made every one of these a
+	   slightly different rectangle depending on how wide its drawing was. */
+	width: 26px;
+	height: 26px;
+	padding: 0;
+	border-radius: 7px;
 	background: none;
 	border-color: transparent;
 	color: var(--ink2);
@@ -295,11 +302,8 @@ body.no-rail .bar {
 }
 .group-head .plus {
 	margin-left: auto;
-	flex: none;
 	width: 20px;
 	height: 20px;
-	padding: 0;
-	justify-content: center;
 	color: var(--ink3);
 	opacity: 0.5;
 }
@@ -692,18 +696,10 @@ body.empty .status {
 .composer textarea:focus {
 	border-color: var(--chat);
 }
+/* An icon like every other icon: the circle it used to be drawn inside made it
+   a third kind of button, sitting between the ghost icons and the worded ones. */
 .composer .send {
-	margin-bottom: 3px;
-	padding: 5px;
-	color: var(--ink3);
-}
-.composer .send:hover {
-	color: var(--chat);
-	background: none;
-}
-.composer .send svg {
-	width: 20px;
-	height: 20px;
+	margin-bottom: 4px;
 }
 
 /* -- the screen: one window, one card ------------------------------------- */
@@ -1165,7 +1161,7 @@ body.empty .status {
 	margin-left: auto;
 }
 .doc-inner header .icon {
-	padding: 3px;
+	margin-right: -4px;
 }
 .doc-inner pre {
 	margin: 0;
