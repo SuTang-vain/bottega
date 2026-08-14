@@ -205,8 +205,8 @@ function journalBody(win) {
 }
 
 /** The stored arguments, for a person: `{"path":"a.py"}` is `a.py`. */
-const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
-function args(raw) {
+export const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
+export function args(raw) {
 	let parsed;
 	try {
 		parsed = JSON.parse(raw || "{}");

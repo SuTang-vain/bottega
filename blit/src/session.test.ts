@@ -16,7 +16,7 @@ import { after, describe, test } from "node:test";
 import { step } from "./loop.ts";
 import { bootstrapWorkspace } from "./actions.ts";
 import { conversation } from "./apps/chat.ts";
-import { COMMANDS, Session, type Doc, type Entry, type Presenter } from "./session.ts";
+import { COMMANDS, Session, type Doc, type Doing, type Entry, type Presenter } from "./session.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 import type { Turn } from "./apps/chat.ts";
 
@@ -51,8 +51,8 @@ class Recorder implements Presenter {
 	show(doc: Doc): void {
 		this.docs.push(doc);
 	}
-	busy(what: string | null): void {
-		this.busyStates.push(what);
+	busy(what: Doing | null): void {
+		this.busyStates.push(what?.text ?? null);
 		if (what === null) this.onIdle?.();
 	}
 }

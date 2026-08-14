@@ -440,21 +440,84 @@ function drawChat(turns) {
 		said.delete(id);
 	}
 
-	const busy = $("busy");
-	if (state.busy) {
-		const last = [...state.feed].reverse().find((item) => item.kind === "action");
-		busy.replaceChildren(
-			h("span", { class: "pulse" }),
-			h("span", {}, state.busy),
-			last ? h("span", { class: "dim" }, `· ${last.tool}`) : null,
-			h("button", { class: "ghost stop", onclick: () => window.blit.interrupt() }, "stop"),
-		);
-		busy.hidden = false;
-	} else {
-		busy.hidden = true;
-	}
+	drawBusy();
 	if (atBottom) box.scrollTop = box.scrollHeight;
 	return spoke;
+}
+
+/**
+ * What it is doing, in its own terms.
+ *
+ * blit reports the model's own state in one word — `thinking`, `writing`,
+ * `calling` — where "calling" means it is writing the arguments of a tool call.
+ * That is the truth during the request and it is jargon, so it is said in words
+ * and the character count comes along as the sign of life. The moment there is
+ * an actual action it takes over: a person watching wants `sh  pytest -q`, not
+ * a verb about a request.
+ */
+/**
+ * What it is doing, said the way a person would say it.
+ *
+ * blit reports four states. `thinking` and `writing` are the model producing
+ * reasoning and prose; `calling` is the model writing out a tool call, and
+ * `acting` is that call being run. The last two are one thing from where a
+ * person sits — writing out `sh pytest -q` and running it are the same wait,
+ * and by far the longer half is the writing — so the moment the call has a
+ * name, the name is what is shown, and the two never appear as different
+ * states. A character count is only interesting while there is nothing better
+ * to say.
+ */
+const SAYS = {
+	sh: (a) => ["Running", a.command],
+	read: (a) => ["Reading", a.path],
+	write: (a) => ["Writing", a.path],
+	edit: (a) => ["Editing", a.path],
+	ls: (a) => ["Listing", a.path ?? "the working directory"],
+	glob: (a) => ["Looking for", a.glob ?? a.pattern],
+	grep: (a) => ["Searching for", a.pattern],
+	think: () => ["Thinking", ""],
+	chat_send: () => ["Writing a reply", ""],
+	note_add: (a) => ["Noting", a.text],
+	note_update: () => ["Rewriting a note", ""],
+	note_remove: () => ["Dropping a note", ""],
+	task_add: (a) => ["Planning", a.text],
+	task_update: (a) => ["Marking a task", a.status],
+	chat_find: (a) => ["Searching the conversation for", a.query],
+	scroll_window: () => ["Scrolling a window", ""],
+	resize: () => ["Resizing a window", ""],
+	close: () => ["Closing a window", ""],
+	focus: () => ["Focusing a window", ""],
+};
+
+function saying(busy) {
+	if (busy.action) {
+		const say = SAYS[busy.action];
+		const [verb, detail] = say ? say(busy.arguments ?? {}) : [busy.action, ""];
+		return [verb, String(detail ?? "").replace(/\s+/g, " ").trim()];
+	}
+	const chars = busy.text?.match(/· ([\d.]+k? chars)$/)?.[1];
+	if (busy.doing === "thinking") return ["Thinking", chars ?? ""];
+	if (busy.doing === "writing") return ["Writing", chars ?? ""];
+	return ["Working", chars ?? ""];
+}
+
+function drawBusy() {
+	const busy = $("busy");
+	if (!state.busy) {
+		busy.hidden = true;
+		return;
+	}
+	const [verb, detail] = saying(state.busy);
+	busy.replaceChildren(
+		...[
+			h("span", { class: "pulse" }),
+			h("span", { class: "act" }, h("span", { class: "tool" }, verb), detail ? h("span", { class: "dim" }, detail) : null),
+			h("button", { class: "ghost stop", onclick: () => window.blit.interrupt() }, "stop"),
+			// `replaceChildren` is a DOM method, not `h`: it stringifies whatever it
+			// is handed, so a `null` in this list becomes the word "null" on screen.
+		].filter(Boolean),
+	);
+	busy.hidden = false;
 }
 
 // Links are rendered without an `href`, so nothing navigates by accident; the

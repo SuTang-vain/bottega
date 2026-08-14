@@ -234,12 +234,26 @@ export function idleTimeoutMs(): number {
 	return Number(process.env.BLIT_IDLE_TIMEOUT_MS) || 90_000;
 }
 
-/** What a call has produced so far, for a front end that wants to say so. */
+/** What a step is doing right now, for a front end that wants to say so. */
 export interface Progress {
 	/** Characters of visible answer, thinking, and tool arguments. */
 	chars: number;
-	/** What it is doing right now, in one word. */
-	doing: "thinking" | "writing" | "calling";
+	/**
+	 * What it is doing, in one word. The first three are the model's own state
+	 * during the request; `acting` is the half of a step that comes after it.
+	 *
+	 * That half used to be silent. A step that runs a two-minute test suite spent
+	 * two minutes reporting `calling`, which was the last true thing anybody had
+	 * said — the request had finished and the front end had no way to know the
+	 * agent was now sitting in `sh`. A status line that stops being true while
+	 * the work is happening is worse than no status line, because it is read as
+	 * "stuck".
+	 */
+	doing: "thinking" | "writing" | "calling" | "acting";
+	/** The tool being applied, while `doing` is `acting`. */
+	action?: string;
+	/** Its arguments, so a front end can say `sh pytest -q` rather than `sh`. */
+	arguments?: Record<string, unknown>;
 }
 
 /**
@@ -250,9 +264,26 @@ export interface Progress {
  * `delta` and lands in `partial` only when the block closes. A progress line that
  * does not move is worse than none — it says "stuck" rather than "working".
  */
-function progressOf(event: { type: string; delta?: string }, before: number): Progress {
+/**
+ * What the stream has got to, named as early as the provider names it.
+ *
+ * A tool call is *mostly* the wait for the model to write it: the arguments of
+ * an `sh` or a `write` are the bulk of a step's latency, and the syscall at the
+ * end takes milliseconds. So the moment the partial message says which tool this
+ * is, that is what the step is doing — reporting a character count until the
+ * call lands describes the typing rather than the work.
+ */
+function progressOf(
+	event: { type: string; delta?: string; contentIndex?: number; partial?: { content?: unknown[] } },
+	before: number,
+): Progress {
 	const doing = event.type.startsWith("thinking") ? "thinking" : event.type.startsWith("toolcall") ? "calling" : "writing";
-	return { chars: before + (typeof event.delta === "string" ? event.delta.length : 0), doing };
+	const chars = before + (typeof event.delta === "string" ? event.delta.length : 0);
+	if (doing !== "calling") return { chars, doing };
+	const block = event.partial?.content?.[event.contentIndex ?? -1] as
+		| { name?: string; arguments?: Record<string, unknown> }
+		| undefined;
+	return { chars, doing, action: block?.name, arguments: block?.arguments };
 }
 
 export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (progress: Progress) => void): Promise<StepReport> {
@@ -386,6 +417,8 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 			});
 			continue;
 		}
+		// Said before the tool runs, because the whole point is the wait it covers.
+		onProgress?.({ chars: 0, doing: "acting", action: call.name, arguments: args });
 		const result = await applyAction(ws, { ...call, arguments: args }, ctx);
 		actions.push({ name: call.name, arguments: args, note: result.note });
 		if (result.finished) finished = true;

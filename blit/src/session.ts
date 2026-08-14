@@ -45,6 +45,21 @@ export interface Doc {
 	body: string;
 }
 
+/**
+ * What it is doing right now, for a front end to say in its own words.
+ *
+ * `text` is the sentence a terminal prints. The rest is the same fact as
+ * structure, because a graphical front end wants to write "Running pytest -q"
+ * and should not have to parse that back out of a status line.
+ */
+export interface Doing {
+	text: string;
+	doing: "thinking" | "writing" | "calling" | "acting";
+	/** The tool this step is on, once it has a name. */
+	action?: string;
+	arguments?: Record<string, unknown>;
+}
+
 /** What a front end has to be able to do with what happens. */
 export interface Presenter {
 	/** Somebody said something — the person or the agent. */
@@ -56,7 +71,7 @@ export interface Presenter {
 	/** Put a document in front of the person. */
 	show(doc: Doc): void | Promise<void>;
 	/** What it is doing right now, or null when it stops doing anything. */
-	busy?(what: string | null): void;
+	busy?(what: Doing | null): void;
 	/** `/new` replaced the workspace: forget what was shown of the last one. */
 	reset?(ws: Workspace): void;
 	/** Extra lines for `/help` — the keys, which only a real terminal has. */
@@ -348,18 +363,31 @@ export class Session {
 					// progress — a stalled request read as an agent repeating its last
 					// action forever. Name the step instead, and let the front end say
 					// how long it has been.
-					this.view.busy?.(`thinking · step ${this.ws.data.step + 1}`);
+					this.view.busy?.({ text: `thinking · step ${this.ws.data.step + 1}`, doing: "thinking" });
 					this.stopping = new AbortController();
 					// What it is producing, as it produces it. The status line used to
 					// show the last thing the *previous* step did, so a four-minute
 					// answer read as an agent repeating itself; a character count that
 					// climbs reads as an agent writing.
 					const report = await step(this.ws, this.stopping.signal, (progress) => {
+						const step = ` · step ${this.ws.data.step + 1}`;
+						// Once the call has a name, the name is the news — whether the model
+						// is still writing its arguments or the tool is already running.
+						if (progress.action) {
+							const detail = callArgs(JSON.stringify(progress.arguments ?? {}));
+							this.view.busy?.({
+								text: `${progress.action}${detail ? ` ${detail}` : ""}${step}`,
+								doing: progress.doing,
+								action: progress.action,
+								arguments: progress.arguments,
+							});
+							return;
+						}
 						const size = progress.chars > 999 ? `${(progress.chars / 1000).toFixed(1)}k` : `${progress.chars}`;
-						this.view.busy?.(`${progress.doing} · step ${this.ws.data.step + 1} · ${size} chars`);
+						this.view.busy?.({ text: `${progress.doing}${step} · ${size} chars`, doing: progress.doing });
 					});
 					this.drain();
-					this.view.busy?.(this.doing());
+					this.view.busy?.({ text: this.doing(), doing: "acting" });
 					if (report.finished || report.idle) break;
 					if (this.stopping.signal.aborted) break;
 				}

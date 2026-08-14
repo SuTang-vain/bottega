@@ -43,7 +43,7 @@ import {
 } from "@earendil-works/pi-tui";
 import { conversation } from "./apps/chat.ts";
 import type { Turn } from "./apps/chat.ts";
-import { BOLD, CYAN, COMMANDS, DIM, journalText, REPLAYED, Session, type Doc, type Entry, type Presenter } from "./session.ts";
+import { BOLD, CYAN, COMMANDS, DIM, journalText, REPLAYED, Session, type Doc, type Entry, type Presenter, type Doing } from "./session.ts";
 import { renderWorkspace } from "./render.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -459,11 +459,11 @@ export async function runTui(workspace: Workspace, options: TuiOptions): Promise
 			tui.requestRender();
 		},
 		show,
-		busy(what: string | null) {
+		busy(what: Doing | null) {
 			if (what === null) {
 				status.idle();
 				refreshFooter();
-			} else status.working(what);
+			} else status.working(what.text);
 			tui.requestRender();
 		},
 		reset(fresh: Workspace) {

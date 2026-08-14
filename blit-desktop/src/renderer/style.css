@@ -668,6 +668,22 @@ body.empty .status {
 	0%, 100% { opacity: 0.25; }
 	50% { opacity: 1; }
 }
+/* The command can be long; the row must not grow because of it. */
+.busy .act {
+	display: flex;
+	gap: 9px;
+	min-width: 0;
+	overflow: hidden;
+}
+.busy .act .dim {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.busy .tool {
+	flex: none;
+	color: var(--ink2);
+}
 .busy .stop {
 	margin-left: auto;
 	flex: none;
