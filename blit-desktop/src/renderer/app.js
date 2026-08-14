@@ -17,10 +17,10 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 let live = [];
 let active = null;
-/** id → { el, sig, bodyBox } */
+/** window id → { el, sig, bodyBox } */
 const cards = new Map();
-let shownTurns = 0;
-let shownNotes = 0;
+/** turn or note id → element. The conversation is patched by key, like the cards. */
+const said = new Map();
 
 /* -- the frame: columns you can drag, panes you can put away --------------- */
 
@@ -166,18 +166,14 @@ async function open(what) {
 		error.hidden = false;
 		return;
 	}
-	// A different chat is a different everything: nothing on screen carries over.
-	cards.clear();
-	$("screen").replaceChildren();
-	$("turns").replaceChildren();
-	shownTurns = 0;
-	saidSoFar = -1;
-	shownNotes = 0;
-	active = result.key;
 	$("nothing").hidden = true;
 	document.body.classList.remove("empty");
-	// The rail is redrawn by the first state that arrives, which is also what
-	// adds the row for a chat that did not exist a moment ago.
+	// The panes are cleared by `draw()`, when it notices it is looking at a
+	// different chat than the one on screen — not here. Opening a chat that is
+	// already running answers with its state *synchronously*, and that state can
+	// reach the page before this function resumes: clearing here then wiped what
+	// had just been drawn, and an idle chat never sends another, so it stayed
+	// blank until something happened to it.
 	$("input").focus();
 }
 
@@ -307,21 +303,22 @@ window.blit.onLive((next) => {
 	markLive();
 });
 
-/** Turns in the chat on screen, so the rail can be left alone until it changes. */
-let saidSoFar = -1;
+/** Which chat the panes currently hold, so a switch is noticed here and only here. */
+let drawn = null;
 
 function draw() {
 	const { session, screen, windows } = state;
+	if (state.key !== drawn) {
+		drawn = state.key;
+		// A different chat is a different everything: nothing carries over.
+		cards.clear();
+		said.clear();
+		$("screen").replaceChildren();
+		$("turns").replaceChildren();
+	}
 	const turns = windows.find((win) => win.app === "chat")?.data.turns ?? [];
 	// The chat is named by what was said in it, not by the id it happens to have.
 	const opening = turns.find((turn) => turn.who === "user");
-	// Something was said: the chat may have just got its name, and it may have
-	// moved within its project. Nothing else redraws the rail — a list that
-	// reshuffles itself while you read it is worse than one that is out of date.
-	if (turns.length !== saidSoFar) {
-		saidSoFar = turns.length;
-		drawRail();
-	}
 	$("chat-title").textContent = (opening?.text ?? "New chat").replace(/\s+/g, " ").slice(0, 60);
 	$("chat-title").title = session.id;
 	$("chat-model").textContent = session.model;
@@ -332,7 +329,10 @@ function draw() {
 		`${tokens(screen.used)} / ${tokens(screen.budget)} tok` +
 		`${session.contextBudget ? ` of ${tokens(session.contextBudget)}` : ""}${effort} · step ${session.step}`;
 	drawMeter(windows, screen);
-	drawChat(windows);
+	// A message appeared: this chat may have just got its name, and it may have
+	// moved within its project. Nothing else redraws the rail — a list that
+	// reshuffles itself while you read it is worse than one that is out of date.
+	if (drawChat(turns)) drawRail();
 	drawScreen(windows, session.step);
 	markLive();
 	if (state.doc) showDoc(state.doc.title, state.doc.body);
@@ -362,26 +362,54 @@ function drawMeter(windows, screen) {
 	if (free > 0) meter.append(h("div", { class: "free", title: `${tokens(free)} tok unspent` }));
 }
 
-function drawChat(windows) {
-	const chat = windows.find((win) => win.app === "chat");
-	const turns = chat?.data.turns ?? [];
+/**
+ * The conversation, patched by key.
+ *
+ * It used to be three counters — messages shown, notes shown, messages last
+ * seen — which is a second model of the conversation kept beside the real one,
+ * and it was wrong in two ways at once: the counters were indices into a feed
+ * that gets trimmed, so a long chat re-showed old asides and swallowed new
+ * ones; and whether to clear them depended on the order two IPC messages
+ * happened to arrive in. Everything here has a stable id, so use it.
+ *
+ * Returns whether anything was said that the rail should know about.
+ */
+function drawChat(turns) {
 	const box = $("turns");
 	const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
 
-	for (const turn of turns.slice(shownTurns)) {
-		box.append(
-			turn.who === "user"
-				? h("div", { class: "turn user" }, turn.text)
-				: h("div", { class: "turn agent", html: turn.html ?? "" }),
-		);
-	}
-	shownTurns = turns.length;
+	// The agent's asides sort to where they happened — `after` is how many turns
+	// had been said at the time — so a later message cannot push one down.
+	const entries = [
+		...turns.map((turn, index) => ({ id: turn.id, at: index + 1, turn })),
+		...state.feed.filter((item) => item.kind === "note").map((note) => ({ id: note.id, at: note.after + 0.5, note })),
+	].sort((a, b) => a.at - b.at);
 
-	// The harness's own asides — an error, a stop, a new session — belong in the
-	// conversation, because that is where the person is looking.
-	const notes = state.feed.filter((item) => item.kind === "note");
-	for (const note of notes.slice(shownNotes)) box.append(h("div", { class: "turn note" }, note.note));
-	shownNotes = notes.length;
+	let spoke = false;
+	let previous = null;
+	for (const entry of entries) {
+		let el = said.get(entry.id);
+		if (!el) {
+			el = entry.note
+				? h("div", { class: "turn note" }, entry.note.note)
+				: entry.turn.who === "user"
+					? h("div", { class: "turn user" }, entry.turn.text)
+					: h("div", { class: "turn agent", html: entry.turn.html ?? "" });
+			said.set(entry.id, el);
+			spoke ||= Boolean(entry.turn);
+		}
+		// `after` puts a node before ones already on screen only when an aside
+		// arrives late; the common case moves nothing.
+		if (previous ? previous.nextSibling !== el : box.firstChild !== el) {
+			box.insertBefore(el, previous ? previous.nextSibling : box.firstChild);
+		}
+		previous = el;
+	}
+	for (const [id, el] of said) {
+		if (entries.some((entry) => entry.id === id)) continue;
+		el.remove();
+		said.delete(id);
+	}
 
 	const busy = $("busy");
 	if (state.busy) {
@@ -397,6 +425,7 @@ function drawChat(windows) {
 		busy.hidden = true;
 	}
 	if (atBottom) box.scrollTop = box.scrollHeight;
+	return spoke;
 }
 
 // Links are rendered without an `href`, so nothing navigates by accident; the

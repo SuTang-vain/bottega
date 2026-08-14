@@ -1,7 +1,7 @@
 {
   "name": "blit-desktop",
   "version": "0.1.0",
-  "description": "The agent's screen, drawn as a desktop — blit's windows as apps a person can watch",
+  "description": "The agent's screen, drawn as a desktop \u2014 blit's windows as apps a person can watch",
   "type": "module",
   "license": "MIT",
   "author": "Richard Chien <stdrc@outlook.com>",
@@ -14,7 +14,9 @@
     "dev": "electron . --dev",
     "test": "node test/snapshot.mjs",
     "demo": "node test/fixture.mjs",
-    "shot": "electron test/shot.js"
+    "shot": "electron test/shot.js",
+    "icon": "electron build/make-icon.js && bash build/make-icns.sh",
+    "app": "bash build/make-app.sh"
   },
   "devDependencies": {
     "electron": "^43.4.0"

@@ -25,8 +25,6 @@ contextBridge.exposeInMainWorld("blit", {
 	pickFolder: () => ipcRenderer.invoke("blit:pickFolder"),
 	/** Show a chat: `{ workdir, session }`, or `{ workdir }` to start a new one. */
 	open: (what) => ipcRenderer.invoke("blit:open", what),
-	/** Stop a chat's loop. The workspace stays on disk. */
-	closeChat: (key) => ipcRenderer.invoke("blit:closeChat", key),
 
 	send: (text) => ipcRenderer.invoke("blit:send", text),
 	openExternal: (url) => ipcRenderer.invoke("blit:openExternal", url),

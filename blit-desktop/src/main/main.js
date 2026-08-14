@@ -11,12 +11,17 @@
  * extra steps.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { Agent, catalog, projects, sessionsIn } from "./agent.js";
+import { Agent } from "./agent.js";
+import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
+
+// The menu bar and the Dock say Blit rather than Electron, whether this was
+// started by `npm start` or by the bundle `build/make-app.sh` writes.
+app.setName("Blit");
 const renderer = join(here, "..", "renderer");
 
 /** key -> Agent, for every chat that has been opened this run. */
@@ -58,7 +63,14 @@ function liveChats() {
 function sendState() {
 	if (!win || win.isDestroyed()) return;
 	const agent = active ? agents.get(active) : null;
-	win.webContents.send("blit:state", agent ? { ...agent.state(), key: agent.key, live: liveChats() } : null);
+	try {
+		win.webContents.send("blit:state", agent ? { ...agent.state(), key: agent.key, live: liveChats() } : null);
+	} catch (error) {
+		// A workspace this app cannot describe is a bug in the description, not a
+		// reason to take the agent down with it — it is still running, and its work
+		// is still on disk.
+		console.error("snapshot failed:", error);
+	}
 }
 
 /**
@@ -101,17 +113,6 @@ ipcMain.handle("blit:open", async (_event, what) => {
 	}
 });
 
-/** Stop a chat's loop. The workspace stays on disk; it can be opened again. */
-ipcMain.handle("blit:closeChat", async (_event, key) => {
-	const agent = agents.get(key ?? active);
-	if (!agent) return { ok: false };
-	agents.delete(agent.key);
-	if (active === agent.key) active = null;
-	await agent.leave();
-	sendState();
-	return { ok: true };
-});
-
 const current = () => (active ? agents.get(active) : null);
 
 ipcMain.handle("blit:send", (_event, text) => {
@@ -133,6 +134,12 @@ ipcMain.handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false })
 ipcMain.handle("blit:screenText", () => current()?.screenText() ?? "");
 
 app.whenReady().then(() => {
+	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take
+	// `build/icon.icns` from its bundle instead. Same artwork either way.
+	if (process.platform === "darwin" && app.dock) {
+		const icon = nativeImage.createFromPath(join(here, "..", "..", "build", "icon.png"));
+		if (!icon.isEmpty()) app.dock.setIcon(icon);
+	}
 	createWindow();
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -109,17 +109,51 @@ mean throwing some of it away. Here the screen is drawn from the apps every turn
 so a new budget is a different projection of the same state. Nothing is lost,
 nothing is rebuilt, and the next screen is simply drawn to fit.
 
+## In the Dock
+
+```sh
+npm run icon     # build/icon.png and build/icon.icns, drawn from build/icon.html
+npm run app      # build/Blit.app
+open -R build/Blit.app     # then drag it to the Dock
+```
+
+`Blit.app` contains **no copy of this app**. Its entire entry point is one line
+importing `src/main/main.js` by absolute path, so editing a file and relaunching
+is the whole loop — the same relationship the `blit` command has with
+`blit/src`, which is the only reason a bundle is worth making at all instead of
+packaging a release.
+
+What it does contain is Electron, cloned out of `node_modules` with `cp -c`: on
+APFS that is copy-on-write, so the 250 MB costs no disk and no time. It has to be
+a real bundle rather than a wrapper script, because macOS takes an app's name,
+icon and Dock identity from the bundle its executable actually lives in — launch
+Electron from a wrapper and the Dock says "Electron".
+
+One thing changes when you launch from the Dock rather than a terminal: **macOS
+gives it none of your shell's environment**, so the API key has to be in
+`~/.blit/.env` rather than exported in a profile.
+
+The icon is the context meter — one bar per window, length in tokens, coloured by
+app, with the dashed tail of unspent budget — laid out on Apple's macOS icon
+grid: a 1024 canvas, an 824 rounded square centred in it, a corner radius of
+185.4, and the ambient shadow living in the 100 of margin. `build/icon.html` is
+the source; it is drawn by the same code that takes this app's screenshots.
+
 ## Shape
 
 ```text
-src/main/main.js       the window, and the seven verbs the page is allowed
-src/main/agent.js      blit's `Presenter`, with an IPC channel where the terminal was
+src/main/main.js       the window, and the verbs the page is allowed
+src/main/agent.js      one live session: blit's `Presenter`, as an event stream
+src/main/workspaces.js workspaces as files: make one, configure one, list them
 src/main/snapshot.js   workspace -> the structure the page draws
+src/main/markdown.js   what the agent said, as HTML (GFM, highlighted)
 src/main/preload.cjs   contextBridge — the renderer's only door to Node
 src/renderer/          index.html, style.css, app.js, apps.js — no build step
 test/snapshot.mjs      the wire format, without a window or a model
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
+build/icon.html        the icon, as markup; make-icon.js photographs it
+build/make-app.sh      Blit.app — a Dock icon pointed at this working tree
 ```
 
 **The agent runs in the main process**, because blit *is* a Node program: the
@@ -144,6 +178,12 @@ renderings of one workspace; neither is derived from the other.
 **Each chat is an `Agent` in a map, and they all keep running.** Only the one on
 screen is snapshotted — the others are worth a dot on the rail, and computing a
 payload nobody will draw is work done for nothing.
+
+**Everything on screen is patched by a stable id**, both the window cards and the
+conversation. The alternative — counting how much has been shown — is a second
+model of the state kept beside the real one, and it fails in exactly the two ways
+a second model always does: it disagrees when the first one is trimmed, and it
+depends on the order things arrive in.
 
 ## Tests
 
