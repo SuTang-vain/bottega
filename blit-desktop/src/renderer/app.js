@@ -1,0 +1,581 @@
+/** The page: a rail of chats, a conversation, and the agent's screen.
+ *
+ * There is no local model of the session here. Every state arrives whole from
+ * the main process and this file's whole job is to make the DOM look like it,
+ * cheaply enough that a window the agent did not touch keeps its scroll
+ * position — which is the only reason any of this is a patch rather than an
+ * innerHTML assignment.
+ *
+ * The screen is read-only, deliberately. Nothing on it can be driven from here:
+ * the windows belong to the agent, and this is the pane you watch it work in.
+ */
+
+import { body, h } from "./apps.js";
+
+const $ = (id) => document.getElementById(id);
+
+let state = null;
+let live = [];
+let active = null;
+/** id → { el, sig, bodyBox } */
+const cards = new Map();
+let shownTurns = 0;
+let shownNotes = 0;
+
+/* -- the frame: columns you can drag, panes you can put away --------------- */
+
+/**
+ * The chat list folds; the conversation and the screen do not. Those two are
+ * the app — one is the half you are in and the other is the half you are
+ * watching — and a pane you can lose the whole point of the app behind is a
+ * setting nobody wants twice. The widths are yours.
+ */
+const LAYOUT = "blit.layout";
+const layout = { rail: 244, conversation: 400, noRail: false, ...stored() };
+
+function stored() {
+	try {
+		return JSON.parse(localStorage.getItem(LAYOUT) ?? "{}");
+	} catch {
+		return {}; // a file:// origin without storage is not a reason to fail to draw
+	}
+}
+
+function applyLayout(remember = true) {
+	const root = document.documentElement;
+	root.style.setProperty("--rail", `${layout.rail}px`);
+	root.style.setProperty("--conversation", `${layout.conversation}px`);
+	document.body.classList.toggle("no-rail", layout.noRail);
+	$("toggle-rail").classList.toggle("off", layout.noRail);
+	if (!remember) return;
+	try {
+		localStorage.setItem(LAYOUT, JSON.stringify(layout));
+	} catch {
+		// Nothing to do about it, and nothing depends on it.
+	}
+}
+
+function draggable(grip, key, min, max) {
+	grip.addEventListener("pointerdown", (event) => {
+		event.preventDefault();
+		const startX = event.clientX;
+		const startWidth = layout[key];
+		grip.classList.add("dragging");
+		const move = (moved) => {
+			layout[key] = Math.max(min, Math.min(max, startWidth + moved.clientX - startX));
+			applyLayout(false);
+		};
+		const up = () => {
+			grip.classList.remove("dragging");
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			applyLayout();
+		};
+		window.addEventListener("pointermove", move);
+		window.addEventListener("pointerup", up);
+	});
+}
+
+draggable($("grip-rail"), "rail", 168, 420);
+draggable($("grip-chat"), "conversation", 300, 780);
+
+const toggleRail = () => {
+	layout.noRail = !layout.noRail;
+	applyLayout();
+};
+$("toggle-rail").addEventListener("click", toggleRail);
+applyLayout(false);
+
+/* -- the rail -------------------------------------------------------------- */
+
+async function drawRail() {
+	const data = await window.blit.chats();
+	live = data.live;
+	const box = $("chats");
+	const where = box.scrollTop;
+	box.replaceChildren();
+	for (const project of data.projects) {
+		box.append(
+			h(
+				"div",
+				{ class: "group" },
+				h(
+					"div",
+					{ class: "group-head" },
+					h("span", { class: "where", title: project.workdir }, shortPath(project.workdir)),
+					h("button", { class: "plus", title: "new chat here", onclick: () => openSetup({ workdir: project.workdir }) }, "＋"),
+				),
+				project.sessions.map((session) => chatRow(project.workdir, session)),
+			),
+		);
+	}
+	box.scrollTop = where;
+	markLive();
+}
+
+function chatRow(workdir, session) {
+	const key = `${workdir}::${session.id}`;
+	return h(
+		"button",
+		{
+			class: "chat-row",
+			"data-key": key,
+			title: `${session.id} · ${session.model}`,
+			onclick: () => open({ workdir, session: session.id }),
+		},
+		h("span", { class: "dot" }),
+		h("span", { class: "what" }, session.opening || "New chat"),
+		h("span", { class: "when" }, when(session.at)),
+	);
+}
+
+/** Which rows are open, which is on screen, and which is working. */
+function markLive() {
+	const busy = new Set(live.filter((chat) => chat.busy).map((chat) => chat.key));
+	const open = new Set(live.map((chat) => chat.key));
+	for (const row of document.querySelectorAll(".chat-row")) {
+		const key = row.dataset.key;
+		row.classList.toggle("on", key === active);
+		row.classList.toggle("open", open.has(key));
+		row.classList.toggle("busy", busy.has(key));
+	}
+}
+
+/** `~/…/scratchpad/basket`: the end of a path is the part that identifies it. */
+function shortPath(path) {
+	const home = path.replace(/^\/Users\/[^/]+/, "~");
+	const parts = home.split("/").filter(Boolean);
+	if (parts.length <= 3) return home;
+	return `${home.startsWith("~") ? "~" : ""}/…/${parts.slice(-2).join("/")}`;
+}
+
+function when(at) {
+	if (!at) return "";
+	const days = (Date.now() - at) / 86400000;
+	if (days < 1) return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+	if (days < 7) return `${Math.floor(days)}d`;
+	return new Date(at).toLocaleDateString([], { month: "numeric", day: "numeric" });
+}
+
+async function open(what) {
+	const error = $("error");
+	error.hidden = true;
+	const result = await window.blit.open(what);
+	if (!result.ok) {
+		error.textContent = result.error;
+		error.hidden = false;
+		return;
+	}
+	// A different chat is a different everything: nothing on screen carries over.
+	cards.clear();
+	$("screen").replaceChildren();
+	$("turns").replaceChildren();
+	shownTurns = 0;
+	saidSoFar = -1;
+	shownNotes = 0;
+	active = result.key;
+	$("nothing").hidden = true;
+	document.body.classList.remove("empty");
+	// The rail is redrawn by the first state that arrives, which is also what
+	// adds the row for a chat that did not exist a moment ago.
+	$("input").focus();
+}
+
+/* -- what the chat is talking to ------------------------------------------- */
+
+/**
+ * Model, context size and reasoning effort — for a chat about to exist, or for
+ * one that already does.
+ *
+ * The second half is the interesting one. Changing the context size of a running
+ * chat is meaningless in a transcript harness: the history is the context, and
+ * shrinking the budget can only mean throwing some of it away. Here the screen
+ * is drawn from the apps every turn, so a new budget is simply a different
+ * projection of the same state — nothing is lost and nothing has to be rebuilt.
+ */
+const SIZES = [16_000, 32_000, 64_000, 128_000, 200_000, 256_000, 512_000, 1_000_000];
+let shelf = null;
+/** `{ workdir }` when the dialog is starting a chat, null when it is editing one. */
+let starting = null;
+
+const short = (n) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${Math.round(n / 1000)}k`);
+
+async function openSetup(what) {
+	starting = what ?? null;
+	shelf ??= await window.blit.catalog();
+	const config = starting
+		? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "off" }
+		: {
+				provider: state.session.provider,
+				model: state.session.model,
+				context: state.session.contextBudget ?? shelf.context,
+				thinking: state.session.thinking ?? "off",
+			};
+
+	const models = $("setup-model");
+	models.replaceChildren(
+		...shelf.providers.map((provider) =>
+			h(
+				"optgroup",
+				{ label: provider.name },
+				provider.models.map((model) =>
+					h(
+						"option",
+						{ value: `${provider.id}::${model.id}`, selected: provider.id === config.provider && model.id === config.model },
+						`${model.id}${model.context ? ` · ${short(model.context)}` : ""}${model.reasoning ? " · reasoning" : ""}`,
+					),
+				),
+			),
+		),
+	);
+	$("setup-thinking").replaceChildren(
+		...shelf.thinking.map((level) => h("option", { value: level, selected: level === config.thinking }, level)),
+	);
+	fillSizes(config.context);
+
+	$("setup-title").textContent = starting ? `New chat in ${shortPath(starting.workdir)}` : "This chat";
+	$("setup-go").textContent = starting ? "Start" : "Apply";
+	$("setup").hidden = false;
+}
+
+/** Only the sizes this model can actually hold. */
+function fillSizes(current) {
+	const [, model] = pickedModel();
+	const ceiling = model?.context || Infinity;
+	const offered = SIZES.filter((size) => size <= ceiling);
+	if (current && !offered.includes(current)) offered.push(current);
+	$("setup-context").replaceChildren(
+		...offered
+			.sort((a, b) => a - b)
+			.map((size) => h("option", { value: size, selected: size === current }, `${short(size)} tokens`)),
+	);
+}
+
+function pickedModel() {
+	const [provider, id] = ($("setup-model").value || "::").split("::");
+	const found = shelf?.providers.find((entry) => entry.id === provider);
+	return [provider, found?.models.find((model) => model.id === id), id];
+}
+
+$("setup-model").addEventListener("change", () => {
+	fillSizes(Number($("setup-context").value));
+	const [, model] = pickedModel();
+	$("setup-note").textContent = model?.reasoning ? "" : "this model has no reasoning setting";
+});
+
+$("setup-close").addEventListener("click", () => {
+	$("setup").hidden = true;
+});
+
+$("setup-go").addEventListener("click", async () => {
+	const [provider, , id] = pickedModel();
+	const choice = {
+		provider,
+		model: id,
+		contextBudget: Number($("setup-context").value),
+		thinking: $("setup-thinking").value,
+	};
+	$("setup").hidden = true;
+	if (starting) await open({ workdir: starting.workdir, choice });
+	else await window.blit.configure(choice);
+});
+
+$("chat-model").addEventListener("click", () => state && openSetup());
+$("screen-cost").addEventListener("click", () => state && openSetup());
+
+$("pick").addEventListener("click", async () => {
+	const picked = await window.blit.pickFolder();
+	if (picked) await open({ workdir: picked.workdir, session: picked.sessions[0]?.id });
+});
+
+/* -- the state ------------------------------------------------------------- */
+
+window.blit.onState((next) => {
+	state = next;
+	document.body.classList.toggle("empty", !state);
+	if (!state) {
+		$("nothing").hidden = false;
+		return;
+	}
+	active = state.key;
+	live = state.live;
+	draw();
+});
+
+window.blit.onLive((next) => {
+	live = next;
+	markLive();
+});
+
+/** Turns in the chat on screen, so the rail can be left alone until it changes. */
+let saidSoFar = -1;
+
+function draw() {
+	const { session, screen, windows } = state;
+	const turns = windows.find((win) => win.app === "chat")?.data.turns ?? [];
+	// The chat is named by what was said in it, not by the id it happens to have.
+	const opening = turns.find((turn) => turn.who === "user");
+	// Something was said: the chat may have just got its name, and it may have
+	// moved within its project. Nothing else redraws the rail — a list that
+	// reshuffles itself while you read it is worse than one that is out of date.
+	if (turns.length !== saidSoFar) {
+		saidSoFar = turns.length;
+		drawRail();
+	}
+	$("chat-title").textContent = (opening?.text ?? "New chat").replace(/\s+/g, " ").slice(0, 60);
+	$("chat-title").title = session.id;
+	$("chat-model").textContent = session.model;
+	$("chat-workdir").textContent = session.workdir.replace(/^\/Users\/[^/]+/, "~");
+	$("chat-workdir").title = session.workdir;
+	const effort = session.thinking && session.thinking !== "off" ? ` · thinking ${session.thinking}` : "";
+	$("screen-cost").textContent =
+		`${tokens(screen.used)} / ${tokens(screen.budget)} tok` +
+		`${session.contextBudget ? ` of ${tokens(session.contextBudget)}` : ""}${effort} · step ${session.step}`;
+	drawMeter(windows, screen);
+	drawChat(windows);
+	drawScreen(windows, session.step);
+	markLive();
+	if (state.doc) showDoc(state.doc.title, state.doc.body);
+}
+
+function tokens(n) {
+	return n >= 10000 ? `${(n / 1000).toFixed(0)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
+
+/** The prompt, to scale: one segment per window, width in tokens. */
+function drawMeter(windows, screen) {
+	const meter = $("meter");
+	meter.replaceChildren();
+	for (const win of windows.filter((w) => w.onScreen && w.view.cost > 0)) {
+		meter.append(
+			h("div", {
+				class: "seg",
+				style: `flex: ${win.view.cost} 0 0; background: var(--${win.app})`,
+				title: `${win.id} ${win.app} ${win.title} · ~${tokens(win.view.cost)} tok`,
+				onclick: () => cards.get(win.id)?.el.scrollIntoView({ behavior: "smooth", block: "center" }),
+			}),
+		);
+	}
+	const free = Math.max(0, screen.budget - screen.used);
+	// Not to scale with the rest: a 200k budget with 9k on it would draw every
+	// window as a hairline. The free space is a hint, not a measurement.
+	if (free > 0) meter.append(h("div", { class: "free", title: `${tokens(free)} tok unspent` }));
+}
+
+function drawChat(windows) {
+	const chat = windows.find((win) => win.app === "chat");
+	const turns = chat?.data.turns ?? [];
+	const box = $("turns");
+	const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+
+	for (const turn of turns.slice(shownTurns)) {
+		box.append(
+			turn.who === "user"
+				? h("div", { class: "turn user" }, turn.text)
+				: h("div", { class: "turn agent", html: turn.html ?? "" }),
+		);
+	}
+	shownTurns = turns.length;
+
+	// The harness's own asides — an error, a stop, a new session — belong in the
+	// conversation, because that is where the person is looking.
+	const notes = state.feed.filter((item) => item.kind === "note");
+	for (const note of notes.slice(shownNotes)) box.append(h("div", { class: "turn note" }, note.note));
+	shownNotes = notes.length;
+
+	const busy = $("busy");
+	if (state.busy) {
+		const last = [...state.feed].reverse().find((item) => item.kind === "action");
+		busy.replaceChildren(
+			h("span", { class: "pulse" }),
+			h("span", {}, state.busy),
+			last ? h("span", { class: "dim" }, `· ${last.tool}`) : null,
+			h("button", { class: "ghost stop", onclick: () => window.blit.interrupt() }, "stop"),
+		);
+		busy.hidden = false;
+	} else {
+		busy.hidden = true;
+	}
+	if (atBottom) box.scrollTop = box.scrollHeight;
+}
+
+// Links are rendered without an `href`, so nothing navigates by accident; the
+// click is caught here and handed to the browser.
+$("turns").addEventListener("click", (event) => {
+	const link = event.target.closest("a[data-url]");
+	if (link) window.blit.openExternal(link.dataset.url);
+});
+
+/* -- the screen ------------------------------------------------------------ */
+
+/** Everything about a window that would change what is drawn. */
+function signature(win) {
+	return JSON.stringify([win.title, win.status, win.view, win.collapsed, win.onScreen, win.data]);
+}
+
+function drawScreen(windows, step) {
+	const screen = $("screen");
+	const seen = new Set();
+
+	for (const win of windows) {
+		seen.add(win.id);
+		let card = cards.get(win.id);
+		if (!card) {
+			card = build(win);
+			cards.set(win.id, card);
+		}
+		update(card, win, step);
+	}
+
+	for (const [id, card] of cards) {
+		if (seen.has(id)) continue;
+		card.el.remove();
+		cards.delete(id);
+	}
+
+	// Paint order is the prompt's order, so it is the page's order too — that is
+	// the one thing this view shows that the text screen also shows, and they
+	// should agree.
+	const wanted = windows.map((win) => cards.get(win.id).el);
+	const current = [...screen.children];
+	if (wanted.length !== current.length || wanted.some((el, i) => current[i] !== el)) {
+		screen.replaceChildren(...wanted);
+	}
+}
+
+function build(win) {
+	const app = h("span", { class: "app" }, win.app);
+	const title = h("span", { class: "title" });
+	const holding = h("span", { class: "holding" });
+	const lock = h("span", {
+		class: "lock",
+		title: "locked — the agent cannot close this one",
+		html: '<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2.4" y="5.3" width="7.2" height="5.2" rx="1.3"/><path d="M4.1 5.3V3.9a1.9 1.9 0 0 1 3.8 0v1.4"/></svg>',
+	});
+	const cost = h("span", { class: "cost" });
+	const bodyBox = h("div", { class: "body" });
+	const edge = h("div", { class: "edge" });
+	// A window shows all of itself. It is a window, not a viewport onto one: the
+	// agent's own screen has no scrollbar, and a card that hides half its content
+	// behind an inner scroll is this app inventing a limit the harness does not
+	// have. The column scrolls; the cards do not. The title bar folds one away
+	// when it is in the road.
+	const header = h(
+		"header",
+		{
+			title: "click to fold",
+			onclick: () => el.classList.toggle("shut"),
+		},
+		app,
+		title,
+		holding,
+		lock,
+		cost,
+	);
+	const el = h("article", { class: "win", style: `--app: var(--${win.app}, var(--ink3))` }, header, bodyBox, edge);
+	return { el, bodyBox, title, holding, lock, cost, edge, sig: null };
+}
+
+function update(card, win, step) {
+	card.title.textContent = win.title;
+	card.holding.textContent = win.title === win.status ? "" : win.status;
+	card.el.classList.toggle("locked", win.locked);
+	card.cost.textContent = win.onScreen
+		? `~${tokens(win.view.cost)}${win.fixed ? ` / ${tokens(win.fixed)} pinned` : ` / ${tokens(win.budget)}`} tok`
+		: "off screen";
+	card.el.classList.toggle("offscreen", !win.onScreen);
+	card.el.classList.toggle("fresh", win.changedAt === step && step > 0);
+	const edge = edgeText(win);
+	card.edge.textContent = edge ?? "";
+	card.edge.hidden = edge === null;
+
+	const sig = signature(win);
+	if (sig === card.sig) return;
+	card.sig = sig;
+	card.bodyBox.replaceChildren(body(win));
+}
+
+/**
+ * What the window is holding versus what of it reached the model.
+ *
+ * This line is the app's reason to exist. In a transcript there is nothing to
+ * say here — everything ever read is in the context, forever. Here a window is
+ * a view with a price, and the difference between what it holds and what it can
+ * afford to show is a thing the agent is silently living with.
+ *
+ * Null when there is nothing to say — a window whose whole content is in the
+ * prompt is the ordinary case, and a line under every card repeating it is a
+ * line nobody reads, which is how the one that matters gets missed.
+ */
+function edgeText(win) {
+	if (!win.onScreen) return "in the workspace, not in this turn's prompt";
+	if (win.collapsed) return `stood down to one line — ${win.view.total} line(s) behind it`;
+	const shown = Math.max(0, win.view.to - win.view.from + 1);
+	if (shown >= win.view.total) return null;
+	return `${shown} of ${win.view.total} line(s) in the prompt · lines ${win.view.from}–${win.view.to}`;
+}
+
+/* -- the pager ------------------------------------------------------------- */
+
+function showDoc(title, text) {
+	$("doc-title").textContent = title;
+	$("doc-body").textContent = text;
+	$("doc").hidden = false;
+}
+
+$("doc-close").addEventListener("click", () => {
+	$("doc").hidden = true;
+});
+
+$("show-screen").addEventListener("click", async () => {
+	const text = await window.blit.screenText();
+	if (text) showDoc("the screen, as the model reads it", text);
+});
+
+/* -- typing --------------------------------------------------------------- */
+
+const input = $("input");
+
+function grow() {
+	input.style.height = "auto";
+	input.style.height = `${Math.min(180, input.scrollHeight)}px`;
+}
+
+input.addEventListener("input", grow);
+input.addEventListener("keydown", (event) => {
+	if (event.key === "Enter" && !event.shiftKey) {
+		event.preventDefault();
+		$("composer").requestSubmit();
+	}
+});
+
+$("composer").addEventListener("submit", (event) => {
+	event.preventDefault();
+	const text = input.value.trim();
+	if (!text) return;
+	window.blit.send(text);
+	input.value = "";
+	grow();
+});
+
+document.addEventListener("keydown", (event) => {
+	// ⌘\, as an editor folds its sidebar.
+	if ((event.metaKey || event.ctrlKey) && (event.key === "\\" || event.code === "Backslash")) {
+		event.preventDefault();
+		toggleRail();
+		return;
+	}
+	if (event.key !== "Escape") return;
+	if (!$("setup").hidden) {
+		$("setup").hidden = true;
+		return;
+	}
+	if (!$("doc").hidden) {
+		$("doc").hidden = true;
+		return;
+	}
+	// Esc is stop, as it is in the terminal front end.
+	if (state?.busy) window.blit.interrupt();
+});
+
+drawRail();

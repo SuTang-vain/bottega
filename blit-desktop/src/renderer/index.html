@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta
+			http-equiv="Content-Security-Policy"
+			content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
+		/>
+		<title>blit</title>
+		<link
+			rel="stylesheet"
+			href="../../node_modules/highlight.js/styles/github.min.css"
+			media="(prefers-color-scheme: light)"
+		/>
+		<link
+			rel="stylesheet"
+			href="../../node_modules/highlight.js/styles/github-dark.min.css"
+			media="(prefers-color-scheme: dark)"
+		/>
+		<link rel="stylesheet" href="style.css" />
+	</head>
+	<body class="empty">
+		<div class="frame">
+			<!-- The rail runs the full height, with the window's own buttons over it:
+			     it is the app's frame, not a panel inside a page. The toolbar belongs
+			     to the chat it is describing, so it starts where the chat does. -->
+			<aside class="rail">
+				<div class="rail-top">
+					<button id="pick" class="ghost">Open a folder…</button>
+				</div>
+				<div class="chats" id="chats"></div>
+			</aside>
+
+			<div class="main">
+				<header class="bar">
+					<button id="toggle-rail" class="icon" title="hide the chat list (⌘\)" aria-label="chat list">
+						<svg viewBox="0 0 16 16" aria-hidden="true">
+							<rect class="pane" x="2" y="3" width="4.6" height="10" rx="1.4" />
+							<rect class="frame-out" x="1.25" y="2.25" width="13.5" height="11.5" rx="2.5" />
+							<line x1="6.6" y1="2.6" x2="6.6" y2="13.4" />
+						</svg>
+					</button>
+					<div class="ident">
+						<span class="name" id="chat-title">blit</span>
+					</div>
+					<div class="bar-right">
+						<button id="show-screen" class="ghost" title="the prompt body for this turn">as the model reads it</button>
+					</div>
+				</header>
+
+				<!-- The context, as one bar: every window's share of this turn's prompt,
+				     in paint order. The whole thing is one dimension, so this is the
+				     screen's true shape. -->
+				<div class="meter" id="meter"></div>
+
+				<main class="stage">
+					<aside class="chat">
+						<div class="turns" id="turns"></div>
+						<div class="busy" id="busy" hidden></div>
+						<form class="composer" id="composer">
+							<textarea id="input" rows="1" placeholder="Say something…" spellcheck="false"></textarea>
+							<button type="submit" id="send" title="⏎">Send</button>
+						</form>
+					</aside>
+
+					<section class="screen" id="screen"></section>
+
+					<div class="grip" id="grip-chat" title="drag to resize"></div>
+
+					<!-- Nothing open yet. -->
+					<div class="nothing" id="nothing">
+						<div>
+							<h1>blit</h1>
+							<p>An agent whose context is a screen of windows. This is that screen.</p>
+							<p class="dim">Pick a chat on the left, or open a folder to start one.</p>
+							<p class="error" id="error" hidden></p>
+						</div>
+					</div>
+				</main>
+			</div>
+
+			<!-- Everything that is true of the chat rather than said in it: where it
+			     is, what is answering, and what this turn costs. -->
+			<footer class="status">
+				<span class="path" id="chat-workdir"></span>
+				<button class="model chip" id="chat-model" title="model, context size and reasoning effort"></button>
+				<button class="cost chip" id="screen-cost" title="model, context size and reasoning effort"></button>
+			</footer>
+
+			<div class="grip rail-grip" id="grip-rail" title="drag to resize"></div>
+		</div>
+
+		<!-- What this chat is talking to, and how much screen it gets. Everything
+		     here can be changed on a chat that already exists: the screen is a
+		     projection of the apps, not a record of them. -->
+		<div id="setup" class="doc" hidden>
+			<div class="doc-inner setup">
+				<header><span id="setup-title"></span><button id="setup-close">close</button></header>
+				<div class="fields">
+					<label>Model <select id="setup-model"></select></label>
+					<label>Context <select id="setup-context"></select></label>
+					<label>Reasoning <select id="setup-thinking"></select></label>
+				</div>
+				<footer>
+					<span class="dim" id="setup-note"></span>
+					<button id="setup-go">Start</button>
+				</footer>
+			</div>
+		</div>
+
+		<!-- The prompt body, and whatever else the session wants paged. -->
+		<div id="doc" class="doc" hidden>
+			<div class="doc-inner">
+				<header><span id="doc-title"></span><button id="doc-close">close</button></header>
+				<pre id="doc-body"></pre>
+			</div>
+		</div>
+
+		<script type="module" src="app.js"></script>
+	</body>
+</html>

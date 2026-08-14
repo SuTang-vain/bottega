@@ -1,0 +1,155 @@
+/** The window, and the verbs the page is allowed.
+ *
+ * The agent lives here, in the main process, because blit *is* a Node program —
+ * the workspace is a directory, the syscalls are `node:fs` and `node:child_process`,
+ * and Electron's main process is Node. Nothing is shimmed, nothing is proxied
+ * over a socket, and the page is given none of it.
+ *
+ * More than one chat can be open at a time and **the ones you are not looking at
+ * keep running**. That is the whole reason the list on the left is worth having:
+ * a rail you can only switch to a stopped thing with is a page transition with
+ * extra steps.
+ */
+
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+import { Agent, catalog, projects, sessionsIn } from "./agent.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const renderer = join(here, "..", "renderer");
+
+/** key -> Agent, for every chat that has been opened this run. */
+const agents = new Map();
+/** The one being drawn. */
+let active = null;
+let win = null;
+
+function createWindow() {
+	win = new BrowserWindow({
+		width: 1500,
+		height: 940,
+		minWidth: 980,
+		minHeight: 600,
+		backgroundColor: "#111110",
+		titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+		trafficLightPosition: { x: 14, y: 16 },
+		webPreferences: {
+			preload: join(here, "preload.cjs"),
+			contextIsolation: true,
+			nodeIntegration: false,
+			sandbox: false,
+		},
+	});
+	win.loadFile(join(renderer, "index.html"));
+	if (process.argv.includes("--dev")) win.webContents.openDevTools({ mode: "detach" });
+}
+
+/** What the rail needs to know about chats that are live in this process. */
+function liveChats() {
+	return [...agents.values()].map((agent) => ({
+		key: agent.key,
+		id: agent.ws.name,
+		workdir: agent.workdir,
+		busy: Boolean(agent.busyText),
+	}));
+}
+
+function sendState() {
+	if (!win || win.isDestroyed()) return;
+	const agent = active ? agents.get(active) : null;
+	win.webContents.send("blit:state", agent ? { ...agent.state(), key: agent.key, live: liveChats() } : null);
+}
+
+/**
+ * One chat changed. Only the one on screen is worth a repaint; the others are
+ * worth a dot on the rail, so that a chat working in the background says so.
+ */
+function changed(key) {
+	if (key === active) sendState();
+	else if (win && !win.isDestroyed()) win.webContents.send("blit:live", liveChats());
+}
+
+ipcMain.handle("blit:chats", () => ({ projects: projects(), live: liveChats(), active }));
+
+ipcMain.handle("blit:catalog", () => catalog());
+
+ipcMain.handle("blit:configure", (_event, patch) => current()?.configure(patch) ?? { ok: false });
+
+ipcMain.handle("blit:pickFolder", async () => {
+	const picked = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
+	if (picked.canceled || !picked.filePaths[0]) return null;
+	return { workdir: picked.filePaths[0], sessions: sessionsIn(picked.filePaths[0]) };
+});
+
+ipcMain.handle("blit:open", async (_event, what) => {
+	try {
+		const existing = what.session ? agents.get(Agent.keyFor(what.workdir, what.session)) : null;
+		if (existing) {
+			active = existing.key;
+			sendState();
+			return { ok: true, key: active };
+		}
+		const ws = await Agent.open(what);
+		const agent = new Agent(ws, changed);
+		agents.set(agent.key, agent);
+		active = agent.key;
+		sendState();
+		return { ok: true, key: active };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+});
+
+/** Stop a chat's loop. The workspace stays on disk; it can be opened again. */
+ipcMain.handle("blit:closeChat", async (_event, key) => {
+	const agent = agents.get(key ?? active);
+	if (!agent) return { ok: false };
+	agents.delete(agent.key);
+	if (active === agent.key) active = null;
+	await agent.leave();
+	sendState();
+	return { ok: true };
+});
+
+const current = () => (active ? agents.get(active) : null);
+
+ipcMain.handle("blit:send", (_event, text) => {
+	const agent = current();
+	if (!agent) return { ok: false };
+	// A doc on screen is dismissed by the next thing said, the way a pager is.
+	agent.dismissDoc();
+	agent.submit(text);
+	return { ok: true };
+});
+
+// Links in a reply open in the browser. Never in this window: there is nothing
+// to navigate back to, and a page loaded over the app is the app gone.
+ipcMain.handle("blit:openExternal", (_event, url) => {
+	if (/^https?:\/\//.test(String(url))) shell.openExternal(String(url));
+});
+
+ipcMain.handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
+ipcMain.handle("blit:screenText", () => current()?.screenText() ?? "");
+
+app.whenReady().then(() => {
+	createWindow();
+	app.on("activate", () => {
+		if (BrowserWindow.getAllWindows().length === 0) createWindow();
+	});
+});
+
+app.on("window-all-closed", () => {
+	if (process.platform !== "darwin") app.quit();
+});
+
+// A chat that is mid-step owns a model call and a workspace file. Let them all
+// finish their write before the process goes.
+app.on("before-quit", async (event) => {
+	if (!agents.size) return;
+	event.preventDefault();
+	const leaving = [...agents.values()];
+	agents.clear();
+	await Promise.all(leaving.map((agent) => agent.leave()));
+	app.quit();
+});

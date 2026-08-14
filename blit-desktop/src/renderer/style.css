@@ -1,0 +1,1157 @@
+/* The desktop.
+ *
+ * Colours are blit's own — the same per-app hues its trace viewer uses — so a
+ * window is the same colour here, there, and in the title bar of the text
+ * screen. An editor is green wherever you meet it.
+ */
+
+:root {
+	/* Column widths, dragged by the grips and remembered. */
+	--rail: 244px;
+	--conversation: 400px;
+	color-scheme: light;
+	--bg: #f4f4f2;
+	--panel: #fcfcfb;
+	--sunk: #eeedea;
+	--line: #e3e2dd;
+	--ink: #0b0b0b;
+	--ink2: #52514e;
+	--ink3: #87857e;
+	--chat: #2a78d6;
+	--files: #eda100;
+	--editor: #1baf7a;
+	--terminal: #4a3aa7;
+	--tasks: #e87ba4;
+	--notes: #b06bd6;
+	--journal: #87857e;
+	--good: #0ca30c;
+	--bad: #d03b3b;
+	--focus: #eb6834;
+	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		--bg: #111110;
+		--panel: #1a1a19;
+		--sunk: #131312;
+		--line: #31302c;
+		--ink: #fff;
+		--ink2: #c3c2b7;
+		--ink3: #8f8d84;
+		--chat: #3987e5;
+		--files: #c98500;
+		--editor: #199e70;
+		--terminal: #9085e9;
+		--tasks: #d55181;
+		--notes: #b98ae8;
+		--journal: #8f8d84;
+		--good: #3cc13c;
+		--bad: #e26565;
+	}
+}
+
+* {
+	box-sizing: border-box;
+}
+/* `display: flex` on a container beats `hidden`'s user-agent rule, so every
+   panel in this file would ignore the attribute the page hides it with. */
+[hidden] {
+	display: none !important;
+}
+html,
+body {
+	height: 100%;
+}
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--ink);
+	font: 13.5px/1.55 ui-sans-serif, -apple-system, "Helvetica Neue", sans-serif;
+	-webkit-font-smoothing: antialiased;
+	overflow: hidden;
+}
+button {
+	font: inherit;
+	color: var(--ink);
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	padding: 4px 11px;
+	cursor: pointer;
+}
+button:hover {
+	background: var(--sunk);
+}
+button.ghost {
+	background: none;
+	color: var(--ink2);
+	font-size: 12.5px;
+}
+button.ghost:hover {
+	color: var(--ink);
+	background: var(--sunk);
+}
+.dim {
+	color: var(--ink3);
+}
+.error {
+	color: var(--bad);
+	white-space: pre-wrap;
+}
+/* The window's own title bar is hidden, so the top strip of the rail and the
+   toolbar are what you drag the window by. */
+.rail-top,
+.bar {
+	-webkit-app-region: drag;
+}
+button,
+input,
+textarea,
+.win,
+.meter,
+.chats,
+.grip {
+	-webkit-app-region: no-drag;
+}
+
+/* Rows of chrome centre on one line rather than sitting on a baseline.
+ *
+ * A window's title bar carries a 600-weight mono label, a mono path, a sans
+ * status, a mono readout and an icon with no baseline at all. Aligning five
+ * things of four different sizes by their baselines is correct typography for
+ * prose and ragged for chrome: the boxes are all different heights, so nothing
+ * looks level. Centring them, with one line-height down the row, does.
+ *
+ * Baseline is kept where a row really is a line of text with a marker in front
+ * of it — a note, a task, a step's operations — because there the marker
+ * belongs on the same baseline as the first line of what it marks.
+ */
+
+/* -- the frame ------------------------------------------------------------ */
+
+.frame {
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--rail) 1fr;
+	grid-template-rows: 1fr auto;
+	height: 100%;
+}
+
+/* The bottom strip, under both columns: where this chat is, what is answering,
+   and what the turn costs. None of it belongs in a title bar — a title bar is
+   for the thing's name, and these three kept pushing it onto a second line. */
+.status {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 14px;
+	height: 25px;
+	border-top: 1px solid var(--line);
+	background: var(--bg);
+	font-family: var(--mono);
+	font-size: 11.5px;
+	line-height: 1;
+	color: var(--ink3);
+	min-width: 0;
+}
+.status .path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.status .model {
+	flex: none;
+}
+.status .cost {
+	margin-left: auto;
+	flex: none;
+}
+/* Both columns are placed by hand: hiding the rail takes it out of the grid
+   entirely, and without this the main column slides into the empty track it
+   left behind. */
+.main {
+	grid-row: 1;
+	grid-column: 2;
+	display: grid;
+	grid-template-rows: 46px auto 1fr;
+	grid-template-areas: "bar" "meter" "stage";
+	min-width: 0;
+	min-height: 0;
+}
+
+/* Drag to resize. A hairline you can actually hit: the border is the column's,
+   this is only a handle over it. */
+.grip {
+	position: absolute;
+	top: 0;
+	bottom: 25px;
+	width: 9px;
+	margin-left: -5px;
+	cursor: col-resize;
+	z-index: 6;
+}
+.grip:hover,
+.grip.dragging {
+	background: color-mix(in srgb, var(--chat) 35%, transparent);
+}
+.rail-grip {
+	left: var(--rail);
+}
+#grip-chat {
+	left: var(--conversation);
+}
+
+/* The sidebar toggle: the pane it stands for is filled in when it is showing. */
+.icon {
+	flex: none;
+	display: flex;
+	align-items: center;
+	padding: 4px 6px;
+	background: none;
+	border-color: transparent;
+	color: var(--ink2);
+}
+.icon:hover {
+	background: var(--sunk);
+	color: var(--ink);
+}
+.icon svg {
+	width: 15px;
+	height: 15px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.2;
+	stroke-linecap: round;
+}
+.icon svg .pane {
+	fill: currentColor;
+	stroke: none;
+	opacity: 0.5;
+	transition: opacity 0.15s;
+}
+.icon.off svg .pane {
+	opacity: 0;
+}
+
+/* Panes you can put away. The rail carries the window's own buttons, so when it
+   goes the toolbar has to make room for them. */
+body.no-rail {
+	--rail: 0px;
+}
+body.no-rail .rail,
+body.no-rail .rail-grip {
+	display: none;
+}
+body.no-rail .bar {
+	padding-left: 92px;
+}
+/* -- the rail: chats -------------------------------------------------------- */
+
+.rail {
+	grid-row: 1;
+	grid-column: 1;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border-right: 1px solid var(--line);
+	background: var(--sunk);
+}
+/* Clear of the window's own buttons, which now sit over this column. */
+.rail-top {
+	display: flex;
+	gap: 6px;
+	padding: 46px 10px 8px;
+}
+.rail-top button {
+	flex: 1;
+}
+.chats {
+	flex: 1;
+	overflow: auto;
+	padding: 0 8px 16px;
+}
+.group + .group {
+	margin-top: 10px;
+}
+.group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 6px 3px;
+}
+.group-head .where {
+	font: 500 10.5px/1.4 var(--mono);
+	color: var(--ink3);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.group-head .plus {
+	margin-left: auto;
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--ink3);
+	font-size: 12px;
+	line-height: 1;
+	opacity: 0.45;
+}
+.group:hover .plus {
+	opacity: 1;
+}
+.group-head .plus:hover {
+	color: var(--ink);
+	background: none;
+}
+.chat-row {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	padding: 5px 7px;
+	line-height: 1.5;
+	border: none;
+	border-radius: 7px;
+	background: none;
+	text-align: left;
+	font-size: 12.5px;
+}
+.chat-row:hover {
+	background: var(--panel);
+}
+.chat-row.on {
+	background: var(--panel);
+	box-shadow: inset 0 0 0 1px var(--line);
+}
+.chat-row .what {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ink2);
+}
+.chat-row.on .what {
+	color: var(--ink);
+}
+.chat-row .when {
+	flex: none;
+	font-family: var(--mono);
+	font-size: 10.5px;
+	color: var(--ink3);
+}
+/* Open in this process, and whether it is working. A chat you switched away
+   from keeps running, so the rail has to be able to say so. */
+.chat-row .dot {
+	flex: none;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: transparent;
+}
+.chat-row.open .dot {
+	background: var(--line);
+}
+.chat-row.busy .dot {
+	background: var(--focus);
+	animation: pulse 1.1s ease-in-out infinite;
+}
+
+/* Nothing open yet. Laid over the columns rather than placed among them: a grid
+   item spanning every track does not cover the others, it *displaces* them into
+   a row of their own — which is how an empty state ended up with a live
+   conversation and its composer sitting underneath it. */
+.nothing {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: var(--bg);
+	text-align: center;
+	padding: 40px;
+}
+.nothing h1 {
+	font-size: 26px;
+	margin: 0 0 4px;
+	letter-spacing: -0.02em;
+}
+.nothing p {
+	margin: 0 0 6px;
+	color: var(--ink2);
+}
+
+/* -- the toolbar ---------------------------------------------------------- */
+
+.bar {
+	grid-area: bar;
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 14px;
+	border-bottom: 1px solid var(--line);
+	background: var(--bg);
+	min-width: 0;
+}
+.ident {
+	display: flex;
+	gap: 10px;
+	align-items: baseline;
+	min-width: 0;
+	font-size: 12.5px;
+}
+/* The chat's name is what was said in it, so it is prose, not an identifier. */
+.ident .name {
+	font-weight: 560;
+	font-size: 13px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ident .path {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.bar-right {
+	margin-left: auto;
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	flex: none;
+}
+
+body.empty .meter,
+body.empty .status {
+	display: none;
+}
+
+/* The context as one bar. Width is tokens; this is the prompt, to scale. */
+.meter {
+	grid-area: meter;
+	display: flex;
+	gap: 2px;
+	height: 22px;
+	padding: 5px 14px;
+	border-bottom: 1px solid var(--line);
+	background: var(--bg);
+}
+.meter .seg {
+	border-radius: 2px;
+	min-width: 2px;
+	opacity: 0.85;
+	transition: opacity 0.15s, transform 0.15s;
+	cursor: pointer;
+}
+.meter .seg:hover {
+	opacity: 1;
+	transform: scaleY(1.35);
+}
+/* Unspent budget. Deliberately not a filled block — the journal is grey too,
+   and a bar where "nothing" and "the log" look alike is a bar that lies. */
+.meter .free {
+	flex: 1;
+	border-radius: 2px;
+	border: 1px dashed var(--line);
+	min-width: 0;
+}
+
+/* Named, like the columns: hiding the meter takes it out of the grid, and
+   without this the stage slides up into the row it left and ends up 88px tall.
+   The same trap as the rail, in the other axis. */
+.stage {
+	grid-area: stage;
+	position: relative;
+	display: grid;
+	grid-template-columns: var(--conversation) 1fr;
+	min-height: 0;
+}
+
+/* -- the conversation ----------------------------------------------------- */
+
+.chat {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	border-right: 1px solid var(--line);
+	background: var(--bg);
+}
+/* A line of prose has a readable width whatever the window does, so when the
+   screen is folded away the conversation centres rather than stretching. */
+.turns {
+	flex: 1;
+	overflow: auto;
+	padding: 18px max(16px, calc((100% - 780px) / 2)) 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+/* Sit the conversation on the composer, the way a chat does, without the
+   `justify-content: flex-end` that clips the top of an overflowing column. */
+.turns::before {
+	content: "";
+	margin-top: auto;
+}
+/* Both sides are bubbles. It is a conversation between two parties, not a
+   document one of them is writing at the other. */
+.turn {
+	max-width: 88%;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	border-radius: 13px;
+	overflow-wrap: anywhere;
+}
+.turn.user {
+	align-self: flex-end;
+	background: color-mix(in srgb, var(--chat) 14%, var(--panel));
+	border-color: color-mix(in srgb, var(--chat) 26%, var(--line));
+	border-bottom-right-radius: 4px;
+	white-space: pre-wrap;
+}
+.turn.agent {
+	align-self: flex-start;
+	background: var(--panel);
+	border-bottom-left-radius: 4px;
+	color: var(--ink);
+}
+.turn.agent p {
+	margin: 0 0 8px;
+}
+.turn.agent p:last-child {
+	margin: 0;
+}
+.turn.agent ul,
+.turn.agent ol {
+	margin: 0 0 8px;
+	padding-left: 20px;
+}
+.turn.agent code {
+	font: 12px/1.4 var(--mono);
+	background: var(--sunk);
+	border-radius: 4px;
+	padding: 1px 4px;
+}
+.turn.agent pre {
+	margin: 0 0 8px;
+	padding: 8px 10px;
+	background: var(--sunk);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	overflow-x: auto;
+}
+.turn.agent pre code {
+	background: none;
+	padding: 0;
+}
+/* A table is wider than a bubble more often than not, so it scrolls inside one
+   rather than stretching it — the same trick GitHub uses. */
+.turn.agent table {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	margin: 0 0 8px;
+	overflow-x: auto;
+	border-collapse: collapse;
+	font-size: 12.5px;
+}
+/* The bubble breaks long words anywhere so a URL cannot widen it; a table is the
+   one place that is wrong, since it scrolls instead — `index.html` was coming
+   out as `index.ht` / `ml`. */
+.turn.agent table {
+	overflow-wrap: normal;
+	word-break: normal;
+}
+.turn.agent th,
+.turn.agent td {
+	padding: 3px 12px 3px 0;
+	white-space: nowrap;
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid var(--line);
+}
+/* marked writes the column's alignment as an attribute, and a blanket rule above
+   would quietly beat it. */
+.turn.agent th[align="center"],
+.turn.agent td[align="center"] {
+	text-align: center;
+}
+.turn.agent th[align="right"],
+.turn.agent td[align="right"] {
+	text-align: right;
+}
+/* A task list is a list of checkboxes, not of bullets with checkboxes. */
+.turn.agent li:has(input[type="checkbox"]) {
+	list-style: none;
+}
+.turn.agent li input[type="checkbox"] {
+	margin: 0 6px 0 -19px;
+	vertical-align: -1px;
+}
+.turn.agent del {
+	color: var(--ink3);
+}
+.turn.agent th {
+	font-weight: 600;
+	color: var(--ink2);
+	white-space: nowrap;
+}
+.turn.agent tbody tr:last-child td {
+	border-bottom: none;
+}
+.turn.agent hr {
+	margin: 10px 0;
+	border: none;
+	border-top: 1px solid var(--line);
+}
+.turn.agent blockquote {
+	margin: 0 0 8px;
+	padding-left: 10px;
+	border-left: 2px solid var(--line);
+	color: var(--ink2);
+}
+.turn.agent a {
+	color: var(--chat);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+/* The harness's own asides are not one of the two parties, so they are not a
+   bubble: no border, no side, the width of the column. */
+.turn.note {
+	align-self: stretch;
+	max-width: 100%;
+	padding: 0 2px;
+	border: none;
+	color: var(--ink3);
+	font-size: 12.5px;
+	font-style: italic;
+	white-space: pre-wrap;
+}
+
+.busy {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 7px 16px;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.4;
+	color: var(--ink3);
+	border-top: 1px solid var(--line);
+	background: var(--bg);
+}
+.busy .pulse {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--focus);
+	animation: pulse 1.1s ease-in-out infinite;
+	flex: none;
+}
+@keyframes pulse {
+	0%, 100% { opacity: 0.25; }
+	50% { opacity: 1; }
+}
+.busy .stop {
+	margin-left: auto;
+	flex: none;
+}
+
+.composer {
+	display: flex;
+	gap: 8px;
+	align-items: flex-end;
+	padding: 10px max(12px, calc((100% - 780px) / 2)) 12px;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+.composer textarea {
+	flex: 1;
+	resize: none;
+	font: inherit;
+	color: var(--ink);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	padding: 8px 10px;
+	max-height: 180px;
+	outline: none;
+}
+.composer textarea:focus {
+	border-color: var(--chat);
+}
+
+/* -- the screen: one window, one card ------------------------------------- */
+
+.screen {
+	overflow: auto;
+	padding: 16px 18px 60px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-height: 0;
+	background: var(--bg);
+}
+/* An even border, tinted by the app rather than a fat stripe down one side: the
+   window's identity is already said in colour by its name in the title bar. */
+.win {
+	flex: none;
+	border: 1px solid color-mix(in srgb, var(--app) 30%, var(--line));
+	border-radius: 9px;
+	background: var(--panel);
+	overflow: hidden;
+	transition: box-shadow 0.25s, opacity 0.25s, border-color 0.25s;
+}
+.win > header {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	padding: 6px 11px;
+	font-size: 12.5px;
+	line-height: 1.45;
+	min-height: 30px;
+	border-bottom: 1px solid var(--line);
+	cursor: pointer;
+	user-select: none;
+}
+.win > header .app {
+	font-family: var(--mono);
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--app);
+	text-transform: lowercase;
+	flex: none;
+}
+.win > header .title {
+	flex: 0 1 auto;
+	min-width: 0;
+	font-family: var(--mono);
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.win > header .holding {
+	flex: 1 1 auto;
+	min-width: 0;
+	color: var(--ink3);
+	font-size: 12px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.win > header .cost {
+	font-family: var(--mono);
+	font-size: 11.5px;
+	white-space: nowrap;
+	color: var(--ink3);
+	flex: none;
+}
+/* Locked: the agent's own memory, which it is not allowed to close. */
+.win > header .lock {
+	flex: none;
+	display: none;
+	align-items: center;
+	color: var(--ink3);
+}
+.win.locked > header .lock {
+	display: flex;
+}
+.win > header .lock svg {
+	width: 11px;
+	height: 11px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.1;
+}
+/* A card is as tall as its contents. Only sideways does it scroll, because a
+   line of code is as long as somebody wrote it. */
+.win .body {
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+.win.shut .body,
+.win.shut .edge {
+	display: none;
+}
+/* Just repainted: the window whose change the model will see next turn. */
+.win.fresh {
+	box-shadow: 0 0 0 1px var(--focus), 0 4px 18px -8px var(--focus);
+	border-color: var(--focus);
+}
+/* In the workspace, but the budget did not reach it this turn. */
+.win.offscreen {
+	opacity: 0.5;
+	border-style: dashed;
+}
+.win.offscreen .body {
+	display: none;
+}
+.win .edge {
+	padding: 4px 11px;
+	font: 11px/1.5 var(--mono);
+	color: var(--ink3);
+	border-top: 1px solid var(--line);
+	background: var(--sunk);
+}
+
+/* Content that is in the window but did not fit this turn's budget. */
+.out {
+	opacity: 0.38;
+}
+
+/* editor */
+.code {
+	font: 12px/1.5 var(--mono);
+	padding: 6px 0;
+}
+.code .row {
+	display: flex;
+	gap: 10px;
+	padding: 0 11px;
+	white-space: pre;
+}
+.code .n {
+	color: var(--ink3);
+	text-align: right;
+	min-width: 3.2em;
+	flex: none;
+	user-select: none;
+}
+.code .gap {
+	color: var(--ink3);
+	padding: 3px 11px;
+	font-style: italic;
+	background: var(--sunk);
+	border-top: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
+	margin: 4px 0;
+}
+
+/* terminal */
+.term .cmd {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 6px 11px;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+	background: var(--sunk);
+	border-bottom: 1px solid var(--line);
+}
+.term .cmd .sigil {
+	flex: none;
+	color: var(--terminal);
+}
+.term .cmd .line {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.term .cmd .code-ok,
+.term .cmd .code-bad {
+	margin-left: auto;
+	flex: none;
+	white-space: nowrap;
+}
+.term .cmd .code-ok {
+	color: var(--good);
+}
+.term .cmd .code-bad {
+	color: var(--bad);
+}
+.term pre {
+	margin: 0;
+	padding: 8px 11px;
+	font: 12px/1.5 var(--mono);
+	white-space: pre;
+	overflow-x: auto;
+}
+
+/* files */
+.list {
+	font: 12px/1.6 var(--mono);
+	padding: 5px 0;
+}
+.list .row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 11px;
+}
+.list .row .name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.list .row:hover {
+	background: var(--sunk);
+}
+.list .row .meta {
+	margin-left: auto;
+	flex: none;
+	color: var(--ink3);
+}
+.list .row .hit {
+	min-width: 0;
+	color: var(--ink2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.list .row .where {
+	color: var(--files);
+	flex: none;
+}
+
+/* tasks */
+.tasks {
+	padding: 8px 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+.tasks .project > h4 {
+	margin: 0 0 5px;
+	font: 600 11px/1.4 var(--mono);
+	color: var(--ink3);
+}
+.task {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	padding: 2px 0;
+}
+.task .mark {
+	flex: none;
+	width: 1.2em;
+	text-align: center;
+	color: var(--ink3);
+}
+.task .what {
+	min-width: 0;
+}
+/* The check that decided it is not struck out with the task: it is the evidence,
+   and it is the thing worth reading after the fact. */
+.task.done .what {
+	color: var(--ink3);
+}
+.task.done .text {
+	text-decoration: line-through;
+}
+.task.doing .mark {
+	color: var(--focus);
+}
+.task.done .mark {
+	color: var(--good);
+}
+.task .acceptance,
+.task .outcome {
+	display: block;
+	color: var(--ink3);
+	font-size: 12px;
+}
+.task .acceptance::before,
+.task .outcome::before {
+	font-family: var(--mono);
+	font-size: 10.5px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.task .acceptance::before {
+	content: "acceptance · ";
+}
+.task .outcome::before {
+	content: "outcome · ";
+	color: var(--good);
+}
+
+/* notes */
+.notes {
+	padding: 8px 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 7px;
+}
+.note-row {
+	display: flex;
+	gap: 9px;
+	align-items: baseline;
+}
+.note-row .id {
+	flex: none;
+	font-family: var(--mono);
+	font-size: 11px;
+	color: var(--notes);
+	flex: none;
+}
+.note-row .src {
+	color: var(--ink3);
+	font-family: var(--mono);
+	font-size: 11px;
+}
+
+/* journal */
+.journal {
+	padding: 6px 0 8px;
+	font: 12px/1.6 var(--mono);
+}
+.step-group {
+	display: grid;
+	grid-template-columns: 3.2em 1fr;
+	align-items: baseline;
+	padding: 0 11px;
+}
+.step-group + .step-group {
+	margin-top: 4px;
+}
+.step-group .no {
+	color: var(--ink3);
+	text-align: right;
+	padding-right: 11px;
+	font-variant-numeric: tabular-nums;
+}
+.step-group .ops {
+	min-width: 0;
+}
+.op {
+	display: flex;
+	align-items: baseline;
+	gap: 9px;
+}
+.op .tool {
+	flex: none;
+	min-width: 5.5em;
+	color: var(--ink2);
+}
+.op .what {
+	color: var(--ink3);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* chat, as a window: it is drawn on the left, so here it only accounts. */
+.stub {
+	padding: 8px 11px;
+	color: var(--ink3);
+	font-size: 12.5px;
+}
+
+.plain {
+	margin: 0;
+	padding: 8px 11px;
+	font: 12px/1.5 var(--mono);
+	white-space: pre-wrap;
+}
+
+/* -- what the chat is talking to ------------------------------------------ */
+
+/* A readout you can click. It says what it is; pressing it changes it. */
+.status .chip {
+	padding: 1px 6px;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: none;
+	color: inherit;
+	font: inherit;
+}
+.status .chip:hover {
+	border-color: var(--line);
+	background: var(--panel);
+	color: var(--ink);
+}
+
+.doc-inner.setup {
+	width: min(520px, 100%);
+}
+.setup .fields {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px;
+}
+.setup label {
+	display: grid;
+	grid-template-columns: 84px 1fr;
+	align-items: center;
+	gap: 12px;
+	font-size: 13px;
+	color: var(--ink2);
+}
+.setup select {
+	font: inherit;
+	font-size: 12.5px;
+	color: var(--ink);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	padding: 5px 8px;
+	min-width: 0;
+}
+.setup footer {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 11px 16px;
+	border-top: 1px solid var(--line);
+	font-size: 12px;
+}
+.setup footer button {
+	margin-left: auto;
+	flex: none;
+}
+
+/* -- the pager ------------------------------------------------------------ */
+
+.doc {
+	position: fixed;
+	inset: 0;
+	background: color-mix(in srgb, var(--bg) 78%, transparent);
+	backdrop-filter: blur(3px);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 40px;
+	z-index: 20;
+}
+.doc-inner {
+	width: min(1100px, 100%);
+	max-height: 100%;
+	display: flex;
+	flex-direction: column;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	overflow: hidden;
+}
+.doc-inner header {
+	display: flex;
+	align-items: center;
+	padding: 9px 13px;
+	border-bottom: 1px solid var(--line);
+	font: 12px/1.4 var(--mono);
+	color: var(--ink2);
+}
+.doc-inner header button {
+	margin-left: auto;
+}
+.doc-inner pre {
+	margin: 0;
+	padding: 14px 16px;
+	overflow: auto;
+	font: 12px/1.5 var(--mono);
+	white-space: pre;
+}

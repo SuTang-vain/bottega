@@ -1,0 +1,206 @@
+/** The workspace, in the terms a GUI can draw it in.
+ *
+ * blit renders its windows to text because the model reads text. A person does
+ * not have to: every app already holds its content as *structure* — the editor
+ * has a path, a file and the regions it opened; the terminal has a command, an
+ * exit code and output; tasks has projects. This file hands that structure over
+ * whole, so the renderer draws an editor as an editor rather than parsing back
+ * the numbered lines blit produced for the prompt.
+ *
+ * Two things travel with every window and are the reason this app exists at all:
+ * what it *holds*, and what of that **reached the model this turn** (`view`).
+ * The second is invisible in any other agent GUI because no other harness has an
+ * answer to it — a transcript is either in the context or it is not.
+ */
+
+import { getApp } from "../../../blit/src/apps/index.ts";
+import { conversation } from "../../../blit/src/apps/chat.ts";
+import { activity } from "../../../blit/src/apps/journal.ts";
+import { pathOf, relativeTo } from "../../../blit/src/apps/editor.ts";
+import { composited, paintOrder, slice } from "../../../blit/src/render.ts";
+import { render } from "./markdown.js";
+
+/** Room enough to scroll through, without shipping a 20K-line file every step. */
+const MAX_LINES = 2000;
+const MAX_ENTRIES = 600;
+
+function tail(lines, limit = MAX_LINES) {
+	if (lines.length <= limit) return { lines, dropped: 0 };
+	return { lines: lines.slice(-limit), dropped: lines.length - limit };
+}
+
+/**
+ * The editor's regions, with each line's place in the buffer.
+ *
+ * The window's flat buffer is `[gap?, numbered lines]` per region, in order —
+ * the same walk the app does when it builds it. Reproducing it here is what lets
+ * a file line be told apart into "the agent has this on screen" and "the agent
+ * has this open but the budget did not reach it", which is the whole point of
+ * showing a file in this app rather than in an editor.
+ */
+function editorData(win, view) {
+	const state = win.state.file ?? { path: "", lines: [], spans: [] };
+	const lines = Array.isArray(state.lines) ? state.lines : [];
+	const spans = Array.isArray(state.spans) ? state.spans : [];
+	const home = typeof win.state.home === "string" ? win.state.home : "";
+	let cursor = 0;
+	const regions = spans.map((span, index) => {
+		const gap = index > 0 ? span.from - spans[index - 1].to : 0;
+		if (index > 0) cursor += 1; // the `⋯ N line(s) not shown ⋯` marker
+		const start = cursor;
+		const body = lines.slice(span.from, span.to);
+		cursor += body.length;
+		return {
+			gap,
+			from: span.from,
+			to: span.to,
+			// Buffer indices, so `view.from`/`view.to` can be applied per line.
+			bufferFrom: start,
+			lines: body.slice(0, MAX_LINES),
+			clipped: Math.max(0, body.length - MAX_LINES),
+		};
+	});
+	return {
+		path: pathOf(win),
+		relative: home ? relativeTo(home, pathOf(win)) : pathOf(win),
+		total: lines.length,
+		regions,
+		view,
+	};
+}
+
+function terminalData(win, view) {
+	const { lines, dropped } = tail(win.lines);
+	return {
+		command: typeof win.state.command === "string" ? win.state.command : "",
+		cwd: typeof win.state.cwd === "string" ? win.state.cwd : "",
+		code: typeof win.state.code === "number" ? win.state.code : null,
+		lines,
+		dropped,
+		total: win.lines.length,
+	};
+}
+
+/**
+ * A listing or a search. `ls` gives `name  size` pairs and the two searches give
+ * `path:line: text`; both are split here rather than in the page, because the
+ * app that produced them is on this side of the wire.
+ */
+function filesData(win) {
+	const mode = win.state.mode === "match" ? "match" : "list";
+	const { lines, dropped } = tail(win.lines);
+	const entries = lines.map((line) => {
+		if (mode === "list") {
+			const match = /^(.*?)\s{2,}([\d.]+\s?[KMGTB]*)$/.exec(line);
+			return match ? { name: match[1].trim(), meta: match[2] } : { name: line, meta: "" };
+		}
+		const match = /^(.+?):(\d+):(.*)$/.exec(line);
+		return match ? { name: match[1], line: Number(match[2]), text: match[3] } : { name: line, text: "" };
+	});
+	return {
+		mode,
+		query: typeof win.state.query === "string" ? win.state.query : "",
+		cwd: typeof win.state.cwd === "string" ? win.state.cwd : "",
+		root: typeof win.state.root === "string" ? win.state.root : "",
+		entries,
+		dropped,
+	};
+}
+
+function tasksData(win) {
+	const projects = Array.isArray(win.state.projects) ? win.state.projects : [];
+	return {
+		projects: projects.map((project) => ({
+			name: project.name ?? "",
+			tasks: (project.tasks ?? []).map((task) => ({
+				id: task.id,
+				text: task.text,
+				acceptance: task.acceptance ?? "",
+				status: task.status ?? "todo",
+				note: task.note ?? "",
+			})),
+		})),
+	};
+}
+
+const EXTRACT = {
+	// The agent's half is markdown and arrives rendered; the person's half is
+	// their own words and is shown as typed.
+	chat: (win) => ({
+		turns: conversation(win).map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)),
+	}),
+	editor: (win, view) => editorData(win, view),
+	terminal: (win, view) => terminalData(win, view),
+	files: (win) => filesData(win),
+	tasks: (win) => tasksData(win),
+	notes: (win) => ({ notes: Array.isArray(win.state.notes) ? win.state.notes : [] }),
+	journal: (win) => {
+		const entries = activity(win);
+		return { entries: entries.slice(-MAX_ENTRIES), dropped: Math.max(0, entries.length - MAX_ENTRIES) };
+	},
+};
+
+/**
+ * One window, as much of it as is worth sending.
+ *
+ * `view` is the slice the renderer used for this turn's prompt: `from`/`to` are
+ * indices into the window's flat buffer and `cost` is what it spent. A window
+ * holding four hundred lines with `view.to - view.from` of forty is a window the
+ * agent can only see a tenth of, and that fact belongs on the screen.
+ */
+function windowState(ws, win, { onScreen, paint }) {
+	const app = getApp(win.app);
+	const view = slice(win);
+	const shown = { from: view.from, to: view.to, total: view.total, cost: view.cost };
+	const extract = EXTRACT[win.app];
+	return {
+		id: win.id,
+		app: win.app,
+		title: win.title,
+		status: app.status(win),
+		locked: win.locked,
+		focused: ws.data.focus === win.id,
+		collapsed: Boolean(win.collapsed),
+		onScreen,
+		paint,
+		budget: win.budget,
+		weight: win.weight,
+		fixed: win.fixed,
+		changedAt: win.changedAt,
+		view: shown,
+		data: extract ? extract(win, shown) : { lines: tail(win.lines).lines },
+	};
+}
+
+/** Everything the page draws, in one object. */
+export function snapshot(ws, extra = {}) {
+	ws.allocateBudgets();
+	const onScreen = new Set(ws.onScreen().map((win) => win.id));
+	const order = paintOrder(ws, composited(ws), ws.data.config.order ?? "stable");
+	const painted = new Map(order.map((win, index) => [win.id, index]));
+
+	// Paint order first, then whatever is in the workspace but did not make it
+	// into this turn's prompt — which is a state a person watching should be able
+	// to see, since the agent cannot.
+	const windows = [...ws.windows]
+		.map((win) => windowState(ws, win, { onScreen: onScreen.has(win.id), paint: painted.get(win.id) ?? -1 }))
+		.sort((a, b) => (a.paint < 0) - (b.paint < 0) || a.paint - b.paint);
+
+	const used = windows.reduce((sum, win) => sum + (win.onScreen ? win.view.cost : 0), 0);
+	const config = ws.data.config;
+	return {
+		session: {
+			id: ws.name,
+			provider: config.provider,
+			model: config.model ?? config.provider,
+			workdir: config.workdir,
+			step: ws.data.step,
+			apps: config.apps,
+			contextBudget: config.contextBudget ?? null,
+			thinking: config.thinking ?? "off",
+		},
+		screen: { budget: ws.data.viewport.budget, used },
+		windows,
+		...extra,
+	};
+}

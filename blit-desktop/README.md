@@ -1,0 +1,184 @@
+# blit-desktop
+
+A desktop for [`blit/`](../blit/): the agent's screen, drawn as a screen.
+
+## Idea
+
+blit's claim is that an agent's context is not a transcript but a **set of app
+windows with prices**. If that is true, then the agent's context and a person's
+user interface are the same object rendered twice — the model gets the text, the
+person gets the pixels — and this app is the second rendering.
+
+So this is not a chat app with a debug panel bolted on. It is the workspace:
+one card per window, in the order they are painted into the prompt, each drawn
+as the app that owns it. An editor is a file with line numbers. A terminal is a
+command, its exit code and its output. `tasks` is a checklist, `notes` is what it
+has learned, `journal` is what it has done. The conversation is on the left,
+because that window is the one you are inside.
+
+```text
+┌ basket.py does not follow SPEC.md · claude-opus-5 · ~/…/project ─ 752/4.0k tok ┐
+│ ▓▓▓▓ ▓▓▓▓▓▓▓▓ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ ▓▓▓ ▓▓▓▓▓▓▓ ▓ ▓▓ ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ │
+├────────────┬───────────────┬──────────────────────────────────────────────────┤
+│ ~/project  │ conversation  │  files  project/      3 entries    ~30 / 300 tok  │
+│ ● basket…  │               │  editor SPEC.md       ln 1-7/7     ~63 / 300 tok  │
+│   spec fix │  you ────────▶│  editor basket.py     ln 1-22/22  ~137 / 407 tok  │
+│ ~/other    │  ◀──── agent  │  terminal $ pytest    exit 0       ~52 / 300 tok  │
+│   New chat │               │  notes · tasks · journal  🔒 the agent's memory   │
+│            │ [ say …     ] │                                                  │
+└────────────┴───────────────┴──────────────────────────────────────────────────┘
+```
+
+Three things follow from drawing the workspace rather than a transcript, and
+they are the reasons to build this rather than another chat window.
+
+**The bar under the title is the prompt, to scale.** One segment per window,
+width in tokens, coloured by app. It is the whole context in one line, because
+a context *is* one line — and you can watch it breathe as the agent works. A
+window's card is as tall as it costs, too, so the column has the shape of the
+prompt it is a picture of.
+
+**You can see what the agent cannot.** A window holds more than its budget lets
+it show. The lines that did not reach this turn's prompt are faded, a window that
+stood down to a single line says so, and one that fell out of the context
+entirely is greyed with a dashed edge. No other agent GUI has anything to draw
+here, because in a transcript everything ever read is still in the context.
+
+**Chats are chats.** The rail on the left lists them by what was said in them,
+not by the id on disk; a chat you switch away from **keeps running**, and its row
+says so. A blit session has no reason to end — there is no compaction, so a
+project is usually one long conversation — which is why the word "session" does
+not appear in this UI.
+
+**The agent's memory is on screen, in its own words.** `notes`, `tasks` and
+`journal` are locked windows in blit — it cannot close them — so they are always
+in view here as well: what it has learned, what it planned with the acceptance
+check it will be held to, and every action it has taken, grouped by step.
+
+`as the model reads it` shows the literal prompt body for the current turn, which
+is the same screen a third time, in text. The three should always agree; when
+they do not, one of them is a bug.
+
+Three columns — chats, the conversation, the screen — with draggable dividers.
+The chat list folds away (`⌘\`); the other two do not, because they are the app:
+one is the half you are in and the other is the half you are watching. Widths are
+remembered.
+
+## Only watching
+
+The screen is **read-only, on purpose**. Nothing here drives the agent's
+workspace: no scrubbing back through steps, no stepping, no reaching into a
+window. Those windows belong to the agent, and this is the pane you watch it
+work in — everything you say to it goes through the conversation, exactly as it
+does in the terminal.
+
+There is no history, either. What is on screen is the workspace as it is, the
+same way the prompt is, and the only record of what happened is the one the
+agent keeps for itself: the `journal` window. blit's own `blit watch` and
+`blit trace` replay a recorded run as an animated window manager, and that is
+where a trajectory belongs.
+
+## Install and run
+
+```sh
+cd blit && npm install && cd ../blit-desktop
+npm install
+npm start
+```
+
+`blit/` must be a sibling directory. There is no build step anywhere: Electron 43
+carries Node 24, which strips TypeScript types natively, so the main process
+imports blit's `.ts` sources directly and the renderer is plain ES modules.
+
+The rail lists every chat blit has, grouped by the directory it is about; `＋`
+starts one, and `Open a folder…` adds a directory blit has not been run in
+before. API keys come from blit (`~/.blit/.env`, or the nearest `.env`).
+
+Starting a chat asks three things — **model**, **context size** and **reasoning
+effort** — and only offers providers there is a key for. The default context is
+**64k**: blit's own default is 256k because a harness being measured should be
+given the whole window, but somebody talking to an agent wants the cheaper,
+faster, sharper screen, and a bounded screen forcing useful choices is the
+premise of the experiment.
+
+All three can be changed on a chat that already exists — click the model or the
+token readout in the status bar. That is a stranger thing than it sounds:
+**changing the context size of a running chat is meaningless in a transcript
+harness**, where the history *is* the context and shrinking the budget can only
+mean throwing some of it away. Here the screen is drawn from the apps every turn,
+so a new budget is a different projection of the same state. Nothing is lost,
+nothing is rebuilt, and the next screen is simply drawn to fit.
+
+## Shape
+
+```text
+src/main/main.js       the window, and the seven verbs the page is allowed
+src/main/agent.js      blit's `Presenter`, with an IPC channel where the terminal was
+src/main/snapshot.js   workspace -> the structure the page draws
+src/main/preload.cjs   contextBridge — the renderer's only door to Node
+src/renderer/          index.html, style.css, app.js, apps.js — no build step
+test/snapshot.mjs      the wire format, without a window or a model
+test/fixture.mjs       a scripted chat with something in every window
+test/shot.js           opens a chat in the real app and photographs it
+```
+
+**The agent runs in the main process**, because blit *is* a Node program: the
+workspace is a directory, the syscalls are `node:fs` and `node:child_process`.
+Electron's main process is Node, so nothing is shimmed and nothing is proxied
+over a socket. The renderer gets none of it — `contextIsolation` on,
+`nodeIntegration` off, and a CSP of `default-src 'none'`.
+
+**It is a second front end, not a second integration.** `Session` takes a
+`Presenter` — `turn`, `action`, `note`, `show`, `busy`, `reset` — and blit's TUI
+is one implementation. `agent.js` is another: each callback becomes an event, and
+after each of them the workspace is snapshotted and sent to the page. There is no
+model of the session in this app. There is one workspace, and the page is a view
+of it, the same way the prompt is.
+
+**Windows travel as structure, not as text.** Every app already holds its content
+as data — a path and the regions opened in it, a command and an exit code, a list
+of tasks — so the page draws an editor as an editor rather than parsing back the
+numbered lines blit produced for the model. The prompt and the page are two
+renderings of one workspace; neither is derived from the other.
+
+**Each chat is an `Agent` in a map, and they all keep running.** Only the one on
+screen is snapshotted — the others are worth a dot on the rail, and computing a
+payload nobody will draw is work done for nothing.
+
+## Tests
+
+```sh
+npm test                    # the wire format: real syscalls in, checked payload out
+npm run demo -- /tmp/basket # a scripted chat, offline, with every app populated
+npm run shot -- /tmp/basket <session> --dark --out shot.png
+```
+
+`test/fixture.mjs` uses blit's offline `faux` provider: the apps run for real —
+real files, real commands, real windows — and only the model's turns come from a
+queue. A scripted run therefore produces a workspace that is true in every
+respect except that nobody thought about it, which is what a GUI needs to be
+developed against. `test/shot.js` imports the app's own main process and clicks
+what a person would click, so what it photographs is what ships.
+
+## Why not a base
+
+| considered | verdict |
+| --- | --- |
+| **Electron** (chosen) | The only thing that gives a local agent both a real Node runtime and a real window. blit runs in the main process unmodified. |
+| Vercel `ai-chatbot` / AI SDK | A Next.js app whose value is the streaming-chat plumbing between a browser and a model provider. blit already owns its loop, its providers and its context; adopting it means running the harness as a route handler in exchange for a chat pane that is 200 lines. |
+| `assistant-ui` and other chat kits | Same mismatch, smaller: they model a conversation as a message list, which is the abstraction blit exists to replace. The interesting half of this app is the workspace, which no chat kit has. |
+| Tauri | Rust host, OS webview, and blit would have to run as a sidecar with a wire protocol between it and the UI — the one thing Electron makes free. |
+| React + a bundler in the renderer | Rejected for now, not on principle. Every event from the main process is a complete statement of the state, so there is nothing to reconcile; the one hard part is keeping a window's scroll position across repaints, which is 20 lines of keyed patching. |
+
+## Known seams
+
+- **The default provider table is duplicated** from blit's `cli.ts`, which does
+  not export it. Eight lines, and a person opening an app has not passed
+  `--provider`.
+- **`maxSteps` is fixed at 30** and there is no model, context or `--apps`
+  picker; a session created here takes blit's defaults.
+- **`/screen`, `/journal` and the other slash commands** reach the page as a
+  pager, but nothing types them: the composer sends everything to the agent.
+- **Chats stay open once opened.** There is no way to stop one from the UI
+  short of quitting; every chat you have visited this run keeps its loop alive
+  (idle, waiting on a queue — it costs nothing until you speak to it).

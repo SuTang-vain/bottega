@@ -1,0 +1,101 @@
+/** Open a session in the real app and photograph it.
+ *
+ * This is the whole test rig, and it is deliberately not a mock: it imports the
+ * app's own main process, so the window, the IPC, the agent and the page are the
+ * ones that ship. It clicks what a person would click.
+ *
+ *     node_modules/.bin/electron test/shot.js <workdir> <session> [--say "..."] [--out shot.png]
+ */
+
+import { app, BrowserWindow, nativeTheme } from "electron";
+import { writeFileSync } from "node:fs";
+import "../src/main/main.js";
+
+if (process.argv.includes("--dark")) nativeTheme.themeSource = "dark";
+if (process.argv.includes("--light")) nativeTheme.themeSource = "light";
+
+/** Flags that take a value, so the value is never mistaken for a positional. */
+const VALUED = new Set(["--out", "--say", "--click"]);
+const positionals = [];
+const argv = process.argv.slice(2);
+for (let i = 0; i < argv.length; i += 1) {
+	const arg = argv[i];
+	if (VALUED.has(arg) && argv[i + 1] && !argv[i + 1].startsWith("-")) i += 1;
+	else if (!arg.startsWith("-") && !arg.endsWith("shot.js")) positionals.push(arg);
+}
+const [workdir, session] = positionals;
+const outFlag = argv.indexOf("--out");
+const out = outFlag >= 0 ? argv[outFlag + 1] : "shot.png";
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Anything thrown in here would otherwise be an unhandled rejection in a process
+// with an open window, which does not exit — a test that hangs instead of failing.
+process.on("unhandledRejection", (error) => {
+	console.error(error);
+	app.exit(1);
+});
+
+app.whenReady().then(async () => {
+	const win = BrowserWindow.getAllWindows()[0];
+	// `once` after the event has already fired waits forever, and whether it has
+	// is a race with how long the main process took to get here.
+	if (win.webContents.isLoading()) {
+		await new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+	}
+	// Panes remember whether they were folded, which would make one screenshot
+	// depend on the last one. A photograph starts from the defaults.
+	await win.webContents.executeJavaScript(`
+		(() => { try { localStorage.removeItem("blit.layout"); } catch {} })()
+	`);
+	win.webContents.reload();
+	await new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+	await wait(500);
+
+	// No directory: photograph the way in.
+	if (!workdir) {
+		await wait(600);
+		writeFileSync(out, (await win.webContents.capturePage()).toPNG());
+		console.log(`wrote ${out}`);
+		app.exit(0);
+		return;
+	}
+
+	// What a person would click: the chat's row in the rail.
+	const key = JSON.stringify(`${workdir}::${session ?? ""}`);
+	await win.webContents.executeJavaScript(`
+		(() => {
+			const row = document.querySelector('.chat-row[data-key=' + JSON.stringify(${key}) + ']');
+			if (!row) throw new Error("no chat row for " + ${key});
+			row.click();
+		})()
+	`);
+	await wait(1400);
+
+	// `--say <text>`: type it and let the session run, which is the only way to
+	// find out whether the live half works.
+	const sayAt = process.argv.indexOf("--say");
+	if (sayAt > 0) {
+		await win.webContents.executeJavaScript(`
+			(() => {
+				const input = document.getElementById("input");
+				input.value = ${JSON.stringify(process.argv[sayAt + 1] ?? "hello")};
+				document.getElementById("composer").requestSubmit();
+			})()
+		`);
+		await wait(3500);
+	}
+
+	// `--click <selector>`: anything else a person would press before the photo.
+	const clickAt = argv.indexOf("--click");
+	if (clickAt >= 0) {
+		await win.webContents.executeJavaScript(
+			`document.querySelector(${JSON.stringify(argv[clickAt + 1])}).click()`,
+		);
+		await wait(500);
+	}
+
+	const image = await win.webContents.capturePage();
+	writeFileSync(out, image.toPNG());
+	console.log(`wrote ${out}`);
+	app.exit(0);
+});
