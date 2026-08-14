@@ -50,21 +50,23 @@ function createWindow() {
 	if (process.argv.includes("--dev")) win.webContents.openDevTools({ mode: "detach" });
 }
 
-/** What the rail needs to know about chats that are live in this process. */
-function liveChats() {
-	return [...agents.values()].map((agent) => ({
-		key: agent.key,
-		id: agent.ws.name,
-		workdir: agent.workdir,
-		busy: Boolean(agent.busyText),
-	}));
+/**
+ * Which chats are working.
+ *
+ * This used to report every chat the process had a session for, which is a fact
+ * about the program and not about the work: a chat you opened and clicked away
+ * from was marked, and the mark meant nothing had happened. What a person wants
+ * from a list of chats is which one is busy.
+ */
+function working() {
+	return [...agents.values()].filter((agent) => agent.busyText).map((agent) => agent.key);
 }
 
 function sendState() {
 	if (!win || win.isDestroyed()) return;
 	const agent = active ? agents.get(active) : null;
 	try {
-		win.webContents.send("blit:state", agent ? { ...agent.state(), key: agent.key, live: liveChats() } : null);
+		win.webContents.send("blit:state", agent ? { ...agent.state(), key: agent.key, working: working() } : null);
 	} catch (error) {
 		// A workspace this app cannot describe is a bug in the description, not a
 		// reason to take the agent down with it — it is still running, and its work
@@ -79,10 +81,10 @@ function sendState() {
  */
 function changed(key) {
 	if (key === active) sendState();
-	else if (win && !win.isDestroyed()) win.webContents.send("blit:live", liveChats());
+	else if (win && !win.isDestroyed()) win.webContents.send("blit:working", working());
 }
 
-ipcMain.handle("blit:chats", () => ({ projects: projects(), live: liveChats(), active }));
+ipcMain.handle("blit:chats", () => ({ projects: projects(), working: working(), active }));
 
 ipcMain.handle("blit:catalog", () => catalog());
 

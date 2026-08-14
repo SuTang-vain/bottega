@@ -234,25 +234,25 @@ export function idleTimeoutMs(): number {
 	return Number(process.env.BLIT_IDLE_TIMEOUT_MS) || 90_000;
 }
 
-/** What a step is doing right now, for a front end that wants to say so. */
+/**
+ * What a step is doing right now, for a front end that wants to say so.
+ *
+ * Two states, and the type is the argument: either a tool call has a name — in
+ * which case *that* is what is happening — or the model is producing text
+ * nobody will read, which is thinking whatever the stream calls it.
+ *
+ * There used to be more. `calling` and `acting` distinguished the model writing
+ * out `sh pytest -q` from the shell running it, which is a fact about the
+ * harness and not about the work: it is one wait, and by far the longer half is
+ * the writing. `writing` distinguished prose from reasoning, which matters to
+ * nobody either — the only thing a person ever sees is what `chat_send` puts in
+ * the conversation, so loose prose is the model muttering to itself.
+ */
 export interface Progress {
-	/** Characters of visible answer, thinking, and tool arguments. */
+	/** Characters of thinking, prose and tool arguments so far. */
 	chars: number;
-	/**
-	 * What it is doing, in one word. The first three are the model's own state
-	 * during the request; `acting` is the half of a step that comes after it.
-	 *
-	 * That half used to be silent. A step that runs a two-minute test suite spent
-	 * two minutes reporting `calling`, which was the last true thing anybody had
-	 * said — the request had finished and the front end had no way to know the
-	 * agent was now sitting in `sh`. A status line that stops being true while
-	 * the work is happening is worse than no status line, because it is read as
-	 * "stuck".
-	 */
-	doing: "thinking" | "writing" | "calling" | "acting";
-	/** The tool being applied, while `doing` is `acting`. */
+	/** The tool this step is on, from the moment the provider names it. */
 	action?: string;
-	/** Its arguments, so a front end can say `sh pytest -q` rather than `sh`. */
 	arguments?: Record<string, unknown>;
 }
 
@@ -277,13 +277,12 @@ function progressOf(
 	event: { type: string; delta?: string; contentIndex?: number; partial?: { content?: unknown[] } },
 	before: number,
 ): Progress {
-	const doing = event.type.startsWith("thinking") ? "thinking" : event.type.startsWith("toolcall") ? "calling" : "writing";
 	const chars = before + (typeof event.delta === "string" ? event.delta.length : 0);
-	if (doing !== "calling") return { chars, doing };
+	if (!event.type.startsWith("toolcall")) return { chars };
 	const block = event.partial?.content?.[event.contentIndex ?? -1] as
 		| { name?: string; arguments?: Record<string, unknown> }
 		| undefined;
-	return { chars, doing, action: block?.name, arguments: block?.arguments };
+	return { chars, action: block?.name, arguments: block?.arguments };
 }
 
 export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (progress: Progress) => void): Promise<StepReport> {
@@ -417,8 +416,9 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 			});
 			continue;
 		}
-		// Said before the tool runs, because the whole point is the wait it covers.
-		onProgress?.({ chars: 0, doing: "acting", action: call.name, arguments: args });
+		// Said again before the tool runs — the same sentence, because from the
+		// outside it is the same thing still happening.
+		onProgress?.({ chars: 0, action: call.name, arguments: args });
 		const result = await applyAction(ws, { ...call, arguments: args }, ctx);
 		actions.push({ name: call.name, arguments: args, note: result.note });
 		if (result.finished) finished = true;

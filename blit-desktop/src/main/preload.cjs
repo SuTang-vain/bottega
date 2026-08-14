@@ -11,12 +11,12 @@ contextBridge.exposeInMainWorld("blit", {
 	onState: (fn) => {
 		ipcRenderer.on("blit:state", (_event, state) => fn(state));
 	},
-	/** Which chats are live, and which of them is working. For the rail. */
-	onLive: (fn) => {
-		ipcRenderer.on("blit:live", (_event, live) => fn(live));
+	/** Which chats are working, for the rail. */
+	onWorking: (fn) => {
+		ipcRenderer.on("blit:working", (_event, keys) => fn(keys));
 	},
 
-	/** Every chat on disk, plus the live ones and which is on screen. */
+	/** Every chat on disk, plus which are working and which is on screen. */
 	chats: () => ipcRenderer.invoke("blit:chats"),
 	/** Providers with a key, their models, and what the defaults are. */
 	catalog: () => ipcRenderer.invoke("blit:catalog"),

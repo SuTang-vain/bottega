@@ -54,8 +54,7 @@ export interface Doc {
  */
 export interface Doing {
 	text: string;
-	doing: "thinking" | "writing" | "calling" | "acting";
-	/** The tool this step is on, once it has a name. */
+	/** The tool this step is on, once it has a name. Absent means: thinking. */
 	action?: string;
 	arguments?: Record<string, unknown>;
 }
@@ -363,7 +362,7 @@ export class Session {
 					// progress — a stalled request read as an agent repeating its last
 					// action forever. Name the step instead, and let the front end say
 					// how long it has been.
-					this.view.busy?.({ text: `thinking · step ${this.ws.data.step + 1}`, doing: "thinking" });
+					this.view.busy?.({ text: `thinking · step ${this.ws.data.step + 1}` });
 					this.stopping = new AbortController();
 					// What it is producing, as it produces it. The status line used to
 					// show the last thing the *previous* step did, so a four-minute
@@ -377,17 +376,16 @@ export class Session {
 							const detail = callArgs(JSON.stringify(progress.arguments ?? {}));
 							this.view.busy?.({
 								text: `${progress.action}${detail ? ` ${detail}` : ""}${step}`,
-								doing: progress.doing,
 								action: progress.action,
 								arguments: progress.arguments,
 							});
 							return;
 						}
 						const size = progress.chars > 999 ? `${(progress.chars / 1000).toFixed(1)}k` : `${progress.chars}`;
-						this.view.busy?.({ text: `${progress.doing}${step} · ${size} chars`, doing: progress.doing });
+						this.view.busy?.({ text: `thinking${step} · ${size} chars` });
 					});
 					this.drain();
-					this.view.busy?.({ text: this.doing(), doing: "acting" });
+					this.view.busy?.({ text: this.doing() });
 					if (report.finished || report.idle) break;
 					if (this.stopping.signal.aborted) break;
 				}

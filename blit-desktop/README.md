@@ -46,7 +46,7 @@ here, because in a transcript everything ever read is still in the context.
 
 **Chats are chats.** The rail on the left lists them by what was said in them,
 not by the id on disk; a chat you switch away from **keeps running**, and its row
-says so. A blit session has no reason to end — there is no compaction, so a
+says so while it is working. A blit session has no reason to end — there is no compaction, so a
 project is usually one long conversation — which is why the word "session" does
 not appear in this UI.
 
@@ -176,8 +176,11 @@ numbered lines blit produced for the model. The prompt and the page are two
 renderings of one workspace; neither is derived from the other.
 
 **Each chat is an `Agent` in a map, and they all keep running.** Only the one on
-screen is snapshotted — the others are worth a dot on the rail, and computing a
-payload nobody will draw is work done for nothing.
+screen is snapshotted; the others are worth one bit — whether they are working —
+and computing a payload nobody will draw is work done for nothing. That bit is
+the only thing the rail says about a chat that is not on screen: which chats the
+process happens to hold a session for is a fact about the program, and it was on
+the rail for a while as a grey dot that meant nothing had happened.
 
 **Everything on screen is patched by a stable id**, both the window cards and the
 conversation. The alternative — counting how much has been shown — is a second

@@ -15,7 +15,8 @@ import { body, h } from "./apps.js";
 const $ = (id) => document.getElementById(id);
 
 let state = null;
-let live = [];
+/** The keys of the chats that are working right now. */
+let working = new Set();
 let active = null;
 /** window id → { el, sig, bodyBox } */
 const cards = new Map();
@@ -109,7 +110,7 @@ applyLayout(false);
 
 async function drawRail() {
 	const data = await window.blit.chats();
-	live = data.live;
+	working = new Set(data.working);
 	const box = $("chats");
 	const where = box.scrollTop;
 	box.replaceChildren();
@@ -135,7 +136,7 @@ async function drawRail() {
 		);
 	}
 	box.scrollTop = where;
-	markLive();
+	mark();
 }
 
 function chatRow(workdir, session) {
@@ -154,15 +155,11 @@ function chatRow(workdir, session) {
 	);
 }
 
-/** Which rows are open, which is on screen, and which is working. */
-function markLive() {
-	const busy = new Set(live.filter((chat) => chat.busy).map((chat) => chat.key));
-	const open = new Set(live.map((chat) => chat.key));
+/** Which row is on screen, and which are working. */
+function mark() {
 	for (const row of document.querySelectorAll(".chat-row")) {
-		const key = row.dataset.key;
-		row.classList.toggle("on", key === active);
-		row.classList.toggle("open", open.has(key));
-		row.classList.toggle("busy", busy.has(key));
+		row.classList.toggle("on", row.dataset.key === active);
+		row.classList.toggle("busy", working.has(row.dataset.key));
 	}
 }
 
@@ -318,13 +315,13 @@ window.blit.onState((next) => {
 		return;
 	}
 	active = state.key;
-	live = state.live;
+	working = new Set(state.working);
 	draw();
 });
 
-window.blit.onLive((next) => {
-	live = next;
-	markLive();
+window.blit.onWorking((keys) => {
+	working = new Set(keys);
+	mark();
 });
 
 /** Which chat the panes currently hold, so a switch is noticed here and only here. */
@@ -363,7 +360,7 @@ function draw() {
 	// reshuffles itself while you read it is worse than one that is out of date.
 	if (drawChat(turns)) drawRail();
 	drawScreen(windows, session.step);
-	markLive();
+	mark();
 	if (state.doc) showDoc(state.doc.title, state.doc.body);
 }
 
@@ -458,31 +455,28 @@ function drawChat(turns) {
 /**
  * What it is doing, said the way a person would say it.
  *
- * blit reports four states. `thinking` and `writing` are the model producing
- * reasoning and prose; `calling` is the model writing out a tool call, and
- * `acting` is that call being run. The last two are one thing from where a
- * person sits — writing out `sh pytest -q` and running it are the same wait,
- * and by far the longer half is the writing — so the moment the call has a
- * name, the name is what is shown, and the two never appear as different
- * states. A character count is only interesting while there is nothing better
- * to say.
+ * blit reports two states, and only two: a tool call that has a name, or the
+ * model producing text nobody will read. So there is no "calling" and no
+ * "acting" here either — writing out `sh pytest -q` and running it are one
+ * wait, and the longer half is the writing. The verb names the work, not the
+ * mechanism.
  */
 const SAYS = {
 	sh: (a) => ["Running", a.command],
 	read: (a) => ["Reading", a.path],
 	write: (a) => ["Writing", a.path],
 	edit: (a) => ["Editing", a.path],
-	ls: (a) => ["Listing", a.path ?? "the working directory"],
+	ls: (a) => ["Browsing", a.path ?? "the working directory"],
 	glob: (a) => ["Looking for", a.glob ?? a.pattern],
 	grep: (a) => ["Searching for", a.pattern],
 	think: () => ["Thinking", ""],
-	chat_send: () => ["Writing a reply", ""],
+	chat_send: () => ["Sending a reply", ""],
+	chat_find: (a) => ["Searching the conversation for", a.query],
 	note_add: (a) => ["Noting", a.text],
 	note_update: () => ["Rewriting a note", ""],
 	note_remove: () => ["Dropping a note", ""],
 	task_add: (a) => ["Planning", a.text],
 	task_update: (a) => ["Marking a task", a.status],
-	chat_find: (a) => ["Searching the conversation for", a.query],
 	scroll_window: () => ["Scrolling a window", ""],
 	resize: () => ["Resizing a window", ""],
 	close: () => ["Closing a window", ""],
@@ -495,20 +489,19 @@ function saying(busy) {
 		const [verb, detail] = say ? say(busy.arguments ?? {}) : [busy.action, ""];
 		return [verb, String(detail ?? "").replace(/\s+/g, " ").trim()];
 	}
-	const chars = busy.text?.match(/· ([\d.]+k? chars)$/)?.[1];
-	if (busy.doing === "thinking") return ["Thinking", chars ?? ""];
-	if (busy.doing === "writing") return ["Writing", chars ?? ""];
-	return ["Working", chars ?? ""];
+	// Nothing named yet: it is producing text for itself. The character count is
+	// the only sign of life there is, so it is the only thing worth saying.
+	return ["Thinking", busy.text?.match(/· ([\d.]+k? chars)$/)?.[1] ?? ""];
 }
 
 function drawBusy() {
-	const busy = $("busy");
+	const line = $("doing");
 	if (!state.busy) {
-		busy.hidden = true;
+		line.hidden = true;
 		return;
 	}
 	const [verb, detail] = saying(state.busy);
-	busy.replaceChildren(
+	line.replaceChildren(
 		...[
 			h("span", { class: "pulse" }),
 			h("span", { class: "act" }, h("span", { class: "tool" }, verb), detail ? h("span", { class: "dim" }, detail) : null),
@@ -517,7 +510,7 @@ function drawBusy() {
 			// is handed, so a `null` in this list becomes the word "null" on screen.
 		].filter(Boolean),
 	);
-	busy.hidden = false;
+	line.hidden = false;
 }
 
 // Links are rendered without an `href`, so nothing navigates by accident; the
@@ -664,6 +657,12 @@ function grow() {
 
 input.addEventListener("input", grow);
 input.addEventListener("keydown", (event) => {
+	// The return that commits a composition belongs to the input method, not to
+	// us: typing pinyin and pressing enter to accept the characters would
+	// otherwise send the message mid-word. `isComposing` is true on that event;
+	// `keyCode === 229` is what a browser reports for a keypress the IME has
+	// swallowed, and between them they cover every input method.
+	if (event.isComposing || event.keyCode === 229) return;
 	if (event.key === "Enter" && !event.shiftKey) {
 		event.preventDefault();
 		$("composer").requestSubmit();
