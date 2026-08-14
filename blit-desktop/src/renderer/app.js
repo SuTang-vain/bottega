@@ -103,7 +103,13 @@ async function drawRail() {
 					"div",
 					{ class: "group-head" },
 					h("span", { class: "where", title: project.workdir }, shortPath(project.workdir)),
-					h("button", { class: "plus", title: "new chat here", onclick: () => openSetup({ workdir: project.workdir }) }, "＋"),
+					h("button", {
+							class: "plus icon",
+							title: "new chat here",
+							"aria-label": "new chat here",
+							html: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.7v8.6M3.7 8h8.6"/></svg>',
+							onclick: () => openSetup({ workdir: project.workdir }),
+						}),
 				),
 				project.sessions.map((session) => chatRow(project.workdir, session)),
 			),
@@ -276,8 +282,7 @@ $("setup-go").addEventListener("click", async () => {
 	else await window.blit.configure(choice);
 });
 
-$("chat-model").addEventListener("click", () => state && openSetup());
-$("screen-cost").addEventListener("click", () => state && openSetup());
+$("chat-config").addEventListener("click", () => state && openSetup());
 
 $("pick").addEventListener("click", async () => {
 	const picked = await window.blit.pickFolder();
@@ -321,13 +326,18 @@ function draw() {
 	const opening = turns.find((turn) => turn.who === "user");
 	$("chat-title").textContent = (opening?.text ?? "New chat").replace(/\s+/g, " ").slice(0, 60);
 	$("chat-title").title = session.id;
-	$("chat-model").textContent = session.model;
 	$("chat-workdir").textContent = session.workdir.replace(/^\/Users\/[^/]+/, "~");
 	$("chat-workdir").title = session.workdir;
-	const effort = session.thinking && session.thinking !== "off" ? ` · thinking ${session.thinking}` : "";
-	$("screen-cost").textContent =
-		`${tokens(screen.used)} / ${tokens(screen.budget)} tok` +
-		`${session.contextBudget ? ` of ${tokens(session.contextBudget)}` : ""}${effort} · step ${session.step}`;
+	// One line, one control: the model, what it is allowed to read, and how hard
+	// it is allowed to think are a single choice about this chat.
+	$("chat-config").textContent = [
+		session.model,
+		session.contextBudget ? `${tokens(session.contextBudget)} ctx` : null,
+		`reasoning ${session.thinking ?? "off"}`,
+	]
+		.filter(Boolean)
+		.join("  ·  ");
+	$("screen-cost").textContent = `${tokens(screen.used)} / ${tokens(screen.budget)} tok · step ${session.step}`;
 	drawMeter(windows, screen);
 	// A message appeared: this chat may have just got its name, and it may have
 	// moved within its project. Nothing else redraws the rail — a list that

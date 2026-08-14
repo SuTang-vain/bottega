@@ -44,7 +44,12 @@
 						<span class="name" id="chat-title">blit</span>
 					</div>
 					<div class="bar-right">
-						<button id="show-screen" class="ghost" title="the prompt body for this turn">as the model reads it</button>
+						<button id="show-screen" class="icon" title="as the model reads it" aria-label="as the model reads it">
+							<svg viewBox="0 0 16 16" aria-hidden="true">
+								<rect x="2.4" y="2" width="11.2" height="12" rx="2.2" />
+								<path d="M5 5.7h6M5 8h6M5 10.3h4" />
+							</svg>
+						</button>
 					</div>
 				</header>
 
@@ -59,7 +64,12 @@
 						<div class="busy" id="busy" hidden></div>
 						<form class="composer" id="composer">
 							<textarea id="input" rows="1" placeholder="Say something…" spellcheck="false"></textarea>
-							<button type="submit" id="send" title="⏎">Send</button>
+							<button type="submit" id="send" class="icon send" title="send  ⏎" aria-label="send">
+							<svg viewBox="0 0 20 20" aria-hidden="true">
+								<circle cx="10" cy="10" r="8.1" />
+								<path d="M10 13.8V6.5M6.7 9.7 10 6.3l3.3 3.4" />
+							</svg>
+						</button>
 						</form>
 					</aside>
 
@@ -81,10 +91,12 @@
 
 			<!-- Everything that is true of the chat rather than said in it: where it
 			     is, what is answering, and what this turn costs. -->
+			<!-- Left: what this chat is set to, all of it clickable. Right: what that
+			     is actually costing, which is a fact and not a setting. -->
 			<footer class="status">
 				<span class="path" id="chat-workdir"></span>
-				<button class="model chip" id="chat-model" title="model, context size and reasoning effort"></button>
-				<button class="cost chip" id="screen-cost" title="model, context size and reasoning effort"></button>
+				<button class="chip" id="chat-config" title="model, context size and reasoning effort"></button>
+				<span class="spent" id="screen-cost"></span>
 			</footer>
 
 			<div class="grip rail-grip" id="grip-rail" title="drag to resize"></div>
@@ -95,7 +107,9 @@
 		     projection of the apps, not a record of them. -->
 		<div id="setup" class="doc" hidden>
 			<div class="doc-inner setup">
-				<header><span id="setup-title"></span><button id="setup-close">close</button></header>
+				<header><span id="setup-title"></span><button id="setup-close" class="icon" title="close" aria-label="close">
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 4.7 11.3 11.3M11.3 4.7 4.7 11.3" /></svg>
+					</button></header>
 				<div class="fields">
 					<label>Model <select id="setup-model"></select></label>
 					<label>Context <select id="setup-context"></select></label>
@@ -111,7 +125,9 @@
 		<!-- The prompt body, and whatever else the session wants paged. -->
 		<div id="doc" class="doc" hidden>
 			<div class="doc-inner">
-				<header><span id="doc-title"></span><button id="doc-close">close</button></header>
+				<header><span id="doc-title"></span><button id="doc-close" class="icon" title="close" aria-label="close">
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 4.7 11.3 11.3M11.3 4.7 4.7 11.3" /></svg>
+					</button></header>
 				<pre id="doc-body"></pre>
 			</div>
 		</div>

@@ -161,12 +161,15 @@ textarea,
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.status .model {
+/* The settings are one control, because they are one decision about one chat. */
+.status .chip {
 	flex: none;
 }
-.status .cost {
+/* What it is costing. No border, nothing to press: this one is a reading. */
+.status .spent {
 	margin-left: auto;
 	flex: none;
+	padding-left: 12px;
 }
 /* Both columns are placed by hand: hiding the rail takes it out of the grid
    entirely, and without this the main column slides into the empty track it
@@ -203,7 +206,8 @@ textarea,
 	left: var(--conversation);
 }
 
-/* The sidebar toggle: the pane it stands for is filled in when it is showing. */
+/* Chrome is drawn, not written: a control that sits there all day is an icon,
+   and the words are kept for the buttons that commit to something. */
 .icon {
 	flex: none;
 	display: flex;
@@ -220,6 +224,7 @@ textarea,
 .icon svg {
 	width: 15px;
 	height: 15px;
+	flex: none;
 	fill: none;
 	stroke: currentColor;
 	stroke-width: 1.2;
@@ -291,18 +296,16 @@ body.no-rail .bar {
 .group-head .plus {
 	margin-left: auto;
 	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 18px;
-	height: 18px;
+	width: 20px;
+	height: 20px;
 	padding: 0;
-	border: none;
-	background: none;
+	justify-content: center;
 	color: var(--ink3);
-	font-size: 12px;
-	line-height: 1;
-	opacity: 0.45;
+	opacity: 0.5;
+}
+.group-head .plus svg {
+	width: 13px;
+	height: 13px;
 }
 .group:hover .plus {
 	opacity: 1;
@@ -688,6 +691,19 @@ body.empty .status {
 }
 .composer textarea:focus {
 	border-color: var(--chat);
+}
+.composer .send {
+	margin-bottom: 3px;
+	padding: 5px;
+	color: var(--ink3);
+}
+.composer .send:hover {
+	color: var(--chat);
+	background: none;
+}
+.composer .send svg {
+	width: 20px;
+	height: 20px;
 }
 
 /* -- the screen: one window, one card ------------------------------------- */
@@ -1147,6 +1163,9 @@ body.empty .status {
 }
 .doc-inner header button {
 	margin-left: auto;
+}
+.doc-inner header .icon {
+	padding: 3px;
 }
 .doc-inner pre {
 	margin: 0;
