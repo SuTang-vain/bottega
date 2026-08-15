@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { toolsFor, wmTools } from "./actions.ts";
 import { DEFAULT_APPS, getApp } from "./apps/index.ts";
-import { screenBudgetFor } from "./models.ts";
+import { screenBudget, screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { estimateTokens } from "./render.ts";
 import { SYSCALLS } from "./syscalls.ts";
@@ -78,6 +78,44 @@ describe("the harness pays for its own context too", () => {
 		// Unknown model, or the offline provider: fall back rather than guess.
 		assert.equal(screenBudgetFor({ ...base, provider: "faux", model: "faux" }, overhead), null);
 		assert.equal(screenBudgetFor({ ...base, model: "nothing/at-all" }, overhead), null);
+	});
+
+	test("a small context is a small screen, not a small screen minus a reserve", () => {
+		const base = { provider: "openrouter", baseUrl: null, thinking: null, workdir: ".", apps: DEFAULT_APPS, order: "stable" as const, retries: 0, instructions: null };
+		const overhead = estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
+		const model = "anthropic/claude-opus-5";
+
+		// `--context 32000` asks the request to cost about 32,000 tokens, and that
+		// is all it means. A quarter of it used to be held back for the model's
+		// reply — against an accumulation that cannot happen here, since the reply
+		// is thrown away at the end of the turn and never enters another prompt —
+		// and the rule fell hardest on exactly the setting this experiment is about.
+		const small = screenBudget({ ...base, model, contextBudget: 32_000 }, overhead);
+		assert.equal(small, 32_000 - overhead, "a screen the model can hold should cost what was asked for");
+
+		// What the model can hold still binds, and binds first when it is the
+		// smaller number: a million-token policy on a million-token model has to
+		// leave room for the answer inside *the model's* window.
+		const huge = screenBudget({ ...base, model, contextBudget: 1_000_000 }, overhead);
+		assert.ok(huge < 1_000_000 - overhead, "the model's own output has to fit inside its window");
+
+		// With no model to ask, there is no physics to clamp against, and only
+		// then is anything held back.
+		const blind = screenBudget({ ...base, provider: "faux", model: "faux", contextBudget: 32_000 }, overhead);
+		assert.ok(blind < small, "an unknown model is the one case that still needs a reserve");
+		assert.equal(
+			screenBudget({ ...base, model: "acme/nobody-has-heard-of-this", contextBudget: 32_000 }, overhead),
+			blind,
+			"a model that is not in the catalog is an unknown model",
+		);
+
+		// And a catalogued *name* is not a catalogued *server*: `--base-url` points
+		// it at something this catalog has never asked about.
+		assert.equal(
+			screenBudget({ ...base, model, baseUrl: "http://a-proxy.internal/v1", contextBudget: 32_000 }, overhead),
+			blind,
+			"a base-url override means the window in the catalog describes a different machine",
+		);
 	});
 
 	test("an app that is switched off costs nothing", () => {

@@ -12,10 +12,10 @@ import { join, resolve } from "node:path";
 import { bootstrapWorkspace, toolsFor } from "../../../blit/src/actions.ts";
 import { DEFAULT_APPS, getApp } from "../../../blit/src/apps/index.ts";
 import { loadEnv } from "../../../blit/src/env.ts";
-import { allModels, FAUX_PROVIDER, screenBudgetFor } from "../../../blit/src/models.ts";
+import { allModels, FAUX_PROVIDER, screenBudget } from "../../../blit/src/models.ts";
 import { systemPrompt } from "../../../blit/src/prompt.ts";
 import { estimateTokens } from "../../../blit/src/render.ts";
-import { screenFromContext, Workspace } from "../../../blit/src/workspace.ts";
+import { Workspace } from "../../../blit/src/workspace.ts";
 
 /**
  * Mirrors `defaultProvider()` in blit's cli.ts, which is not exported.
@@ -58,12 +58,8 @@ function defaultTarget() {
 }
 
 /**
- * How much screen a configuration affords.
- *
- * Two bounds and they are different questions: what the model *can* take is
- * physics (`screenBudgetFor`, from its own metadata), and how much of that we
- * *choose* to spend is policy (`screenFromContext`, from `contextBudget`). The
- * smaller wins. Both are recomputed whenever either changes, which is what makes
+ * How much screen a configuration affords: what was asked for, clamped by what
+ * the model can hold. Recomputed whenever either changes, which is what makes
  * the context size something you can turn on a session that already exists — the
  * screen is a projection of the apps, not a record of them, so it can simply be
  * projected again at a different size.
@@ -72,9 +68,7 @@ export function screenFor(config) {
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	const policy = screenFromContext(config.contextBudget ?? DEFAULT_CONTEXT, overhead);
-	const affordable = screenBudgetFor(config, overhead);
-	return affordable ? Math.min(policy, affordable) : policy;
+	return screenBudget({ ...config, contextBudget: config.contextBudget ?? DEFAULT_CONTEXT }, overhead);
 }
 
 /** A fresh session in `workdir`, with whatever was picked for it. */

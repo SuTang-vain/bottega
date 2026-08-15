@@ -24,7 +24,13 @@ import {
 	type MutableModels,
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
-import type { WorkspaceConfig } from "./workspace.ts";
+import {
+	DEFAULT_CONTEXT_BUDGET,
+	MIN_WINDOW_BUDGET,
+	screenFromContext,
+	UNKNOWN_MODEL_RESERVE,
+	type WorkspaceConfig,
+} from "./workspace.ts";
 
 /** Offline provider id: responses come from the workspace's script queue. */
 export const FAUX_PROVIDER = "faux";
@@ -58,6 +64,13 @@ export function allModels(): MutableModels {
  */
 export function screenBudgetFor(config: WorkspaceConfig, overheadTokens: number): number | null {
 	if (config.provider === FAUX_PROVIDER || !config.model) return null;
+	// A `baseUrl` points a catalogued name at a server nobody here has asked. The
+	// id may say `claude-opus-5` and the endpoint may be a proxy in front of a
+	// 32k model; the catalog is describing the provider's own service, not that
+	// one. Treat it as unknown, because the two mistakes are not symmetrical —
+	// keeping a reserve costs tokens, and trusting a window that is not there
+	// kills the run at the first crowded turn.
+	if (config.baseUrl) return null;
 	const model = allModels().getModel(config.provider, config.model);
 	const context = model?.contextWindow;
 	if (!context) return null;
@@ -65,6 +78,29 @@ export function screenBudgetFor(config: WorkspaceConfig, overheadTokens: number)
 	// A model whose metadata leaves no room at all is metadata to distrust, not a
 	// reason to render nothing.
 	return room > 2000 ? Math.floor(room) : null;
+}
+
+/**
+ * The screen budget for a configuration: the smaller of what was asked for and
+ * what the model can hold.
+ *
+ * Both halves existed already and every caller combined them by hand, three
+ * times, which is three chances to disagree about what a context setting means.
+ * The combination is the interesting part, so it lives in one place:
+ *
+ *   policy   what `--context` asked the request to cost, less the fixed parts
+ *   physics  what the model can hold, less what it may emit
+ *
+ * When the model is unknown — `faux`, or metadata without a context window —
+ * there is no physics to clamp against, and only then is anything held back for
+ * the reply.
+ */
+export function screenBudget(config: WorkspaceConfig, overheadTokens: number): number {
+	const policy = screenFromContext(config.contextBudget ?? DEFAULT_CONTEXT_BUDGET, overheadTokens);
+	const affordable = screenBudgetFor(config, overheadTokens);
+	if (affordable) return Math.min(policy, affordable);
+	const context = config.contextBudget ?? DEFAULT_CONTEXT_BUDGET;
+	return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
 }
 
 export function resolveTarget(config: WorkspaceConfig, script = ""): Target {

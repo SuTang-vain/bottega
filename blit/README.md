@@ -38,6 +38,27 @@ Three things follow:
   a window shows less of itself, then stands down to a line naming what is
   behind it and how to get it back. Only the agent closes things.
 
+### What a context setting buys
+
+`--context 32000` asks the request to cost about 32,000 tokens, and that is all
+it means. What is left for windows is that minus the fixed parts — the system
+prompt and every tool schema, 5,524 tokens between them — so a 32k session gets
+a 26.5k screen.
+
+It used to get 18.5k. A quarter of the context was held back for the model's
+reply, and in a design with no transcript that is space kept against an
+accumulation that cannot happen: the reply is thrown away at the end of the turn
+and never enters another prompt. What the answer really costs is room inside the
+*model's* window, which is subtracted from the model's window, where it belongs —
+the screen is the smaller of the two bounds, and the second one binds when the
+policy approaches what the model can actually hold.
+
+The old rule also fell hardest exactly where this experiment lives. It took
+`min(32k, 25%)`, which is a quarter of a small context and an eighth of a large
+one, so the setting most worth studying — a deliberately tight screen — paid the
+most for a bound that was not binding. The reserve survives in one case: an
+unknown model, where there is no window to clamp against.
+
 ### The unit is tokens, not rows and columns
 
 The first version modelled a window as `rows × cols` and clipped lines at the

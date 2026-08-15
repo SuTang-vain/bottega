@@ -20,7 +20,7 @@ import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
-import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudgetFor } from "./models.ts";
+import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { conversation, userSays } from "./apps/chat.ts";
@@ -225,11 +225,9 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	const policy = screenFromContext(config.contextBudget ?? DEFAULT_CONTEXT_BUDGET, overhead);
-	// The policy is clamped by physics even when set by hand: asking for a screen
-	// the model cannot hold is a run that dies at the first crowded turn.
-	const affordable = screenBudgetFor(config, overhead);
-	const budget = affordable ? Math.min(policy, affordable) : policy;
+	// Clamped by physics even when set by hand: asking for a screen the model
+	// cannot hold is a run that dies at the first crowded turn.
+	const budget = screenBudget(config, overhead);
 
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }
@@ -472,9 +470,7 @@ const COMMANDS: Record<string, Command> = {
 					estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 					estimateTokens(JSON.stringify(toolsFor(config.apps)));
 				config.contextBudget = num(values, "context", DEFAULT_CONTEXT_BUDGET);
-				const affordable = screenBudgetFor(config, overhead);
-				const policy = screenFromContext(config.contextBudget, overhead);
-				ws.data.viewport.budget = affordable ? Math.min(policy, affordable) : policy;
+				ws.data.viewport.budget = screenBudget(config, overhead);
 			}
 			ws.save();
 			console.log(`order=${config.order} ${budgetLine(ws)}`);
@@ -928,9 +924,7 @@ function setContext(ws: Workspace, contextBudget: number): void {
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 		estimateTokens(JSON.stringify(toolsFor(config.apps)));
 	config.contextBudget = contextBudget;
-	const affordable = screenBudgetFor(config, overhead);
-	const policy = screenFromContext(contextBudget, overhead);
-	ws.data.viewport.budget = affordable ? Math.min(policy, affordable) : policy;
+	ws.data.viewport.budget = screenBudget(config, overhead);
 	ws.save();
 }
 

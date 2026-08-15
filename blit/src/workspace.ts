@@ -46,19 +46,32 @@ const LEGACY_DIRNAME = ".viewport";
 export const DEFAULT_CONTEXT_BUDGET = 256_000;
 
 /**
- * Room kept for the model's own turn — text and thinking — inside the context
- * policy. Proportional at small settings, because a fixed 32k reserve out of a
- * 16k context would leave nothing to look at.
+ * Room kept for the model's own turn when nothing is known about the model.
+ *
+ * It is a fallback and only a fallback. Where the model's real window *is*
+ * known, `screenBudgetFor` subtracts what it may emit from what it can hold,
+ * and that is the only place the reply needs paying for.
  */
-const OUTPUT_RESERVE = 32_000;
+export const UNKNOWN_MODEL_RESERVE = 32_000;
 
 /**
  * The window budget a context policy leaves, once the request's fixed parts are
- * paid: the system prompt, every tool schema, and room for the reply.
+ * paid: the system prompt and every tool schema.
+ *
+ * Nothing is kept back for the reply, and that is the point. This design has no
+ * transcript — the model's output is thrown away at the end of the turn and
+ * never enters another prompt — so prompt space set aside for output is space
+ * set aside against an accumulation that cannot happen here. What output really
+ * costs is room inside the *model's* window, and that is subtracted from the
+ * model's window by `screenBudgetFor`, which is the bound that binds.
+ *
+ * The old rule took a quarter of the context, which fell hardest exactly where
+ * it hurt: at 32k it spent 8,000 tokens guarding against a 32k model that does
+ * not exist, and a screen asked to be small is the case the whole experiment is
+ * about. `--context 32000` now means the request costs about 32,000 tokens.
  */
 export function screenFromContext(contextTokens: number, overheadTokens: number): number {
-	const reserve = Math.min(OUTPUT_RESERVE, Math.floor(contextTokens * 0.25));
-	return Math.max(MIN_WINDOW_BUDGET, Math.floor(contextTokens - overheadTokens - reserve));
+	return Math.max(MIN_WINDOW_BUDGET, Math.floor(contextTokens - overheadTokens));
 }
 
 /** Window content a screen shows when nothing has worked out a real budget. */
