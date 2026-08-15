@@ -105,9 +105,10 @@ const TOOLS: Tool[] = [
 	{
 		name: "chat_send",
 		description:
-			"Send a message to the user, and hand the turn back to them. This is the only thing they ever see — " +
-			"your actions, your edits and your reasoning are all invisible from their side. Say it when the work " +
-			"is done, or when you need an answer to go on; to keep something for yourself instead, write a note.",
+			"Say something to the user. This is the only thing they ever see — your actions, your edits and your " +
+			"reasoning are all invisible from their side. It does not end your turn: say what you are about to do, " +
+			"carry on, and say how it went. Answer a question they asked and keep working. To keep something for " +
+			"yourself instead, write a note.",
 		parameters: Type.Object({ text: Type.String({ description: "The message." }) }),
 	},
 ];
@@ -176,12 +177,14 @@ export const chat: AppDef = {
 		const message = String(args.text ?? "").trim();
 		if (!message) throw new Error("chat_send needs a message");
 		post(ctx.win, "agent", message, ctx.ws.data.step);
-		// And saying it hands the floor back. Speaking to someone and not waiting
-		// for their answer is not a thing conversations do — an agent that said its
-		// piece and was asked for another step had nothing new to look at, so it
-		// said the same thing again, and again. To keep something without handing
-		// over, `note_add` is the tool: a note is written to yourself.
-		ctx.ws.data.finished = true;
+		// Speaking does not end the turn, and it used to. The argument for ending it
+		// was that saying something is waiting for an answer — but that is a fact
+		// about *conversations*, and this is a process with a pipe to a person. An
+		// agent that must save everything it has to say for the end is an agent that
+		// works in silence for two minutes and then reports; one that can say what
+		// it is about to do, do it, and say how it went is the same agent with the
+		// output unblocked. The turn ends the one way a turn has ever ended here: a
+		// step that makes no calls at all.
 		return `sent to the user (${message.length} chars)`;
 	},
 };

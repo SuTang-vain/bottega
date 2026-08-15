@@ -108,9 +108,9 @@ context fills — there is no compaction — so a project usually has one.
 ```
 
 One typed line is a message posted into the agent's `chat` window plus a run of
-steps until it yields; `chat_send` comes back as the reply. The input stays put
-while it works, so a correction lands at the next step rather than after the
-turn. `/screen` shows the exact context of the current turn and `/journal`
+steps until it yields; every `chat_send` comes back as a reply, and it may send
+several while it works. The input stays put while it works, so a correction
+lands at the next step rather than after the turn. `/screen` shows the exact context of the current turn and `/journal`
 everything it has done, both on the alternate screen with vim keys; `/new` and
 `/delete` handle sessions without leaving. `--verbose` streams every action into
 the transcript.
@@ -203,7 +203,7 @@ agent never opens a window on purpose and never names an app.
 | `editor` | one window per file read or changed, showing the file as it is now |
 | `terminal` | one window per command: the line, its exit code, its output |
 | `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
-| `chat` | the conversation with the user; `chat_send` speaks and ends the turn; locked, painted last when a person is attached |
+| `chat` | the conversation with the user; `chat_send` speaks, and does not end the turn; locked, painted last when a person is attached |
 | `notes` | what it has learned, in its own words; locked, painted last |
 | `tasks` | its plan, each task with an `acceptance` for how it is known done; locked, painted last |
 | `journal` | every action taken, one elided line each, searchable; locked, painted last |
@@ -223,6 +223,25 @@ directory — so closing it costs nothing but the tokens to look again.
 `--apps` picks which of them a workspace may open, which is an experimental
 control rather than a convenience: it is how "does this window get used" is
 asked.
+
+### A turn ends when the agent stops calling things
+
+There is one ending: **a step that calls nothing.** It is how the agent says it
+is waiting, and there is no other way to say it.
+
+Speaking used to be a second ending. `chat_send` handed the floor back, on the
+argument that saying something to someone is waiting for their answer — true of
+a conversation, and false here: the chat is an app the agent works in, like the
+editor and the terminal, and using an app is not leaving. The cost was silence.
+An agent that has to save everything it has to say for the end works for two
+minutes and then reports; one that can say what it is doing while it does it is
+the same agent with the talking unblocked, and it can say several things in one
+turn.
+
+Input was already asynchronous — a line typed mid-work is posted into the `chat`
+window and read at the next step. Only the output was blocking. Removing that
+also removed a code path: an app can no longer end a turn, and the loop no longer
+asks whether one did.
 
 ### The window is the state, the tool call is not
 

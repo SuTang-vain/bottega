@@ -251,7 +251,6 @@ export class Session {
 	/** Post a line into the chat window the agent reads. */
 	private say(text: string): void {
 		userSays(this.chat, text, this.ws.data.step);
-		this.ws.data.finished = false;
 		this.ws.save();
 		this.drain();
 	}
@@ -386,7 +385,7 @@ export class Session {
 					});
 					this.drain();
 					this.view.busy?.({ text: this.doing() });
-					if (report.finished || report.idle) break;
+					if (report.idle) break;
 					if (this.stopping.signal.aborted) break;
 				}
 			} catch (error) {

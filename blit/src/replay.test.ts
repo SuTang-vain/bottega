@@ -30,6 +30,9 @@ const TURNS = [
 	'text: the operator is wrong\naction: edit {"path": "data.py", "old": "return q + p", "new": "return q * p"}',
 	'action: sh {"command": "grep -c return data.py"}',
 	'action: chat_send {"text": "multiplied instead of added"}',
+	// A turn ends with a step that calls nothing. Speaking is not that step —
+	// saying something and carrying on is the point of it being a syscall.
+	"text: nothing left to do",
 ];
 
 const roots: string[] = [];
@@ -98,7 +101,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 		for (const turn of turns) ws.pushScript(turn);
 		for (let i = 0; i < turns.length; i += 1) {
 			const report = await step(ws);
-			if (report.finished || report.idle) break;
+			if (report.idle) break;
 		}
 	} finally {
 		delete process.env.VIEWPORT_TRACE_DIR;

@@ -45,9 +45,14 @@ export interface StepReport {
 	thinking: string;
 	text: string;
 	actions: AppliedAction[];
-	/** The agent called `done`. */
-	finished: boolean;
-	/** The agent produced no actions at all — also a yield, but an accidental one. */
+	/**
+	 * The step made no tool calls, which is the only way a turn ends.
+	 *
+	 * There were two ways once: this, and `chat_send`. Speaking no longer hands
+	 * the floor back — an agent should be able to say what it is doing and carry
+	 * on doing it — so the second path is gone, and with it the question of which
+	 * kind of ending a run had.
+	 */
 	idle: boolean;
 	/** Windows whose rendered block moved since the previous prompt. */
 	damaged: string[];
@@ -182,6 +187,7 @@ export async function runSession(
 	options: { limit: number; onStep?: (report: StepReport) => void },
 ): Promise<SessionResult> {
 	let steps = 0;
+	let spoke = false;
 	let outcome = "steps_exhausted";
 	for (let i = 0; i < options.limit; i += 1) {
 		let report: StepReport;
@@ -193,17 +199,14 @@ export async function runSession(
 		}
 		steps = report.step;
 		options.onStep?.(report);
-		// Both end the session, and they are not the same thing. An agent that said
-		// something chose to stop; an agent that called nothing at all may have
-		// finished, or may have produced an empty turn — which is a failure worth
-		// telling apart from success in a benchmark, and used to be told apart by
-		// the presence of a `done` call.
+		spoke ||= report.actions.some((action) => action.name === "chat_send");
+		// One ending, two kinds of it, and the difference is worth keeping for a
+		// benchmark: an agent that reported before it stopped finished, and an
+		// agent that stopped without ever saying anything produced an empty turn.
+		// It used to be told apart by which of two paths ended the run; it is told
+		// apart now by whether the run ever spoke.
 		if (report.idle) {
-			outcome = "idle";
-			break;
-		}
-		if (report.finished) {
-			outcome = "done";
+			outcome = spoke ? "done" : "idle";
 			break;
 		}
 		const loop = stall(ws);
@@ -401,7 +404,6 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 
 	const { text, thinking, calls } = blocks(assistant.content);
 	const actions: AppliedAction[] = [];
-	let finished = false;
 
 	for (const call of calls) {
 		let args: Record<string, unknown>;
@@ -421,28 +423,25 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 		onProgress?.({ chars: 0, action: call.name, arguments: args });
 		const result = await applyAction(ws, { ...call, arguments: args }, ctx);
 		actions.push({ name: call.name, arguments: args, note: result.note });
-		if (result.finished) finished = true;
 	}
 
-	// A turn with no tool calls is the end of the turn.
+	// A turn with no tool calls is the end of the turn, and the only end there is.
 	//
-	// There used to be a `done` tool for this, and it was a tool for the harness's
-	// benefit rather than the agent's: something had to tell the loop to stop
-	// spending. But a model that has finished already signals it the way every
-	// model does — it stops calling tools — and making it also remember a verb
-	// bought nothing and cost a failure mode: the run that does the work and then
-	// burns its step budget because nobody said the word.
+	// There used to be a `done` tool, and it was a tool for the harness's benefit
+	// rather than the agent's: something had to tell the loop to stop spending.
+	// But a model that has finished already signals it the way every model does —
+	// it stops calling tools — and making it also remember a verb bought nothing
+	// and cost a failure mode: the run that does the work and then burns its step
+	// budget because nobody said the word.
 	//
 	// The text of that turn is *not* a message. Text and thinking are the same
 	// thing here — neither has a window, so neither exists for anyone but the
 	// model. `chat_send` is the only way to speak, because saying something is an
 	// action taken in an app, like everything else the agent does.
-	if (!calls.length) finished = true;
 
 	recordStep(ws, stepNumber, text, actions);
 
 	ws.data.step = stepNumber;
-	if (finished) ws.data.finished = true;
 	ws.save();
 	if (assistant.usage) ws.recordUsage(assistant.usage);
 	ws.appendFrame({
@@ -517,7 +516,6 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 		thinking,
 		text,
 		actions,
-		finished,
 		idle: calls.length === 0,
 		damaged,
 		reusablePrefixTokens: estimateTokens(prompt.slice(0, shared)),

@@ -222,6 +222,7 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	const steps: ReplayStep[] = [];
 	let firstDivergence: number | null = null;
 	let outcome = limit < script.length ? "steps" : "script_exhausted";
+	let spoke = false;
 
 	// The replay records a trajectory of its own, in the same shape, so the two
 	// directories can be compared with any `diff -r` and not just through this
@@ -256,14 +257,13 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 				actions: report.actions.map((action) => action.name),
 			};
 			steps.push(result);
+			spoke ||= report.actions.some((action) => action.name === "chat_send");
 			if (!result.identical && !result.unchecked && firstDivergence === null) firstDivergence = result.step;
 			options.onStep?.(result);
-			if (report.finished) {
-				outcome = "done";
-				break;
-			}
+			// A turn ends one way: a step that calls nothing. Whether that is an
+			// ending or a stall is told apart by whether the run ever spoke.
 			if (report.idle) {
-				outcome = "idle";
+				outcome = spoke ? "done" : "idle";
 				break;
 			}
 		}

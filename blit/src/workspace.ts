@@ -252,7 +252,6 @@ export interface WorkspaceData {
 	 */
 	interactive?: boolean;
 	/** Set when the agent stops without more to do. */
-	finished: boolean;
 }
 
 export class Workspace {
@@ -417,7 +416,6 @@ export class Workspace {
 			focus: null,
 			step: 0,
 			nextWindow: 1,
-			finished: false,
 		});
 		ws.save();
 		return ws;

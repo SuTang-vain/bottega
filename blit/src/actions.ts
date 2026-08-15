@@ -25,8 +25,6 @@ const MIN_BUDGET = 40;
 export interface ActionResult {
 	/** One line for the journal and the step report. */
 	note: string;
-	/** Set by `done`: the agent is yielding the turn. */
-	finished?: boolean;
 }
 
 const windowArg = Type.Optional(Type.String({ description: "Window id, e.g. 'w3'. Defaults to the focused window." }));
@@ -355,13 +353,8 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				openWindow: (app, arg, size) => openWindow(ws, app, arg, ctx, size),
 			};
 			try {
-				const before = ws.data.finished;
 				const note = await def.run?.(call.name, args, runCtx);
-				// An app may hand the turn back — `chat_send` does, because speaking to
-				// someone is waiting for them. It says so by setting the workspace's
-				// own flag rather than through a return type only one app would use.
-				const yielded = !before && ws.data.finished;
-				return { note: `${win.id}: ${note ?? "ok"}`, ...(yielded ? { finished: true } : {}) };
+				return { note: `${win.id}: ${note ?? "ok"}` };
 			} catch (error) {
 				// An app prints its errors in its own window, the way a TUI does.
 				const message = error instanceof Error ? error.message : String(error);

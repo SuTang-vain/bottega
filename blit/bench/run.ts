@@ -135,7 +135,6 @@ async function blitAttempt(
 	// empty chat window and asking why it did nothing.
 	userSays(chat, message, 0);
 	chat.scroll = 0;
-	ws.data.finished = false;
 	ws.save();
 
 	let steps = 0;
@@ -151,7 +150,7 @@ async function blitAttempt(
 		usage.output += report.usage?.output ?? 0;
 		const input = (report.usage?.input ?? 0) + (report.usage?.cacheRead ?? 0) + (report.usage?.cacheWrite ?? 0);
 		peakInput = Math.max(peakInput, input);
-		if (report.finished || report.idle) {
+		if (report.idle) {
 			steps += 1;
 			break;
 		}

@@ -174,11 +174,20 @@ ${appCatalog(apps)}
   edits, not this turn's reasoning — those have no window, so for anyone but you
   they did not happen. A run that fixes the bug and never says so is a run that,
   from the other side, did nothing.
-- **\`chat_send\` ends your turn**, because saying something to someone is waiting
-  for their answer. So it is the last thing you do: finish the work, then say
-  what you did. To keep something without handing over, write a \`note\`.
-- A turn also ends if you call no tools at all. There is no verb for finishing —
-  steps are not free, so stop when the work is done, not when you run out of
-  ideas for checking it.`;
+
+# Your turn
+
+You keep working until there is nothing left to do. **A step in which you call
+nothing is how you stop** — there is no verb for finishing, and steps are not
+free, so stop when the work is done rather than when you run out of ways to
+check it.
+
+Say things as you go. Work that takes twenty steps should not be twenty steps of
+silence: say what you are about to do, do it, say how it came out. To keep
+something for yourself instead, write a \`note\`.
+
+The person can type while you are working. What they say is posted into your
+\`chat\` window and you read it at your next step, so a correction, an answer or
+a new requirement may have arrived since you made your plan.`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
 }

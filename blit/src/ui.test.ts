@@ -453,10 +453,14 @@ describe("chat", () => {
 			ctx,
 		);
 
-		// Speaking hands the floor back. An agent that said its piece and was then
-		// asked for another step had nothing new to look at, so it said the same
-		// thing again — three times, in the run that produced this test.
-		assert.ok(result.finished, "saying something to the user is waiting for them");
+		// Speaking does not hand the floor back. It used to, and that made an agent
+		// work in silence and report once at the end; the turn ends the one way it
+		// has ever ended, with a step that calls nothing.
+		assert.equal(
+			Object.hasOwn(result, "finished"),
+			false,
+			"speaking is a syscall, not a hang-up: nothing about it ends the turn",
+		);
 		// The window *is* the conversation — there is no side channel to a front
 		// end, so what the user was told and what the agent sees cannot disagree.
 		const chat = ws.windows.find((win) => win.app === "chat");

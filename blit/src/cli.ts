@@ -179,7 +179,7 @@ function printStep(report: StepReport, verbose: boolean): void {
 		);
 	}
 	if (report.idle) console.log("  (no actions — the agent yielded without calling `done`)");
-	if (report.finished) console.log("  status: done");
+	if (report.idle) console.log("  status: idle — the step called nothing, which ends the turn");
 }
 
 // -- commands -----------------------------------------------------------------
