@@ -37,6 +37,9 @@ export class Agent {
 		this.pending = null;
 		/** Monotonic, because the feed is trimmed and an index is not an identity. */
 		this.said = 0;
+		/** The step the spend figures were read at, so a repaint does not re-read. */
+		this.spentAt = -1;
+		this.spent = null;
 
 		const view = {
 			turn: () => this.emit(),
@@ -155,10 +158,32 @@ export class Agent {
 		await this.running.catch(() => {});
 	}
 
+	/**
+	 * What this chat has spent, and how much of it the provider had cached.
+	 *
+	 * The same two numbers blit's terminal footer carries, by the same arithmetic
+	 * — they are what this harness is *for*, and a front end that drops them is
+	 * asking a person to open a second window to see whether the last change
+	 * helped. Read once per step rather than per repaint: it is a file.
+	 */
+	spending() {
+		const step = this.session.ws.data.step;
+		if (this.spentAt !== step) {
+			this.spentAt = step;
+			const usage = this.session.ws.totalUsage();
+			const prompt = usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0;
+			this.spent = usage
+				? { cost: usage.cost.total, cached: prompt ? usage.cacheRead / prompt : 0 }
+				: null;
+		}
+		return this.spent;
+	}
+
 	state() {
 		// `session.ws` rather than `this.ws`: `/new` replaces the workspace, and a
 		// page drawing the old one would be drawing a session nobody is in.
 		return snapshot(this.session.ws, {
+			spending: this.spending(),
 			busy: this.busyText,
 			feed: this.feed.slice(-120),
 			doc: this.doc,

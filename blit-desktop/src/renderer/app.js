@@ -353,7 +353,17 @@ function draw() {
 	]
 		.filter(Boolean)
 		.join("  ·  ");
-	$("screen-cost").textContent = `${tokens(screen.used)} / ${tokens(screen.budget)} tok · step ${session.step}`;
+	// What the screen costs now, and what the chat has cost so far. The cache
+	// figure is the one worth the width: it is the difference between a turn that
+	// costs cents and one that costs a fraction of one.
+	$("screen-cost").textContent = [
+		`${tokens(screen.used)} / ${tokens(screen.budget)} tok`,
+		`step ${session.step}`,
+		state.spending ? `cache ${Math.round(state.spending.cached * 100)}%` : null,
+		state.spending ? `$${state.spending.cost.toFixed(3)}` : null,
+	]
+		.filter(Boolean)
+		.join(" · ");
 	drawMeter(windows, screen);
 	// A message appeared: this chat may have just got its name, and it may have
 	// moved within its project. Nothing else redraws the rail — a list that
