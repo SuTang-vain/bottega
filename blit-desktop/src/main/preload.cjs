@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld("blit", {
 	pickFolder: () => ipcRenderer.invoke("blit:pickFolder"),
 	/** Show a chat: `{ workdir, session }`, or `{ workdir }` to start a new one. */
 	open: (what) => ipcRenderer.invoke("blit:open", what),
+	/** The right-click menu on a chat. Resolves once it has closed. */
+	chatMenu: (what) => ipcRenderer.invoke("blit:chatMenu", what),
 
 	send: (text) => ipcRenderer.invoke("blit:send", text),
 	openExternal: (url) => ipcRenderer.invoke("blit:openExternal", url),

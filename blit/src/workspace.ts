@@ -359,9 +359,14 @@ export class Workspace {
 
 	/** Throw a session away, with everything it accumulated. */
 	static remove(id: string, cwd?: string): boolean {
-		const root = join(Workspace.projectDir(cwd), id);
+		const project = Workspace.projectDir(cwd);
+		const root = join(project, id);
 		if (!existsSync(join(root, "workspace.json"))) return false;
 		rmSync(root, { recursive: true, force: true });
+		// The last session out takes the project with it. A directory holding
+		// nothing but the note of which path it stood for is litter, and it is
+		// litter in the one place a person is shown a list of their projects.
+		if (!Workspace.sessions(cwd).length) rmSync(project, { recursive: true, force: true });
 		return true;
 	}
 

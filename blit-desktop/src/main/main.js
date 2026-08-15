@@ -11,10 +11,11 @@
  * extra steps.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { Agent } from "./agent.js";
+import { Workspace } from "../../../blit/src/workspace.ts";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -87,6 +88,48 @@ function changed(key) {
 ipcMain.handle("blit:chats", () => ({ projects: projects(), working: working(), active }));
 
 ipcMain.handle("blit:catalog", () => catalog());
+
+/**
+ * The menu on a chat, and the one thing in it.
+ *
+ * Native rather than drawn: a context menu is the operating system's, and one
+ * built out of divs is a context menu that looks wrong on every machine but the
+ * one it was styled on. The confirmation is native for the same reason, and it
+ * is asked at all because deleting a chat takes its whole workspace with it —
+ * the windows, the notes, the plan, the journal — and there is no undo.
+ */
+ipcMain.handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
+	const key = Agent.keyFor(workdir, session);
+	const chose = await new Promise((resolve) => {
+		const menu = Menu.buildFromTemplate([
+			{ label: "Delete Chat…", click: () => resolve("delete") },
+		]);
+		menu.popup({ window: win, callback: () => resolve(null) });
+	});
+	if (chose !== "delete") return { deleted: false };
+
+	const { response } = await dialog.showMessageBox(win, {
+		type: "warning",
+		buttons: ["Delete", "Cancel"],
+		defaultId: 1,
+		cancelId: 1,
+		message: `Delete “${title || session}”?`,
+		detail: "Its windows, notes, plan and journal go with it. This cannot be undone.",
+	});
+	if (response !== 0) return { deleted: false };
+
+	const agent = agents.get(key);
+	if (agent) {
+		agents.delete(key);
+		await agent.leave();
+	}
+	Workspace.remove(session, workdir);
+	if (active === key) {
+		active = null;
+		sendState();
+	}
+	return { deleted: true };
+});
 
 ipcMain.handle("blit:configure", (_event, patch) => current()?.configure(patch) ?? { ok: false });
 

@@ -148,6 +148,15 @@ function chatRow(workdir, session) {
 			"data-key": key,
 			title: `${session.id} · ${session.model}`,
 			onclick: () => open({ workdir, session: session.id }),
+			oncontextmenu: async (event) => {
+				event.preventDefault();
+				const { deleted } = await window.blit.chatMenu({
+					workdir,
+					session: session.id,
+					title: session.opening,
+				});
+				if (deleted) await drawRail();
+			},
 		},
 		h("span", { class: "dot" }),
 		h("span", { class: "what" }, session.opening || "New chat"),
