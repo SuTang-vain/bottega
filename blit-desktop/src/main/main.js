@@ -14,6 +14,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { loadEnv } from "../../../blit/src/env.ts";
 import { Agent } from "./agent.js";
 import { Workspace } from "../../../blit/src/workspace.ts";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
@@ -179,6 +180,19 @@ ipcMain.handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false })
 ipcMain.handle("blit:screenText", () => current()?.screenText() ?? "");
 
 app.whenReady().then(() => {
+	// Keys, before anything asks what this app can talk to.
+	//
+	// They used to arrive as a side effect of opening a chat, which is too late
+	// for the list of models: pressing `＋` on a fresh launch asked which
+	// providers had keys before any had been read, and the answer was "none of
+	// them" — the dialog offered `faux` and nothing else. Launched from the Dock
+	// it is worse, because macOS hands an app none of a shell's environment.
+	//
+	// One environment per process, so a project-local `.env` cannot override this
+	// once it is set. That is a limitation of holding many projects in one window
+	// rather than a choice: `~/.blit/.env` is the place a key belongs.
+	loadEnv();
+
 	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take
 	// `build/icon.icns` from its bundle instead. Same artwork either way.
 	if (process.platform === "darwin" && app.dock) {
