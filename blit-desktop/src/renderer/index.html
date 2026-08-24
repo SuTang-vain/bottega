@@ -119,13 +119,14 @@
 			</div>
 		</div>
 
-		<!-- The prompt body, and whatever else the session wants paged. -->
+		<!-- The prompt, and whatever else the session wants paged. Folded on
+		     headings when it is the model's reading; a single body otherwise. -->
 		<div id="doc" class="doc" hidden>
 			<div class="doc-inner">
 				<header><span id="doc-title"></span><button id="doc-close" class="icon" title="close" aria-label="close">
 						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 4.7 11.3 11.3M11.3 4.7 4.7 11.3" /></svg>
 					</button></header>
-				<pre id="doc-body"></pre>
+				<div class="doc-scroll" id="doc-scroll"></div>
 			</div>
 		</div>
 

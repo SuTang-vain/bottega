@@ -10,6 +10,7 @@
 
 import { resolve } from "node:path";
 import { loadEnv } from "../../../blit/src/env.ts";
+import { systemPrompt } from "../../../blit/src/prompt.ts";
 import { renderWorkspace } from "../../../blit/src/render.ts";
 import { Session } from "../../../blit/src/session.ts";
 import { Workspace } from "../../../blit/src/workspace.ts";
@@ -146,7 +147,14 @@ export class Agent {
 	}
 
 	screenText() {
-		return renderWorkspace(this.session.ws);
+		const { apps, instructions } = this.session.ws.data.config;
+		// Two texts, not one: the pager folds the system prompt on its headings
+		// and leaves this turn's screen open. Concatenating them here would force
+		// the page to parse them back apart.
+		return {
+			system: systemPrompt(apps, instructions ?? undefined),
+			screen: renderWorkspace(this.session.ws),
+		};
 	}
 
 	dismissDoc() {

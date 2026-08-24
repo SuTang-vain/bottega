@@ -650,9 +650,60 @@ function edgeText(win) {
 
 /* -- the pager ------------------------------------------------------------- */
 
-function showDoc(title, text) {
+/**
+ * Cut a system prompt on its `# ` headings. The line before the first heading
+ * is a lede, not a section: one sentence, not worth a fold of its own.
+ */
+function byHeading(text) {
+	const parts = [];
+	let title = null;
+	let buf = [];
+	const flush = () => {
+		const body = buf.join("\n").replace(/^\n+/, "").replace(/\n+$/, "");
+		if (title || body) parts.push({ title, body });
+		buf = [];
+	};
+	for (const line of text.split("\n")) {
+		const heading = /^# (.+)$/.exec(line);
+		if (heading) {
+			flush();
+			title = heading[0];
+		} else buf.push(line);
+	}
+	flush();
+	return parts;
+}
+
+function fold(part) {
+	if (!part.title) return h("p", { class: "doc-lede" }, part.body);
+	return h(
+		"details",
+		{ class: "doc-fold", open: Boolean(part.open) },
+		h("summary", {}, part.title),
+		h("pre", {}, part.body),
+	);
+}
+
+function showDoc(title, content) {
 	$("doc-title").textContent = title;
-	$("doc-body").textContent = text;
+	const box = $("doc-scroll");
+	box.replaceChildren();
+	if (typeof content === "string") {
+		box.append(h("pre", {}, content));
+	} else {
+		for (const role of content) {
+			box.append(
+				h(
+					"section",
+					{ class: "doc-role" },
+					h("h2", {}, role.name),
+					...(role.body
+						? [h("pre", {}, role.body)]
+						: role.parts.map(fold)),
+				),
+			);
+		}
+	}
 	$("doc").hidden = false;
 }
 
@@ -661,8 +712,14 @@ $("doc-close").addEventListener("click", () => {
 });
 
 $("show-screen").addEventListener("click", async () => {
-	const text = await window.blit.screenText();
-	if (text) showDoc("the screen, as the model reads it", text);
+	const view = await window.blit.screenText();
+	if (!view) return;
+	// Two requests, as the API sends them: the system prompt (folded on its
+	// headings) and the user message, which is this turn's screen.
+	showDoc("as the model reads it", [
+		{ name: "system prompt", parts: byHeading(view.system) },
+		{ name: "input", body: view.screen },
+	]);
 });
 
 /* -- typing --------------------------------------------------------------- */
