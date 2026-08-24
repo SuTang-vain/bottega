@@ -179,7 +179,7 @@ ipcMain.handle("blit:openExternal", (_event, url) => {
 ipcMain.handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
 ipcMain.handle("blit:screenText", () => current()?.screenText() ?? null);
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
 	// Keys, before anything asks what this app can talk to.
 	//
 	// They used to arrive as a side effect of opening a chat, which is too late
@@ -200,6 +200,16 @@ app.whenReady().then(() => {
 		if (!icon.isEmpty()) app.dock.setIcon(icon);
 	}
 	createWindow();
+	if (!app.isPackaged) {
+		const { watchSources } = await import("./dev.js");
+		watchSources({
+			renderer,
+			main: here,
+			blit: join(here, "..", "..", "..", "blit", "src"),
+			window: () => win,
+			afterReload: sendState,
+		});
+	}
 	app.on("activate", () => {
 		if (BrowserWindow.getAllWindows().length === 0) createWindow();
 	});
