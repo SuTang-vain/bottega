@@ -203,8 +203,23 @@ export class Session {
 		return true;
 	}
 
+	/**
+	 * Leaving. At least as forceful as stopping, which it was not.
+	 *
+	 * This used to set the flag and wake the idle wait — enough for a session
+	 * sitting at the prompt, and nothing at all for one mid-request: `quit` is
+	 * next read *after* `step()` returns, so leaving cost whatever was left of a
+	 * model call. Measured at up to the ninety-second watchdog for a provider
+	 * that had gone quiet, and "as long as the answer takes" for one that had
+	 * not, while `interrupt` — the weaker verb — ended the same call at once.
+	 *
+	 * Abandoning the call is safe because a step writes the workspace once, after
+	 * its actions: a call dropped here leaves nothing half-done. What is lost is
+	 * a reply that nobody was going to read.
+	 */
 	leave(): void {
 		this.quit = true;
+		this.stopping?.abort();
 		this.wake?.();
 	}
 

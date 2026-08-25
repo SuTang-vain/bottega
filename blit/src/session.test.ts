@@ -104,6 +104,51 @@ describe("a model call that never answers", () => {
 		assert.ok(Date.now() - started < 20_000, "it must not wait on the socket");
 		server.close();
 	});
+
+	test("leaving ends the call, rather than waiting for it", async () => {
+		// Quitting used to cost whatever was left of the request in flight: `leave`
+		// set a flag that is next read *after* `step` returns, so a front end that
+		// asked to close waited on the model — measured at six and a half seconds
+		// against a provider that had gone quiet, and unbounded against one that
+		// was simply slow. `interrupt`, the weaker verb, ended the same call at
+		// once. This is that asymmetry, and it is a person watching an app that
+		// will not close.
+		const server = createServer(() => {});
+		await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+		const port = (server.address() as { port: number }).port;
+
+		const { ws, view } = await fixture();
+		ws.data.config.provider = "anthropic";
+		ws.data.config.model = "claude-opus-5";
+		ws.data.config.baseUrl = `http://127.0.0.1:${port}`;
+		ws.data.config.retries = 0;
+		process.env.ANTHROPIC_API_KEY ??= "not-a-real-key";
+		// Long enough that nothing but `leave` can plausibly end this call — a pass
+		// is 35ms and this is eight seconds — and short enough that whoever breaks
+		// it again waits eight seconds for the red, not two minutes.
+		process.env.BLIT_IDLE_TIMEOUT_MS = "8000";
+
+		const session = new Session(ws, view, { maxSteps: 1, opening: "hello" });
+		const running = session.run();
+		// Not "a moment later" — until the request is provably open, or this would
+		// be measuring a session that had not started one.
+		for (let waited = 0; waited < 5000 && !view.busyStates.some((state) => state?.startsWith("thinking")); waited += 25) {
+			await new Promise<void>((resolve) => setTimeout(resolve, 25));
+		}
+		assert.ok(view.busyStates.some((state) => state?.startsWith("thinking")), "no call was ever in flight");
+
+		const started = Date.now();
+		session.leave();
+		await running;
+		const waited = Date.now() - started;
+		delete process.env.BLIT_IDLE_TIMEOUT_MS;
+		server.close();
+
+		assert.ok(waited < 2000, `leaving waited ${waited}ms on a call that never answers`);
+		// And nothing was left half-done: a step writes the workspace once, after
+		// its actions, so a call abandoned here cost only the reply.
+		assert.equal(ws.data.step, 0);
+	});
 });
 
 describe("session", () => {
