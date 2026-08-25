@@ -12,7 +12,7 @@
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev",
-    "test": "node test/snapshot.mjs && node test/newchat.mjs",
+    "test": "node test/snapshot.mjs && node test/newchat.mjs && node test/keys.mjs",
     "demo": "node test/fixture.mjs",
     "shot": "electron test/shot.js",
     "icon": "electron build/make-icon.js && bash build/make-icns.sh",

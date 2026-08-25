@@ -16,20 +16,8 @@ import { allModels, FAUX_PROVIDER, screenBudget } from "../../../blit/src/models
 import { systemPrompt } from "../../../blit/src/prompt.ts";
 import { estimateTokens } from "../../../blit/src/render.ts";
 import { Workspace } from "../../../blit/src/workspace.ts";
+import { offered } from "./keys.js";
 
-/**
- * Mirrors `defaultProvider()` in blit's cli.ts, which is not exported.
- *
- * The duplication is deliberate and small: a person opening this app has not
- * passed `--provider`, and asking them to before they can say anything is the
- * kind of thing a harness does and an app does not.
- */
-const PROVIDER_KEYS = [
-	["openrouter", "OPENROUTER_API_KEY"],
-	["anthropic", "ANTHROPIC_API_KEY"],
-	["openai", "OPENAI_API_KEY"],
-	["google", "GEMINI_API_KEY"],
-];
 /**
  * A context is a budget, not a capacity, and 64k is a working desk.
  *
@@ -44,18 +32,21 @@ export const DEFAULT_CONTEXT = 64_000;
 export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 export const DEFAULT_THINKING = "medium";
 
-const DEFAULT_MODELS = {
-	openrouter: "openai/gpt-5.6-luna",
-	anthropic: "claude-opus-5",
-	openai: "gpt-5.6-sol",
-	google: "gemini-3.1-pro-preview",
-};
-
+/**
+ * Whichever offered provider has a key, and the best model it has.
+ *
+ * A person opening this app has not passed `--provider`, and asking them to
+ * before they can say anything is the kind of thing a harness does and an app
+ * does not. `PROVIDERS` is already in the order they are worth reaching for, so
+ * this is the first one that can answer — and the model each one defaults to is
+ * `keys.js`'s to say, beside the key that unlocks it.
+ */
 function defaultTarget() {
-	for (const [provider, key] of PROVIDER_KEYS) {
-		if (process.env[key]) return { provider, model: DEFAULT_MODELS[provider] };
-	}
-	return null;
+	const ready = offered().find((provider) => process.env[provider.env]);
+	// `provider`, not `id`: a row is a brand and pi's provider is the service the
+	// key is for — `moonshot` is what the panel calls it, `moonshotai-cn` is what
+	// a workspace has to say.
+	return ready ? { provider: ready.provider, model: ready.model } : null;
 }
 
 /**
@@ -76,10 +67,7 @@ export function screenFor(config) {
 export async function createWorkspace(workdir, choice = {}) {
 	const target = choice.provider ? { provider: choice.provider, model: choice.model } : defaultTarget();
 	if (!target) {
-		throw new Error(
-			"no API key found. Put one in ~/.blit/.env or the environment:\n" +
-				PROVIDER_KEYS.map(([provider, key]) => `  ${key}=…    (${provider})`).join("\n"),
-		);
+		throw new Error("no API key yet — add one from the key panel, or export a provider's variable");
 	}
 	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
 	const config = {
@@ -101,8 +89,13 @@ export async function createWorkspace(workdir, choice = {}) {
 /**
  * The providers there is a key for, and what each of them offers.
  *
- * Only the configured ones: a list of forty providers you cannot use is a list
- * nobody reads. `faux` is always there, because it needs nothing.
+ * Only the configured ones — a list of forty providers you cannot use is a list
+ * nobody reads — plus the offered ones that have no key yet, named but empty.
+ * Those are the point of `wants`: a provider that is missing from the picker
+ * reads as unsupported, and the whole reason there is one provider on this
+ * machine and not four is that nobody was ever asked for the other three keys.
+ *
+ * `faux` is always there, because it needs nothing.
  */
 export async function catalog() {
 	const models = allModels();
@@ -117,6 +110,13 @@ export async function catalog() {
 		}),
 	);
 	const usable = new Set(configured.filter(Boolean));
+	// One key, two endpoints, one account. Moonshot resolves `moonshotai` and
+	// `moonshotai-cn` from the same variable, so pi reports both as configured and
+	// exactly one of them will answer. Offering both is offering a 401 nobody can
+	// diagnose; the panel asked which, and this is where the answer is spent.
+	for (const brand of offered()) {
+		for (const shadowed of brand.shadowed ?? []) usable.delete(shadowed);
+	}
 	const list = providers
 		.filter((provider) => usable.has(provider.id))
 		.map((provider) => ({
@@ -131,7 +131,12 @@ export async function catalog() {
 				.sort((a, b) => a.id.localeCompare(b.id)),
 		}));
 	list.push({ id: FAUX_PROVIDER, name: "faux — offline, scripted", models: [{ id: FAUX_PROVIDER, context: 0, reasoning: false }] });
-	return { providers: list, suggested: defaultTarget(), context: DEFAULT_CONTEXT, thinking: THINKING };
+	// Named by brand, because that is the name somebody recognises and the one the
+	// key panel will ask about. Choosing one opens the panel, not the picker.
+	const wants = offered()
+		.filter((provider) => !usable.has(provider.provider))
+		.map((provider) => ({ id: provider.id, name: provider.name }));
+	return { providers: list, wants, suggested: defaultTarget(), context: DEFAULT_CONTEXT, thinking: THINKING };
 }
 
 /**

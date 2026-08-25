@@ -20,6 +20,21 @@ contextBridge.exposeInMainWorld("blit", {
 	chats: () => ipcRenderer.invoke("blit:chats"),
 	/** Providers with a key, their models, and what the defaults are. */
 	catalog: () => ipcRenderer.invoke("blit:catalog"),
+
+	/** Which providers are configured and from where. Never the keys themselves. */
+	keys: () => ipcRenderer.invoke("blit:keys"),
+	/** Save a key to `~/.blit/.env`. Answers with the whole status. */
+	setKey: (provider, key, service) => ipcRenderer.invoke("blit:setKey", { provider, key, service }),
+	removeKey: (provider) => ipcRenderer.invoke("blit:removeKey", provider),
+	/** Add a compatible endpoint: `{ name, api, baseUrl, key, models, context, reasoning }`. */
+	addProvider: (spec) => ipcRenderer.invoke("blit:addProvider", spec),
+	removeProvider: (provider) => ipcRenderer.invoke("blit:removeProvider", provider),
+	/** Say which of a brand's endpoints its key is for (Moonshot .ai vs .cn). */
+	setService: (provider, service) => ipcRenderer.invoke("blit:setService", { provider, service }),
+	/** The protocols an endpoint can speak: `[{ id, label, hint }]`. */
+	apis: () => ipcRenderer.invoke("blit:apis"),
+	/** Ask an endpoint what models it serves, before committing to it. */
+	probeModels: (spec) => ipcRenderer.invoke("blit:probeModels", spec),
 	/** Change the open chat's model, context size or reasoning effort. */
 	configure: (patch) => ipcRenderer.invoke("blit:configure", patch),
 	pickFolder: () => ipcRenderer.invoke("blit:pickFolder"),

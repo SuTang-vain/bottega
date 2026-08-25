@@ -92,10 +92,55 @@ imports blit's `.ts` sources directly and the renderer is plain ES modules.
 
 The rail lists every chat blit has, grouped by the directory it is about; `＋`
 starts one, and `Open a folder…` adds a directory blit has not been run in
-before. API keys come from blit (`~/.blit/.env`, or the nearest `.env`).
+before.
+
+**API keys are typed into the app** — `API keys…` in the model dialog, or the
+prompt an empty app opens with — and land in `~/.blit/.env`, which blit's command
+line reads too. A key exported in a shell wins over the file at every launch, so
+the panel shows those as read-only rather than pretending to edit them.
+
+Eleven providers are offered by name, and **a row is a brand rather than an
+endpoint**. Five of them run two services — a mainland-China one and an
+international one, on separate hosts with separate consoles and separate accounts:
+
+| | international | mainland China |
+| --- | --- | --- |
+| Moonshot | `api.moonshot.ai` | `api.moonshot.cn` |
+| Z.AI | `api.z.ai` | `open.bigmodel.cn` |
+| Qwen | `ap-southeast-1` | `cn-beijing` |
+| MiniMax | `api.minimax.io` | `api.minimaxi.com` |
+| Xiaomi | plans in Singapore / Amsterdam | plan in mainland China |
+
+A key issued by one is rejected by the other, so the panel asks **which** when the
+key is typed and says which afterwards. Moonshot is the case that forces this:
+pi resolves `moonshotai` and `moonshotai-cn` from the *same* `MOONSHOT_API_KEY`,
+so one key configures both endpoints as far as pi can tell and exactly one of
+them will answer — the choice is remembered in `BLIT_SERVICE_MOONSHOT` and the
+endpoint you did not pick is kept out of the model list, because offering it is
+offering a 401 with nothing on screen to explain it. Where the two services have
+their own variables, the key names itself and nothing is asked.
+
+Anything else pi supports still works if its variable is in the environment.
+
+The same panel adds **an endpoint of your own** — a proxy, a gateway, a box on
+the network. Name it, say which of the three protocols it speaks
+(OpenAI-compatible, Anthropic-compatible, OpenAI Responses), give it a URL, a key
+and the models it serves — `Fetch` asks the endpoint itself, where it implements
+`/models` — and from then on it is a provider like any other, in the picker here
+and under `--provider` in the CLI. The definitions live in
+`~/.blit/providers.json`; the context window is asked for because the screen is
+sized from it and nothing on the wire says what it is.
+
+Both dialogs are decided in the footer — what else you could do on the left, what
+happens if you commit on the right — and their bodies hold only actions that
+belong to one row. A form whose button floats in the middle of it is a form you
+have to look for the end of.
 
 Starting a chat asks three things — **model**, **context size** and **reasoning
-effort** — and only offers providers there is a key for. The default context is
+effort** — and the model box lists the providers there is a key for, followed by
+the offered ones there is not; typing filters both. Choosing one of the latter
+asks for the key, then comes back with that provider chosen. A provider missing from the list reads as one blit cannot
+talk to, and the only thing missing was ever a key. The default context is
 **64k**: blit's own default is 256k because a harness being measured should be
 given the whole window, but somebody talking to an agent wants the cheaper,
 faster, sharper screen, and a bounded screen forcing useful choices is the
@@ -129,9 +174,15 @@ a real bundle rather than a wrapper script, because macOS takes an app's name,
 icon and Dock identity from the bundle its executable actually lives in — launch
 Electron from a wrapper and the Dock says "Electron".
 
+A packaged launch does not watch its sources — that launch is for *using* the
+app — so after editing anything under `src/main/` or `blit/src/`, quit and reopen
+`Blit.app`. A window left open across such an edit reloads its page but keeps the
+old process behind it, and the page says so rather than going quiet.
+
 One thing changes when you launch from the Dock rather than a terminal: **macOS
-gives it none of your shell's environment**, so the API key has to be in
-`~/.blit/.env` rather than exported in a profile.
+gives it none of your shell's environment**, so a key exported in a profile is
+not there. That is what the key panel is for — it writes `~/.blit/.env`, which is
+read whatever the app was started from.
 
 The icon is the context meter — one bar per window, length in tokens, coloured by
 app, with the dashed tail of unspent budget — laid out on Apple's macOS icon
@@ -215,9 +266,17 @@ what a person would click, so what it photographs is what ships.
 
 ## Known seams
 
-- **The default provider table is duplicated** from blit's `cli.ts`, which does
-  not export it. Eight lines, and a person opening an app has not passed
-  `--provider`.
+- **The offered-provider table is this app's**, in `src/main/keys.js`, and blit's
+  `cli.ts` still has its own four-line version. pi knows every provider's
+  variable and does not export the table, so somebody has to keep one.
+- **A saved key is not checked against the provider.** A typo is found at the
+  first turn, as an error from the request, rather than at the moment it is
+  pasted. `Fetch` on a custom endpoint is the exception, and only by accident:
+  it is the one place a key gets used before it is saved.
+- **A custom endpoint's models share one context window and one reasoning flag**,
+  because that is one question to answer rather than one per model. An endpoint
+  serving two families wants two entries, or a hand-edit of
+  `~/.blit/providers.json`.
 - **`maxSteps` is fixed at 30** and there is no model, context or `--apps`
   picker; a session created here takes blit's defaults.
 - **`/screen`, `/journal` and the other slash commands** reach the page as a

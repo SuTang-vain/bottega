@@ -121,6 +121,7 @@ applyLayout(false);
 async function drawRail() {
 	const data = await window.blit.chats();
 	working = new Set(data.working);
+	$("no-keys").hidden = data.keyed;
 	const box = $("chats");
 	const where = box.scrollTop;
 	box.replaceChildren();
@@ -310,6 +311,40 @@ function showModelMenu(query = "") {
 			),
 		);
 	}
+	// The offered providers there is no key for, at the end of the same list. A
+	// provider that is simply absent reads as one blit cannot talk to, and the
+	// only thing ever missing was a key nobody was asked for. They are options
+	// like any other so the keyboard can reach them; what choosing one does is
+	// ask for the key.
+	const wants = (shelf?.wants ?? []).filter((provider) =>
+		`${provider.id} ${provider.name}`.toLowerCase().includes(needle),
+	);
+	if (wants.length) {
+		groups.push(
+			h(
+				"div",
+				{ class: "combobox-group", role: "group", "aria-label": "needs a key" },
+				h("div", { class: "combobox-heading" }, "needs a key"),
+				wants.map((provider) => {
+					const index = visibleModels.push({ want: provider }) - 1;
+					return h(
+						"button",
+						{
+							id: `setup-model-option-${index}`,
+							type: "button",
+							role: "option",
+							"aria-selected": "false",
+							onmousedown: (event) => event.preventDefault(),
+							onclick: () => chooseModel({ want: provider }),
+						},
+						h("span", { class: "model-check", "aria-hidden": "true" }, ""),
+						h("span", { class: "model-name" }, provider.name),
+						h("span", { class: "model-meta" }, "add a key…"),
+					);
+				}),
+			),
+		);
+	}
 	if (!groups.length) groups.push(h("div", { class: "combobox-empty" }, "No matching models"));
 	$("setup-model-list").replaceChildren(...groups);
 	$("setup-model-list").hidden = false;
@@ -318,6 +353,13 @@ function showModelMenu(query = "") {
 }
 
 function chooseModel(choice) {
+	// Not a model: a provider with no key. Ask for the key instead, and leave the
+	// picker as it was — `openKeys` brings it back when the key is saved.
+	if (choice.want) {
+		closeModelMenu();
+		openKeys(choice.want.id);
+		return;
+	}
 	selectedModel = modelValue(choice.provider, choice.model);
 	$("setup-model").value = choice.model.id;
 	closeModelMenu(false);
@@ -325,18 +367,31 @@ function chooseModel(choice) {
 	$("setup-note").textContent = choice.model.reasoning ? "" : "this model has no reasoning setting";
 }
 
-async function openSetup(what) {
+/**
+ * Open the dialog, optionally on a provider the caller has in mind.
+ *
+ * `prefer` is what a key just added answers with: the point of typing a key was
+ * to use that provider, so the picker comes back with it selected rather than
+ * with whatever was selected before it existed.
+ */
+async function openSetup(what, prefer) {
 	starting = what ?? null;
 	shelf ??= await window.blit.catalog();
 	closeModelMenu(false);
-	const config = starting
-		? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "medium" }
-		: {
-				provider: state.session.provider,
-				model: state.session.model,
-				context: state.session.contextBudget ?? shelf.context,
-				thinking: state.session.thinking ?? "off",
-			};
+	const config = {
+		...(starting
+			? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "medium" }
+			: {
+					provider: state.session.provider,
+					model: state.session.model,
+					context: state.session.contextBudget ?? shelf.context,
+					thinking: state.session.thinking ?? "off",
+				}),
+		// A key that was just added answers with the provider it was added for:
+		// the point of typing it was to use that one, so the picker opens on it
+		// rather than on whatever was chosen before it could exist.
+		...prefer,
+	};
 
 	selectedModel = `${config.provider ?? ""}::${config.model ?? ""}`;
 	const initial = modelChoice() ?? {
@@ -430,6 +485,480 @@ $("setup-go").addEventListener("click", async () => {
 });
 
 $("chat-config").addEventListener("click", () => state && openSetup());
+
+/* -- keys: which providers this machine can talk to ------------------------ */
+
+/**
+ * The panel exists because the model picker could only ever show providers that
+ * were already configured, and a provider that is missing from a list reads as
+ * one the app does not support. It supported all of them; nobody had been asked
+ * for the key. So the key is asked for in the place its absence is noticed —
+ * from the picker, and from an empty app that has no provider at all.
+ *
+ * No key is ever held here. The page is told which providers are configured,
+ * from where, and enough of each key to tell two apart; the main process keeps
+ * the rest.
+ */
+let keyList = [];
+/** The provider whose row is open for typing, or null. */
+let typing = null;
+/** The service that row's key is for, once somebody picks one. */
+let typingService = null;
+/** The provider whose Remove has been pressed once. */
+let forgetting = null;
+/** Whatever the last write had to say — a rejected key, mostly. */
+let keyNote = "";
+/** The endpoint being described, or null when the panel is showing its rows. */
+let adding = null;
+/** The protocols an endpoint can speak. Asked for once. */
+let apis = null;
+/** Was the model picker underneath when this opened? Then it is where we go back to. */
+let cameFromSetup = false;
+
+async function openKeys(focus) {
+	cameFromSetup = !$("setup").hidden;
+	typing = focus ?? null;
+	forgetting = null;
+	adding = null;
+	keyNote = "";
+	// Shown first, and filled second.
+	//
+	// A page can be newer than the process it talks to: the packaged app does not
+	// watch its sources, so a window left open across an edit has this file's
+	// latest and the main process's oldest. Every call below is then a verb that
+	// does not exist yet, and asking for them *before* revealing the panel turned
+	// that into a button that does nothing — the one failure a person cannot
+	// report, because there is nothing to report.
+	$("keys").hidden = false;
+	try {
+		keyList = await window.blit.keys();
+		// Only the endpoint form needs these, so a main process too old to answer
+		// costs that form its protocol list and nothing else.
+		apis ??= (await window.blit.apis?.()) ?? null;
+	} catch (error) {
+		console.error("keys:", error);
+		const why = error instanceof Error ? error.message : String(error);
+		// The common case said plainly. "No handler registered for 'blit:keys'" is
+		// true and useless; what it means is that this window has outlived the
+		// process it is talking to, and the fix is not in this dialog.
+		keyNote = /No handler registered/.test(why)
+			? "this window is newer than the app running it — quit and reopen Blit"
+			: `${why} — quit and reopen Blit`;
+	}
+	drawKeys();
+}
+
+function closeKeys() {
+	$("keys").hidden = true;
+	typing = null;
+	forgetting = null;
+	// The picker was left with a "needs a key" row selected; whether or not a key
+	// was added, it should be showing a model again.
+	if (cameFromSetup && !$("setup").hidden) openSetup(starting);
+	cameFromSetup = false;
+}
+
+function drawKeys() {
+	$("key-rows").replaceChildren(...(adding ? endpointForm() : keyRows()));
+	// The footer is the dialog's decision, in both of its states: what else you
+	// could do on the left, what this button will do on the right, and why it
+	// might not work between them. The rows only ever act on themselves.
+	$("keys-add").textContent = adding ? "Cancel" : "Add an endpoint…";
+	$("keys-go").textContent = adding ? "Add endpoint" : "Done";
+	const note = $("keys-note");
+	note.classList.toggle("error", Boolean(adding?.note) && !adding.note.startsWith("found"));
+	if (adding) note.textContent = adding.note;
+	else note.replaceChildren("Saved to ", h("code", {}, "~/.blit/.env"), " — the ", h("code", {}, "blit"), " command reads it too.");
+	$("key-rows").querySelector("input")?.focus();
+}
+
+/**
+ * The providers by name, then the endpoints this machine was told about.
+ *
+ * Two groups because they are two different kinds of thing: one list is what
+ * this app knows how to reach and only wants a key for, the other is somebody's
+ * own machine — and only the second can be taken away again.
+ */
+function keyRows() {
+	const known = keyList.filter((entry) => !entry.custom);
+	const custom = keyList.filter((entry) => entry.custom);
+	return [
+		// Whatever went wrong reaching the main process, said in the panel rather
+		// than only in a console nobody has open.
+		keyNote && !typing
+			? h("div", { class: "key-row" }, h("span", { class: "key-name" }), h("span", { class: "key-what error" }, keyNote))
+			: null,
+		...known.map(keyRow),
+		...(custom.length ? [h("div", { class: "key-heading" }, "your endpoints"), ...custom.map(keyRow)] : []),
+	].filter(Boolean);
+}
+
+/**
+ * Which of a brand's endpoints its key is for.
+ *
+ * A select rather than two rows, because they are not two providers to a person:
+ * they are one company with a mainland-China service and an international one,
+ * and you have an account with exactly one of them. Shown while typing the key —
+ * the moment the answer is known — and afterwards on any brand that has more
+ * than one, so a wrong guess is one click to fix rather than a re-typed key.
+ */
+function serviceChoice(entry, onPick) {
+	if (!entry.services || entry.services.length < 2) return null;
+	return h(
+		"select",
+		{ class: "key-input service", onchange: (event) => onPick(event.target.value) },
+		entry.services.map((service) =>
+			h(
+				"option",
+				{ value: service.id, selected: service.id === entry.service },
+				`${service.where}${service.host ? ` · ${service.host}` : ""}`,
+			),
+		),
+	);
+}
+
+function keyRow(entry) {
+	const edit = () => {
+		typing = entry.id;
+		typingService = entry.service;
+		forgetting = null;
+		keyNote = "";
+		drawKeys();
+	};
+	// Two presses, because neither of these can be undone: a key is usually shown
+	// once by whoever issued it, and an endpoint takes its key with it.
+	const removal = h(
+		"button",
+		{
+			class: forgetting === entry.id ? "warn" : "ghost",
+			onclick: () => {
+				if (forgetting !== entry.id) {
+					forgetting = entry.id;
+					drawKeys();
+				} else forget(entry);
+			},
+		},
+		forgetting === entry.id ? (entry.custom ? "Really remove it" : "Really remove") : "Remove",
+	);
+	// An endpoint is described by where it is and what it speaks; a provider this
+	// app already knows needs no describing, so its row says only which key it
+	// has. Both say it in the same column.
+	const said = entry.custom
+		? `${entry.source ? `${entry.hint} · ` : "no key · "}${entry.api ?? ""} · ${entry.baseUrl ?? ""}`
+		: entry.hint || "no key";
+	const parts =
+		typing === entry.id
+			? typingRow(entry)
+			: entry.source === "env"
+				? [
+						// The one state this panel cannot edit. `loadKeys` uses `??=`, so a
+						// variable exported in the shell wins over the file at every launch,
+						// and a Replace button here would write a line that never gets read.
+						h("span", { class: "key-what dim" }, `${entry.hint} · from ${entry.env} in the environment`),
+						entry.custom ? h("span", { class: "key-do" }, removal) : null,
+					]
+				: entry.source === "file"
+					? [
+							// The row is one line and a URL is not: what does not fit is
+							// still worth being able to read.
+							h(
+								"span",
+								{ class: entry.custom ? "key-what dim" : "key-what mono", title: said },
+								said,
+								// A configured brand with more than one endpoint keeps its
+								// chooser: the key does not say which service it is for, so
+								// this is the only place the answer can be corrected.
+								serviceChoice(entry, (service) => pickService(entry, service)),
+							),
+							h("span", { class: "key-do" }, h("button", { class: "ghost", onclick: edit }, "Replace"), removal),
+						]
+					: [
+							h("span", { class: "key-what dim" }, said),
+							h(
+								"span",
+								{ class: "key-do" },
+								entry.console
+									? h(
+											"button",
+											{ class: "ghost", onclick: () => window.blit.openExternal(entry.console) },
+											"Get one ↗",
+										)
+									: null,
+								h("button", { onclick: edit }, "Add key"),
+								entry.custom ? removal : null,
+							),
+						];
+	return h(
+		"div",
+		{ class: `key-row${typing === entry.id ? " open" : ""}` },
+		h("span", { class: "key-name" }, entry.name),
+		...parts,
+		typing === entry.id && keyNote ? h("span", { class: "key-note error" }, keyNote) : null,
+	);
+}
+
+function typingRow(entry) {
+	const field = h("input", {
+		type: "password",
+		class: "key-input mono",
+		placeholder: entry.env,
+		spellcheck: "false",
+		autocomplete: "off",
+		onkeydown: (event) => {
+			// Escape belongs to the field it is typed in: it should abandon the key,
+			// not the panel behind it.
+			event.stopPropagation();
+			if (event.key === "Enter") save(entry, field.value, typingService);
+			if (event.key === "Escape") {
+				typing = null;
+				keyNote = "";
+				drawKeys();
+			}
+		},
+	});
+	return [
+		h("span", { class: "key-what" }, serviceChoice(entry, (service) => (typingService = service)), field),
+		h(
+			"span",
+			{ class: "key-do" },
+			h(
+				"button",
+				{
+					class: "ghost",
+					onclick: () => {
+						typing = null;
+						keyNote = "";
+						drawKeys();
+					},
+				},
+				"Cancel",
+			),
+			h("button", { onclick: () => save(entry, field.value, typingService) }, "Save"),
+		),
+	];
+}
+
+/**
+ * A saved key changes what the app can talk to, so everything that describes
+ * that is stale: the shelf the picker is drawn from, and the empty state's
+ * claim that nothing can answer.
+ */
+async function keysChanged(result) {
+	keyList = result.keys;
+	keyNote = result.ok ? "" : result.error;
+	shelf = null;
+	$("no-keys").hidden = keyList.some((entry) => entry.source);
+	return result.ok;
+}
+
+async function pickService(entry, service) {
+	await keysChanged(await window.blit.setService(entry.id, service));
+	drawKeys();
+}
+
+async function save(entry, value, service) {
+	if (!(await keysChanged(await window.blit.setKey(entry.id, value, service ?? entry.service)))) {
+		drawKeys();
+		return;
+	}
+	typing = null;
+	// The reason anybody typed this was to use that provider, so hand the picker
+	// back with it chosen — not with whatever was chosen before it could be.
+	if (cameFromSetup) {
+		cameFromSetup = false;
+		$("keys").hidden = true;
+		await openSetup(starting, { provider: entry.id, model: entry.model });
+		return;
+	}
+	drawKeys();
+}
+
+async function forget(entry) {
+	// An endpoint is not a key: taking its key away would leave a provider in the
+	// picker that cannot answer. Remove the whole definition, key included.
+	await keysChanged(
+		entry.custom ? await window.blit.removeProvider(entry.id) : await window.blit.removeKey(entry.id),
+	);
+	forgetting = null;
+	drawKeys();
+}
+
+/* -- an endpoint of your own ----------------------------------------------- */
+
+/**
+ * Everything pi cannot guess about a machine on your network, asked for once.
+ *
+ * The protocol is a choice and not a detection, because a URL does not say what
+ * it speaks and guessing wrong fails at the first turn with a parse error. The
+ * context window is asked for because the screen is sized from it: a wrong
+ * number is not a cosmetic mistake, it is a prompt that overflows.
+ */
+const CONTEXTS = [8_000, ...SIZES];
+
+function endpointForm() {
+	const shape = apis?.find((entry) => entry.id === adding.api) ?? apis?.[0];
+	const set = (key) => (event) => {
+		adding[key] = event.target.type === "checkbox" ? event.target.checked : event.target.value;
+	};
+	const row = (label, ...rest) =>
+		h("div", { class: "key-row" }, h("span", { class: "key-name" }, label), ...rest);
+
+	const models = h("textarea", {
+		class: "key-input models",
+		rows: 4,
+		spellcheck: "false",
+		placeholder: "one model id per line",
+		oninput: set("models"),
+	});
+	models.value = adding.models;
+
+	return [
+		row(
+			"Name",
+			// The one field here holding prose rather than a machine string.
+			h("span", { class: "key-what" }, h("input", {
+				class: "key-input prose",
+				value: adding.name,
+				placeholder: "my proxy",
+				oninput: set("name"),
+			})),
+		),
+		row(
+			"Speaks",
+			h(
+				"span",
+				{ class: "key-what" },
+				h(
+					"select",
+					{
+						class: "key-input",
+						onchange: (event) => {
+							adding.api = event.target.value;
+							drawKeys(); // the URL hint belongs to the protocol
+						},
+					},
+					(apis ?? []).map((entry) =>
+						h("option", { value: entry.id, selected: entry.id === adding.api }, entry.label),
+					),
+				),
+			),
+		),
+		row(
+			"URL",
+			h("span", { class: "key-what" }, h("input", {
+				class: "key-input",
+				value: adding.baseUrl,
+				placeholder: shape?.hint ?? "https://host/v1",
+				oninput: set("baseUrl"),
+			})),
+		),
+		row(
+			"Key",
+			h("span", { class: "key-what" }, h("input", {
+				class: "key-input",
+				type: "password",
+				value: adding.key,
+				placeholder: "the endpoint's API key",
+				autocomplete: "off",
+				oninput: set("key"),
+			})),
+		),
+		row(
+			"Models",
+			h("span", { class: "key-what" }, models),
+			h(
+				"span",
+				{ class: "key-do" },
+				// Offered, not required: a gateway may not implement the models
+				// endpoint, and three ids are quicker to type than to debug.
+				h("button", { class: "ghost", disabled: adding.busy, onclick: probe }, adding.busy ? "Asking…" : "Fetch"),
+			),
+		),
+		row(
+			"Context",
+			h(
+				"span",
+				{ class: "key-what" },
+				h(
+					"select",
+					{ class: "key-input", onchange: (event) => (adding.context = Number(event.target.value)) },
+					CONTEXTS.map((size) =>
+						h("option", { value: size, selected: size === adding.context }, `${short(size)} tokens`),
+					),
+				),
+			),
+		),
+		row(
+			"Reasoning",
+			h(
+				"span",
+				{ class: "key-what" },
+				h("label", { class: "key-check" }, h("input", {
+					type: "checkbox",
+					checked: adding.reasoning,
+					onchange: set("reasoning"),
+				}), "these models think"),
+			),
+		),
+	];
+}
+
+/** Ask the endpoint what it serves, and fill the list in with the answer. */
+async function probe() {
+	adding.busy = true;
+	adding.note = "";
+	drawKeys();
+	const result = await window.blit.probeModels({ api: adding.api, baseUrl: adding.baseUrl, key: adding.key });
+	adding.busy = false;
+	if (result.ok) {
+		adding.models = result.models.join("\n");
+		adding.note = `found ${result.models.length} model(s)`;
+	} else adding.note = result.error;
+	drawKeys();
+}
+
+async function addEndpoint() {
+	const result = await window.blit.addProvider({
+		name: adding.name,
+		api: adding.api,
+		baseUrl: adding.baseUrl,
+		key: adding.key,
+		models: adding.models.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+		context: adding.context,
+		reasoning: adding.reasoning,
+	});
+	if (!(await keysChanged(result))) {
+		adding.note = result.error;
+		drawKeys();
+		return;
+	}
+	// Straight back to the picker when that is where this started, on the endpoint
+	// that was just described — it is the reason anybody filled a form in, and its
+	// first model is the one it named first.
+	const added = keyList.find((entry) => entry.custom && entry.name === adding.name.trim());
+	adding = null;
+	if (cameFromSetup && added) {
+		cameFromSetup = false;
+		$("keys").hidden = true;
+		await openSetup(starting, { provider: added.id, model: added.model });
+		return;
+	}
+	drawKeys();
+}
+
+$("keys-add").addEventListener("click", () => {
+	adding = adding
+		? null
+		: { name: "", api: apis?.[0]?.id ?? "openai-completions", baseUrl: "", key: "", models: "", context: 128_000, reasoning: false, note: "", busy: false };
+	keyNote = "";
+	drawKeys();
+});
+
+$("keys-go").addEventListener("click", () => (adding ? addEndpoint() : closeKeys()));
+
+$("keys-close").addEventListener("click", closeKeys);
+$("setup-keys").addEventListener("click", () => openKeys());
+$("no-keys-go").addEventListener("click", () => openKeys());
 
 $("pick").addEventListener("click", async () => {
 	const picked = await window.blit.pickFolder();
@@ -1063,6 +1592,10 @@ document.addEventListener("keydown", (event) => {
 		}
 	}
 	if (event.key !== "Escape") return;
+	if (!$("keys").hidden) {
+		closeKeys();
+		return;
+	}
 	if (!$("setup").hidden) {
 		closeModelMenu();
 		$("setup").hidden = true;

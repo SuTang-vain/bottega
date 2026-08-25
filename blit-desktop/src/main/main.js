@@ -15,7 +15,19 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "e
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { loadEnv } from "../../../blit/src/env.ts";
+import { APIS } from "../../../blit/src/providers.ts";
 import { Agent } from "./agent.js";
+import {
+	addProvider,
+	anyKey,
+	keyStatus,
+	loadKeys,
+	probeModels,
+	removeKey,
+	removeProvider,
+	setKey,
+	setService,
+} from "./keys.js";
 import { Workspace } from "../../../blit/src/workspace.ts";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
@@ -86,9 +98,76 @@ function changed(key) {
 	else if (win && !win.isDestroyed()) win.webContents.send("blit:working", working());
 }
 
-ipcMain.handle("blit:chats", () => ({ projects: projects(), working: working(), active }));
+ipcMain.handle("blit:chats", () => ({ projects: projects(), working: working(), active, keyed: anyKey() }));
 
 ipcMain.handle("blit:catalog", () => catalog());
+
+/**
+ * The keys, and the two things that can be done to one.
+ *
+ * The page is told which providers are configured and from where; it is never
+ * told a key. It has no use for one — every request is made in this process —
+ * and a secret that does not cross the bridge cannot escape through the page.
+ *
+ * Both writes answer with the whole status, so the panel redraws from what is
+ * true rather than from what it just asked for.
+ */
+ipcMain.handle("blit:keys", () => keyStatus());
+ipcMain.handle("blit:setKey", (_event, { provider, key, service }) => {
+	try {
+		return { ok: true, keys: setKey(provider, key, service) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
+	}
+});
+/**
+ * Adding an endpoint, and asking one what it serves.
+ *
+ * Same shape as the key writes: answer with the whole status so the panel
+ * redraws from what is true, and carry a failure back as a sentence rather than
+ * as a rejected promise the page has to catch.
+ */
+ipcMain.handle("blit:addProvider", (_event, spec) => {
+	try {
+		return { ok: true, keys: addProvider(spec) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
+	}
+});
+/** Which of a brand's endpoints a key is for. Remembered, because pi cannot tell. */
+ipcMain.handle("blit:setService", (_event, { provider, service }) => {
+	try {
+		return { ok: true, keys: setService(provider, service) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
+	}
+});
+ipcMain.handle("blit:removeProvider", (_event, provider) => {
+	try {
+		return { ok: true, keys: removeProvider(provider) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
+	}
+});
+/** The protocols an endpoint can speak, as the form has to spell them. */
+ipcMain.handle("blit:apis", () =>
+	Object.entries(APIS).map(([id, shape]) => ({ id, label: shape.label, hint: shape.hint })),
+);
+ipcMain.handle("blit:probeModels", async (_event, spec) => {
+	try {
+		return { ok: true, models: await probeModels(spec) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+});
+
+ipcMain.handle("blit:removeKey", (_event, provider) => {
+	try {
+		return { ok: true, keys: removeKey(provider) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
+	}
+});
 
 /**
  * The menu on a chat, and the one thing in it.
@@ -191,6 +270,11 @@ app.whenReady().then(async () => {
 	// One environment per process, so a project-local `.env` cannot override this
 	// once it is set. That is a limitation of holding many projects in one window
 	// rather than a choice: `~/.blit/.env` is the place a key belongs.
+	// `~/.blit/.env` first, then whatever `loadEnv` finds nearby. Order, because
+	// `loadEnv` loads the *nearest* `.env` and only falls back to `~/.blit/.env`
+	// when there is none: launched from a directory that happens to have one, the
+	// keys typed into this app would be the keys not read.
+	loadKeys();
 	loadEnv();
 
 	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take

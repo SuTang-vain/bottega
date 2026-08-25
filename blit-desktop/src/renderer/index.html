@@ -82,7 +82,13 @@
 							<h1>blit</h1>
 							<p>An agent whose context is a screen of windows. This is that screen.</p>
 							<p class="dim">Pick a chat on the left, or open a folder to start one.</p>
-							<p class="error" id="error" hidden></p>
+							<!-- Shown only when nothing is configured: with no key there is nothing to
+						     open a folder *for*, and the first thing this app ever asked a
+						     person used to be an error message. -->
+						<p class="no-keys" id="no-keys" hidden>
+							Nothing can answer yet. <button id="no-keys-go" class="ghost">Add an API key…</button>
+						</p>
+						<p class="error" id="error" hidden></p>
 						</div>
 					</div>
 				</main>
@@ -123,13 +129,32 @@
 					<div class="field"><label for="setup-thinking">Reasoning</label><select id="setup-thinking"></select></div>
 				</div>
 				<footer>
+					<button id="setup-keys" class="ghost">API keys…</button>
 					<span class="dim" id="setup-note"></span>
 					<button id="setup-go">Start</button>
 				</footer>
 			</div>
 		</div>
 
-		<!-- The prompt, and whatever else the session wants paged. Folded on
+		<!-- Which providers this machine can talk to. Reached from the model picker
+		     (where one provider missing is what you notice) and from the empty state
+		     (where all of them missing is). Keys go to ~/.blit/.env, which blit's
+		     command line reads too. -->
+		<div id="keys" class="doc" hidden>
+			<div class="doc-inner keys">
+				<header><span>API keys</span><button id="keys-close" class="icon" title="close" aria-label="close">
+						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 4.7 11.3 11.3M11.3 4.7 4.7 11.3" /></svg>
+					</button></header>
+				<div class="key-rows" id="key-rows"></div>
+				<footer>
+					<button id="keys-add" class="ghost">Add an endpoint…</button>
+					<span class="dim" id="keys-note"></span>
+					<button id="keys-go">Done</button>
+				</footer>
+			</div>
+		</div>
+
+				<!-- The prompt, and whatever else the session wants paged. Folded on
 		     headings when it is the model's reading; a single body otherwise. -->
 		<div id="doc" class="doc" hidden>
 			<div class="doc-inner">
