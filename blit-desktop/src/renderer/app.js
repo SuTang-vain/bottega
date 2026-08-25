@@ -330,7 +330,7 @@ async function openSetup(what) {
 	shelf ??= await window.blit.catalog();
 	closeModelMenu(false);
 	const config = starting
-		? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "off" }
+		? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "medium" }
 		: {
 				provider: state.session.provider,
 				model: state.session.model,

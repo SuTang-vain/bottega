@@ -42,9 +42,10 @@ export const DEFAULT_CONTEXT = 64_000;
 
 /** What `--thinking` takes. blit stores `null` for off. */
 export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+export const DEFAULT_THINKING = "medium";
 
 const DEFAULT_MODELS = {
-	openrouter: "anthropic/claude-opus-5",
+	openrouter: "openai/gpt-5.6-luna",
 	anthropic: "claude-opus-5",
 	openai: "gpt-5.6-sol",
 	google: "gemini-3.1-pro-preview",
@@ -85,7 +86,7 @@ export async function createWorkspace(workdir, choice = {}) {
 		provider: target.provider,
 		model: target.model ?? null,
 		baseUrl: null,
-		thinking: choice.thinking && choice.thinking !== "off" ? choice.thinking : null,
+		thinking: (choice.thinking ?? DEFAULT_THINKING) !== "off" ? (choice.thinking ?? DEFAULT_THINKING) : null,
 		workdir,
 		apps: [...DEFAULT_APPS],
 		order: "stable",
