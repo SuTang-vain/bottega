@@ -49,6 +49,18 @@ export interface FrameWindow {
 	 * the run actually wants to follow.
 	 */
 	holding: string;
+	/** Stood down to one line this turn. */
+	collapsed?: boolean;
+	/**
+	 * The app's own state, and the window's full buffer.
+	 *
+	 * `lines` is only the slice that reached the model, because that is what a
+	 * prompt reconstruction needs. A GUI drawing the window *as that app* needs
+	 * what the window holds — the file, the command, the plan — and which of it
+	 * was off-screen. Older frames omit these; the reader then has only the slice.
+	 */
+	state?: Record<string, unknown>;
+	buffer?: string[];
 }
 
 export interface FrameAction {
@@ -112,6 +124,9 @@ export function captureFrame(
 			fixed: win.fixed,
 			changedAt: win.changedAt,
 			holding: status,
+			collapsed: Boolean(win.collapsed),
+			state: structuredClone(win.state),
+			buffer: [...win.lines],
 		};
 	});
 	return {

@@ -13,8 +13,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyAction, bootstrapWorkspace } from "../../blit/src/actions.ts";
 import { DEFAULT_APPS } from "../../blit/src/apps/index.ts";
+import { captureFrame } from "../../blit/src/trajectory.ts";
 import { Workspace } from "../../blit/src/workspace.ts";
-import { snapshot } from "../src/main/snapshot.js";
+import { snapshot, windowFromFrame } from "../src/main/snapshot.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-desktop-"));
 // The store goes with it. Without this every run of the tests leaves a project
@@ -70,5 +71,18 @@ if (terminal?.data.command !== "echo hello && echo world") fail.push("terminal l
 if (terminal?.data.code !== 0) fail.push("terminal lost its exit code");
 if (!tasks?.data.projects.length) fail.push("tasks lost its plan");
 if (state.windows.some((win) => win.paint === -1 && win.onScreen)) fail.push("an on-screen window has no paint order");
+
+const frame = captureFrame(ws, 1);
+for (const live of state.windows) {
+	const replayed = windowFromFrame(frame.windows.find((win) => win.id === live.id));
+	if (!replayed) {
+		fail.push(`frame lost ${live.id}`);
+		continue;
+	}
+	if (JSON.stringify(replayed.data) !== JSON.stringify(live.data)) {
+		fail.push(`${live.app} ${live.id} is not the same data live and from a frame`);
+	}
+}
+
 console.log(fail.length ? `\nFAIL\n  ${fail.join("\n  ")}` : "\nok");
 process.exitCode = fail.length ? 1 : 0;

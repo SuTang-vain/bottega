@@ -14,7 +14,7 @@ import { systemPrompt } from "../../../blit/src/prompt.ts";
 import { renderWorkspace } from "../../../blit/src/render.ts";
 import { Session } from "../../../blit/src/session.ts";
 import { Workspace } from "../../../blit/src/workspace.ts";
-import { snapshot } from "./snapshot.js";
+import { snapshot, windowFromFrame } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 
 /**
@@ -283,24 +283,7 @@ function screenFromFrame(frame) {
 function windowsFromFrame(frame) {
 	return [...(frame.windows ?? [])]
 		.sort((a, b) => (a.paint < 0) - (b.paint < 0) || a.paint - b.paint)
-		.map((win) => ({
-			id: win.id,
-			app: win.app,
-			title: win.title,
-			status: win.holding,
-			locked: win.locked,
-			focused: win.focused,
-			collapsed: false,
-			onScreen: win.onScreen,
-			paint: win.paint,
-			budget: win.budget,
-			weight: win.weight,
-			fixed: win.fixed,
-			changedAt: win.changedAt,
-			view: { from: win.from, to: win.to, total: win.buffered, cost: win.cost },
-			replay: true,
-			data: { lines: win.lines ?? [] },
-		}));
+		.map((win) => windowFromFrame(win));
 }
 
 function outputOf(frame) {

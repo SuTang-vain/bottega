@@ -148,10 +148,10 @@ const EXTRACT = {
  * holding four hundred lines with `view.to - view.from` of forty is a window the
  * agent can only see a tenth of, and that fact belongs on the screen.
  */
-function windowState(ws, win, { onScreen, paint }) {
+export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 	const app = getApp(win.app);
-	const view = slice(win);
-	const shown = { from: view.from, to: view.to, total: view.total, cost: view.cost };
+	const sliced = given ?? slice(win);
+	const shown = { from: sliced.from, to: sliced.to, total: sliced.total, cost: sliced.cost };
 	const extract = EXTRACT[win.app];
 	return {
 		id: win.id,
@@ -170,6 +170,48 @@ function windowState(ws, win, { onScreen, paint }) {
 		view: shown,
 		data: extract ? extract(win, shown) : { lines: tail(win.lines).lines },
 	};
+}
+
+/**
+ * A recorded window, described the same way a live one is.
+ *
+ * Frames captured before `state`/`buffer` were stored have only the prompt
+ * slice; those fall back to `{ lines }`, and the page draws that as text.
+ */
+export function windowFromFrame(fw) {
+	const buffer = Array.isArray(fw.buffer) && fw.buffer.length ? fw.buffer : (fw.lines ?? []);
+	const win = {
+		id: fw.id,
+		app: fw.app,
+		title: fw.title || "",
+		budget: fw.budget ?? 0,
+		weight: fw.weight ?? 1,
+		fixed: fw.fixed ?? null,
+		locked: Boolean(fw.locked),
+		changedAt: fw.changedAt ?? 0,
+		collapsed: Boolean(fw.collapsed),
+		anchor: "top",
+		scroll: 0,
+		lines: [...buffer],
+		state: fw.state && typeof fw.state === "object" ? structuredClone(fw.state) : {},
+		blockHash: "",
+	};
+	const described = windowState(
+		{ data: { focus: fw.focused ? fw.id : null } },
+		win,
+		{
+			onScreen: Boolean(fw.onScreen),
+			paint: typeof fw.paint === "number" ? fw.paint : -1,
+			view: {
+				from: fw.from ?? (buffer.length ? 1 : 0),
+				to: fw.to ?? buffer.length,
+				total: fw.buffered ?? buffer.length,
+				cost: fw.onScreen ? (fw.cost ?? 0) : 0,
+			},
+		},
+	);
+	if (fw.state && typeof fw.state === "object") return described;
+	return { ...described, data: { lines: fw.lines ?? [] } };
 }
 
 /** Everything the page draws, in one object. */

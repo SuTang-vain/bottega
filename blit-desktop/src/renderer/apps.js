@@ -237,12 +237,30 @@ const BODIES = {
 };
 
 export function body(win) {
-	if (win.replay) {
-		const lines = win.data.lines ?? [];
-		return h("pre", { class: "plain" }, lines.length ? lines.join("\n") : "");
-	}
 	const render = BODIES[win.app];
-	if (render) return render(win);
+	if (render && structured(win)) return render(win);
 	const lines = win.data.lines ?? [];
 	return h("pre", { class: "plain" }, lines.join("\n"));
+}
+
+function structured(win) {
+	const data = win.data ?? {};
+	switch (win.app) {
+		case "editor":
+			return Array.isArray(data.regions);
+		case "terminal":
+			return "command" in data && Array.isArray(data.lines);
+		case "files":
+			return Array.isArray(data.entries);
+		case "tasks":
+			return Array.isArray(data.projects);
+		case "notes":
+			return Array.isArray(data.notes);
+		case "journal":
+			return Array.isArray(data.entries);
+		case "chat":
+			return Array.isArray(data.turns);
+		default:
+			return false;
+	}
 }

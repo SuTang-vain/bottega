@@ -395,7 +395,12 @@ function draw() {
 	]
 		.filter(Boolean)
 		.join(" · ");
-	const turns = viewing != null ? turnsAt(liveTurns, viewing) : liveTurns;
+	const chatData = replayed ? replay.windows.find((win) => win.app === "chat")?.data : null;
+	const turns = Array.isArray(chatData?.turns)
+		? chatData.turns
+		: viewing != null
+			? turnsAt(liveTurns, viewing)
+			: liveTurns;
 	drawFrameStrips();
 	// A message appeared: this chat may have just got its name, and it may have
 	// moved within its project. Nothing else redraws the rail — a list that
