@@ -110,9 +110,17 @@
 						<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.7 4.7 11.3 11.3M11.3 4.7 4.7 11.3" /></svg>
 					</button></header>
 				<div class="fields">
-					<label>Model <select id="setup-model"></select></label>
-					<label>Context <select id="setup-context"></select></label>
-					<label>Reasoning <select id="setup-thinking"></select></label>
+					<div class="field">
+						<label for="setup-model">Model</label>
+						<div class="combobox">
+							<input id="setup-model" type="text" role="combobox" autocomplete="off"
+								aria-autocomplete="list" aria-controls="setup-model-list" aria-expanded="false" />
+							<button id="setup-model-toggle" type="button" tabindex="-1" aria-label="show models">⌄</button>
+							<div id="setup-model-list" class="combobox-list" role="listbox" hidden></div>
+						</div>
+					</div>
+					<div class="field"><label for="setup-context">Context</label><select id="setup-context"></select></div>
+					<div class="field"><label for="setup-thinking">Reasoning</label><select id="setup-thinking"></select></div>
 				</div>
 				<footer>
 					<span class="dim" id="setup-note"></span>

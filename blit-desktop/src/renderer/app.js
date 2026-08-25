@@ -234,12 +234,101 @@ const SIZES = [16_000, 32_000, 64_000, 128_000, 200_000, 256_000, 512_000, 1_000
 let shelf = null;
 /** `{ workdir }` when the dialog is starting a chat, null when it is editing one. */
 let starting = null;
+let selectedModel = "::";
+let visibleModels = [];
+let activeModel = -1;
 
 const short = (n) => (n >= 1_000_000 ? `${n / 1_000_000}M` : `${Math.round(n / 1000)}k`);
+const modelValue = (provider, model) => `${provider.id}::${model.id}`;
+
+function modelChoice(value = selectedModel) {
+	const [providerId, modelId] = value.split("::");
+	const provider = shelf?.providers.find((entry) => entry.id === providerId);
+	const model = provider?.models.find((entry) => entry.id === modelId);
+	return provider && model ? { provider, model } : null;
+}
+
+function closeModelMenu(restore = true) {
+	$("setup-model-list").hidden = true;
+	$("setup-model").setAttribute("aria-expanded", "false");
+	$("setup-model").removeAttribute("aria-activedescendant");
+	if (restore) $("setup-model").value = modelChoice()?.model.id ?? "";
+	activeModel = -1;
+}
+
+function activateModel(index) {
+	const options = $("setup-model-list").querySelectorAll('[role="option"]');
+	if (!options.length) return;
+	activeModel = (index + options.length) % options.length;
+	options.forEach((option, at) => option.classList.toggle("active", at === activeModel));
+	const active = options[activeModel];
+	$("setup-model").setAttribute("aria-activedescendant", active.id);
+	active.scrollIntoView({ block: "nearest" });
+}
+
+function showModelMenu(query = "") {
+	const needle = query.trim().toLowerCase();
+	visibleModels = [];
+	const groups = [];
+	for (const provider of shelf?.providers ?? []) {
+		const models = provider.models.filter((model) =>
+			`${provider.id} ${provider.name} ${model.id}`.toLowerCase().includes(needle),
+		);
+		if (!models.length) continue;
+		const options = models.map((model) => {
+			const choice = { provider, model };
+			const index = visibleModels.push(choice) - 1;
+			return h(
+				"button",
+				{
+					id: `setup-model-option-${index}`,
+					type: "button",
+					role: "option",
+					"aria-selected": modelValue(provider, model) === selectedModel,
+					onmousedown: (event) => event.preventDefault(),
+					onclick: () => chooseModel(choice),
+				},
+				h(
+					"span",
+					{ class: "model-check", "aria-hidden": "true" },
+					modelValue(provider, model) === selectedModel ? "✓" : "",
+				),
+				h("span", { class: "model-name" }, model.id),
+				h(
+					"span",
+					{ class: "model-meta" },
+					`${model.context ? short(model.context) : "unknown context"}${model.reasoning ? " · reasoning" : ""}`,
+				),
+			);
+		});
+		groups.push(
+			h(
+				"div",
+				{ class: "combobox-group", role: "group", "aria-label": provider.name },
+				h("div", { class: "combobox-heading" }, provider.name),
+				options,
+			),
+		);
+	}
+	if (!groups.length) groups.push(h("div", { class: "combobox-empty" }, "No matching models"));
+	$("setup-model-list").replaceChildren(...groups);
+	$("setup-model-list").hidden = false;
+	$("setup-model").setAttribute("aria-expanded", "true");
+	activeModel = -1;
+}
+
+function chooseModel(choice) {
+	selectedModel = modelValue(choice.provider, choice.model);
+	$("setup-model").value = choice.model.id;
+	closeModelMenu(false);
+	fillSizes(Number($("setup-context").value));
+	$("setup-note").textContent = choice.model.reasoning ? "" : "this model has no reasoning setting";
+}
 
 async function openSetup(what) {
 	starting = what ?? null;
 	shelf ??= await window.blit.catalog();
+	closeModelMenu(false);
 	const config = starting
 		? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "off" }
 		: {
@@ -249,26 +338,20 @@ async function openSetup(what) {
 				thinking: state.session.thinking ?? "off",
 			};
 
-	const models = $("setup-model");
-	models.replaceChildren(
-		...shelf.providers.map((provider) =>
-			h(
-				"optgroup",
-				{ label: provider.name },
-				provider.models.map((model) =>
-					h(
-						"option",
-						{ value: `${provider.id}::${model.id}`, selected: provider.id === config.provider && model.id === config.model },
-						`${model.id}${model.context ? ` · ${short(model.context)}` : ""}${model.reasoning ? " · reasoning" : ""}`,
-					),
-				),
-			),
-		),
-	);
+	selectedModel = `${config.provider ?? ""}::${config.model ?? ""}`;
+	const initial = modelChoice() ?? {
+		provider: shelf.providers[0],
+		model: shelf.providers[0]?.models[0],
+	};
+	if (initial.provider && initial.model) {
+		selectedModel = modelValue(initial.provider, initial.model);
+		$("setup-model").value = initial.model.id;
+	}
 	$("setup-thinking").replaceChildren(
 		...shelf.thinking.map((level) => h("option", { value: level, selected: level === config.thinking }, level)),
 	);
 	fillSizes(config.context);
+	$("setup-note").textContent = initial.model?.reasoning ? "" : "this model has no reasoning setting";
 
 	$("setup-title").textContent = starting ? `New chat in ${shortPath(starting.workdir)}` : "This chat";
 	$("setup-go").textContent = starting ? "Start" : "Apply";
@@ -289,18 +372,46 @@ function fillSizes(current) {
 }
 
 function pickedModel() {
-	const [provider, id] = ($("setup-model").value || "::").split("::");
+	const [provider, id] = selectedModel.split("::");
 	const found = shelf?.providers.find((entry) => entry.id === provider);
 	return [provider, found?.models.find((model) => model.id === id), id];
 }
 
-$("setup-model").addEventListener("change", () => {
-	fillSizes(Number($("setup-context").value));
-	const [, model] = pickedModel();
-	$("setup-note").textContent = model?.reasoning ? "" : "this model has no reasoning setting";
+$("setup-model").addEventListener("focus", (event) => {
+	event.target.select();
+	showModelMenu();
+});
+$("setup-model").addEventListener("input", (event) => showModelMenu(event.target.value));
+$("setup-model").addEventListener("keydown", (event) => {
+	if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+		event.preventDefault();
+		if ($("setup-model-list").hidden) showModelMenu();
+		activateModel(activeModel + (event.key === "ArrowDown" ? 1 : -1));
+	} else if (event.key === "Enter" && activeModel >= 0) {
+		event.preventDefault();
+		chooseModel(visibleModels[activeModel]);
+	} else if (event.key === "Escape" && !$("setup-model-list").hidden) {
+		event.preventDefault();
+		event.stopPropagation();
+		closeModelMenu();
+	} else if (event.key === "Tab") {
+		closeModelMenu();
+	}
+});
+$("setup-model-toggle").addEventListener("click", () => {
+	if ($("setup-model-list").hidden) {
+		$("setup-model").focus();
+		showModelMenu();
+	} else {
+		closeModelMenu();
+	}
+});
+document.addEventListener("pointerdown", (event) => {
+	if (!event.target.closest(".combobox")) closeModelMenu();
 });
 
 $("setup-close").addEventListener("click", () => {
+	closeModelMenu();
 	$("setup").hidden = true;
 });
 
@@ -312,6 +423,7 @@ $("setup-go").addEventListener("click", async () => {
 		contextBudget: Number($("setup-context").value),
 		thinking: $("setup-thinking").value,
 	};
+	closeModelMenu();
 	$("setup").hidden = true;
 	if (starting) await open({ workdir: starting.workdir, choice });
 	else await window.blit.configure(choice);
@@ -952,6 +1064,7 @@ document.addEventListener("keydown", (event) => {
 	}
 	if (event.key !== "Escape") return;
 	if (!$("setup").hidden) {
+		closeModelMenu();
 		$("setup").hidden = true;
 		return;
 	}
