@@ -24,6 +24,7 @@ import {
 	type MutableModels,
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
+import { registerCustom } from "./providers.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
 	MIN_WINDOW_BUDGET,
@@ -43,9 +44,19 @@ export interface Target {
 	model: Model<Api>;
 }
 
-/** A `Models` collection with every provider pi ships registered. */
+/**
+ * A `Models` collection with every provider pi ships registered — and every one
+ * this machine has been told about.
+ *
+ * Both, in one call, because everything downstream asks the same question of it:
+ * `resolveTarget` looks a workspace's model up here, the app's picker lists what
+ * is here, and an endpoint you have to remember to register separately is one
+ * that works in the picker and fails in the loop.
+ */
 export function allModels(): MutableModels {
-	return builtinModels();
+	const models = builtinModels();
+	registerCustom(models);
+	return models;
 }
 
 /**

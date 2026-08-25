@@ -100,6 +100,22 @@ Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
 (`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi).
 API keys are read from the environment, the nearest `.env`, or `~/.blit/.env`.
 
+An endpoint pi has no entry for — your own proxy, a gateway, a box on the
+network — goes in `~/.blit/providers.json`, and is then a provider like any
+other: `blit models` lists it, `--provider` takes it, and its key is read from
+`BLIT_KEY_<NAME>`. Three protocols, because those are the ones pi implements:
+
+```json
+[{ "id": "my-proxy", "name": "My proxy",
+   "api": "openai-completions",              // or anthropic-messages, openai-responses
+   "baseUrl": "https://gateway.internal/v1", // Anthropic-compatible: no /v1
+   "models": [{ "id": "gpt-4o", "context": 128000, "reasoning": false }] }]
+```
+
+The context window is yours to state because the screen is sized from it, and
+nothing on the wire will tell blit what it is. Blit Desktop writes this file
+from a form, which is the easier way in.
+
 ## Usage
 
 From the outside it is a conversation. Nothing about windows, steps or tokens is
@@ -604,6 +620,7 @@ src/
   trajectory.ts # per-step frames: geometry + content + damage + cost
   trace.ts      # frames -> a self-contained animated HTML window manager
   models.ts     # pi model resolution + the offline `faux` provider
+  providers.ts  # endpoints of your own: ~/.blit/providers.json -> pi providers
   apps/         # chat, files, editor, terminal, notes, tasks, journal
 tasks/          # five agentic tasks with machine checks, and a runner
 bench/          # the polyglot A/B, and terminal_bench/ for the harness comparison

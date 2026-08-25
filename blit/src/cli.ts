@@ -21,6 +21,7 @@ import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
+import { customProviders, keyVar } from "./providers.ts";
 import { systemPrompt } from "./prompt.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { conversation, userSays } from "./apps/chat.ts";
@@ -259,6 +260,13 @@ const DEFAULT_MODELS: Record<string, string> = {
 function defaultProvider(): { provider: string; model: string } {
 	for (const [provider, key] of PROVIDER_KEYS) {
 		if (process.env[key]) return { provider, model: DEFAULT_MODELS[provider] as string };
+	}
+	// An endpoint of your own counts as a provider with a key. Without this, a
+	// machine configured only with `~/.blit/providers.json` is told it has no API
+	// key while `blit models` is listing one it could have used.
+	for (const custom of customProviders()) {
+		const model = custom.models[0]?.id;
+		if (model && process.env[keyVar(custom.id)]) return { provider: custom.id, model };
 	}
 	throw new UsageError(
 		"no API key found. Put one in ~/.blit/.env or the environment:\n" +

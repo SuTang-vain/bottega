@@ -1,0 +1,136 @@
+/** An endpoint of your own, from the file to a model you can send to.
+ *
+ * The interesting part is not the parsing — it is that a provider defined in a
+ * JSON file has to arrive at `resolveTarget` indistinguishable from one pi
+ * ships, or it works in the picker and fails at the first turn. So this asserts
+ * the whole way through: definition, registration, auth, resolution, and the
+ * screen budget the model's own numbers buy.
+ *
+ *     node --test src/providers.test.ts
+ */
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, test } from "node:test";
+import { allModels, resolveTarget, screenBudget } from "./models.ts";
+import {
+	APIS,
+	customProviders,
+	defaultMaxTokens,
+	keyVar,
+	providerId,
+	providersFile,
+	writeCustomProviders,
+	type CustomProvider,
+} from "./providers.ts";
+import { DEFAULT_APPS } from "./apps/index.ts";
+
+process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-providers-"));
+
+const PROXY: CustomProvider = {
+	id: "my-proxy",
+	name: "My proxy",
+	api: "openai-completions",
+	baseUrl: "https://gateway.internal/v1",
+	models: [{ id: "gpt-4o", context: 128_000, maxTokens: 16_000, reasoning: false }],
+};
+const BOX: CustomProvider = {
+	id: "claude-box",
+	name: "Claude box",
+	api: "anthropic-messages",
+	baseUrl: "https://claude.internal",
+	models: [{ id: "big", context: 200_000, maxTokens: 32_000, reasoning: true }],
+};
+
+const base = {
+	baseUrl: null,
+	thinking: null,
+	workdir: ".",
+	apps: DEFAULT_APPS,
+	order: "stable" as const,
+	retries: 0,
+	instructions: null,
+};
+
+describe("endpoints of your own", () => {
+	test("an empty machine has none, and says so rather than throwing", () => {
+		assert.deepEqual(customProviders(), []);
+		// A file that is not JSON is a file somebody edited by hand and got wrong.
+		// It must not be the reason the app cannot start.
+		mkdirSync(dirname(providersFile()), { recursive: true });
+		writeFileSync(providersFile(), "{ not json");
+		assert.deepEqual(customProviders(), []);
+	});
+
+	test("a definition survives the round trip, and a broken entry is dropped", () => {
+		writeCustomProviders([PROXY, BOX, { id: "junk" } as unknown as CustomProvider]);
+		const read = customProviders();
+		assert.deepEqual(read.map((entry) => entry.id), ["my-proxy", "claude-box"]);
+		assert.equal(read[0]?.models[0]?.context, 128_000);
+	});
+
+	test("each one becomes a provider with its models on the right protocol", () => {
+		writeCustomProviders([PROXY, BOX]);
+		const models = allModels();
+		assert.equal(models.getProvider("my-proxy")?.name, "My proxy");
+		const model = models.getModel("claude-box", "big");
+		assert.equal(model?.api, "anthropic-messages");
+		assert.equal(model?.baseUrl, "https://claude.internal");
+		assert.equal(model?.contextWindow, 200_000);
+		assert.equal(model?.reasoning, true);
+	});
+
+	test("the key is resolved from the variable the id derives", async () => {
+		writeCustomProviders([PROXY]);
+		delete process.env[keyVar("my-proxy")];
+		assert.equal(await allModels().checkAuth("my-proxy"), undefined);
+		process.env[keyVar("my-proxy")] = "sk-whatever";
+		assert.equal((await allModels().checkAuth("my-proxy"))?.source, "BLIT_KEY_MY_PROXY");
+	});
+
+	test("a workspace can be pointed at one, and the screen is sized from it", () => {
+		writeCustomProviders([BOX]);
+		const config = { ...base, provider: "claude-box", model: "big", contextBudget: 64_000 };
+		const target = resolveTarget(config);
+		assert.equal(target.model.provider, "claude-box");
+		assert.equal(target.model.api, "anthropic-messages");
+		// 64k asked for, 6k of overhead, and a 200k window that can hold all of it:
+		// policy binds, not physics, and nothing is held back for the reply because
+		// the model's own `maxTokens` is already outside the window's 64k share.
+		assert.equal(screenBudget(config, 6000), 58_000);
+	});
+
+	test("a name pi already uses is left alone", () => {
+		writeCustomProviders([{ ...PROXY, id: "openai", name: "openai" }]);
+		// Still OpenAI's own provider — a definition here extends the catalog, and
+		// silently redefining a name in it is a debugging session nobody asked for.
+		assert.ok(allModels().getModel("openai", "gpt-5.6-sol"));
+	});
+
+	test("ids and reserves are derived, not invented", () => {
+		assert.equal(providerId("My Proxy!"), "my-proxy");
+		assert.equal(keyVar("my-proxy"), "BLIT_KEY_MY_PROXY");
+		// Room for a reply that scales with the window, and never all of a small one.
+		assert.equal(defaultMaxTokens(128_000), 16_000);
+		assert.equal(defaultMaxTokens(32_000), 4000);
+		assert.equal(defaultMaxTokens(4000), 1024);
+	});
+
+	test("every protocol offered names an api pi implements", () => {
+		writeCustomProviders(
+			Object.keys(APIS).map((api, at) => ({
+				id: `p${at}`,
+				name: `p${at}`,
+				api: api as CustomProvider["api"],
+				baseUrl: "https://host/v1",
+				models: [{ id: "m", context: 32_000, maxTokens: 4000, reasoning: false }],
+			})),
+		);
+		const models = allModels();
+		for (const [at, api] of Object.keys(APIS).entries()) {
+			assert.equal(models.getModel(`p${at}`, "m")?.api, api);
+		}
+	});
+});
