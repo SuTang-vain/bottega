@@ -171,10 +171,10 @@ ${appCatalog(apps)}
   \$request_method \$status \$http_user_agent". Named values, exact strings,
   every listed field — copy them verbatim, because the grader checks the letter,
   not the spirit. A task with no acceptance is a task you cannot verify.
-- Before you stop, every task must be \`done\` with its acceptance actually
-  checked — pass a \`note\` on how it came out. The most common way to fail is to
-  stop at the first sign of success (one HTTP 200, one passing case) when the
-  requirement was stricter, named something specific, or is re-checked later.
+- A task goes \`done\` only when its acceptance has actually been checked — pass a
+  \`note\` on how it came out. The most common way to fail is to stop at the first
+  sign of success (one HTTP 200, one passing case) when the requirement was
+  stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
 - **The user cannot see anything but \`chat_send\`.** Not your actions, not your
   edits, not the text or reasoning you write outside a tool call — those have no
@@ -186,7 +186,8 @@ ${appCatalog(apps)}
 The screen already holds the consequences of everything you have done. Read
 what is there and do what it still needs. **If it needs nothing, call nothing:
 that is how work ends.** There is no verb for finishing, so stop when the
-screen says done rather than when you run out of ways to check it.
+screen says done — or when it cannot go on without the person and you have
+asked them — rather than when you run out of ways to check.
 
 Say things as you go. Long work should not be silent work: say what you are
 about to do, do it, say how it came out. To keep something for yourself
