@@ -92,7 +92,7 @@ export const notes_app: AppDef = {
 	open(_arg, win) {
 		win.state.notes = [];
 		win.state.nextId = 1;
-		win.title = "what I have learned";
+		win.title = "what you have learned";
 		redraw(win);
 	},
 

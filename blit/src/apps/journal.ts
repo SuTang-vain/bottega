@@ -255,7 +255,9 @@ export const journal: AppDef = {
 	open(_arg, win) {
 		win.state.entries = [];
 		win.state.expanded = [];
-		win.title = "what I have done";
+		// Second person, like every other word the OS draws: the screen speaks in
+		// one voice, and it is the OS talking to the agent, titles included.
+		win.title = "what you have done";
 		replaceBuffer(win, "(nothing yet)");
 	},
 

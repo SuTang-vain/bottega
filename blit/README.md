@@ -188,13 +188,13 @@ SPEC.md                        46 B
 ─── w8 terminal · $ python3 -c 'import basket; print(basket.line_total(3,1.25))' · exit 0 · ln 1-1/1 ───
 3.75
 
-─── w3 notes · what I have learned · empty · ln 1-1/1 · locked ───
+─── w3 notes · what you have learned · empty · ln 1-1/1 · locked ───
 (nothing noted yet)
 
 ─── w4 tasks · plan · empty · ln 1-1/1 · locked ───
 (no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
 
-─── w5 journal · what I have done · 5 ops · ln 1-5/5 · locked ───
+─── w5 journal · what you have done · 5 ops · ln 1-5/5 · locked ───
 ── 5 operations · s1.0…s2.2 ──
 s1.0    think Reading the spec first.
 s1.1    read(path=SPEC.md) → read SPEC.md, 3/3 line(s) shown

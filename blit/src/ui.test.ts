@@ -486,7 +486,10 @@ describe("chat", () => {
 	test("chat_send reaches the window the user reads and the one the agent reads", async () => {
 		const { ws, ctx } = await fixture();
 		await act(ws, ctx, "chat_send", { text: "the total was wrong" });
-		assert.match(block(renderWorkspace(ws), "w1"), /agent: the total was wrong/);
+		// `you:`, in the one voice the whole screen speaks — the OS addressing the
+		// agent. "agent:" was not recognised as the reader itself, and a model with
+		// no history greeted the same greeting six times.
+		assert.match(block(renderWorkspace(ws), "w1"), /you: the total was wrong/);
 	});
 });
 

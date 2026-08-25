@@ -77,10 +77,20 @@ function post(win: WindowState, who: "user" | "agent", text: string, step: numbe
 }
 
 /** The window is a view of the conversation, not the place it is kept. */
+// Rendered as `you:`, not `agent:`. A fresh model with no history did not
+// recognise "agent" as itself — it greeted the same greeting six times because
+// its own replies read like somebody else's. The label follows the voice the
+// whole screen speaks in: everything the agent reads is the OS addressing it,
+// the system prompt says "you" for the agent throughout, and the locked
+// windows are titled "what you have done", "what you have learned". One voice,
+// one referent — a lone first-person label among all that would be the only
+// word on the screen whose speaker had changed.
+const speaker = (who: Turn["who"]) => (who === "agent" ? "you" : who);
+
 function render(win: WindowState): void {
 	const turns = conversation(win);
 	if (!turns.length) return replaceBuffer(win, "[chat opened]");
-	replaceBuffer(win, turns.map((turn) => `${turn.who}: ${turn.text}`).join("\n\n"));
+	replaceBuffer(win, turns.map((turn) => `${speaker(turn.who)}: ${turn.text}`).join("\n\n"));
 }
 
 /** Post what the person said. The other half of `chat_send`, into the same state. */
@@ -98,7 +108,7 @@ const TOOLS: Tool[] = [
 		parameters: Type.Object({
 			query: Type.Optional(Type.String({ description: "Text to match against what either of you said." })),
 			who: Type.Optional(
-				Type.Union([Type.Literal("user"), Type.Literal("agent")], { description: "Only one side of it." }),
+				Type.Union([Type.Literal("user"), Type.Literal("you")], { description: "Only one side of it." }),
 			),
 		}),
 	},
@@ -107,15 +117,15 @@ const TOOLS: Tool[] = [
 		description:
 			"Say something to the user. This is the only thing they ever see — your actions, your edits and your " +
 			"reasoning are all invisible from their side. It does not end your turn: say what you are about to do, " +
-			"carry on, and say how it went. Answer a question they asked and keep working. To keep something for " +
-			"yourself instead, write a note.",
+			"carry on, and say how it went. A reply that already shows as the conversation's last line is delivered — " +
+			"do not send it again. To keep something for yourself instead, write a note.",
 		parameters: Type.Object({ text: Type.String({ description: "The message." }) }),
 	},
 ];
 
 export const chat: AppDef = {
 	name: "chat",
-	summary: "the conversation with the user",
+	summary: "your conversation with the user — the `you:` lines are what you have already said",
 	// Locked, and painted like anything else. It was once pinned to the front,
 	// which is the worst place for a window that changes every time the person
 	// speaks — everything behind it loses its cache entry each turn. The fix then
@@ -154,7 +164,9 @@ export const chat: AppDef = {
 	async run(name, args, ctx) {
 		if (name === "chat_find") {
 			const query = String(args.query ?? "").trim();
-			const who = args.who === "user" || args.who === "agent" ? args.who : undefined;
+			// The window says `you:`, so that is what the tool takes; the stored value
+			// stays `agent`, which is what every front end reads.
+			const who = args.who === "user" ? "user" : args.who === "you" || args.who === "agent" ? "agent" : undefined;
 			if (!query && !who) return "the conversation window is already showing the latest of it";
 			const turns = conversation(ctx.win);
 			const found = turns.filter(
@@ -167,7 +179,7 @@ export const chat: AppDef = {
 			const win = await result(ctx, "chat", `chat ${terms}`, `find:${terms}`);
 			replaceBuffer(
 				win,
-				found.length ? found.map((turn) => `${turn.id} ${turn.who}: ${turn.text}`).join("\n\n") : `(nothing matches ${terms})`,
+				found.length ? found.map((turn) => `${turn.id} ${speaker(turn.who)}: ${turn.text}`).join("\n\n") : `(nothing matches ${terms})`,
 			);
 			win.scroll = 0;
 			return `${found.length} of ${turns.length} message(s) match ${terms} — in ${win.id}`;
