@@ -1233,6 +1233,9 @@ body.empty .status {
 	background: var(--sunk);
 	border-bottom: 1px solid var(--line);
 }
+.doc-role.break {
+	border-top: 10px solid var(--bg);
+}
 .doc-fold {
 	border-bottom: 1px solid var(--line);
 }
@@ -1276,4 +1279,8 @@ body.empty .status {
 	overflow-x: auto;
 	font: 12px/1.5 var(--mono);
 	white-space: pre;
+}
+.doc-inner pre.wrap {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }

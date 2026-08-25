@@ -32,6 +32,6 @@ contextBridge.exposeInMainWorld("blit", {
 	openExternal: (url) => ipcRenderer.invoke("blit:openExternal", url),
 	interrupt: () => ipcRenderer.invoke("blit:interrupt"),
 
-	/** `{ system, screen }` — the two texts the model is given this turn. */
-	screenText: () => ipcRenderer.invoke("blit:screenText"),
+	/** This turn as the API saw it: prompt plus last completion. */
+	inspect: () => ipcRenderer.invoke("blit:inspect"),
 });

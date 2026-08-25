@@ -765,6 +765,24 @@ export class Workspace {
 			.map((line) => JSON.parse(line) as T);
 	}
 
+	/**
+	 * The last completed step, without loading the rest of the trajectory.
+	 *
+	 * Frames carry every window, so the file is not cheap to parse whole, and a
+	 * front end that only wants "what did it just write" should not have to.
+	 */
+	lastFrame<T>(): T | null {
+		if (!existsSync(this.framesPath)) return null;
+		const text = readFileSync(this.framesPath, "utf8");
+		let end = text.length;
+		while (end > 0 && (text[end - 1] === "\n" || text[end - 1] === "\r")) end -= 1;
+		if (end === 0) return null;
+		const start = text.lastIndexOf("\n", end - 1) + 1;
+		const line = text.slice(start, end).trim();
+		if (!line) return null;
+		return JSON.parse(line) as T;
+	}
+
 	// -- faux script queue ---------------------------------------------------
 
 	/** Enqueue one scripted turn for the offline `faux` provider. */

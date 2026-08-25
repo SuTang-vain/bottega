@@ -680,7 +680,7 @@ function fold(part) {
 		"details",
 		{ class: "doc-fold", open: Boolean(part.open) },
 		h("summary", {}, part.title),
-		h("pre", {}, part.body),
+		h("pre", part.wrap ? { class: "wrap" } : {}, part.body),
 	);
 }
 
@@ -695,10 +695,10 @@ function showDoc(title, content) {
 			box.append(
 				h(
 					"section",
-					{ class: "doc-role" },
+					{ class: role.break ? "doc-role break" : "doc-role" },
 					h("h2", {}, role.name),
 					...(role.body
-						? [h("pre", {}, role.body)]
+						? [h("pre", role.wrap ? { class: "wrap" } : {}, role.body)]
 						: role.parts.map(fold)),
 				),
 			);
@@ -712,14 +712,39 @@ $("doc-close").addEventListener("click", () => {
 });
 
 $("show-screen").addEventListener("click", async () => {
-	const view = await window.blit.screenText();
+	const view = await window.blit.inspect();
 	if (!view) return;
-	// Two requests, as the API sends them: the system prompt (folded on its
-	// headings) and the user message, which is this turn's screen.
-	showDoc("as the model reads it", [
+	const roles = [
 		{ name: "system prompt", parts: byHeading(view.system) },
 		{ name: "input", body: view.screen },
-	]);
+	];
+	const out = view.output;
+	if (out) {
+		roles.push({
+			name: "output",
+			break: true,
+			parts: [
+				{ title: "# thinking", body: out.thinking || "(none)", open: true, wrap: true },
+				{ title: "# text", body: out.text || "(none)", open: true, wrap: true },
+				{
+					title: "# calls",
+					body: out.calls.length
+						? out.calls.map((call) => `${call.name}(${JSON.stringify(call.arguments, null, 2)})`).join("\n\n")
+						: "(none)",
+					open: true,
+					wrap: true,
+				},
+			],
+		});
+	} else {
+		roles.push({ name: "output", body: "(no output yet)", break: true });
+	}
+	const title = !out
+		? "as the model saw it"
+		: out.pending
+			? `as the model saw it · step ${out.step} (this step still writing)`
+			: `as the model saw it · step ${out.step}`;
+	showDoc(title, roles);
 });
 
 /* -- typing --------------------------------------------------------------- */

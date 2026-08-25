@@ -146,14 +146,31 @@ export class Agent {
 		return { ok: true };
 	}
 
-	screenText() {
+	/**
+	 * This turn as the API saw it: the prompt, and what the model last wrote.
+	 *
+	 * One payload because it is one inspector. The page used to fetch the two
+	 * halves separately, which made them two buttons, which made them two
+	 * places to look.
+	 */
+	inspect() {
 		const { apps, instructions } = this.session.ws.data.config;
-		// Two texts, not one: the pager folds the system prompt on its headings
-		// and leaves this turn's screen open. Concatenating them here would force
-		// the page to parse them back apart.
+		const frame = this.session.ws.lastFrame();
 		return {
 			system: systemPrompt(apps, instructions ?? undefined),
 			screen: renderWorkspace(this.session.ws),
+			output: frame
+				? {
+						step: frame.step,
+						thinking: frame.thinking ?? "",
+						text: frame.text ?? "",
+						calls: (frame.actions ?? []).map((action) => ({
+							name: action.name,
+							arguments: action.arguments ?? {},
+						})),
+						pending: Boolean(this.busyText),
+					}
+				: null,
 		};
 	}
 

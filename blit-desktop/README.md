@@ -55,9 +55,9 @@ not appear in this UI.
 in view here as well: what it has learned, what it planned with the acceptance
 check it will be held to, and every action it has taken, grouped by step.
 
-`as the model reads it` shows the literal prompt body for the current turn, which
-is the same screen a third time, in text. The three should always agree; when
-they do not, one of them is a bug.
+`as the model saw it` shows the last step as the API saw it: the prompt body,
+then the thinking, prose and tool calls that came back. The drawn screen and the
+prompt body should always agree; when they do not, one of them is a bug.
 
 Three columns — chats, the conversation, the screen — with draggable dividers.
 The chat list folds away (`⌘\`); the other two do not, because they are the app:
