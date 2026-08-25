@@ -28,6 +28,9 @@
 	--bad: #d03b3b;
 	--focus: #eb6834;
 	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	/* Drawn once, used by every field that opens something. `%23` is `#`: a data
+	   URI cannot carry a raw one, and this grey is `--ink3` in both themes. */
+	--chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b8980' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 6.5 8 10l3.5-3.5'/></svg>");
 }
 @media (prefers-color-scheme: dark) {
 	:root {
@@ -1152,30 +1155,50 @@ body.empty .status {
 	font-size: 13px;
 	color: var(--ink2);
 }
+/* Three rows, one control.
+ *
+ * A `select` left to itself is drawn by the platform: on macOS that is a white
+ * button with its own chevron, which ignored every colour token here and left
+ * the model row — a real input — looking like a different kind of field in the
+ * same dialog. So all three are drawn by this file, chevron included, and the
+ * only remaining difference between them is that one of them you can type in. */
 .setup select,
 .setup input {
+	appearance: none;
 	font: inherit;
 	font-size: 12.5px;
+	line-height: 1.55;
 	color: var(--ink);
-	background: var(--bg);
+	background-color: var(--bg);
+	background-image: var(--chevron);
+	background-repeat: no-repeat;
+	background-position: right 8px center;
+	background-size: 13px;
 	border: 1px solid var(--line);
 	border-radius: 7px;
-	padding: 5px 8px;
+	padding: 5px 28px 5px 8px;
 	min-width: 0;
+}
+.setup select:focus-visible,
+.setup input:focus {
+	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
+	outline-offset: -1px;
+	border-color: var(--chat);
 }
 .combobox {
 	position: relative;
 	min-width: 0;
 }
+/* A model id is a name with slashes and digits in it, and it is the same string
+   the list below spells in mono. The two should not disagree. */
 .setup .combobox input {
 	width: 100%;
-	padding-right: 30px;
+	font-family: var(--mono);
+	font-size: 12px;
 }
-.setup .combobox input:focus {
-	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
-	outline-offset: -1px;
-	border-color: var(--chat);
-}
+/* Not a button with a chevron on it — the chevron is the field's, drawn for all
+   three rows alike. This is the part of the field you can click, sitting over
+   it: a bordered second control here is what made the row look split. */
 .setup .combobox > button {
 	position: absolute;
 	top: 1px;
@@ -1184,14 +1207,9 @@ body.empty .status {
 	height: calc(100% - 2px);
 	padding: 0;
 	border: 0;
-	border-left: 1px solid var(--line);
 	border-radius: 0 6px 6px 0;
 	background: transparent;
-	color: var(--ink3);
-}
-.setup .combobox > button:hover {
-	background: var(--sunk);
-	color: var(--ink);
+	font-size: 0;
 }
 .combobox-list {
 	position: absolute;
