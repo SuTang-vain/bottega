@@ -51,9 +51,24 @@ app.whenReady().then(async () => {
 	await new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
 	await wait(500);
 
+	// `--click <selector>`, as many times as it is given: what a person would
+	// press before the photo. More than one because some of this app is two
+	// presses deep — the key panel is reached from the model picker — and a rig
+	// that can only click once can only photograph the front of it.
+	const clicks = async () => {
+		for (let i = 0; i < argv.length; i += 1) {
+			if (argv[i] !== "--click") continue;
+			await win.webContents.executeJavaScript(
+				`document.querySelector(${JSON.stringify(argv[i + 1])}).click()`,
+			);
+			await wait(500);
+		}
+	};
+
 	// No directory: photograph the way in.
 	if (!workdir) {
 		await wait(600);
+		await clicks();
 		writeFileSync(out, (await win.webContents.capturePage()).toPNG());
 		console.log(`wrote ${out}`);
 		app.exit(0);
@@ -85,14 +100,7 @@ app.whenReady().then(async () => {
 		await wait(3500);
 	}
 
-	// `--click <selector>`: anything else a person would press before the photo.
-	const clickAt = argv.indexOf("--click");
-	if (clickAt >= 0) {
-		await win.webContents.executeJavaScript(
-			`document.querySelector(${JSON.stringify(argv[clickAt + 1])}).click()`,
-		);
-		await wait(500);
-	}
+	await clicks();
 
 	const image = await win.webContents.capturePage();
 	writeFileSync(out, image.toPNG());
