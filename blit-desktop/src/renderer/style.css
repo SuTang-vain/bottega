@@ -110,6 +110,7 @@ input,
 textarea,
 .win,
 .meter,
+.frames,
 .chats,
 .grip {
 	-webkit-app-region: no-drag;
@@ -178,8 +179,8 @@ textarea,
 	grid-row: 1;
 	grid-column: 2;
 	display: grid;
-	grid-template-rows: 46px auto 1fr;
-	grid-template-areas: "bar" "meter" "stage";
+	grid-template-rows: 46px auto auto 1fr;
+	grid-template-areas: "bar" "frames" "meter" "stage";
 	min-width: 0;
 	min-height: 0;
 }
@@ -456,11 +457,14 @@ body.no-rail .bar {
 }
 
 body.empty .meter,
+body.empty .frames,
 body.empty .status {
 	display: none;
 }
 
-/* The context as one bar. Width is tokens; this is the prompt, to scale. */
+/* Named, like the columns: hiding the meter takes it out of the grid, and
+   without this the stage slides up into the row it left and ends up 88px tall.
+   The same trap as the rail, in the other axis. */
 .meter {
 	grid-area: meter;
 	display: flex;
@@ -1206,6 +1210,51 @@ body.empty .status {
 }
 .doc-inner header .icon {
 	margin-right: -4px;
+}
+.frames,
+.doc-steps {
+	display: flex;
+	gap: 2px;
+	align-items: stretch;
+	flex: none;
+	height: 28px;
+	padding: 5px 13px;
+	overflow-x: auto;
+	border-bottom: 1px solid var(--line);
+	background: var(--sunk);
+}
+.frames {
+	grid-area: frames;
+}
+body.scrubbing .frames {
+	background: color-mix(in srgb, var(--chat) 14%, var(--sunk));
+}
+.doc-step {
+	flex: 1 0 28px;
+	min-width: 28px;
+	max-width: 48px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: none;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--ink3) 28%, transparent);
+	color: var(--ink3);
+	font: 10.5px/1 var(--mono);
+	cursor: pointer;
+}
+.doc-step:hover {
+	background: color-mix(in srgb, var(--ink) 18%, transparent);
+	color: var(--ink);
+}
+.doc-step.on {
+	background: var(--chat);
+	color: #fff;
+}
+.doc-step.live {
+	max-width: 56px;
+	margin-left: 4px;
 }
 .doc-scroll {
 	flex: 1;

@@ -22,6 +22,16 @@ let active = null;
 const cards = new Map();
 /** turn or note id → element. The conversation is patched by key, like the cards. */
 const said = new Map();
+/** Completed frame being shown, or null for the live workspace. */
+let viewing = null;
+/** Inspect payload for `viewing`, when it is a completed step. */
+let replay = null;
+/** The `replay` object last painted onto the screen, so a live tick does not re-stringify it. */
+let frozen = null;
+/** The inspector overlay's last payload, when it is open. */
+let inspecting = null;
+/** Latest `selectFrame` call; in-flight inspects for an older click are dropped. */
+let pick = 0;
 
 /* -- the frame: columns you can drag, panes you can put away --------------- */
 
@@ -337,18 +347,27 @@ window.blit.onWorking((keys) => {
 let drawn = null;
 
 function draw() {
-	const { session, screen, windows } = state;
+	const { session, screen, windows: liveWindows } = state;
 	if (state.key !== drawn) {
 		drawn = state.key;
+		pick += 1;
+		viewing = null;
+		replay = null;
+		frozen = null;
+		inspecting = null;
+		document.body.classList.remove("scrubbing");
+		$("doc").hidden = true;
+		fillStrip($("doc-steps"), [], null);
 		// A different chat is a different everything: nothing carries over.
 		cards.clear();
 		said.clear();
 		$("screen").replaceChildren();
 		$("turns").replaceChildren();
 	}
-	const turns = windows.find((win) => win.app === "chat")?.data.turns ?? [];
-	// The chat is named by what was said in it, not by the id it happens to have.
-	const opening = turns.find((turn) => turn.who === "user");
+	const liveTurns = liveWindows.find((win) => win.app === "chat")?.data.turns ?? [];
+	// Named from the live conversation, even while the column is showing a frame:
+	// the title is which chat this is, not which step you are looking at.
+	const opening = liveTurns.find((turn) => turn.who === "user");
 	$("chat-title").textContent = (opening?.text ?? "New chat").replace(/\s+/g, " ").slice(0, 60);
 	$("chat-title").title = session.id;
 	$("chat-workdir").textContent = session.workdir.replace(/^\/Users\/[^/]+/, "~");
@@ -362,25 +381,38 @@ function draw() {
 	]
 		.filter(Boolean)
 		.join("  ·  ");
+	const replayed = viewing != null && replay?.windows;
+	const windows = replayed ? replay.windows : liveWindows;
+	const shown = replayed && replay.screenView ? replay.screenView : screen;
 	// What the screen costs now, and what the chat has cost so far. The cache
 	// figure is the one worth the width: it is the difference between a turn that
 	// costs cents and one that costs a fraction of one.
 	$("screen-cost").textContent = [
-		`${tokens(screen.used)} / ${tokens(screen.budget)} tok`,
-		`step ${session.step}`,
+		`${tokens(shown.used)} / ${tokens(shown.budget)} tok`,
+		viewing != null ? `viewing step ${viewing}` : `step ${session.step}`,
 		state.spending ? `cache ${Math.round(state.spending.cached * 100)}%` : null,
 		state.spending ? `$${state.spending.cost.toFixed(3)}` : null,
 	]
 		.filter(Boolean)
 		.join(" · ");
-	drawMeter(windows, screen);
+	const turns = viewing != null ? turnsAt(liveTurns, viewing) : liveTurns;
+	drawFrameStrips();
 	// A message appeared: this chat may have just got its name, and it may have
 	// moved within its project. Nothing else redraws the rail — a list that
 	// reshuffles itself while you read it is worse than one that is out of date.
 	if (drawChat(turns)) drawRail();
-	drawScreen(windows, session.step);
+	// The cards are the selected frame, and a live tick must not rebuild them:
+	// each one is a JSON of its lines.
+	if (!replayed || frozen !== replay) {
+		frozen = replayed ? replay : null;
+		drawMeter(windows, shown);
+		drawScreen(windows, viewing ?? session.step);
+	}
 	mark();
-	if (state.doc) showDoc(state.doc.title, state.doc.body);
+	if (state.doc && !inspecting) {
+		fillStrip($("doc-steps"), [], null);
+		showDoc(state.doc.title, state.doc.body);
+	}
 }
 
 function tokens(n) {
@@ -425,9 +457,12 @@ function drawChat(turns) {
 
 	// The agent's asides sort to where they happened — `after` is how many turns
 	// had been said at the time — so a later message cannot push one down.
+	const notes = state.feed.filter(
+		(item) => item.kind === "note" && (viewing == null || item.after <= turns.length),
+	);
 	const entries = [
 		...turns.map((turn, index) => ({ id: turn.id, at: index + 1, turn })),
-		...state.feed.filter((item) => item.kind === "note").map((note) => ({ id: note.id, at: note.after + 0.5, note })),
+		...notes.map((note) => ({ id: note.id, at: note.after + 0.5, note })),
 	].sort((a, b) => a.at - b.at);
 
 	let spoke = false;
@@ -515,7 +550,7 @@ function saying(busy) {
 
 function drawBusy() {
 	const line = $("doing");
-	if (!state.busy) {
+	if (!state.busy || viewing != null) {
 		line.hidden = true;
 		return;
 	}
@@ -707,13 +742,75 @@ function showDoc(title, content) {
 	$("doc").hidden = false;
 }
 
-$("doc-close").addEventListener("click", () => {
+function closeDoc() {
 	$("doc").hidden = true;
-});
+	inspecting = null;
+	fillStrip($("doc-steps"), [], null);
+}
 
-$("show-screen").addEventListener("click", async () => {
-	const view = await window.blit.inspect();
-	if (!view) return;
+$("doc-close").addEventListener("click", closeDoc);
+
+function frameSteps() {
+	return state?.steps ?? replay?.steps ?? [];
+}
+
+/**
+ * The conversation as that frame found it.
+ *
+ * A frame is captured before the step's actions run, and both the user line
+ * that triggered the step and the agent replies that step produces are stamped
+ * with `workspace.step` *before* it increments — which is `frame.step - 1`.
+ * Keep the user line (it was already in the prompt); drop this step's agent
+ * replies (they had not been said yet).
+ */
+function turnsAt(turns, step) {
+	const at = step - 1;
+	return turns.filter((turn) => turn.step < at || (turn.step === at && turn.who === "user"));
+}
+
+function fillStrip(bar, steps, selected) {
+	if (!bar) return;
+	const sig = `${(steps ?? []).join("\0")}\n${selected ?? ""}`;
+	if (bar.dataset.sig === sig) return;
+	bar.dataset.sig = sig;
+	if (!steps?.length) {
+		bar.hidden = true;
+		bar.replaceChildren();
+		return;
+	}
+	bar.hidden = false;
+	bar.replaceChildren(
+		...steps.map((n) =>
+			h(
+				"button",
+				{
+					class: selected === n ? "doc-step on" : "doc-step",
+					title: `step ${n}`,
+					onclick: () => selectFrame(n),
+				},
+				String(n),
+			),
+		),
+		h(
+			"button",
+			{
+				class: selected == null ? "doc-step on live" : "doc-step live",
+				title: "the live screen",
+				onclick: () => selectFrame(null),
+			},
+			"now",
+		),
+	);
+	bar.querySelector(".on")?.scrollIntoView({ inline: "center", block: "nearest" });
+}
+
+function drawFrameStrips() {
+	const steps = frameSteps();
+	fillStrip($("frames"), steps, viewing);
+	if (!$("doc").hidden && inspecting) fillStrip($("doc-steps"), steps, viewing);
+}
+
+function inspectRoles(view) {
 	const roles = [
 		{ name: "system prompt", parts: byHeading(view.system) },
 		{ name: "input", body: view.screen },
@@ -739,13 +836,51 @@ $("show-screen").addEventListener("click", async () => {
 	} else {
 		roles.push({ name: "output", body: "(no output yet)", break: true });
 	}
-	const title = !out
-		? "as the model saw it"
-		: out.pending
-			? `as the model saw it · step ${out.step} (this step still writing)`
-			: `as the model saw it · step ${out.step}`;
-	showDoc(title, roles);
-});
+	return roles;
+}
+
+function showInspect(view) {
+	inspecting = view;
+	const title = view.live
+		? "as the model saw it · now"
+		: view.pending && view.step === view.steps.at(-1)
+			? `as the model saw it · step ${view.step} (this step still writing)`
+			: `as the model saw it · step ${view.step}`;
+	showDoc(title, inspectRoles(view));
+	drawFrameStrips();
+}
+
+async function selectFrame(step) {
+	const mine = ++pick;
+	viewing = step;
+	document.body.classList.toggle("scrubbing", step != null);
+	if (step == null) {
+		replay = null;
+		if (state) draw();
+		else drawFrameStrips();
+	} else {
+		drawFrameStrips();
+	}
+	const view = await window.blit.inspect(step);
+	if (mine !== pick) return;
+	if (step == null) {
+		if (!$("doc").hidden && view) showInspect(view);
+		return;
+	}
+	if (!view || view.live) return;
+	replay = view;
+	if (state) draw();
+	if (!$("doc").hidden) showInspect(view);
+}
+
+async function openInspect() {
+	const mine = pick;
+	const view = await window.blit.inspect(viewing);
+	if (mine !== pick || !view) return;
+	showInspect(view);
+}
+
+$("show-screen").addEventListener("click", () => openInspect());
 
 /* -- typing --------------------------------------------------------------- */
 
@@ -774,6 +909,11 @@ $("composer").addEventListener("submit", (event) => {
 	event.preventDefault();
 	const text = input.value.trim();
 	if (!text) return;
+	pick += 1;
+	viewing = null;
+	replay = null;
+	document.body.classList.remove("scrubbing");
+	if (state) draw();
 	window.blit.send(text);
 	input.value = "";
 	grow();
@@ -786,13 +926,32 @@ document.addEventListener("keydown", (event) => {
 		toggleRail();
 		return;
 	}
+	if (
+		(event.key === "ArrowLeft" || event.key === "ArrowRight") &&
+		!event.target.closest("textarea, input, select")
+	) {
+		const steps = frameSteps();
+		if (steps.length) {
+			event.preventDefault();
+			if (viewing == null) {
+				if (event.key === "ArrowLeft") selectFrame(steps.at(-1));
+			} else {
+				const at = Math.max(0, steps.indexOf(viewing));
+				if (event.key === "ArrowLeft") {
+					if (at > 0) selectFrame(steps[at - 1]);
+				} else if (at < steps.length - 1) selectFrame(steps[at + 1]);
+				else selectFrame(null);
+			}
+			return;
+		}
+	}
 	if (event.key !== "Escape") return;
 	if (!$("setup").hidden) {
 		$("setup").hidden = true;
 		return;
 	}
 	if (!$("doc").hidden) {
-		$("doc").hidden = true;
+		closeDoc();
 		return;
 	}
 	// Esc is stop, as it is in the terminal front end.

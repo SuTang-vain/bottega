@@ -177,7 +177,7 @@ ipcMain.handle("blit:openExternal", (_event, url) => {
 });
 
 ipcMain.handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
-ipcMain.handle("blit:inspect", () => current()?.inspect() ?? null);
+ipcMain.handle("blit:inspect", (_event, step) => current()?.inspect(step) ?? null);
 
 app.whenReady().then(async () => {
 	// Keys, before anything asks what this app can talk to.

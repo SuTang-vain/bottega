@@ -237,6 +237,10 @@ const BODIES = {
 };
 
 export function body(win) {
+	if (win.replay) {
+		const lines = win.data.lines ?? [];
+		return h("pre", { class: "plain" }, lines.length ? lines.join("\n") : "");
+	}
 	const render = BODIES[win.app];
 	if (render) return render(win);
 	const lines = win.data.lines ?? [];

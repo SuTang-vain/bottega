@@ -41,6 +41,10 @@ export class Agent {
 		/** The step the spend figures were read at, so a repaint does not re-read. */
 		this.spentAt = -1;
 		this.spent = null;
+		/** Cached `frames.jsonl`, keyed by session name and step so a scrub is not a re-parse. */
+		this.framedAt = -1;
+		this.framedName = null;
+		this.framed = [];
 
 		const view = {
 			turn: () => this.emit(),
@@ -147,31 +151,53 @@ export class Agent {
 	}
 
 	/**
-	 * This turn as the API saw it: the prompt, and what the model last wrote.
+	 * One step as the API saw it: the prompt that went in, and what came back.
 	 *
-	 * One payload because it is one inspector. The page used to fetch the two
-	 * halves separately, which made them two buttons, which made them two
-	 * places to look.
+	 * `step` picks a completed frame. Omitted, this is the live workspace — the
+	 * next prompt, which has no output yet.
 	 */
-	inspect() {
+	inspect(step) {
+		const frames = this.cachedFrames();
 		const { apps, instructions } = this.session.ws.data.config;
-		const frame = this.session.ws.lastFrame();
+		const system = systemPrompt(apps, instructions ?? undefined);
+		const steps = frames.map((frame) => frame.step);
+		const pending = Boolean(this.busyText);
+		if (step == null) {
+			return {
+				system,
+				steps,
+				step: null,
+				live: true,
+				pending,
+				screen: renderWorkspace(this.session.ws),
+				output: null,
+				windows: null,
+				screenView: null,
+			};
+		}
+		const chosen = frames.find((frame) => frame.step === step);
+		if (!chosen) return null;
+		const used = (chosen.windows ?? []).reduce((sum, win) => sum + (win.onScreen ? win.cost : 0), 0);
 		return {
-			system: systemPrompt(apps, instructions ?? undefined),
-			screen: renderWorkspace(this.session.ws),
-			output: frame
-				? {
-						step: frame.step,
-						thinking: frame.thinking ?? "",
-						text: frame.text ?? "",
-						calls: (frame.actions ?? []).map((action) => ({
-							name: action.name,
-							arguments: action.arguments ?? {},
-						})),
-						pending: Boolean(this.busyText),
-					}
-				: null,
+			system,
+			steps,
+			step: chosen.step,
+			live: false,
+			pending,
+			screen: screenFromFrame(chosen),
+			output: outputOf(chosen),
+			windows: windowsFromFrame(chosen),
+			screenView: { budget: chosen.viewport?.budget ?? this.session.ws.data.viewport.budget, used },
 		};
+	}
+
+	cachedFrames() {
+		const ws = this.session.ws;
+		if (this.framedAt === ws.data.step && this.framedName === ws.name) return this.framed;
+		this.framedAt = ws.data.step;
+		this.framedName = ws.name;
+		this.framed = ws.frames();
+		return this.framed;
 	}
 
 	dismissDoc() {
@@ -212,6 +238,7 @@ export class Agent {
 			busy: this.busyText,
 			feed: this.feed.slice(-120),
 			doc: this.doc,
+			steps: this.cachedFrames().map((frame) => frame.step),
 		});
 	}
 
@@ -234,4 +261,56 @@ export class Agent {
 function strip(text) {
 	// biome-ignore lint: the control character class is the point.
 	return text.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+/** The prompt that frame was looking at, rebuilt from the windows it stored. */
+function screenFromFrame(frame) {
+	const windows = [...(frame.windows ?? [])]
+		.filter((win) => win.onScreen)
+		.sort((a, b) => a.paint - b.paint);
+	if (!windows.length) return `(no windows — step ${frame.step})`;
+	const blocks = windows.map((win) => {
+		const bits = [`${win.id} ${win.app}`];
+		if (win.title) bits.push(win.title);
+		if (win.holding && win.holding !== win.title) bits.push(win.holding);
+		if (win.buffered) bits.push(`ln ${win.from}–${win.to}/${win.buffered}`);
+		if (win.locked) bits.push("locked");
+		return [`─── ${bits.join(" · ")} ───`, ...(win.lines ?? [])].join("\n");
+	});
+	return `WORKSPACE · step ${frame.step}\n\n${blocks.join("\n\n")}`;
+}
+
+function windowsFromFrame(frame) {
+	return [...(frame.windows ?? [])]
+		.sort((a, b) => (a.paint < 0) - (b.paint < 0) || a.paint - b.paint)
+		.map((win) => ({
+			id: win.id,
+			app: win.app,
+			title: win.title,
+			status: win.holding,
+			locked: win.locked,
+			focused: win.focused,
+			collapsed: false,
+			onScreen: win.onScreen,
+			paint: win.paint,
+			budget: win.budget,
+			weight: win.weight,
+			fixed: win.fixed,
+			changedAt: win.changedAt,
+			view: { from: win.from, to: win.to, total: win.buffered, cost: win.cost },
+			replay: true,
+			data: { lines: win.lines ?? [] },
+		}));
+}
+
+function outputOf(frame) {
+	return {
+		step: frame.step,
+		thinking: frame.thinking ?? "",
+		text: frame.text ?? "",
+		calls: (frame.actions ?? []).map((action) => ({
+			name: action.name,
+			arguments: action.arguments ?? {},
+		})),
+	};
 }

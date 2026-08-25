@@ -32,6 +32,6 @@ contextBridge.exposeInMainWorld("blit", {
 	openExternal: (url) => ipcRenderer.invoke("blit:openExternal", url),
 	interrupt: () => ipcRenderer.invoke("blit:interrupt"),
 
-	/** This turn as the API saw it: prompt plus last completion. */
-	inspect: () => ipcRenderer.invoke("blit:inspect"),
+	/** One step as the API saw it. `step` omitted is the live workspace. */
+	inspect: (step) => ipcRenderer.invoke("blit:inspect", step),
 });
