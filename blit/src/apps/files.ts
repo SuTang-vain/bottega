@@ -20,14 +20,8 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { relativeTo } from "./editor.ts";
+import { human, relativeTo } from "./editor.ts";
 import { stateString, type AppDef } from "./index.ts";
-
-function human(size: number): string {
-	if (size < 1024) return `${size} B`;
-	if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-	return `${(size / 1024 / 1024).toFixed(1)} MB`;
-}
 
 function label(root: string, path: string): string {
 	const rel = relativeTo(root, path);

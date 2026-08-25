@@ -95,6 +95,17 @@ function normalise(spans: Span[], total: number): Span[] {
 	return out.length ? out : total > 0 ? [{ from: 0, to: total }] : [];
 }
 
+/**
+ * A size a person reads rather than counts. Shared with `files`, which shows the
+ * same figure for the same file in its listing — two spellings of one number is
+ * two chances for them to disagree about what a kilobyte is.
+ */
+export function human(size: number): string {
+	if (size < 1024) return `${size} B`;
+	if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+	return `${(size / 1024 / 1024).toFixed(1)} MB`;
+}
+
 /** Shorten an absolute path against the workspace's working directory. */
 export function relativeTo(workdir: string, path: string): string {
 	const rel = relative(workdir, path);
@@ -325,7 +336,11 @@ export const editor: AppDef = {
 			.map((span, i) => (i === 0 ? shifted(span, win.scroll, total) : span))
 			.map((span) => `${span.from + 1}-${span.to}`)
 			.join(", ");
-		return `ln ${ranges}/${total}`;
+		// Bytes, not characters: `length` counts UTF-16 units, and a file of Chinese
+		// would be reported at a third of its size. Per line rather than over a
+		// joined copy, so a large file is not rebuilt to be measured.
+		const bytes = state.lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
+		return `ln ${ranges}/${total} · ${human(bytes)}`;
 	},
 
 	/**
