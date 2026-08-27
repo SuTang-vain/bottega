@@ -127,6 +127,13 @@
 					</div>
 					<div class="field"><label for="setup-context">Context</label><select id="setup-context"></select></div>
 					<div class="field"><label for="setup-thinking">Reasoning</label><select id="setup-thinking"></select></div>
+					<!-- Which Slack this chat speaks as. Only when starting one: identity
+					     is chosen when a session is made, the way its folder is, and
+					     changing it under a running agent would change what its open
+					     windows are views of. -->
+					<div class="field" id="setup-slack-field" hidden>
+						<label for="setup-slack">Slack</label><select id="setup-slack"></select>
+					</div>
 				</div>
 				<footer>
 					<button id="setup-keys" class="ghost">API keys…</button>

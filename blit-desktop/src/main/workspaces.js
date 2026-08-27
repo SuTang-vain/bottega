@@ -76,7 +76,11 @@ export async function createWorkspace(workdir, choice = {}) {
 		baseUrl: null,
 		thinking: (choice.thinking ?? DEFAULT_THINKING) !== "off" ? (choice.thinking ?? DEFAULT_THINKING) : null,
 		workdir,
-		apps: [...DEFAULT_APPS],
+		// A chat service is opt-in and per session: choosing an account is what
+		// enables the app, because an app with no account behind it is a capability
+		// the agent would find out it does not have by using it.
+		apps: choice.slack ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS],
+		...(choice.slack ? { accounts: { slack: choice.slack } } : {}),
 		order: "stable",
 		retries: 3,
 		contextBudget: choice.contextBudget ?? DEFAULT_CONTEXT,

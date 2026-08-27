@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { loadEnv } from "../../../blit/src/env.ts";
 import { APIS } from "../../../blit/src/providers.ts";
 import { Agent } from "./agent.js";
+import { accounts as slackAccounts, addAccount as addSlackAccount, removeAccount as removeSlackAccount } from "./slack.js";
 import {
 	addProvider,
 	anyKey,
@@ -160,6 +161,21 @@ ipcMain.handle("blit:probeModels", async (_event, spec) => {
 		return { ok: false, error: error instanceof Error ? error.message : String(error) };
 	}
 });
+
+// -- slack accounts ----------------------------------------------------------
+//
+// Beside the model keys rather than under them: a Slack workspace is not a
+// provider, but it is a credential this machine holds and a name a new chat can
+// be pointed at, so it belongs in the same panel and the same file.
+ipcMain.handle("blit:slackAccounts", () => slackAccounts());
+ipcMain.handle("blit:addSlackAccount", async (_event, token) => {
+	try {
+		return { ok: true, ...(await addSlackAccount(token)) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error) };
+	}
+});
+ipcMain.handle("blit:removeSlackAccount", (_event, name) => ({ ok: true, accounts: removeSlackAccount(name) }));
 
 ipcMain.handle("blit:removeKey", (_event, provider) => {
 	try {

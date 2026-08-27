@@ -9,6 +9,7 @@
  */
 
 import { resolve } from "node:path";
+import { conversation } from "../../../blit/src/conversation.ts";
 import { loadEnv } from "../../../blit/src/env.ts";
 import { systemPrompt } from "../../../blit/src/prompt.ts";
 import { renderWorkspace } from "../../../blit/src/render.ts";
@@ -98,17 +99,20 @@ export class Agent {
 	}
 
 	/**
-	 * How many turns have been said, read straight off the chat window's state.
+	 * How many turns have been said.
 	 *
-	 * Not through the app's own `conversation()` accessor, which would mean
-	 * importing `apps/chat.ts` — and `apps/chat.ts` and `apps/index.ts` import
-	 * each other, so entering blit's module graph from that side initialises the
-	 * app registry with a `chat` that does not exist yet. The array is plain data;
-	 * counting it needs no accessor.
+	 * This used to count an array inside the chat window's own state, and went
+	 * the long way round on purpose: reaching it through the app's accessor meant
+	 * importing `apps/chat.ts`, which imports `apps/index.ts`, which imports it
+	 * back — so entering blit's module graph from that side initialised the app
+	 * registry with a `chat` that did not exist yet.
+	 *
+	 * The conversation is no longer app state. It is a log beside the session, and
+	 * `conversation.ts` imports nothing but a type, so the accessor is now the
+	 * short way round as well as the right one.
 	 */
 	saidCount() {
-		const chat = this.session.ws.windows.find((win) => win.app === "chat");
-		return Array.isArray(chat?.state.turns) ? chat.state.turns.length : 0;
+		return conversation(this.session.ws).length;
 	}
 
 	static keyFor(workdir, id) {

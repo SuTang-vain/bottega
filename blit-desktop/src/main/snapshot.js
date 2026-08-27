@@ -14,7 +14,7 @@
  */
 
 import { getApp } from "../../../blit/src/apps/index.ts";
-import { conversation } from "../../../blit/src/apps/chat.ts";
+import { conversation } from "../../../blit/src/conversation.ts";
 import { activity } from "../../../blit/src/apps/journal.ts";
 import { pathOf, relativeTo } from "../../../blit/src/apps/editor.ts";
 import { composited, paintOrder, slice } from "../../../blit/src/render.ts";
@@ -126,9 +126,26 @@ function tasksData(win) {
 const EXTRACT = {
 	// The agent's half is markdown and arrives rendered; the person's half is
 	// their own words and is shown as typed.
-	chat: (win) => ({
-		turns: conversation(win).map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)),
-	}),
+	/**
+	 * The conversation, from the log beside the session.
+	 *
+	 * Not from the window. The window is a *rendering* of the conversation and
+	 * holds only as much of it as its token budget could ever show, while this
+	 * column is the person's own scrollback and must not be clipped by the
+	 * agent's budget. Same content, two viewports — which is the relationship
+	 * blit has between what a window holds and what fits on a screen.
+	 *
+	 * A replayed frame has no session behind it, so there is no log to read. That
+	 * is not a gap to paper over: a frame is a record of what the agent was
+	 * *shown*, and what it was shown is the buffer, which the frame already
+	 * carries. Frames recorded while the turns still lived in window state keep
+	 * rendering as turns, because they still have them.
+	 */
+	chat: (win, view, ws) => {
+		const live = ws?.root ? conversation(ws) : Array.isArray(win.state.turns) ? win.state.turns : null;
+		if (!live) return { lines: tail(win.lines).lines };
+		return { turns: live.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)) };
+	},
 	editor: (win, view) => editorData(win, view),
 	terminal: (win, view) => terminalData(win, view),
 	files: (win) => filesData(win),
@@ -168,7 +185,7 @@ export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 		fixed: win.fixed,
 		changedAt: win.changedAt,
 		view: shown,
-		data: extract ? extract(win, shown) : { lines: tail(win.lines).lines },
+		data: extract ? extract(win, shown, ws) : { lines: tail(win.lines).lines },
 	};
 }
 

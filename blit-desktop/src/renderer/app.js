@@ -408,9 +408,34 @@ async function openSetup(what, prefer) {
 	fillSizes(config.context);
 	$("setup-note").textContent = initial.model?.reasoning ? "" : "this model has no reasoning setting";
 
+	// Only on a new chat. Which Slack an agent is only makes sense at the moment
+	// a session is made — its open windows are views of that account, and swapping
+	// it underneath them would leave the screen showing another workspace's
+	// channels by their ids.
+	$("setup-slack-field").hidden = !starting;
+	if (starting) void fillSlack();
+
 	$("setup-title").textContent = starting ? `New chat in ${shortPath(starting.workdir)}` : "This chat";
 	$("setup-go").textContent = starting ? "Start" : "Apply";
 	$("setup").hidden = false;
+}
+
+/**
+ * Which Slack accounts a new chat can be pointed at.
+ *
+ * Discovered, not listed: an account exists exactly when somebody has put a
+ * token under its name, so the only honest answer is what the store holds. When
+ * it holds nothing the field says so and sends you where you can fix it, rather
+ * than offering an empty menu.
+ */
+async function fillSlack() {
+	slackList = await window.blit.slackAccounts();
+	const select = $("setup-slack");
+	select.replaceChildren(
+		h("option", { value: "" }, slackList.length ? "none" : "none — add one in API keys…"),
+		...slackList.map((account) => h("option", { value: account.id }, account.id)),
+	);
+	select.disabled = false;
 }
 
 /** Only the sizes this model can actually hold. */
@@ -477,6 +502,10 @@ $("setup-go").addEventListener("click", async () => {
 		model: id,
 		contextBudget: Number($("setup-context").value),
 		thinking: $("setup-thinking").value,
+		// Only a new chat carries one, and only if one was picked: choosing an
+		// account is what turns the app on, because an app with no account behind
+		// it is a capability the agent finds out it does not have by using it.
+		...(starting && $("setup-slack").value ? { slack: $("setup-slack").value } : {}),
 	};
 	closeModelMenu();
 	$("setup").hidden = true;
@@ -500,6 +529,12 @@ $("chat-config").addEventListener("click", () => state && openSetup());
  * the rest.
  */
 let keyList = [];
+/** The Slack workspaces this machine has a token for: `[{ id, env }]`. */
+let slackList = [];
+/** The workspace whose removal has been asked for once, or null. */
+let dropping = null;
+/** Whatever the last paste answered with, shown in the panel. */
+let slackNote = "";
 /** The provider whose row is open for typing, or null. */
 let typing = null;
 /** The service that row's key is for, once somebody picks one. */
@@ -532,6 +567,7 @@ async function openKeys(focus) {
 	$("keys").hidden = false;
 	try {
 		keyList = await window.blit.keys();
+		slackList = await window.blit.slackAccounts();
 		// Only the endpoint form needs these, so a main process too old to answer
 		// costs that form its protocol list and nothing else.
 		apis ??= (await window.blit.apis?.()) ?? null;
@@ -590,7 +626,81 @@ function keyRows() {
 			: null,
 		...known.map(keyRow),
 		...(custom.length ? [h("div", { class: "key-heading" }, "your endpoints"), ...custom.map(keyRow)] : []),
+		h("div", { class: "key-heading" }, "slack workspaces"),
+		...slackRows(),
 	].filter(Boolean);
+}
+
+/**
+ * The Slack workspaces this machine can speak into.
+ *
+ * In the key panel because that is what they are — a credential this machine
+ * holds, kept in the same `~/.blit/.env` under the same permissions — and
+ * because this is where somebody looks when a new chat's Slack menu is empty.
+ *
+ * The name is not asked for. A person pasting a bot token has no idea what to
+ * call it, and a name they invent will not match what Slack calls the workspace;
+ * `auth.test` answers with the team, so the paste verifies the token and names
+ * the account in one round trip. A token that does not work is refused here
+ * rather than found out on the agent's first `list`, three screens later.
+ */
+function slackRows() {
+	const rows = slackList.map((account) =>
+		h(
+			"div",
+			{ class: "key-row" },
+			h("span", { class: "key-name" }, account.id),
+			h("span", { class: "key-what dim", title: account.env }, `bot token · ${account.env}`),
+			h(
+				"span",
+				{ class: "key-do" },
+				h(
+					"button",
+					{
+						class: dropping === account.id ? "warn" : "ghost",
+						onclick: async () => {
+							if (dropping !== account.id) {
+								dropping = account.id;
+								return drawKeys();
+							}
+							dropping = null;
+							slackNote = "";
+							slackList = (await window.blit.removeSlackAccount(account.id)).accounts;
+							drawKeys();
+						},
+					},
+					dropping === account.id ? "Really remove" : "Remove",
+				),
+			),
+		),
+	);
+	const paste = h("input", {
+		type: "password",
+		placeholder: "xoxb-… — a bot token; the workspace names itself",
+		autocomplete: "off",
+		spellcheck: "false",
+		onkeydown: async (event) => {
+			if (event.key !== "Enter") return;
+			const token = event.target.value.trim();
+			if (!token) return;
+			slackNote = "checking…";
+			drawKeys();
+			const result = await window.blit.addSlackAccount(token);
+			slackNote = result.ok ? `added ${result.team} as ${result.id}` : result.error;
+			if (result.ok) slackList = result.accounts;
+			drawKeys();
+		},
+	});
+	rows.push(
+		h(
+			"div",
+			{ class: "key-row" },
+			h("span", { class: "key-name" }, "add one"),
+			h("span", { class: "key-what" }, paste),
+			h("span", { class: "key-do" }, slackNote ? h("span", { class: slackNote.startsWith("added") ? "dim" : "error" }, slackNote) : null),
+		),
+	);
+	return rows;
 }
 
 /**
@@ -1170,8 +1280,18 @@ const SAYS = {
 	glob: (a) => ["Looking for", a.glob ?? a.pattern],
 	grep: (a) => ["Searching for", a.pattern],
 	think: () => ["Thinking", ""],
-	chat_send: () => ["Sending a reply", ""],
-	chat_find: (a) => ["Searching the conversation for", a.query],
+	// One action for every app now, so the label has to read the verb rather than
+	// the tool name. `post` to the person is a reply; `post` to a channel says
+	// which channel; anything else is named as the app plus what was asked of it.
+	app: (a) => {
+		const input = String(a.input ?? "").trim();
+		const [verb, ...rest] = input.split(/\s+/);
+		const detail = rest.join(" ");
+		if (verb === "post") return a.app === "chat" ? ["Sending a reply", ""] : [`Posting in ${a.app}`, detail.split(/\s+/)[0] ?? ""];
+		if (verb === "find") return ["Searching for", detail];
+		if (verb === "open") return [`Opening in ${a.app}`, detail];
+		return [`${a.app}: ${verb || "…"}`, detail];
+	},
 	note_add: (a) => ["Noting", a.text],
 	note_update: () => ["Rewriting a note", ""],
 	note_remove: () => ["Dropping a note", ""],

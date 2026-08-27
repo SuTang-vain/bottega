@@ -489,6 +489,19 @@ function write(variable, value) {
 	}
 }
 
+/**
+ * Write one variable into the store and into this process.
+ *
+ * Exported because the store is not only for model providers: a Slack account's
+ * token lives in the same file under the same rules, and giving it its own
+ * writer would give it its own idea of file permissions.
+ */
+export function writeKeyVar(name, value) {
+	write(name, value);
+	if (value === null) delete process.env[name];
+	else process.env[name] = value;
+}
+
 /** Save a key, and make it true of this process as well as of the file. */
 export function setKey(id, key, service) {
 	// Which service, before which variable: for a brand whose endpoints share a

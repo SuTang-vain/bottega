@@ -26,6 +26,11 @@ contextBridge.exposeInMainWorld("blit", {
 	/** Save a key to `~/.blit/.env`. Answers with the whole status. */
 	setKey: (provider, key, service) => ipcRenderer.invoke("blit:setKey", { provider, key, service }),
 	removeKey: (provider) => ipcRenderer.invoke("blit:removeKey", provider),
+	/** The Slack workspaces this machine has a token for: `[{ id, env }]`. */
+	slackAccounts: () => ipcRenderer.invoke("blit:slackAccounts"),
+	/** Verify a bot token and keep it under the name Slack gives its workspace. */
+	addSlackAccount: (token) => ipcRenderer.invoke("blit:addSlackAccount", token),
+	removeSlackAccount: (name) => ipcRenderer.invoke("blit:removeSlackAccount", name),
 	/** Add a compatible endpoint: `{ name, api, baseUrl, key, models, context, reasoning }`. */
 	addProvider: (spec) => ipcRenderer.invoke("blit:addProvider", spec),
 	removeProvider: (provider) => ipcRenderer.invoke("blit:removeProvider", provider),

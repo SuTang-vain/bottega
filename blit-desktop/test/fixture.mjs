@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bootstrapWorkspace } from "../../blit/src/actions.ts";
 import { DEFAULT_APPS } from "../../blit/src/apps/index.ts";
-import { userSays } from "../../blit/src/apps/chat.ts";
+import { userSays } from "../../blit/src/apps/channels/local.ts";
 import { step } from "../../blit/src/loop.ts";
 import { Workspace } from "../../blit/src/workspace.ts";
 
@@ -151,10 +151,11 @@ const TURNS = [
 		calls: [
 			{ name: "task_update", arguments: { task: "t1", status: "done", note: "both checks pass" } },
 			{
-				name: "chat_send",
+				name: "app",
 				arguments: {
-					text:
-						"Found one disagreement with the spec and fixed it.\n\n" +
+					app: "chat",
+					input:
+						"post Found one disagreement with the spec and fixed it.\n\n" +
 						"`line_total` in `basket.py` was **adding** quantity and price where SPEC.md says a line total is " +
 						"quantity *times* price:\n\n" +
 						"```python\n-    return quantity + price\n+    return quantity * price\n```\n\n" +
@@ -168,8 +169,7 @@ const TURNS = [
 
 for (const turn of TURNS) ws.pushScript(`json: ${JSON.stringify(turn)}`);
 
-const chat = ws.windows.find((win) => win.app === "chat");
-userSays(chat, "basket.py does not follow SPEC.md — find every disagreement and fix it.", 0);
+userSays(ws, "basket.py does not follow SPEC.md — find every disagreement and fix it.", 0);
 ws.save();
 
 for (let i = 0; i < TURNS.length; i += 1) {
