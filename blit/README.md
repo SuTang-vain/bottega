@@ -145,7 +145,7 @@ context fills — there is no compaction — so a project usually has one.
 ```
 
 One typed line is a message posted into the agent's `chat` window plus a run of
-steps until it yields; every `chat_send` comes back as a reply, and it may send
+steps until it yields; everything it posts comes back as a reply, and it may send
 several while it works. The input stays put while it works, so a correction
 lands at the next step rather than after the turn. `/screen` shows the exact context of the current turn and `/journal`
 everything it has done, both on the alternate screen with vim keys; `/new` and
@@ -240,10 +240,11 @@ agent never opens a window on purpose and never names an app.
 | `editor` | one window per file read or changed, showing the file as it is now |
 | `terminal` | one window per command: the line, its exit code, its output |
 | `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
-| `chat` | the conversation with the user; `chat_send` speaks, and does not end the turn; locked, painted last when a person is attached |
+| `chat` | the conversation with the user — the same app as `slack`, over a service with one conversation in it and no network under it; locked, painted last when a person is attached |
 | `notes` | what it has learned, in its own words; locked, painted last |
 | `tasks` | its plan, each task with an `acceptance` for how it is known done; locked, painted last |
 | `journal` | every action taken, one elided line each, searchable; locked, painted last |
+| `slack` | a chat service — one window listing the channels, one per channel open, each a live view rather than a copy of a fetch; off by default, `--apps ...,slack` |
 
 Those three and the chat are the agent's memory, so they are **locked**: `close`
 refuses them and there is only ever one of each. That is the whole of the claim. They are
@@ -261,12 +262,309 @@ directory — so closing it costs nothing but the tokens to look again.
 control rather than a convenience: it is how "does this window get used" is
 asked.
 
+### One action for every app
+
+`slack` contributes **no tools**. It declares verbs, and they are reached
+through a single action that never changes shape:
+
+```text
+app(app="slack", input="open #eng")
+```
+
+`sh` is the one door to every program on the machine and this is the one door to
+every app, for the same reason: a fixed schema is what makes the thing behind it
+*installable*. A tool set that grows when an app is added rewrites the system
+prompt and the tool schemas, and every cached prefix sits behind those — so an
+app that ships its own tools cannot be added to a running session, and two
+sessions with different apps installed cannot share a cache entry. A verb is a
+line in the app catalog:
+
+```text
+  slack — the team's chat: public and private channels, and the threads under them. One window …
+    app(slack, "list") — fetch the channel list, or refresh it
+    app(slack, "open <channel>") — show a channel's recent messages in a window of its own
+    app(slack, "post <channel> <text>") — say something in a channel
+```
+
+The action itself is only offered when an enabled app answers it, so a workspace
+without one pays nothing for it. Enabling `slack` adds exactly one tool
+schema — `app` — and no channel-shaped ones.
+
+The built-in apps predate this and still own tools. Anything shipped separately
+should not.
+
+### The conversation is a chat service with one conversation in it
+
+`chat` is `channelsApp(localBackend)`. The same app as `slack`, over a backend
+whose store is `conversation.jsonl` beside the session rather than somebody
+else's API, so the two are one verb: `app(chat, "post …")` and
+`app(slack, "post #eng …")`. A real run used both in the same step, first try.
+
+The point is not the code that saves, which is little. It is that **"somebody
+said something to you" becomes one kind of event with one shape**, whether they
+said it in the terminal, in the GUI, or in a channel — which is what an agent
+living in more than one place has to have, and the thing step three needs.
+
+A solo backend says `solo: true` and the app drops every place a channel would
+have been named: `post <text>`, no `list`, no channel window to open. Speaking
+to the person is the most frequent thing the agent does all session, and a
+channel name it has no choice about would be a tax on every turn plus a new way
+to send a message nowhere. It also drops the catalog's second sentence, which
+was describing a channel list to an app that has none.
+
+Two things fell out of the move that are worth naming. The `Backend` contract
+now returns **objects rather than argv** — a local store cannot produce a command
+line without spawning a copy of the program it is inside — and nothing testable
+was lost, because the seam the tests hold is `run`, one level down, so Slack's
+argv and parsers are still covered. And `chat_send` is gone, so the four places
+that asked "did it speak?" by comparing a tool name now ask one shared
+predicate; four copies of a string comparison is how a rename silently stops a
+benchmark counting anything.
+
+### A window is a view of the service, not a log of a fetch
+
+`slack` is the first app whose state is not the workspace's. Channels,
+messages and names live in Slack; a window holds a *snapshot* and is re-derived
+whenever a verb touches it. So opening `#eng` twice refreshes one window rather
+than stacking two, and `post` reads the channel back instead of appending what
+it sent — the service may have rewritten the text, and it certainly assigned the
+id a reply will need.
+
+`sh slack ...` would work and would be worse in a way worth naming: its output
+lands in a terminal window that is a transcript of one fetch, stale the moment
+it is written and duplicated by the next one. The projection costs one window
+per channel, however many times it is read.
+
+The service is reached through a **backend**: an adapter that turns each of four
+questions into an argv and turns the answer back into `Channel` and `Message`.
+Nothing above that line knows what Slack is, and nothing below it knows what a
+window is, so a second service is a file of argv builders and JSON readers.
+
+**One app per service, not one app with a switch.** `channelsApp(backend)` builds
+an app and `slack` is what you get from handing it the Slack adapter; a future
+`discord` is the same call with a different one, sharing every verb, every window
+kind and every rendering rule. The adapter writes its own catalog clause, because
+that is the one thing the two do not share — Slack has public and private
+channels in a flat workspace, Discord has text channels inside categories inside
+a server, and a "channel" there is not quite the same object. It was briefly one app called `channels` with
+`BLIT_CHANNELS_BACKEND` choosing the service, which was wrong twice: it made a
+second mechanism for something `--apps` already decides, and because the switch
+was global it made "Slack and Discord at once" impossible to express. Two apps
+say it by existing. It also put an indirection in front of the agent for nothing
+— the window was titled `slack` while the app answering to it was `channels`.
+
+The service is not the agent's choice either way. Which workspace, which account,
+which service is a deployment fact, the way the working directory is, and an
+agent able to re-point itself at another company's Slack mid-session has a
+capability nobody meant to give it. `use <service>` existed for an afternoon, and
+a real run spent a step on `use slack` before its first `list` — anything in the
+catalog reads as something that has to be done.
+
+Two things about the adapter are deliberate. It returns **argv and never a shell
+string**, so a message containing a backtick or a quote is an argument and
+cannot become syntax. And Slack's transport is `curl` against the Web API rather
+than a wrapper CLI: "the Slack CLI" is not one program — the official `slack`
+builds and deploys Slack *apps* and cannot read a channel, and the community
+wrappers disagree about argv, flags and output. What none of them disagree about
+is `conversations.list`, `conversations.history`, `chat.postMessage` and
+`conversations.replies` underneath. The parsers are written against the stable
+half; retargeting at a wrapper you already have is four argv builders in
+`src/apps/channels/slack.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
+at call time and never written into the workspace.
+
+Scopes: `channels:read` `channels:history` `chat:write` `users:read`
+`channels:join`, and — for private channels — `groups:read` `groups:history`.
+
+### Which Slack, per session
+
+`--slack <name>` puts a Slack identity in the workspace config, beside the model
+and the provider, and its token is read from `BLIT_KEY_SLACK_<NAME>` in
+`~/.blit/.env` — the same split every other credential already uses: **the config
+names the thing, the key store holds the secret.** A token in `workspace.json`
+would be a token in a file whose whole design is to be diffed and hand-edited.
+Unnamed falls back to `SLACK_BOT_TOKEN` / `SLACK_TOKEN`, which is what a shell
+already has and what one CLI run wants.
+
+It belongs to the session because identity does: one agent, one Slack app, one
+token. A desktop holding four conversations at once is four sessions in one
+process, and a variable read from the environment cannot tell them apart — so
+without this, the GUI could not offer Slack at all without giving every chat the
+same Slack.
+
+It also answers a question that has no good answer otherwise. Once something
+polls for incoming messages, *which session receives one?* "Whichever is in
+front" is a GUI notion the CLI does not have, and "whichever has the channel
+open" delivers to both when two do. Routing by identity is a choice somebody
+made on purpose, written down where the session's other choices are.
+
+### The token is the permission model, and the list says so
+
+A bot reads only the channels it has been invited to, and `conversations.list`
+answers *both* questions at once: here are the channels, and here is whether you
+may read them. So the directory marks the ones it cannot (`#design · not
+joined`) rather than letting the agent discover it one refused call at a time,
+and `join` lifts it where Slack allows an identity to lift it itself — a public
+channel, yes; a private one has to invite you.
+
+That friction is the feature. A bot's reach is exactly the set of channels
+somebody put it in, which is visible to everyone in them and revocable by
+anyone. A user token has no such granularity: it sees whatever the person sees,
+and nothing in Slack distinguishes what the agent read from what the person did.
+
+### One identity per app, not one app wearing names
+
+`chat.postMessage` takes a `username` and an `icon_url`, and this adapter passed
+them for an afternoon. It worked — with `chat:write.customize`, and silently
+without it, which is its own story below — and it was the wrong shape. A name
+put on a message is only a label: click it and Slack shows the *app*, because
+there is one app and it has one profile. Two identities that differ only in a
+label are a worse version of two apps, and two apps is a thing Slack will give
+you. So the identity is the app's, one app per agent, and the override is gone
+along with the scope it needed.
+
+What the episode left behind is the rule it exposed. Slack accepted the custom
+name from a token without the scope for it, **dropped it, and still answered
+`ok`** — so the adapter had to read the answer rather than trust it. Reading the
+answer turned out to be hiding something much worse: `chat.postMessage` reports
+a *refusal* the same way, `{"ok": false}` with a 200 beside it, and the response
+used to be discarded, so a post to a channel the token could not write to was
+reported to the agent as sent. It believed it had spoken and waited for a reply.
+That check stays; the costume it was checking is gone.
+
+### A window is a view of the service, not a log of a fetch
+
+`slack` is the first app whose state is not the workspace's. Channels,
+messages and names live in Slack; a window holds a *snapshot* and is re-derived
+whenever a verb touches it. So opening `#eng` twice refreshes one window rather
+than stacking two, and `post` reads the channel back instead of appending what
+it sent — the service may have rewritten the text, and it certainly assigned the
+id a reply will need.
+
+`sh slack ...` would work and would be worse in a way worth naming: its output
+lands in a terminal window that is a transcript of one fetch, stale the moment
+it is written and duplicated by the next one. The projection costs one window
+per channel, however many times it is read.
+
+The service is reached through a **backend**: an adapter that turns each of four
+questions into an argv and turns the answer back into `Channel` and `Message`.
+Nothing above that line knows what Slack is, and nothing below it knows what a
+window is, so a second service is a file of argv builders and JSON readers.
+
+**One app per service, not one app with a switch.** `channelsApp(backend)` builds
+an app and `slack` is what you get from handing it the Slack adapter; a future
+`discord` is the same call with a different one, sharing every verb, every window
+kind and every rendering rule. The adapter writes its own catalog clause, because
+that is the one thing the two do not share — Slack has public and private
+channels in a flat workspace, Discord has text channels inside categories inside
+a server, and a "channel" there is not quite the same object. It was briefly one app called `channels` with
+`BLIT_CHANNELS_BACKEND` choosing the service, which was wrong twice: it made a
+second mechanism for something `--apps` already decides, and because the switch
+was global it made "Slack and Discord at once" impossible to express. Two apps
+say it by existing. It also put an indirection in front of the agent for nothing
+— the window was titled `slack` while the app answering to it was `channels`.
+
+The service is not the agent's choice either way. Which workspace, which account,
+which service is a deployment fact, the way the working directory is, and an
+agent able to re-point itself at another company's Slack mid-session has a
+capability nobody meant to give it. `use <service>` existed for an afternoon, and
+a real run spent a step on `use slack` before its first `list` — anything in the
+catalog reads as something that has to be done.
+
+Two things about the adapter are deliberate. It returns **argv and never a shell
+string**, so a message containing a backtick or a quote is an argument and
+cannot become syntax. And Slack's transport is `curl` against the Web API rather
+than a wrapper CLI: "the Slack CLI" is not one program — the official `slack`
+builds and deploys Slack *apps* and cannot read a channel, and the community
+wrappers disagree about argv, flags and output. What none of them disagree about
+is `conversations.list`, `conversations.history`, `chat.postMessage` and
+`conversations.replies` underneath. The parsers are written against the stable
+half; retargeting at a wrapper you already have is four argv builders in
+`src/apps/channels/slack.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
+at call time and never written into the workspace.
+
+Scopes: `channels:read` `channels:history` `chat:write` `users:read`
+`channels:join`, and — for private channels — `groups:read` `groups:history`.
+
+### Which Slack, per session
+
+`--slack <name>` puts a Slack identity in the workspace config, beside the model
+and the provider, and its token is read from `BLIT_KEY_SLACK_<NAME>` in
+`~/.blit/.env` — the same split every other credential already uses: **the config
+names the thing, the key store holds the secret.** A token in `workspace.json`
+would be a token in a file whose whole design is to be diffed and hand-edited.
+Unnamed falls back to `SLACK_BOT_TOKEN` / `SLACK_TOKEN`, which is what a shell
+already has and what one CLI run wants.
+
+It belongs to the session because identity does: one agent, one Slack app, one
+token. A desktop holding four conversations at once is four sessions in one
+process, and a variable read from the environment cannot tell them apart — so
+without this, the GUI could not offer Slack at all without giving every chat the
+same Slack.
+
+It also answers a question that has no good answer otherwise. Once something
+polls for incoming messages, *which session receives one?* "Whichever is in
+front" is a GUI notion the CLI does not have, and "whichever has the channel
+open" delivers to both when two do. Routing by identity is a choice somebody
+made on purpose, written down where the session's other choices are.
+
+### The token is the permission model, and the list says so
+
+A bot reads only the channels it has been invited to, and `conversations.list`
+answers *both* questions at once: here are the channels, and here is whether you
+may read them. So the directory marks the ones it cannot (`#design · not
+joined`) rather than letting the agent discover it one refused call at a time,
+and `join` lifts it where Slack allows an identity to lift it itself — a public
+channel, yes; a private one has to invite you.
+
+That friction is the feature. A bot's reach is exactly the set of channels
+somebody put it in, which is visible to everyone in them and revocable by
+anyone. A user token has no such granularity: it sees whatever the person sees,
+and nothing in Slack distinguishes what the agent read from what the person did.
+
+### Who a message is from
+
+`app(slack, "as Foil https://…/foil.png")` signs every send with that name and
+picture until `as none`. It is kept on the home window so it survives a resume,
+defaults from `BLIT_CHANNELS_NAME` / `BLIT_CHANNELS_ICON`, and — the part that
+matters — it is **in the title bar**: `slack · 7 channels · as Foil`. An agent
+whose only memory between turns is the screen cannot be told once in a tool
+result who it is currently pretending to be.
+
+It needs `chat:write.customize`, and without that scope Slack **takes the call,
+drops the name and the icon, and still answers `ok`**. So the send path reads
+the answer instead of trusting it: the response echoes the stored message, and a
+costume missing from the echo is reported as ignored, with the scope that buys
+it. Reading that answer also fixed a worse bug it was hiding — `chat.postMessage`
+reports a refusal in the body with a 200 beside it, and the response used to be
+thrown away, so a post to a channel the token could not write to was reported to
+the agent as sent.
+
+A per-message name is not the app's profile, and nothing reachable from a bot
+token is. The picture and name on the app's own page come from its Display
+Information, which is app *configuration* — changeable through
+`apps.manifest.update` with an app configuration token (`xoxe.xoxp-…`,
+`app_configurations:write`), and, for the icon, only by uploading it there.
+
+The two are in tension by design, which is worth saying out loud before reaching
+for either. `username` exists so that one app can speak under *many* names; a
+detail page is one page. If what you want is one identity everywhere, do not
+override anything — set the name and icon once where the app is configured, and
+messages carry it for free (every message already arrives with
+`bot_profile.name`). Reach for `as` only when the name is meant to vary, and
+accept that the page behind it then names the app rather than the voice.
+
+The same fact decides where a window may come from: **a window is a consequence
+of a successful read**. `open` fetches before it opens anything, because the
+first version opened the window and then filled it, and a channel the token
+could not read left an empty window titled with it saying "(not read yet)"
+forever — paid for every turn, standing for something that would never arrive.
+
 ### A turn ends when the agent stops calling things
 
 There is one ending: **a step that calls nothing.** It is how the agent says it
 is waiting, and there is no other way to say it.
 
-Speaking used to be a second ending. `chat_send` handed the floor back, on the
+Speaking used to be a second ending. Saying something handed the floor back, on the
 argument that saying something to someone is waiting for their answer — true of
 a conversation, and false here: the chat is an app the agent works in, like the
 editor and the terminal, and using an app is not leaving. The cost was silence.

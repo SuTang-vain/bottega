@@ -13,13 +13,19 @@
  *   a model can hold that state in its head is the thing being tested.
  * - **what it does with them** — `run`.
  *
- * Apps may also accept free-text `input` instead of tools, which is how the
- * older TUI-shaped apps (shell, web, notes) work.
+ * An app may contribute tools, or it may declare `verbs` and take free text
+ * through the single `app` action — `app(channels, "open #eng")` — the way every
+ * program on the machine is reached through one `sh`. The second kind is the one
+ * that can be installed at runtime: its whole surface is a line in a catalog, so
+ * adding it does not rewrite the tool schemas that every cached prefix sits
+ * behind. The apps built in here predate that and still own tools; anything
+ * shipped separately should not.
  */
 
 import type { Tool } from "@earendil-works/pi-ai";
 import type { Anchor, WindowState, Workspace } from "../workspace.ts";
-import { chat } from "./chat.ts";
+import { slack } from "./channels/slack-app.ts";
+import { chat } from "./channels/chat-app.ts";
 import { editor } from "./editor.ts";
 import { files } from "./files.ts";
 import { journal } from "./journal.ts";
@@ -155,13 +161,27 @@ export interface AppDef {
 	/** Tools this app contributes, named `<app>_<verb>`. */
 	tools?: Tool[];
 	run?(name: string, args: Record<string, unknown>, ctx: RunCtx): Promise<string> | string;
-	/** `verb <args> — what it does` lines, for apps driven by free text. */
+	/**
+	 * `verb <args> — what it does` lines, listed under the app in the catalog.
+	 *
+	 * An app with these is driven by the one `app` action rather than by tools of
+	 * its own, and that is what makes it *installable*: a tool set that changes
+	 * underneath a session changes the system prompt, the tool schemas and every
+	 * cached prefix behind them, while a verb is a string in a catalog. An app
+	 * that can be added at runtime cannot afford to own a tool.
+	 */
 	verbs?: string[];
-	input?(text: string, win: WindowState, ctx: AppCtx): Promise<string> | string;
+	/**
+	 * Run one of them. Gets the same context an app tool does — the workspace, the
+	 * window the verb addresses, and the means to open more — because an app with
+	 * several windows (`channels` has one per channel) has to place them itself.
+	 */
+	input?(text: string, ctx: RunCtx): Promise<string> | string;
 }
 
 const REGISTRY: Record<string, AppDef> = {
 	chat,
+	slack,
 	files,
 	editor,
 	terminal,
@@ -202,7 +222,7 @@ export function splitVerb(text: string): { verb: string; rest: string } {
  * The window a search's results belong in: one per query, reused when repeated.
  *
  * Marked as a result so the app's own tools keep addressing the real window —
- * the journal keeps recording into the journal, `chat_send` keeps speaking into
+ * the journal keeps recording into the journal, a `post` keeps speaking into
  * the conversation — and so nothing appends to what is meant to be a snapshot.
  */
 export async function result(ctx: RunCtx, app: string, title: string, key: string): Promise<WindowState> {

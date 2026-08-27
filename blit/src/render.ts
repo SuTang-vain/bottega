@@ -258,7 +258,7 @@ export function renderWorkspace(ws: Workspace): string {
 	if (idle >= 3) {
 		status.push(
 			`! nothing has changed in ${idle} steps — you have been looking, not acting. ` +
-				`Make the next concrete change, or say what is blocking you with \`chat_send\`.`,
+				`Make the next concrete change, or say what is blocking you.`,
 		);
 	}
 	// A busier loop that idle misses: the same call made again and again with the
@@ -268,7 +268,7 @@ export function renderWorkspace(ws: Workspace): string {
 	if (loop.repeats >= STALL_WARN) {
 		status.push(
 			`! \`${loop.label}\` has run ${loop.repeats} times with the same result — repeating it will not ` +
-				`change the outcome. Try a different approach, or if the task cannot be finished, say so with \`chat_send\`.`,
+				`change the outcome. Try a different approach, or if the task cannot be finished, say so.`,
 		);
 	}
 	// The status line goes at the very end, because it carries the step number and

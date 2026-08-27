@@ -19,7 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
-import { conversation, userSays } from "./apps/chat.ts";
+import { userSays } from "./apps/channels/local.ts";
+import { conversation } from "./conversation.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
@@ -444,12 +445,12 @@ describe("tasks", () => {
 });
 
 describe("chat", () => {
-	test("only `chat_send` reaches the user; text and thinking do not", async () => {
+	test("only what is posted reaches the user; text and thinking do not", async () => {
 		const { ws, ctx } = await fixture();
 
 		const result = await applyAction(
 			ws,
-			{ type: "toolCall", id: "t", name: "chat_send", arguments: { text: "renamed the column and reran the tests" } },
+			{ type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: "post renamed the column and reran the tests" } },
 			ctx,
 		);
 
@@ -466,7 +467,7 @@ describe("chat", () => {
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
 		assert.deepEqual(
-			conversation(chat).map((turn) => ({ who: turn.who, text: turn.text })),
+			conversation(ws).map((turn) => ({ who: turn.who, text: turn.text })),
 			[{ who: "agent", text: "renamed the column and reran the tests" }],
 		);
 
@@ -475,17 +476,17 @@ describe("chat", () => {
 		// a multi-line message lost every line but its first, and an agent quoting
 		// a log that contained `user: …` invented a message from the user.
 		const quoted = "日志里看到这两行：\nuser: 张三登录失败\nagent: 已重试";
-		await applyAction(ws, { type: "toolCall", id: "t", name: "chat_send", arguments: { text: quoted } }, ctx);
-		const turns = conversation(chat);
+		await applyAction(ws, { type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: `post ${quoted}` } }, ctx);
+		const turns = conversation(ws);
 		assert.equal(turns.length, 2, "a quoted transcript was read as more messages than were sent");
 		assert.equal(turns.at(-1)?.text, quoted, "a multi-line message lost its continuation");
 		assert.ok(turns.every((turn) => turn.who === "agent"), "the user was credited with something they did not say");
 		assert.match(block(renderWorkspace(ws), windowOf(ws, "chat")), /renamed the column/);
 	});
 
-	test("chat_send reaches the window the user reads and the one the agent reads", async () => {
+	test("posting reaches the window the user reads and the one the agent reads", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "chat_send", { text: "the total was wrong" });
+		await act(ws, ctx, "app", { app: "chat", input: "post the total was wrong" });
 		// `you:`, in the one voice the whole screen speaks — the OS addressing the
 		// agent. "agent:" was not recognised as the reader itself, and a model with
 		// no history greeted the same greeting six times.
@@ -916,7 +917,7 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
-		userSays(chat, "align the parser with the spec", 0);
+		userSays(ws, "align the parser with the spec", 0);
 		// Notes written early and left alone, then a file opened long after.
 		await act(ws, ctx, "note_add", { text: "the schema lives in db.py" });
 		for (let step = 1; step <= 5; step += 1) recordStep(ws, step, "", []);
@@ -947,7 +948,7 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat, "no chat window");
-		userSays(chat, "port the parser, keep the CLI flags identical", 0);
+		userSays(ws, "port the parser, keep the CLI flags identical", 0);
 
 		const note = await act(ws, ctx, "close", { target: "chat" });
 		assert.match(note, /cannot be closed/);

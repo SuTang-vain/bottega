@@ -16,7 +16,7 @@
  *   name is never abbreviated and the arguments are shown in call form, because
  *   what the agent needs to remember is *how it actually operated* — a log of
  *   prose summaries teaches it nothing about its own tool use, and makes
- *   repeated work hard to spot. Only the values are elided. `chat_send` records
+ *   repeated work hard to spot. Only the values are elided. a `post` records
  *   that a message was sent, not the message: the chat window already holds it.
  * - **the agent expands what it needs.** `journal_find` filters by text, tool,
  *   or step; `journal_expand` opens one entry in full. That is how a log is

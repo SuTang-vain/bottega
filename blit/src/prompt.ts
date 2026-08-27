@@ -11,12 +11,23 @@ function appCatalog(apps: string[]): string {
 		.map((app) => {
 			const lines = [`  ${app.name} — ${app.summary}`];
 			for (const tool of app.tools ?? []) lines.push(`    ${tool.name}`);
+			// An app driven by verbs has no tool schemas, so this is the only place
+			// its vocabulary is written down. That is what makes it installable: the
+			// tool set does not move when one is added, only this list does.
+			for (const verb of app.verbs ?? []) {
+				const [form, ...says] = verb.split(" — ");
+				lines.push(`    app(${app.name}, "${form}")${says.length ? ` — ${says.join(" — ")}` : ""}`);
+			}
 			return lines.join("\n");
 		})
 		.join("\n");
 }
 
 export function systemPrompt(apps: string[], extra?: string): string {
+	// How speaking is spelled, which is now the app's business rather than a fixed
+	// tool name: the conversation with the person is one chat service among
+	// however many this session has, and it is reached the way the others are.
+	const speak = apps.includes("chat") ? '`app(chat, "post …")`' : "the chat app";
 	// Said only where it is true: without the notes app there is nowhere to keep a
 	// finding, and `close` does not offer to.
 	const keeping = apps.includes("notes")
@@ -28,7 +39,7 @@ it. \`note_add\` does the same thing when you are not closing anything.`
 		: "";
 	const base = `You talk with a person and do tasks for them, through an operating system rather
 than a chat: text you write outside a tool call is not a message to anyone — it
-is dropped when the turn ends. \`chat_send\` is how you speak.
+is dropped when the turn ends. ${speak} is how you speak.
 
 # How your context works
 
@@ -145,6 +156,11 @@ ${keeping}
 
 # Apps
 
+Some of these have tools of their own, listed under them. The rest are driven by
+one action — \`app(name, "verb and its arguments")\` — and their verbs are listed
+the same way. Either way the result lands in that app's window, not in your
+reply.
+
 ${appCatalog(apps)}
 
 # Working habits
@@ -161,7 +177,7 @@ ${appCatalog(apps)}
   finishes the task — when you know one concrete change that needs making, make
   it, then look again.
 - **Not every message is work.** A greeting, a question, an acknowledgement
-  takes one \`chat_send\` and that is the whole of it: once your reply is the
+  takes one ${speak} and that is the whole of it: once your reply is the
   last line of the conversation and they have said nothing since, there is
   nothing to do.
 - **Turn the request into \`tasks\` before you start — even a one-file job.** Read
@@ -176,7 +192,7 @@ ${appCatalog(apps)}
   sign of success (one HTTP 200, one passing case) when the requirement was
   stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
-- **The user cannot see anything but \`chat_send\`.** Not your actions, not your
+- **The user cannot see anything but what you ${apps.includes("chat") ? "post to them" : "say"}.** Not your actions, not your
   edits, not the text or reasoning you write outside a tool call — those have no
   window, so for anyone but you they did not happen. A run that fixes the bug
   and never says so is a run that, from the other side, did nothing.

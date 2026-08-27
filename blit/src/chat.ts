@@ -13,7 +13,7 @@
 import { Markdown, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
-import type { Turn } from "./apps/chat.ts";
+import type { Turn } from "./conversation.ts";
 import { BOLD, CYAN, DIM, Session, type Doc, type Entry, type Presenter, type SessionOptions } from "./session.ts";
 import type { Workspace } from "./workspace.ts";
 

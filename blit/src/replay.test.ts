@@ -19,7 +19,7 @@ import { step } from "./loop.ts";
 import { traceMeta, TRACE_META, TRACE_SCRIPT } from "./record.ts";
 import { replayTrace } from "./replay.ts";
 import { type WorkspaceConfig } from "./workspace.ts";
-import { userSays } from "./apps/chat.ts";
+import { userSays } from "./apps/channels/local.ts";
 
 const TASK = "fix the line total";
 const APPS = ["chat", "files", "editor", "terminal", "tasks", "journal"];
@@ -29,7 +29,7 @@ const TURNS = [
 	'think: start by reading it\naction: read {"path": "data.py"}',
 	'text: the operator is wrong\naction: edit {"path": "data.py", "old": "return q + p", "new": "return q * p"}',
 	'action: sh {"command": "grep -c return data.py"}',
-	'action: chat_send {"text": "multiplied instead of added"}',
+	'action: app {"app": "chat", "input": "post multiplied instead of added"}',
 	// A turn ends with a step that calls nothing. Speaking is not that step —
 	// saying something and carrying on is the point of it being a syscall.
 	"text: nothing left to do",
@@ -80,7 +80,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 	// Through the app: a line pushed into the buffer is wiped the moment the
 	// window renders, because the buffer is a rendering of the conversation and
 	// not the conversation itself.
-	userSays(chat, TASK, 0);
+	userSays(ws, TASK, 0);
 	chat.scroll = 0;
 	ws.save();
 

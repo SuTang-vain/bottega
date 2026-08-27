@@ -13,7 +13,7 @@
  * coding agent people already use, and it is not an accident: the transcript is
  * history and the input is now, and they should not move relative to each other.
  *
- * What appears here is only ever what the agent *said* — `chat_send` and nothing
+ * What appears here is only ever what the agent *said* — what it posted and nothing
  * else — plus, dimmed, what it did. Its text and its reasoning have no window,
  * so from out here they did not happen.
  */
@@ -41,8 +41,7 @@ import {
 	type EditorTheme,
 	type SelectListTheme,
 } from "@earendil-works/pi-tui";
-import { conversation } from "./apps/chat.ts";
-import type { Turn } from "./apps/chat.ts";
+import { conversation, type Turn } from "./conversation.ts";
 import { BOLD, CYAN, COMMANDS, DIM, journalText, REPLAYED, Session, type Doc, type Entry, type Presenter, type Doing } from "./session.ts";
 import { renderWorkspace } from "./render.ts";
 import type { Workspace } from "./workspace.ts";

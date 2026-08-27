@@ -18,13 +18,15 @@ import { basename, join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
 import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions.ts";
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
+import { accountId } from "./apps/channels/accounts.ts";
 import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
 import { customProviders, keyVar } from "./providers.ts";
 import { systemPrompt } from "./prompt.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
-import { conversation, userSays } from "./apps/chat.ts";
+import { userSays } from "./apps/channels/local.ts";
+import { conversation } from "./conversation.ts";
 import { converse } from "./chat.ts";
 import { pickSession, runTui } from "./tui.ts";
 import { traceMeta } from "./record.ts";
@@ -193,9 +195,16 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	const instructionsFile = str(values, "instructions-file");
 	const thinking = choice(values, "thinking", THINKING_LEVELS, "off");
 	const apps = (str(values, "apps") ?? DEFAULT_APPS.join(",")).split(",").map((a) => a.trim()).filter(Boolean);
+	// `--slack <name>` is one entry in the accounts map, not a field of its own:
+	// the core config should not learn the name of every chat service anyone
+	// installs. A second service adds a flag here and nothing else.
+	const accounts: Record<string, string> = {};
+	const slack = str(values, "slack")?.trim();
+	if (slack) accounts.slack = accountId(slack);
 	for (const app of apps) getApp(app); // fail early on a typo
 	const config: WorkspaceConfig = {
 		provider,
+		...(Object.keys(accounts).length ? { accounts } : {}),
 		model: str(values, "model") ?? (provider === FAUX_PROVIDER ? FAUX_PROVIDER : null),
 		baseUrl: str(values, "base-url") ?? null,
 		thinking: thinking === "off" ? null : thinking,
@@ -284,6 +293,7 @@ const COMMANDS: Record<string, Command> = {
 			thinking: { type: "string" },
 			workdir: { type: "string" },
 			apps: { type: "string" },
+			slack: { type: "string" },
 			context: { type: "string" },
 			retries: { type: "string" },
 			steps: { type: "string" },
@@ -298,11 +308,11 @@ const COMMANDS: Record<string, Command> = {
 
 			const chat = ws.windows.find((win) => win.app === "chat");
 			if (!chat) throw new UsageError("this workspace has no chat window");
-			// Through the app. Pushing a `user: …` line into the buffer was how this
+			// Through the store. Pushing a `user: …` line into the buffer was how this
 			// worked when the buffer was the conversation; now the buffer is a
 			// rendering of it, so a line written straight into it survives exactly
 			// until the agent says something and the window is drawn again.
-			userSays(chat, task, 0);
+			userSays(ws, task, 0);
 			chat.scroll = 0;
 			ws.save();
 
@@ -325,15 +335,13 @@ const COMMANDS: Record<string, Command> = {
 			});
 
 			const quiet = flag(values, "quiet");
-			// What the agent said is whatever the chat window has gained, which is
-			// the same thing the interactive front end reads. There is no channel
-			// from the app to a front end, because there is nothing a channel could
-			// carry that the window does not already hold.
-			const chatWindow = ws.windows.find((win) => win.app === "chat");
-			let lastTurn = chatWindow ? (conversation(chatWindow).at(-1)?.id ?? "") : "";
+			// What the agent said is whatever the conversation has gained, which is
+			// the same log the interactive front end reads. There is no channel from
+			// the app to a front end, because there is nothing a channel could carry
+			// that the log does not already hold.
+			let lastTurn = conversation(ws).at(-1)?.id ?? "";
 			const drain = (): void => {
-				if (!chatWindow) return;
-				const turns = conversation(chatWindow);
+				const turns = conversation(ws);
 				const from = lastTurn ? turns.findIndex((turn) => turn.id === lastTurn) + 1 : 0;
 				for (const turn of turns.slice(from)) {
 					if (turn.who === "agent") console.log(`\n${turn.text}\n`);
@@ -398,8 +406,7 @@ const COMMANDS: Record<string, Command> = {
 				if (everywhere) console.log(`\n${root}`);
 				for (const session of sessions) {
 					const ws = Workspace.open(session.id, root);
-					const said = conversation(ws.windows.find((win) => win.app === "chat") ?? ws.windows[0]!)
-						.find((turn) => turn.who === "user")?.text;
+					const said = conversation(ws).find((turn) => turn.who === "user")?.text;
 					const when = new Date(session.at).toLocaleString();
 					console.log(
 						`  ${session.id.padEnd(14)} ${String(ws.data.step).padStart(3)} steps  ${when}` +
@@ -808,6 +815,11 @@ const HERE_FLAGS: { name: string; type: "string" | "boolean"; form: string; help
 	{ name: "verbose", type: "boolean", form: "--verbose", help: "print every action the agent takes" },
 	{ name: "quiet", type: "boolean", form: "--quiet", help: "say nothing but the replies" },
 	{ name: "plain", type: "boolean", form: "--plain", help: "no TUI: a line-based conversation, for pipes and tests" },
+	// `createWorkspace` has always read this; only `solve` declared it, so the
+	// experimental control the README describes could be set in batch and not by
+	// anyone actually sitting in front of the thing.
+	{ name: "apps", type: "string", form: "--apps a,b,c", help: "which apps this session may open (default: all but chat services)" },
+	{ name: "slack", type: "string", form: "--slack <name>", help: "which Slack account this session speaks as; its token is BLIT_KEY_SLACK_<NAME>" },
 ];
 
 function help(): void {
@@ -861,7 +873,7 @@ async function here(argv: string[]): Promise<void> {
 			// retype. `blit list` is the printout, for scripts and for `--all`.
 			if (!here.length) throw new UsageError(`no sessions in ${workdir} — run \`blit\` to start one`);
 			const first = (id: string) =>
-				conversation(Workspace.open(id, workdir).windows.find((win) => win.app === "chat")!)
+				conversation(Workspace.open(id, workdir))
 					.find((turn) => turn.who === "user")
 					?.text.replace(/\s+/g, " ")
 					.slice(0, 48) ?? "";

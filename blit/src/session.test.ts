@@ -15,10 +15,10 @@ import { createServer } from "node:http";
 import { after, describe, test } from "node:test";
 import { step } from "./loop.ts";
 import { bootstrapWorkspace } from "./actions.ts";
-import { conversation } from "./apps/chat.ts";
+import { conversation } from "./conversation.ts";
 import { COMMANDS, Session, type Doc, type Doing, type Entry, type Presenter } from "./session.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
-import type { Turn } from "./apps/chat.ts";
+import type { Turn } from "./conversation.ts";
 
 const roots: string[] = [];
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
@@ -155,7 +155,7 @@ describe("session", () => {
 	test("a typed line reaches the agent, and what it says comes back", async () => {
 		const { ws, view } = await fixture([
 			'think: read it first\naction: read {"path": "data.py"}',
-			'action: chat_send {"text": "it adds where it should multiply"}',
+			'action: app {"app": "chat", "input": "post it adds where it should multiply"}',
 		]);
 		const session = new Session(ws, view, { maxSteps: 4, verbose: true, opening: "what is wrong with data.py?" });
 		// A front end leaves when its input ends; a test leaves when the turn does.
@@ -172,10 +172,10 @@ describe("session", () => {
 		// The line is in the window the agent reads, not in a copy beside it.
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
-		assert.equal(conversation(chat).length, 2);
+		assert.equal(conversation(ws).length, 2);
 		// Verbose shows what it did, minus the reply, which is already above.
 		assert.ok(view.actions.some((entry) => entry.tool === "read"));
-		assert.ok(!view.actions.some((entry) => entry.tool === "chat_send"));
+		assert.ok(!view.actions.some((entry) => entry.tool === "app" && /post/.test(entry.args ?? "")));
 		// Busy goes back to idle at the end of the turn, or the status line lies.
 		assert.equal(view.busyStates.at(-1), null);
 	});
@@ -234,7 +234,7 @@ describe("session", () => {
 		await session.run();
 
 		assert.notEqual(session.ws.name, ws.name, "the session should have been replaced");
-		assert.equal(conversation(session.ws.windows.find((win) => win.app === "chat")!).length, 0);
+		assert.equal(conversation(session.ws).length, 0);
 		const here = Workspace.sessions(ws.data.config.workdir).map((found) => found.id);
 		assert.ok(here.includes(ws.name), "the old session must still be listed");
 		assert.ok(here.includes(session.ws.name));

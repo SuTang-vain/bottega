@@ -154,6 +154,24 @@ export interface WorkspaceConfig {
 	/** Apps this workspace may open — the experimental control over what is reachable. */
 	apps: string[];
 	/**
+	 * Which account each chat service speaks as, by app name → identity name.
+	 *
+	 * A map rather than a field per service, because a field per service is how a
+	 * config type learns the names of things it should not know: `slack` today,
+	 * `discord` tomorrow, and the core carrying a list of every chat app anyone
+	 * ever installs. The key is the app's name, which the app already owns.
+	 *
+	 * The value is a *name*, never a token. The secret lives in `~/.blit/.env`
+	 * under `keyVar()`, where every other credential already is — the same split
+	 * `provider` uses. A token here would be a token in a file whose whole design
+	 * is to be diffed and hand-edited.
+	 *
+	 * Per session, because identity is: one agent, one app, one token. A desktop
+	 * holding four conversations at once is four sessions in one process, and a
+	 * variable read from the environment cannot tell them apart.
+	 */
+	accounts?: Record<string, string>;
+	/**
 	 * Paint order: `stable` puts the least recently changed windows first,
 	 * `spatial` follows the sequence.
 	 */

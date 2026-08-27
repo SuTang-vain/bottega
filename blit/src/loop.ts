@@ -24,6 +24,7 @@ import {
 	type Usage,
 } from "@earendil-works/pi-ai";
 import { applyAction, recordStep, toolsFor } from "./actions.ts";
+import { isSpeaking } from "./apps/channels/local.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 import { systemPrompt } from "./prompt.ts";
@@ -48,7 +49,7 @@ export interface StepReport {
 	/**
 	 * The step made no tool calls, which is the only way a turn ends.
 	 *
-	 * There were two ways once: this, and `chat_send`. Speaking no longer hands
+	 * There were two ways once: this, and speaking. Speaking no longer hands
 	 * the floor back — an agent should be able to say what it is doing and carry
 	 * on doing it — so the second path is gone, and with it the question of which
 	 * kind of ending a run had.
@@ -199,7 +200,7 @@ export async function runSession(
 		}
 		steps = report.step;
 		options.onStep?.(report);
-		spoke ||= report.actions.some((action) => action.name === "chat_send");
+		spoke ||= report.actions.some(isSpeaking);
 		// One ending, two kinds of it, and the difference is worth keeping for a
 		// benchmark: an agent that reported before it stopped finished, and an
 		// agent that stopped without ever saying anything produced an empty turn.
@@ -248,7 +249,7 @@ export function idleTimeoutMs(): number {
  * out `sh pytest -q` from the shell running it, which is a fact about the
  * harness and not about the work: it is one wait, and by far the longer half is
  * the writing. `writing` distinguished prose from reasoning, which matters to
- * nobody either — the only thing a person ever sees is what `chat_send` puts in
+ * nobody either — the only thing a person ever sees is what the agent posts into
  * the conversation, so loose prose is the model muttering to itself.
  */
 export interface Progress {
@@ -436,7 +437,7 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 	//
 	// The text of that turn is *not* a message. Text and thinking are the same
 	// thing here — neither has a window, so neither exists for anyone but the
-	// model. `chat_send` is the only way to speak, because saying something is an
+	// model. Posting into the conversation is the only way to speak, because saying something is an
 	// action taken in an app, like everything else the agent does.
 
 	recordStep(ws, stepNumber, text, actions);

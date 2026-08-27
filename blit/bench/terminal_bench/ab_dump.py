@@ -25,7 +25,7 @@ TOOL_ORDER = [
     "sh", "read", "write", "edit", "grep", "glob", "ls",
     "close", "open", "focus", "scroll_window", "resize", "screen_budget",
     "note_add", "note_update", "note_remove", "task_add", "task_update",
-    "journal_find", "journal_expand", ("chat_send", "chat_say"), "done",
+    "journal_find", "journal_expand", ("app", "chat_send", "chat_say"), "done",
 ]
 
 

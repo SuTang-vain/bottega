@@ -119,9 +119,39 @@ export function wmTools(apps: string[] = []): Tool[] {
 	];
 }
 
+/**
+ * The one door to every app, the way `sh` is the one door to every program.
+ *
+ * It takes an app name and a line of text, and that shape is the whole point: it
+ * does not change when an app is added, so an app can be *installed* — into a
+ * running session, even — without rewriting the tool schemas that the request's
+ * cached prefix sits behind. An app that shipped its own tools could not be,
+ * because every session that gained it would pay a full cache miss and every
+ * session that lacked it would be reading a different system prompt.
+ *
+ * What each app understands is in the catalog, under its name, as `verb <args> —
+ * what it does` lines. So the schema is fixed and the vocabulary is data.
+ */
+const APP_TOOL: Tool = {
+	name: "app",
+	description:
+		"Drive an app by name. `sh` runs a program; this runs an app — `app(app='channels', input='open #eng')`. " +
+		"The verbs each app takes are listed under it in the app catalog, and the result appears in that app's own " +
+		"window rather than coming back to you as text. Apps that have tools of their own are used through those " +
+		"instead; this is for the ones the catalog lists verbs for.",
+	parameters: Type.Object({
+		app: Type.String({ description: "App name, as the catalog spells it." }),
+		input: Type.String({ description: "A verb and its arguments, e.g. 'post #eng the deploy is green'." }),
+	}),
+};
+
 /** The complete tool set: syscalls, window controls, and app-owned tools. */
 export function toolsFor(apps: string[]): Tool[] {
 	const tools: Tool[] = [...SYSCALLS, ...wmTools(apps)];
+	// Only where something answers it. The prompt never advertises a capability
+	// the workspace does not have, and a tool with no app behind it is the worst
+	// kind of advertisement.
+	if (enabledApps(apps).some((def) => def.verbs?.length)) tools.push(APP_TOOL);
 	for (const def of enabledApps(apps)) tools.push(...(def.tools ?? []));
 	return tools;
 }
@@ -249,6 +279,27 @@ export async function openWindow(
  * agent to manage a window in order to be allowed to use it, which is the exact
  * mistake an earlier version of this harness measured badly for.
  */
+/**
+ * The window a *verb* addresses, which is not always the one a tool would.
+ *
+ * `addressee` refuses when an app has several windows open, because an app tool
+ * names no object and there would be no way to tell which it meant. An app
+ * driven by verbs is in the opposite position: `channels` is *expected* to hold
+ * a channel list and four channels at once, and the verb names what it acts on.
+ * So it says which window is its front door — `state.primary` — and that window
+ * takes the call however many others are open.
+ */
+async function frontDoor(ws: Workspace, app: string, ctx: AppCtx): Promise<WindowState> {
+	const own = ws.windows.filter((win) => win.app === app && !win.state.result);
+	const primary = own.find((win) => win.state.primary === true);
+	if (primary) return primary;
+	const focused = ws.focused();
+	if (focused && own.includes(focused)) return focused;
+	if (own.length === 1) return own[0] as WindowState;
+	if (!own.length) return await openWindow(ws, app, "", ctx);
+	throw new Error(`several ${app} windows are open (${own.map((win) => win.id).join(", ")}) — \`focus\` one`);
+}
+
 async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<WindowState> {
 	// A search result is a window of the same app, and it is not the one a tool
 	// means. `journal_find` opening a result beside the journal must not make the
@@ -364,6 +415,35 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 		}
 
 		switch (call.name) {
+			case "app": {
+				const name = (stringArg(args, "app") ?? "").trim();
+				if (!name) throw new Error(`app takes an app name (have: ${apps.join(", ")})`);
+				if (!apps.includes(name)) throw new Error(`no app '${name}' (have: ${apps.join(", ")})`);
+				const def = getApp(name);
+				if (!def.input) {
+					const tools = (def.tools ?? []).map((tool) => tool.name).join(", ");
+					throw new Error(`${name} takes no verbs — use ${tools || "its own tools"}`);
+				}
+				const win = await frontDoor(ws, name, ctx);
+				const runCtx: RunCtx = {
+					ws,
+					win,
+					env: ctx,
+					openWindow: (app, arg, size) => openWindow(ws, app, arg, ctx, size),
+				};
+				try {
+					// The note stands alone. A verb decides for itself which window it
+					// acted on — `open #eng` lands in a new one — so prefixing the front
+					// door's id would name the wrong window on most calls.
+					return { note: await def.input(stringArg(args, "input") ?? "", runCtx) };
+				} catch (error) {
+					// An app prints its errors in its own window, the way a TUI does, so a
+					// mistyped verb is visible next turn rather than only in the journal.
+					const message = error instanceof Error ? error.message : String(error);
+					push(win, `[error] ${message}`);
+					return { note: `${win.id}: ${message}` };
+				}
+			}
 			case "close": {
 				// One verb for everything closable, resolved by what was named rather
 				// than by where it lives — ⌘W, not a per-app `_close` tool. Since one

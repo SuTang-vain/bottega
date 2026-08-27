@@ -11,7 +11,8 @@
  */
 
 import { newSession } from "./actions.ts";
-import { conversation, userSays, type Turn } from "./apps/chat.ts";
+import { isSpeaking, userSays } from "./apps/channels/local.ts";
+import { conversation, type Turn } from "./conversation.ts";
 import { activity } from "./apps/journal.ts";
 import { step } from "./loop.ts";
 import { renderWorkspace } from "./render.ts";
@@ -265,7 +266,7 @@ export class Session {
 
 	/** Post a line into the chat window the agent reads. */
 	private say(text: string): void {
-		userSays(this.chat, text, this.ws.data.step);
+		userSays(this.ws, text, this.ws.data.step);
 		this.ws.save();
 		this.drain();
 	}
@@ -299,17 +300,17 @@ export class Session {
 	 * because there is nothing to disagree with.
 	 */
 	private drain(): void {
-		const turns = conversation(this.chat);
+		const turns = conversation(this.ws);
 		const from = this.lastTurn ? turns.findIndex((turn) => turn.id === this.lastTurn) + 1 : 0;
 		for (const turn of turns.slice(from)) this.view.turn(turn);
 		this.lastTurn = turns[turns.length - 1]?.id ?? this.lastTurn;
 
 		const done = this.entries();
 		if (this.options.verbose && this.view.action) {
-			// `chat_send` is already in the conversation; saying it twice reads as the
+			// Speaking is already in the conversation; saying it twice reads as the
 			// agent repeating itself.
 			for (const entry of done.slice(this.shownEntries)) {
-				if (entry.tool !== "chat_send") this.view.action(entry);
+				if (!isSpeaking(entry)) this.view.action(entry);
 			}
 		}
 		this.shownEntries = done.length;
@@ -326,7 +327,7 @@ export class Session {
 
 	/** Put back what a resumed session was in the middle of. */
 	replay(): void {
-		const history = this.options.resumed ? conversation(this.chat) : [];
+		const history = this.options.resumed ? conversation(this.ws) : [];
 		if (!history.length) return;
 		const recent = history.slice(-REPLAYED);
 		if (recent.length < history.length) this.view.note(`⋯ ${history.length - recent.length} earlier message(s)`);
@@ -363,7 +364,7 @@ export class Session {
 			this.running = true;
 			// "Did it say anything" is a question about the conversation, so ask the
 			// conversation rather than counting callbacks.
-			const before = conversation(this.chat).length;
+			const before = conversation(this.ws).length;
 			let taken = 0;
 			try {
 				for (; taken < this.options.maxSteps; taken += 1) {
@@ -414,7 +415,7 @@ export class Session {
 			// rather than letting the prompt come back in silence. Before the status
 			// goes idle, because they are the last thing the turn produced and a front
 			// end that takes "idle" as "the turn is over" would print them after it.
-			const spoke = conversation(this.chat).length > before;
+			const spoke = conversation(this.ws).length > before;
 			if (!this.quit) {
 				if (!spoke && taken >= this.options.maxSteps) {
 					this.view.note(`(still working after ${this.options.maxSteps} steps and hasn't said anything — ask it to continue)`);

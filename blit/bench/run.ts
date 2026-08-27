@@ -17,7 +17,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
 import { openWindow } from "../src/actions.ts";
-import { conversation, userSays } from "../src/apps/chat.ts";
+import { userSays } from "../src/apps/channels/local.ts";
+import { conversation } from "../src/conversation.ts";
 import { loadEnv } from "../src/env.ts";
 import { step } from "../src/loop.ts";
 import { allModels } from "../src/models.ts";
@@ -133,7 +134,7 @@ async function blitAttempt(
 	// window renders, because the buffer is a rendering of the conversation and
 	// not the conversation itself — so this benchmark was handing the agent an
 	// empty chat window and asking why it did nothing.
-	userSays(chat, message, 0);
+	userSays(ws, message, 0);
 	chat.scroll = 0;
 	ws.save();
 

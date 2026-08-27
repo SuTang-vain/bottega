@@ -14,7 +14,9 @@ is either a gap that got filled, or a blank on purpose with a reason.
 | **note** | automatic | always on screen | `note_add` | `note_update` | — small | `note_remove` | — |
 | **task** | automatic | always on screen | `task_add` | `task_update` | — small | `task_update dropped` | — |
 | **journal** | automatic | `journal_expand` | written for you | — | `journal_find` | — | — |
-| **chat** | automatic | always on screen | `chat_send` | — | — | — | — |
+| **chat** | automatic | always on screen | `chat post` | — | `chat find` | — | — docked |
+| **channel** | `slack open` (`slack join` first, if refused) | on screen, refreshed on touch | `slack post` `slack reply` | — | `slack list` | — the service's | `close #eng` |
+| **service** | — `--apps slack` | — the app's own name | — one app each | — | — | — | — |
 | **command** | `sh` | on screen, standing down with age | `sh` | — | — | — | `close w7` |
 | **search** | `grep` `glob` `ls` | on screen | re-run it | — | — | — | `close w6` |
 | **window** | `open` | rendered | — | `resize` `scroll_window` `focus` | — | — | `close w4` |

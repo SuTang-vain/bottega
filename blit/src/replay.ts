@@ -50,7 +50,7 @@ import { commonPrefix, step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
 import { TRACE_META, TRACE_SCRIPT, TRACE_STEPS, type RunMeta } from "./record.ts";
 import { WorkspaceError, type Order, type WorkspaceConfig } from "./workspace.ts";
-import { userSays } from "./apps/chat.ts";
+import { isSpeaking, userSays } from "./apps/channels/local.ts";
 
 /** How one replayed step compared with the one it was replaying. */
 export interface ReplayStep {
@@ -206,7 +206,7 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	// re-rendered, and then step 1 diverged.
 	const chat = ws.windows.find((win) => win.app === "chat");
 	if (chat) {
-		userSays(chat, meta.task, 0);
+		userSays(ws, meta.task, 0);
 		chat.scroll = 0;
 	}
 	ws.save();
@@ -257,7 +257,7 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 				actions: report.actions.map((action) => action.name),
 			};
 			steps.push(result);
-			spoke ||= report.actions.some((action) => action.name === "chat_send");
+			spoke ||= report.actions.some(isSpeaking);
 			if (!result.identical && !result.unchecked && firstDivergence === null) firstDivergence = result.step;
 			options.onStep?.(result);
 			// A turn ends one way: a step that calls nothing. Whether that is an
