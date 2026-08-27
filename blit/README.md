@@ -97,7 +97,9 @@ nothing to add to `.gitignore`, nothing to leak in a commit, and it still works
 in a directory you cannot write to. `BLIT_HOME` moves the lot.
 
 Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
-(`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi).
+(`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi). The
+model list is asked of the services themselves rather than read out of a build —
+see [the catalog is not a build artifact](#the-catalog-is-not-a-build-artifact).
 API keys are read from the environment, the nearest `.env`, or `~/.blit/.env`.
 
 An endpoint pi has no entry for — your own proxy, a gateway, a box on the
@@ -871,6 +873,38 @@ to reach for the tools we want:
   above is about what happens when a guess is wrong in the tight direction.
 - **Only one model has been measured properly.** kimi-k3 was tested on the older
   design, where it spent eleven of sixteen steps scrolling one window.
+
+## The catalog is not a build artifact
+
+pi generates its model list into its own `dist/` and ships it, so what blit can
+reach used to be whatever its pinned version was built against. Measured the day
+this was written: OpenRouter listed 417 models and the freshest pi knew 351.
+
+That is not a display problem, because the catalog is a **gate**.
+`resolveTarget` looks a workspace's model up in it and throws when it is
+missing, so a model the service would happily serve could not be chosen at all —
+which is how `qwen/qwen3.8-27b` was unusable while OpenRouter was serving it.
+
+pi already had the mechanism and its OpenRouter provider simply did not use one:
+a `Provider` may implement `refreshModels`, and `Models.refresh()` drives it with
+the stored entry, an abort signal and a transactional publish. So `catalog.ts`
+**decorates** rather than replaces. A `Provider` does not expose the `api` it was
+built with, which makes rebuilding it impossible and forking pi's definition the
+obvious alternative — and a fork would then have to track pi's auth and base URL
+forever. A decorator needs neither: it answers `getModels()` with the built-in
+list plus whatever the service last said, implements the hook pi was always
+willing to call, and delegates everything else to the provider it wrapped.
+
+The built-in entry wins for an id both know. It is curated, and it carries the
+aliases pi invents (`~anthropic/claude-opus-latest`) that no service lists, so a
+fetch buys reach and never a regression.
+
+`blit models` refreshes, because asking what there is is the one moment worth a
+round trip; `--stale` reads what is on disk. What was fetched is cached under
+`~/.blit/catalog/`, so a second process knows what the first learned without
+asking, and an `ETag` makes the check cheap when nothing has moved. A service
+that cannot be reached degrades to what it last said **and prints why** — a list
+quietly falling back to what it had looks exactly like a list that is right.
 
 ## What comes from pi
 

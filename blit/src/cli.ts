@@ -19,6 +19,7 @@ import { parseArgs, type ParseArgsConfig } from "node:util";
 import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions.ts";
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { accountId } from "./apps/channels/accounts.ts";
+import { refreshCatalog } from "./catalog.ts";
 import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
@@ -721,10 +722,21 @@ const COMMANDS: Record<string, Command> = {
 
 	models: {
 		summary: "list the providers and models pi offers",
-		usage: "blit models [provider] [--check]",
-		options: { check: { type: "boolean" } },
+		usage: "blit models [provider] [--check] [--stale]",
+		options: { check: { type: "boolean" }, stale: { type: "boolean" } },
 		async run(values, positionals) {
 			const models = allModels();
+			// Asking what there is is the one moment worth a round trip: pi's catalog
+			// is generated into a build, so without this the answer is as fresh as
+			// the pinned dependency. `--stale` is for a machine with no network, or
+			// for reading the bundled list on purpose.
+			if (!flag(values, "stale")) {
+				for (const [id, error] of await refreshCatalog(models)) {
+					// Said, not swallowed: a list quietly falling back to what it had
+					// looks exactly like a list that is right.
+					console.error(`${id}: could not refresh — ${error.message}`);
+				}
+			}
 			const providerId = positionals[0];
 			if (providerId === FAUX_PROVIDER) {
 				console.log(

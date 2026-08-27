@@ -24,6 +24,7 @@ import {
 	type MutableModels,
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
+import { withLiveCatalogs } from "./catalog.ts";
 import { registerCustom } from "./providers.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -56,6 +57,11 @@ export interface Target {
 export function allModels(): MutableModels {
 	const models = builtinModels();
 	registerCustom(models);
+	// And whatever the services themselves last said. pi's catalog is generated
+	// into a build and shipped, so on its own this list is as fresh as the pinned
+	// dependency and no fresher; `refreshCatalog` is what keeps it current, and
+	// this reads what that left on disk.
+	withLiveCatalogs(models);
 	return models;
 }
 
