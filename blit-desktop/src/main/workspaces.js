@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { bootstrapWorkspace, toolsFor } from "../../../blit/src/actions.ts";
 import { DEFAULT_APPS, getApp } from "../../../blit/src/apps/index.ts";
+import { conversation } from "../../../blit/src/conversation.ts";
 import { loadEnv } from "../../../blit/src/env.ts";
 import { allModels, FAUX_PROVIDER, screenBudget } from "../../../blit/src/models.ts";
 import { systemPrompt } from "../../../blit/src/prompt.ts";
@@ -178,9 +179,15 @@ export function sessionsIn(workdir) {
 			try {
 				const ws = Workspace.open(session.id, workdir);
 				model = ws.data.config.model ?? ws.data.config.provider;
-				const chat = ws.windows.find((win) => win.app === "chat");
-				const turns = Array.isArray(chat?.state.turns) ? chat.state.turns : [];
-				opening = turns.find((turn) => turn.who === "user")?.text.replace(/\s+/g, " ").slice(0, 90) ?? "";
+				// From the log, not from the chat window's state. The conversation used
+				// to live in that window and this read it directly; when it moved out,
+				// every chat in the rail was titled "New chat" — including the ones with
+				// a first message showing in the header two inches above.
+				opening =
+					conversation(ws)
+						.find((turn) => turn.who === "user")
+						?.text.replace(/\s+/g, " ")
+						.slice(0, 90) ?? "";
 			} catch {
 				// A half-written session directory should not take the rail down with it.
 			}
