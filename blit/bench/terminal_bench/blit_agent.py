@@ -37,10 +37,21 @@ from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
-# blit/ — three levels up from bench/terminal_bench/blit_agent.py
+# blit/ — three levels up from bench/terminal_bench/blit_agent.py — and the
+# workspace above it, which is what actually ships. blit depends on core/
+# through a pnpm workspace link, and every package under either one's
+# node_modules is a symlink into the workspace's `.pnpm` store, so a tarball
+# of blit alone is a tarball of dangling links. The container gets the same
+# shape as the checkout: /opt/umwelt/{blit,core,node_modules/.pnpm}.
 PACKAGE_ROOT = Path(__file__).resolve().parents[2]
+WORKSPACE_ROOT = PACKAGE_ROOT.parent
 CACHE = Path(__file__).resolve().parent / ".cache"
-INCLUDE = ("src", "package.json", "package-lock.json", "node_modules")
+INCLUDE = ("blit/src", "blit/package.json", "blit/node_modules", "core/src", "core/package.json", "core/node_modules")
+STORE = "node_modules/.pnpm"
+# Store entries the agent never loads: the desktop's Electron, the type checker,
+# and the pi types the extension package pins. Together they are most of the
+# store's bytes.
+STORE_SKIP = ("electron@", "@electron", "typescript@", "@types+", "@earendil-works+pi-coding-agent")
 
 # The container's architecture is not the host's: the Terminal-Bench 2.0 task
 # images are linux/amd64, so on an Apple Silicon host they run emulated and need
@@ -96,13 +107,20 @@ def _dist_tarball() -> Path:
         info.uname = info.gname = "root"
         return info
 
+    def store_entry(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
+        head = Path(info.name).parts[2] if len(Path(info.name).parts) > 2 else ""
+        if head.startswith(STORE_SKIP):
+            return None
+        return strip(info)
+
     try:
         with tarfile.open(tmp, "w:gz") as tar:
             for name in INCLUDE:
-                path = PACKAGE_ROOT / name
+                path = WORKSPACE_ROOT / name
                 if not path.exists():
                     raise FileNotFoundError(f"cannot package blit: {path} is missing")
                 tar.add(path, arcname=name, filter=strip)
+            tar.add(WORKSPACE_ROOT / STORE, arcname=STORE, filter=store_entry)
         os.replace(tmp, out)  # atomic: readers never see a partial archive
     finally:
         tmp.unlink(missing_ok=True)
@@ -120,7 +138,7 @@ export PATH="/opt/node/bin:$PATH"
 # expensive run can be analysed and replayed afterwards without re-running it.
 export BLIT_RESULT_FILE="{AGENT_LOGS}/{RESULT_FILE}"
 export VIEWPORT_TRACE_DIR="{AGENT_LOGS}/{TRACE_DIR}"
-exec node --experimental-strip-types /opt/blit/src/cli.ts "$@"
+exec node --experimental-strip-types /opt/umwelt/blit/src/cli.ts "$@"
 """
 
 
@@ -186,7 +204,7 @@ class BlitAgent(BaseInstalledAgent):
         node_tarball = await self._node_tarball(environment)
         await self.exec_as_root(
             environment,
-            command=f"mkdir -p /opt/node-dist /opt/blit-dist /opt/node /opt/blit {AGENT_LOGS}",
+            command=f"mkdir -p /opt/node-dist /opt/blit-dist /opt/node /opt/umwelt {AGENT_LOGS}",
         )
         # Upload before unpacking: the install must not need the network, whatever
         # state the task's own setup left it in.
@@ -206,7 +224,7 @@ class BlitAgent(BaseInstalledAgent):
             command=(
                 "set -eu; "
                 "tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1; "
-                "tar -xzf /opt/blit-dist/blit.tar.gz -C /opt/blit; "
+                "tar -xzf /opt/blit-dist/blit.tar.gz -C /opt/umwelt; "
                 "chmod +x /usr/local/bin/blit; "
                 f"chmod 777 {AGENT_LOGS}"
             ),

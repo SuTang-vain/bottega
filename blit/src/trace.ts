@@ -15,8 +15,8 @@
  * Output is one self-contained HTML file: no build step, no network, no deps.
  */
 
-import type { Frame } from "./trajectory.ts";
-import type { WorkspaceConfig } from "./workspace.ts";
+import type { Frame } from "@umwelt/core/trajectory.ts";
+import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
 
 export interface TraceMeta {
 	name: string;

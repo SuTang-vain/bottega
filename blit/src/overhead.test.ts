@@ -15,12 +15,12 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { toolsFor, wmTools } from "./actions.ts";
-import { DEFAULT_APPS, getApp } from "./apps/index.ts";
+import { toolsFor, wmTools } from "@umwelt/core/actions.ts";
+import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
 import { screenBudget, screenBudgetFor } from "./models.ts";
-import { systemPrompt } from "./prompt.ts";
-import { estimateTokens } from "./render.ts";
-import { SYSCALLS } from "./syscalls.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { estimateTokens } from "@umwelt/core/render.ts";
+import { SYSCALLS } from "@umwelt/core/syscalls.ts";
 
 /**
  * What the harness may spend before the agent has seen anything.

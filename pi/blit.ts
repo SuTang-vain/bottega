@@ -19,12 +19,12 @@
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import { Text } from "@earendil-works/pi-tui";
-import { bootstrapWorkspace, toolsFor } from "../blit/src/actions.ts";
-import { isSpeaking, userSays } from "../blit/src/apps/channels/local.ts";
-import { DEFAULT_APPS } from "../blit/src/apps/index.ts";
-import { applyCall, beginStep, finishStep, type AppliedAction, type BegunStep } from "../blit/src/step.ts";
-import { systemPrompt } from "../blit/src/prompt.ts";
-import { estimateTokens } from "../blit/src/render.ts";
+import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
+import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
+import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
+import { applyCall, beginStep, finishStep, type AppliedAction, type BegunStep } from "@umwelt/core/step.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { estimateTokens } from "@umwelt/core/render.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
 	MIN_WINDOW_BUDGET,
@@ -32,7 +32,7 @@ import {
 	UNKNOWN_MODEL_RESERVE,
 	Workspace,
 	type WorkspaceConfig,
-} from "../blit/src/workspace.ts";
+} from "@umwelt/core/workspace.ts";
 
 /** The provider name a workspace carries when pi, not blit, asks the model. */
 const PROVIDER = "pi";

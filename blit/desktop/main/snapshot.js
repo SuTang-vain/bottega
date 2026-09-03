@@ -13,11 +13,11 @@
  * answer to it — a transcript is either in the context or it is not.
  */
 
-import { getApp } from "../../src/apps/index.ts";
-import { conversation } from "../../src/conversation.ts";
-import { activity } from "../../src/apps/journal.ts";
-import { pathOf, relativeTo } from "../../src/apps/editor.ts";
-import { composited, paintOrder, slice } from "../../src/render.ts";
+import { getApp } from "@umwelt/core/apps/index.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
+import { activity } from "@umwelt/core/apps/journal.ts";
+import { pathOf, relativeTo } from "@umwelt/core/apps/editor.ts";
+import { composited, paintOrder, slice } from "@umwelt/core/render.ts";
 import { render } from "./markdown.js";
 
 /** Room enough to scroll through, without shipping a 20K-line file every step. */

@@ -25,7 +25,7 @@ import {
 	writeCustomProviders,
 	type CustomProvider,
 } from "./providers.ts";
-import { DEFAULT_APPS } from "./apps/index.ts";
+import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-providers-"));
 

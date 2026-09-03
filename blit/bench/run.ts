@@ -16,13 +16,13 @@ import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, write
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
-import { openWindow } from "../src/actions.ts";
-import { userSays } from "../src/apps/channels/local.ts";
-import { conversation } from "../src/conversation.ts";
-import { loadEnv } from "../src/env.ts";
+import { openWindow } from "@umwelt/core/actions.ts";
+import { userSays } from "@umwelt/core/apps/channels/local.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
 import { step } from "../src/loop.ts";
 import { allModels } from "../src/models.ts";
-import { Workspace, type WorkspaceConfig } from "../src/workspace.ts";
+import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);

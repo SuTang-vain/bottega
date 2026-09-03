@@ -21,7 +21,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { TRACE_FRAMES, TRACE_JSONL, TRACE_META, TRACE_STEPS } from "./record.ts";
+import { TRACE_FRAMES, TRACE_JSONL, TRACE_META, TRACE_STEPS } from "@umwelt/core/record.ts";
 
 export interface WatchWindow {
 	id: string;

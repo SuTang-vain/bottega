@@ -25,8 +25,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { withLiveCatalogs } from "./catalog.ts";
-import { type FauxTurn, fauxTurnLine } from "./faux.ts";
-export { type FauxTurn, fauxTurnLine } from "./faux.ts";
+import { type FauxTurn, fauxTurnLine } from "@umwelt/core/faux.ts";
+export { type FauxTurn, fauxTurnLine } from "@umwelt/core/faux.ts";
 import { registerCustom } from "./providers.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -34,7 +34,7 @@ import {
 	screenFromContext,
 	UNKNOWN_MODEL_RESERVE,
 	type WorkspaceConfig,
-} from "./workspace.ts";
+} from "@umwelt/core/workspace.ts";
 
 /** Offline provider id: responses come from the workspace's script queue. */
 export const FAUX_PROVIDER = "faux";

@@ -9,12 +9,12 @@
  */
 
 import { resolve } from "node:path";
-import { conversation } from "../../src/conversation.ts";
-import { loadEnv } from "../../src/env.ts";
-import { systemPrompt } from "../../src/prompt.ts";
-import { renderWorkspace } from "../../src/render.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { renderWorkspace } from "@umwelt/core/render.ts";
 import { Session } from "../../src/session.ts";
-import { Workspace } from "../../src/workspace.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
 import { snapshot, windowFromFrame } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 

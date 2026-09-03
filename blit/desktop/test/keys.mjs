@@ -12,7 +12,7 @@
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadEnv } from "../../src/env.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
 import { allModels } from "../../src/models.ts";
 import { customProviders } from "../../src/providers.ts";
 import {

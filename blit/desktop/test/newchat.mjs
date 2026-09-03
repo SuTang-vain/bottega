@@ -11,9 +11,9 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { toolsFor } from "../../src/actions.ts";
-import { systemPrompt } from "../../src/prompt.ts";
-import { estimateTokens } from "../../src/render.ts";
+import { toolsFor } from "@umwelt/core/actions.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { estimateTokens } from "@umwelt/core/render.ts";
 import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-newchat-"));

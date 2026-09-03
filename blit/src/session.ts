@@ -10,13 +10,13 @@
  * and nothing in it knows whether there is a terminal.
  */
 
-import { newSession } from "./actions.ts";
-import { isSpeaking, userSays } from "./apps/channels/local.ts";
-import { conversation, type Turn } from "./conversation.ts";
-import { activity } from "./apps/journal.ts";
+import { newSession } from "@umwelt/core/actions.ts";
+import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
+import { conversation, type Turn } from "@umwelt/core/conversation.ts";
+import { activity } from "@umwelt/core/apps/journal.ts";
 import { step } from "./loop.ts";
-import { renderWorkspace } from "./render.ts";
-import { Workspace, type WindowState } from "./workspace.ts";
+import { renderWorkspace } from "@umwelt/core/render.ts";
+import { Workspace, type WindowState } from "@umwelt/core/workspace.ts";
 
 const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
 export const DIM = ansi("2");

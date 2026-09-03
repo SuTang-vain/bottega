@@ -11,10 +11,10 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAction, bootstrapWorkspace } from "../../src/actions.ts";
-import { DEFAULT_APPS } from "../../src/apps/index.ts";
-import { captureFrame } from "../../src/trajectory.ts";
-import { Workspace } from "../../src/workspace.ts";
+import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
+import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
+import { captureFrame } from "@umwelt/core/trajectory.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
 import { snapshot, windowFromFrame } from "../main/snapshot.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-desktop-"));

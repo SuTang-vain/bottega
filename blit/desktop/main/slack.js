@@ -14,7 +14,7 @@
  * the first `list`, three screens later.
  */
 
-import { accountId, knownAccounts, tokenVar } from "../../src/apps/channels/accounts.ts";
+import { accountId, knownAccounts, tokenVar } from "@umwelt/core/apps/channels/accounts.ts";
 import { writeKeyVar } from "./keys.js";
 
 /** Ask Slack who this token is. Throws with Slack's own word for the refusal. */

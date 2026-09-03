@@ -34,7 +34,7 @@ function ignore(filename, kinds) {
  * @param {{
  *   renderer: string,
  *   main: string,
- *   blit: string,
+ *   blit: string | string[],
  *   window: () => import("electron").BrowserWindow | null,
  *   afterReload: () => void,
  * }} paths
@@ -62,7 +62,9 @@ export function watchSources({ renderer, main, blit, window: current, afterReloa
 	watch(main, { recursive: true }, (_event, filename) => {
 		if (!ignore(filename, MAIN)) relaunch();
 	});
-	watch(blit, { recursive: true }, (_event, filename) => {
-		if (!ignore(filename, MAIN)) relaunch();
-	});
+	for (const dir of [blit].flat()) {
+		watch(dir, { recursive: true }, (_event, filename) => {
+			if (!ignore(filename, MAIN)) relaunch();
+		});
+	}
 }

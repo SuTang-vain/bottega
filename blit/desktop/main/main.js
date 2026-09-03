@@ -14,7 +14,7 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadEnv } from "../../src/env.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
 import { APIS } from "../../src/providers.ts";
 import { Agent } from "./agent.js";
 import { accounts as slackAccounts, addAccount as addSlackAccount, removeAccount as removeSlackAccount } from "./slack.js";
@@ -29,7 +29,7 @@ import {
 	setKey,
 	setService,
 } from "./keys.js";
-import { Workspace } from "../../src/workspace.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
 		watchSources({
 			renderer,
 			main: here,
-			blit: join(here, "..", "..", "src"),
+			blit: [join(here, "..", "..", "src"), join(here, "..", "..", "..", "core", "src")],
 			window: () => win,
 			afterReload: sendState,
 		});

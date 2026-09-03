@@ -23,6 +23,7 @@
     "app": "bash desktop/build/make-app.sh"
   },
   "dependencies": {
+    "@umwelt/core": "workspace:*",
     "@earendil-works/pi-ai": "^0.84.3",
     "highlight.js": "^11.12.0",
     "marked": "^18.0.9"

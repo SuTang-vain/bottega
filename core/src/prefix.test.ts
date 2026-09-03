@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { cacheMarks, commonPrefix, splitForCache } from "./loop.ts";
+import { cacheMarks, commonPrefix, splitForCache } from "./step.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { push, type Workspace, type WorkspaceConfig } from "./workspace.ts";

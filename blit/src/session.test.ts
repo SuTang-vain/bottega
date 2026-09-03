@@ -14,11 +14,11 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import { after, describe, test } from "node:test";
 import { step } from "./loop.ts";
-import { bootstrapWorkspace } from "./actions.ts";
-import { conversation } from "./conversation.ts";
+import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
 import { COMMANDS, Session, type Doc, type Doing, type Entry, type Presenter } from "./session.ts";
-import { Workspace, type WorkspaceConfig } from "./workspace.ts";
-import type { Turn } from "./conversation.ts";
+import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import type { Turn } from "@umwelt/core/conversation.ts";
 
 const roots: string[] = [];
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));

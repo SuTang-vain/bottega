@@ -9,14 +9,14 @@
 
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { bootstrapWorkspace, toolsFor } from "../../src/actions.ts";
-import { DEFAULT_APPS, getApp } from "../../src/apps/index.ts";
-import { conversation } from "../../src/conversation.ts";
-import { loadEnv } from "../../src/env.ts";
+import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
+import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
 import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
-import { systemPrompt } from "../../src/prompt.ts";
-import { estimateTokens } from "../../src/render.ts";
-import { Workspace } from "../../src/workspace.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { estimateTokens } from "@umwelt/core/render.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
 import { offered } from "./keys.js";
 
 /**

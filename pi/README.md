@@ -36,6 +36,13 @@ plugin is where the same replacement is a durable event on the session log.
 
 ## Running it
 
-The extension imports `../blit/src/*.ts` directly. `pnpm install` in `blit/`
-first; pi loads TypeScript through jiti and resolves those imports from blit's
-own `node_modules`. The `package.json` here only pins the pi types for editors.
+The extension imports `@umwelt/core/*.ts`. `pnpm install` at the workspace
+root links it; pi loads TypeScript through jiti and follows the link. The
+`package.json` here also pins the pi types for editors.
+
+Headless, for a check: pi reads its prompt from stdin when stdin is not a
+terminal, so close it —
+
+```sh
+pi -p --model openrouter/anthropic/claude-haiku-4.5 -e pi/blit.ts "make hello.txt say hi" < /dev/null
+```

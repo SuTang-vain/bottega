@@ -1,0 +1,15 @@
+{
+  "name": "umwelt",
+  "private": true,
+  "version": "0.1.0",
+  "description": "An agent's world is small, constructed, and someone's responsibility",
+  "license": "MIT",
+  "author": "Richard Chien <stdrc@outlook.com>",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "pnpm -r check",
+    "test": "pnpm -r test"
+  }
+}

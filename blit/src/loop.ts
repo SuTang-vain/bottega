@@ -20,12 +20,12 @@ import {
 	type RetryPolicy,
 	type ToolCall,
 } from "@earendil-works/pi-ai";
-import { toolsFor } from "./actions.ts";
-import { isSpeaking } from "./apps/channels/local.ts";
+import { toolsFor } from "@umwelt/core/actions.ts";
+import { isSpeaking } from "@umwelt/core/apps/channels/local.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
-import { stall, STALL_STOP } from "./render.ts";
-import { applyCall, beginStep, finishStep, type AppliedAction, type StepReport } from "./step.ts";
-import { WorkspaceError, type Workspace } from "./workspace.ts";
+import { stall, STALL_STOP } from "@umwelt/core/render.ts";
+import { applyCall, beginStep, finishStep, type AppliedAction, type StepReport } from "@umwelt/core/step.ts";
+import { WorkspaceError, type Workspace } from "@umwelt/core/workspace.ts";
 
 // The step's two halves and the cache arithmetic live in `step.ts`; they are
 // re-exported here because this is where everything used to find them.
@@ -40,7 +40,7 @@ export {
 	type BegunStep,
 	type StepOutcome,
 	type StepReport,
-} from "./step.ts";
+} from "@umwelt/core/step.ts";
 
 function blocks(content: AssistantMessage["content"]): { text: string; thinking: string; calls: ToolCall[] } {
 	const parts = Array.isArray(content) ? content : [];

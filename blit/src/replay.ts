@@ -45,12 +45,12 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { bootstrapWorkspace } from "./actions.ts";
+import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { commonPrefix, step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
-import { TRACE_META, TRACE_SCRIPT, TRACE_STEPS, type RunMeta } from "./record.ts";
-import { WorkspaceError, type Order, type WorkspaceConfig } from "./workspace.ts";
-import { isSpeaking, userSays } from "./apps/channels/local.ts";
+import { TRACE_META, TRACE_SCRIPT, TRACE_STEPS, type RunMeta } from "@umwelt/core/record.ts";
+import { WorkspaceError, type Order, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
 
 /** How one replayed step compared with the one it was replaying. */
 export interface ReplayStep {

@@ -12,11 +12,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bootstrapWorkspace } from "../../src/actions.ts";
-import { DEFAULT_APPS } from "../../src/apps/index.ts";
-import { userSays } from "../../src/apps/channels/local.ts";
+import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
+import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
+import { userSays } from "@umwelt/core/apps/channels/local.ts";
 import { step } from "../../src/loop.ts";
-import { Workspace } from "../../src/workspace.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
 
 const args = process.argv.slice(2);
 const budgetAt = args.indexOf("--budget");

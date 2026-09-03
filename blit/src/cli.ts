@@ -16,23 +16,23 @@ import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { applyAction, bootstrapWorkspace, toolsFor } from "./actions.ts";
-import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
-import { accountId } from "./apps/channels/accounts.ts";
+import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
+import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "@umwelt/core/apps/index.ts";
+import { accountId } from "@umwelt/core/apps/channels/accounts.ts";
 import { refreshCatalog } from "./catalog.ts";
-import { loadEnv } from "./env.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
-import { systemPrompt } from "./prompt.ts";
-import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
-import { userSays } from "./apps/channels/local.ts";
-import { conversation } from "./conversation.ts";
-import { traceMeta } from "./record.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "@umwelt/core/render.ts";
+import { userSays } from "@umwelt/core/apps/channels/local.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
+import { traceMeta } from "@umwelt/core/record.ts";
 import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
 import { findRuns, readRun } from "./watch.ts";
 import { renderIndexHtml, renderRunHtml, type IndexRow } from "./watch-html.ts";
-import { captureFrame, type Frame } from "./trajectory.ts";
+import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
 	DEFAULT_SCREEN_BUDGET,
@@ -42,7 +42,7 @@ import {
 	WorkspaceError,
 	type Order,
 	type WorkspaceConfig,
-} from "./workspace.ts";
+} from "@umwelt/core/workspace.ts";
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const ORDERS = ["stable", "spatial"] as const;

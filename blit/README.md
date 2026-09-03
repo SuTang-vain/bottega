@@ -934,25 +934,38 @@ inference per step, so streaming would only improve the chat display.
 
 ## Layout
 
+The world — windows, apps, the render, the syscalls, a step's two halves — is
+the sibling package [`../core/`](../core/), imported as `@umwelt/core/…`. What
+is here is the part that asks a model and the part that shows a person:
+
 ```text
 src/
   cli.ts        # the headless commands: new, say, run, solve, and what a run left behind
+  loop.ts       # the step: core's beginStep -> one inference -> apply -> core's finishStep
   session.ts    # one live conversation as an event stream, which the desktop presents
-  loop.ts       # the step: render -> one inference -> apply actions
-  step.ts       # the step's two halves without the inference, and the cache marks
+  models.ts     # pi model resolution + the offline `faux` provider
+  providers.ts  # endpoints of your own: ~/.blit/providers.json -> pi providers
+  catalog.ts    # the model list, asked of the services rather than read from a build
+  replay.ts     # run a recorded trajectory back through the loop
+  trace.ts      # frames -> a self-contained animated HTML window manager
+  watch.ts      # what a benchmark run left behind, and watch-html.ts to draw it
+desktop/        # the Electron front end: main/, renderer/, test/, build/
+tasks/          # five agentic tasks with machine checks, and a runner
+bench/          # the polyglot A/B, and terminal_bench/ for the harness comparison
+```
+
+`../core/src/`:
+
+```text
   workspace.ts  # windows, the screen budget, sessions on disk
   render.ts     # workspace -> prompt text, paint order, damage, token accounting
+  step.ts       # beginStep / finishStep / applyCall, and the cache marks
   syscalls.ts   # read/write/edit/ls/grep/glob/sh — each opens the window it belongs in
   actions.ts    # window-manager tools, app-tool dispatch, window placement
   prompt.ts     # the system prompt (app catalog generated from the registry)
   trajectory.ts # per-step frames: geometry + content + damage + cost
-  trace.ts      # frames -> a self-contained animated HTML window manager
-  models.ts     # pi model resolution + the offline `faux` provider
-  providers.ts  # endpoints of your own: ~/.blit/providers.json -> pi providers
+  record.ts     # the trace a run writes, one file per step
   apps/         # chat, files, editor, terminal, notes, tasks, journal
-desktop/        # the Electron front end: main/, renderer/, test/, build/
-tasks/          # five agentic tasks with machine checks, and a runner
-bench/          # the polyglot A/B, and terminal_bench/ for the harness comparison
 ```
 
 A session is `~/.blit/projects/<project>/<id>/`: `workspace.json` (the whole
