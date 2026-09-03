@@ -13,12 +13,12 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { validateToolCall, type ToolCall, type Usage } from "@earendil-works/pi-ai";
-import { applyAction, recordStep, toolsFor } from "./actions.ts";
+import { type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
+import { applyAction, recordStep, type toolsFor } from "./actions.ts";
 import type { AppCtx } from "./apps/index.ts";
 import { systemPrompt } from "./prompt.ts";
-import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
 import { traceStep } from "./record.ts";
+import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -185,7 +185,8 @@ export function beginStep(ws: Workspace): BegunStep {
 	// system prompt, last tool, end of the conversation — and the last of those is
 	// behind the whole screen, which is why a stable prefix inside the screen was
 	// worth nothing until now: reuse is checked at breakpoints, not wherever the
-	// bytes happen to agree. Requires `scripts/patch-pi-ai.mjs`; without it the
+	// bytes happen to agree. Requires the pi-ai patch in `patches/`, which pnpm
+	// applies on install; without it the
 	// flag is ignored and this is exactly the single block it used to be.
 	// Where to put the fourth cache breakpoint.
 	//
@@ -303,14 +304,22 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
  * schema is still a step the agent took: it is recorded as a rejection, in the
  * journal and the report, rather than thrown away.
  */
-export async function applyCall(ws: Workspace, tools: ReturnType<typeof toolsFor>, call: ToolCall): Promise<AppliedAction> {
+export async function applyCall(
+	ws: Workspace,
+	tools: ReturnType<typeof toolsFor>,
+	call: ToolCall,
+): Promise<AppliedAction> {
 	const ctx: AppCtx = { workdir: ws.data.config.workdir };
 	let args: Record<string, unknown>;
 	try {
 		args = validateToolCall(tools, call) as Record<string, unknown>;
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		return { name: call.name, arguments: call.arguments as Record<string, unknown>, note: `${call.name} rejected: ${message}` };
+		return {
+			name: call.name,
+			arguments: call.arguments as Record<string, unknown>,
+			note: `${call.name} rejected: ${message}`,
+		};
 	}
 	const result = await applyAction(ws, { ...call, arguments: args }, ctx);
 	return { name: call.name, arguments: args, note: result.note };

@@ -92,7 +92,7 @@ def _dist_tarball() -> Path:
     converter = PACKAGE_ROOT / "node_modules" / "@earendil-works" / "pi-ai" / "dist" / "api" / "openai-completions.js"
     if converter.exists() and "blit: honour per-block cacheControl" not in converter.read_text():
         raise RuntimeError(
-            "pi-ai is not patched — run `node scripts/patch-pi-ai.mjs` in blit/.\n"
+            "pi-ai is not patched — `pnpm install` at the workspace root applies patches/.\n"
             "Without it the screen ships as one block and the cache breakpoint is lost."
         )
 
