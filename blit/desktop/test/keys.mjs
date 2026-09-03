@@ -12,9 +12,9 @@
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadEnv } from "../../blit/src/env.ts";
-import { allModels } from "../../blit/src/models.ts";
-import { customProviders } from "../../blit/src/providers.ts";
+import { loadEnv } from "../../src/env.ts";
+import { allModels } from "../../src/models.ts";
+import { customProviders } from "../../src/providers.ts";
 import {
 	addProvider,
 	anyKey,
@@ -27,7 +27,7 @@ import {
 	removeProvider,
 	setKey,
 	setService,
-} from "../src/main/keys.js";
+} from "../main/keys.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-keys-"));
 // Both, because `keysFile()` prefers `BLIT_HOME` and blit's own `loadEnv` reads

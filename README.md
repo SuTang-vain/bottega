@@ -16,8 +16,7 @@ and lists what the first runtime proved and what it cost to learn.
 
 | folder | what it is |
 | --- | --- |
-| [`blit/`](blit/) | The reference runtime. An agent whose context is a set of app windows, not a message list: each turn is one single-shot completion over one rendered screen, so there is no transcript and nothing to compact. Owns the whole loop, and carries the benchmarks. |
-| [`blit-desktop/`](blit-desktop/) | The person's view of the same windows. An Electron desktop that draws blit's screen as apps, in the order they are painted into the prompt, with the parts the budget could not afford faded. |
+| [`blit/`](blit/) | The reference runtime, with its desktop. An agent whose context is a set of app windows, not a message list: each turn is one single-shot completion over one rendered screen, so there is no transcript and nothing to compact. Owns the whole loop, carries the benchmarks, and draws the same screen for a person as an Electron desktop ([`blit/desktop/`](blit/desktop/)), in the order the windows are painted into the prompt. |
 | [`pi/`](pi/) | The first guest runtime. blit's world inside [pi](https://github.com/earendil-works/pi-mono): pi's loop, TUI and session file, with every model call handed one rendered screen instead of the transcript. Imports `blit/src` directly; its import list is the boundary `core/` will be cut along. |
 
 ## Where it is going
@@ -36,7 +35,7 @@ The shape this is moving towards, one commit at a time:
 ```
 core/          workspace, apps, catalog, render, actions, syscalls
 blit/          the reference runtime: loop and desktop in one package,
-               plus a headless command for the bench
+               plus a headless command for the bench  ← done
 pi/            a pi extension, using pi's own UI
 dsh/           a dsh plugin, using dsh's own UI
 claude-code/   a Claude Code plugin

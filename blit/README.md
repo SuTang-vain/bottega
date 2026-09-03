@@ -83,14 +83,19 @@ pretending to a dimension that does not exist.
 
 ```sh
 cd blit
-npm install
-npm link          # optional: puts `blit` on your PATH
-cd ..
+pnpm install
+npm start         # the desktop
+npm link          # optional: puts the headless `blit` command on your PATH
 ```
 
 Sources run on Node's built-in TypeScript stripping — no build step. Requires
 Node ≥ 24. `npm run check` typechecks. Without `npm link`, write
 `node blit/src/cli.ts` wherever this README says `blit`.
+
+The person's front end is the desktop, under [`desktop/`](desktop/README.md):
+one card per window, drawn as the app that owns it, in the order they are
+painted into the prompt. It and the headless command share `src/`; the
+command is what the bench and scripts drive.
 
 Sessions live under `~/.blit/projects/<project path>/`, one directory each —
 nothing to add to `.gitignore`, nothing to leak in a commit, and it still works
@@ -121,17 +126,15 @@ from a form, which is the easier way in.
 ## Usage
 
 From the outside it is a conversation. Nothing about windows, steps or tokens is
-exposed, because a person testing the agent should not have to care:
+exposed, because a person testing the agent should not have to care. The
+desktop (`npm start`) opens a project and carries on its last session; sessions
+do not end when a context fills — there is no compaction — so a project usually
+has one.
 
-```sh
-cd ./project
-blit
-```
-
-`blit` carries on the last session in this directory; `--new` starts another and
-`--resume [id]` picks an older one. The provider is whichever has a key and the
-model is its best, so there is nothing to pass. Sessions do not end when a
-context fills — there is no compaction — so a project usually has one.
+The terminal front end that used to answer to a bare `blit` is gone: three front
+ends bought nothing over one, and the desktop is the one. What follows is the
+headless command line, which the bench and scripts drive. A terminal
+conversation, if you want one, is `blit new`, `blit say`, `blit run`:
 
 ```text
 0812-0533-af35 · anthropic/claude-opus-5 · /…/project
@@ -908,16 +911,9 @@ quietly falling back to what it had looks exactly like a list that is right.
 
 ## What comes from pi
 
-Two of pi's packages are used, for the parts that are not this experiment.
-
-**`pi-tui`** is the terminal front end: `TuiMainScreen` and its component tree
-(`Editor` for the fixed input, `Markdown` for replies, `ScrollView` and
-`SelectList` for the pager and the session picker), plus `visibleWidth` and
-`truncateToWidth` — which is the part that actually mattered, since measuring a
-line with `String.length` mis-wraps every double-width character. Its
-`KeybindingsManager`/`matchesKey` also handle the Kitty keyboard protocol, where
-Ctrl-C arrives as a CSI-u sequence rather than `\x03` and press and release are
-two separate events.
+One of pi's packages is used, for the part that is not this experiment. (A
+second, `pi-tui`, drew the terminal front end until that front end was retired
+in favour of the desktop.)
 
 **`pi-ai`** does the model layer: provider catalogs
 and auth (`builtinModels`, `checkAuth`), the wire protocols (`completeSimple`),
@@ -940,10 +936,10 @@ inference per step, so streaming would only improve the chat display.
 
 ```text
 src/
-  cli.ts        # commands; running `blit` in a directory is the front door
-  tui.ts        # the human side: fixed input, transcript, /screen and /journal
-  chat.ts       # the same session loop without a terminal, for scripts and tests
-  loop.ts       # the step: render -> one inference -> apply actions, and cache marks
+  cli.ts        # the headless commands: new, say, run, solve, and what a run left behind
+  session.ts    # one live conversation as an event stream, which the desktop presents
+  loop.ts       # the step: render -> one inference -> apply actions
+  step.ts       # the step's two halves without the inference, and the cache marks
   workspace.ts  # windows, the screen budget, sessions on disk
   render.ts     # workspace -> prompt text, paint order, damage, token accounting
   syscalls.ts   # read/write/edit/ls/grep/glob/sh — each opens the window it belongs in
@@ -954,6 +950,7 @@ src/
   models.ts     # pi model resolution + the offline `faux` provider
   providers.ts  # endpoints of your own: ~/.blit/providers.json -> pi providers
   apps/         # chat, files, editor, terminal, notes, tasks, journal
+desktop/        # the Electron front end: main/, renderer/, test/, build/
 tasks/          # five agentic tasks with machine checks, and a runner
 bench/          # the polyglot A/B, and terminal_bench/ for the harness comparison
 ```

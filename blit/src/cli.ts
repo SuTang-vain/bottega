@@ -16,20 +16,17 @@ import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { parseArgs, type ParseArgsConfig } from "node:util";
-import { applyAction, bootstrapWorkspace, openWindow, toolsFor } from "./actions.ts";
+import { applyAction, bootstrapWorkspace, toolsFor } from "./actions.ts";
 import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "./apps/index.ts";
 import { accountId } from "./apps/channels/accounts.ts";
 import { refreshCatalog } from "./catalog.ts";
 import { loadEnv } from "./env.ts";
 import { runSession, step, type StepReport } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
-import { customProviders, keyVar } from "./providers.ts";
 import { systemPrompt } from "./prompt.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "./render.ts";
 import { userSays } from "./apps/channels/local.ts";
 import { conversation } from "./conversation.ts";
-import { converse } from "./chat.ts";
-import { pickSession, runTui } from "./tui.ts";
 import { traceMeta } from "./record.ts";
 import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
@@ -155,13 +152,6 @@ function ctxOf(ws: Workspace): AppCtx {
 	return { workdir: ws.data.config.workdir };
 }
 
-/** The chat window the user talks through, created on demand. */
-async function chatWindow(ws: Workspace) {
-	const existing = ws.windows.find((win) => win.app === "chat");
-	if (existing) return existing;
-	return await openWindow(ws, "chat", "user", ctxOf(ws));
-}
-
 function printStep(report: StepReport, verbose: boolean): void {
 	console.log(`── step ${report.step} ── prompt ~${report.promptTokens} tok`);
 	if (verbose && report.thinking) console.log(`thinking: ${report.thinking}`);
@@ -242,46 +232,6 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }
 
-
-/**
- * The provider to use when nobody said: whichever one has a key.
- *
- * In the order they are worth reaching for, not alphabetically. Asking a person
- * to pass `--provider` before they can say hello is the kind of thing a harness
- * does and a tool does not.
- */
-const PROVIDER_KEYS: [string, string][] = [
-	["openrouter", "OPENROUTER_API_KEY"],
-	["anthropic", "ANTHROPIC_API_KEY"],
-	["openai", "OPENAI_API_KEY"],
-	["google", "GEMINI_API_KEY"],
-];
-
-//: The best model each provider offers, since a person who did not pick one
-//: wants the good one. `blit models <provider>` lists the rest.
-const DEFAULT_MODELS: Record<string, string> = {
-	openrouter: "anthropic/claude-opus-5",
-	anthropic: "claude-opus-5",
-	openai: "gpt-5.6-sol",
-	google: "gemini-3.1-pro-preview",
-};
-
-function defaultProvider(): { provider: string; model: string } {
-	for (const [provider, key] of PROVIDER_KEYS) {
-		if (process.env[key]) return { provider, model: DEFAULT_MODELS[provider] as string };
-	}
-	// An endpoint of your own counts as a provider with a key. Without this, a
-	// machine configured only with `~/.blit/providers.json` is told it has no API
-	// key while `blit models` is listing one it could have used.
-	for (const custom of customProviders()) {
-		const model = custom.models[0]?.id;
-		if (model && process.env[keyVar(custom.id)]) return { provider: custom.id, model };
-	}
-	throw new UsageError(
-		"no API key found. Put one in ~/.blit/.env or the environment:\n" +
-			PROVIDER_KEYS.map(([provider, key]) => `  ${key}=…    (${provider})`).join("\n"),
-	);
-}
 
 const COMMANDS: Record<string, Command> = {
 	solve: {
@@ -803,44 +753,10 @@ const GROUPS: [string, string[]][] = [
 	["what a run left behind", ["trace", "watch", "replay"]],
 ];
 
-/**
- * The flags `blit` itself takes — one table, read by both the parser and `--help`.
- *
- * They were two lists, and the second one did not exist: `--context` has been
- * the most interesting knob in the whole harness since the day it was added and
- * a person running `blit --help` had no way to learn it was there.
- */
-const HERE_FLAGS: { name: string; type: "string" | "boolean"; form: string; help: string }[] = [
-	{ name: "new", type: "boolean", form: "--new", help: "start a fresh session instead of carrying on" },
-	{ name: "resume", type: "string", form: "--resume [id]", help: "carry on an older session; bare, it lists them" },
-	{
-		name: "context",
-		type: "string",
-		form: "--context N",
-		help: `how much context to render into — 32k, 256k, 1M (default ${human(DEFAULT_CONTEXT_BUDGET)})`,
-	},
-	{ name: "model", type: "string", form: "--model <id>", help: "the model, as its provider names it" },
-	{ name: "provider", type: "string", form: "--provider <id>", help: "anthropic, openai, openrouter, google, faux" },
-	{ name: "base-url", type: "string", form: "--base-url <url>", help: "point a provider somewhere else" },
-	{ name: "thinking", type: "string", form: "--thinking <level>", help: "off, low, medium, high" },
-	{ name: "steps", type: "string", form: "--steps N", help: "give up after N steps in one turn" },
-	{ name: "verbose", type: "boolean", form: "--verbose", help: "print every action the agent takes" },
-	{ name: "quiet", type: "boolean", form: "--quiet", help: "say nothing but the replies" },
-	{ name: "plain", type: "boolean", form: "--plain", help: "no TUI: a line-based conversation, for pipes and tests" },
-	// `createWorkspace` has always read this; only `solve` declared it, so the
-	// experimental control the README describes could be set in batch and not by
-	// anyone actually sitting in front of the thing.
-	{ name: "apps", type: "string", form: "--apps a,b,c", help: "which apps this session may open (default: all but chat services)" },
-	{ name: "slack", type: "string", form: "--slack <name>", help: "which Slack account this session speaks as; its token is BLIT_KEY_SLACK_<NAME>" },
-];
-
 function help(): void {
 	console.log("blit — an agent whose context is a screen of windows, not a message list\n");
-	console.log("  blit                       carry on here, or start if there is nothing to carry on");
-	console.log("  blit \"fix the build\"       ...starting with that");
-	const flagWidth = Math.max(...HERE_FLAGS.map((flag) => flag.form.length));
-	console.log("\noptions");
-	for (const flag of HERE_FLAGS) console.log(`  ${flag.form.padEnd(flagWidth)}  ${flag.help}`);
+	console.log("  npm start                  the desktop: talk to an agent about a project");
+	console.log("  blit <command>             the headless half, for the bench and for scripts");
 	const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
 	for (const [group, names] of GROUPS) {
 		console.log(`\n${group}`);
@@ -850,97 +766,6 @@ function help(): void {
 		}
 	}
 	console.log("\nrun `blit <command> --help` for usage");
-}
-
-/**
- * `blit` in a directory: talk to an agent about what is in it.
- *
- * Anything that is not a subcommand is the first thing to say, so
- * `blit "why does this test fail"` works the way it reads.
- */
-async function here(argv: string[]): Promise<void> {
-	const { values, positionals } = parseArgs({
-		args: argv,
-		// From the same table `--help` prints, so a flag cannot exist without being
-		// documented. `--resume` is a string so `--resume <id>` works; bare, it
-		// lists, because `strict: false` lets it arrive with no value.
-		options: Object.fromEntries(HERE_FLAGS.map((flag) => [flag.name, { type: flag.type }])) as ParseArgsConfig["options"],
-		allowPositionals: true,
-		strict: false,
-	});
-	const workdir = process.cwd();
-
-	// Carry on where you were, unless asked for a new one. A project is usually
-	// one piece of work over several sittings, so the last session here is nearly
-	// always the one meant — and when it is not, `--new` says so and costs
-	// nothing, because the old one stays in `blit list` either way.
-	const askedToResume = argv.includes("--resume");
-	const wanted = askedToResume ? (str(values, "resume") ?? "") : undefined;
-	const here = Workspace.sessions(workdir);
-	let resuming: string | undefined;
-	if (wanted !== undefined) {
-		if (!wanted) {
-			// `--resume` with nothing after it means "let me choose", which on a
-			// terminal is a list you move through — not a printout and an id to
-			// retype. `blit list` is the printout, for scripts and for `--all`.
-			if (!here.length) throw new UsageError(`no sessions in ${workdir} — run \`blit\` to start one`);
-			const first = (id: string) =>
-				conversation(Workspace.open(id, workdir))
-					.find((turn) => turn.who === "user")
-					?.text.replace(/\s+/g, " ")
-					.slice(0, 48) ?? "";
-			const picked =
-				process.stdout.isTTY && process.stdin.isTTY
-					? await pickSession(here, first)
-					: here[0]?.id;
-			if (!picked) return;
-			resuming = picked;
-		} else {
-			const matches = here.filter((session) => session.id === wanted || session.id.startsWith(wanted));
-			const exact = matches.find((session) => session.id === wanted);
-			if (!matches.length) throw new UsageError(`no session here starting with '${wanted}' — \`blit list\` shows them`);
-			// An ambiguous prefix is a question, not a coin toss: picking the newest
-			// silently is how somebody resumes the wrong conversation and only
-			// notices three messages in.
-			if (!exact && matches.length > 1) {
-				throw new UsageError(`'${wanted}' matches ${matches.map((session) => session.id).join(", ")} — say which`);
-			}
-			resuming = (exact ?? matches[0])!.id;
-		}
-	} else if (!flag(values, "new")) {
-		resuming = here[0]?.id;
-	}
-
-	let ws: Workspace;
-	if (resuming) {
-		ws = Workspace.open(resuming, workdir);
-		if (str(values, "context")) setContext(ws, num(values, "context", DEFAULT_CONTEXT_BUDGET));
-	} else {
-		const fallback = str(values, "provider")
-			? { provider: str(values, "provider") as string, model: "" }
-			: defaultProvider();
-		ws = await createWorkspace(Workspace.newSessionId(), {
-			...values,
-			provider: str(values, "provider") ?? fallback.provider,
-			model: str(values, "model") ?? (fallback.model || undefined),
-			workdir,
-		} as Values);
-	}
-	const options = {
-		maxSteps: num(values, "steps", 30),
-		// Off by default: what it is doing goes on one live line above the editor,
-		// and `/journal` has the whole record. `--verbose` puts every action into
-		// the transcript as well, which is for debugging the harness rather than
-		// for using it.
-		verbose: flag(values, "verbose"),
-		opening: positionals.join(" ").trim() || undefined,
-		resumed: Boolean(resuming),
-	};
-	// The TUI needs a terminal to pin an editor to. Piped input — a script, a
-	// test, someone's shell heredoc — gets the line-at-a-time front end, which
-	// produces the same transcript without one.
-	if (process.stdout.isTTY && process.stdin.isTTY && !flag(values, "plain")) await runTui(ws, options);
-	else await converse(ws, options);
 }
 
 /** Fail with a usage message from an expression position. */
@@ -966,13 +791,11 @@ async function main(): Promise<void> {
 		help();
 		return;
 	}
-	// No subcommand, or a first word that is not one: this is somebody who wants
-	// to talk to an agent about the directory they are standing in, and every
-	// question a harness would ask first — which workspace, which provider, which
-	// model, which working directory — has a reasonable answer already.
-	if (!name || !COMMANDS[name]) {
-		loadEnv();
-		await here(argv);
+	// Bare `blit` used to open a terminal conversation. The person's front end is
+	// the desktop now (`npm start`); the command line is the headless half — the
+	// bench and scripts drive it with `new`, `say` and `run`.
+	if (!name) {
+		help();
 		return;
 	}
 	const command = COMMANDS[name];

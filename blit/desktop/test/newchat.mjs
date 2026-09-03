@@ -11,10 +11,10 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { toolsFor } from "../../blit/src/actions.ts";
-import { systemPrompt } from "../../blit/src/prompt.ts";
-import { estimateTokens } from "../../blit/src/render.ts";
-import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../src/main/workspaces.js";
+import { toolsFor } from "../../src/actions.ts";
+import { systemPrompt } from "../../src/prompt.ts";
+import { estimateTokens } from "../../src/render.ts";
+import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-newchat-"));
 // The store goes with it, so a test run leaves nothing in anybody's `~/.blit`.

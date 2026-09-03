@@ -1,6 +1,7 @@
-# blit-desktop
+# blit desktop
 
-A desktop for [`blit/`](../blit/): the agent's screen, drawn as a screen.
+blit's screen, drawn as a screen. This is the person's half of the `blit`
+package; [`../src/`](../src/) is the agent's.
 
 ## Idea
 
@@ -81,12 +82,12 @@ where a trajectory belongs.
 ## Install and run
 
 ```sh
-cd blit && npm install && cd ../blit-desktop
-npm install
+cd blit
+pnpm install
 npm start
 ```
 
-`blit/` must be a sibling directory. There is no build step anywhere: Electron 43
+There is no build step anywhere: Electron 43
 carries Node 24, which strips TypeScript types natively, so the main process
 imports blit's `.ts` sources directly and the renderer is plain ES modules.
 
@@ -157,15 +158,15 @@ nothing is rebuilt, and the next screen is simply drawn to fit.
 ## In the Dock
 
 ```sh
-npm run icon     # build/icon.png and build/icon.icns, drawn from build/icon.html
-npm run app      # build/Blit.app
-open -R build/Blit.app     # then drag it to the Dock
+npm run icon     # desktop/build/icon.png and icon.icns, drawn from build/icon.html
+npm run app      # desktop/build/Blit.app
+open -R desktop/build/Blit.app     # then drag it to the Dock
 ```
 
 `Blit.app` contains **no copy of this app**. Its entire entry point is one line
-importing `src/main/main.js` by absolute path, so editing a file and relaunching
+importing `desktop/main/main.js` by absolute path, so editing a file and relaunching
 is the whole loop — the same relationship the `blit` command has with
-`blit/src`, which is the only reason a bundle is worth making at all instead of
+`src/`, which is the only reason a bundle is worth making at all instead of
 packaging a release.
 
 What it does contain is Electron, cloned out of `node_modules` with `cp -c`: on
@@ -175,7 +176,7 @@ icon and Dock identity from the bundle its executable actually lives in — laun
 Electron from a wrapper and the Dock says "Electron".
 
 A packaged launch does not watch its sources — that launch is for *using* the
-app — so after editing anything under `src/main/` or `blit/src/`, quit and reopen
+app — so after editing anything under `desktop/main/` or `src/`, quit and reopen
 `Blit.app`. A window left open across such an edit reloads its page but keeps the
 old process behind it, and the page says so rather than going quiet.
 
@@ -193,13 +194,13 @@ the source; it is drawn by the same code that takes this app's screenshots.
 ## Shape
 
 ```text
-src/main/main.js       the window, and the verbs the page is allowed
-src/main/agent.js      one live session: blit's `Presenter`, as an event stream
-src/main/workspaces.js workspaces as files: make one, configure one, list them
-src/main/snapshot.js   workspace -> the structure the page draws
-src/main/markdown.js   what the agent said, as HTML (GFM, highlighted)
-src/main/preload.cjs   contextBridge — the renderer's only door to Node
-src/renderer/          index.html, style.css, app.js, apps.js — no build step
+main/main.js       the window, and the verbs the page is allowed
+main/agent.js      one live session: blit's `Presenter`, as an event stream
+main/workspaces.js workspaces as files: make one, configure one, list them
+main/snapshot.js   workspace -> the structure the page draws
+main/markdown.js   what the agent said, as HTML (GFM, highlighted)
+main/preload.cjs   contextBridge — the renderer's only door to Node
+renderer/          index.html, style.css, app.js, apps.js — no build step
 test/snapshot.mjs      the wire format, without a window or a model
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
@@ -266,7 +267,7 @@ what a person would click, so what it photographs is what ships.
 
 ## Known seams
 
-- **The offered-provider table is this app's**, in `src/main/keys.js`, and blit's
+- **The offered-provider table is this app's**, in `main/keys.js`, and blit's
   `cli.ts` still has its own four-line version. pi knows every provider's
   variable and does not export the table, so somebody has to keep one.
 - **A saved key is not checked against the provider.** A typo is found at the

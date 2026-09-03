@@ -9,7 +9,7 @@
 
 import { app, BrowserWindow, nativeTheme } from "electron";
 import { writeFileSync } from "node:fs";
-import "../src/main/main.js";
+import "../main/main.js";
 
 if (process.argv.includes("--dark")) nativeTheme.themeSource = "dark";
 if (process.argv.includes("--light")) nativeTheme.themeSource = "light";

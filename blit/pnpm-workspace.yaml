@@ -1,3 +1,4 @@
 allowBuilds:
-  '@google/genai': false
+  electron: true
+  "@google/genai": false
   protobufjs: false

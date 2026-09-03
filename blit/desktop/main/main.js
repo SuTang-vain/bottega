@@ -14,8 +14,8 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
-import { loadEnv } from "../../../blit/src/env.ts";
-import { APIS } from "../../../blit/src/providers.ts";
+import { loadEnv } from "../../src/env.ts";
+import { APIS } from "../../src/providers.ts";
 import { Agent } from "./agent.js";
 import { accounts as slackAccounts, addAccount as addSlackAccount, removeAccount as removeSlackAccount } from "./slack.js";
 import {
@@ -29,7 +29,7 @@ import {
 	setKey,
 	setService,
 } from "./keys.js";
-import { Workspace } from "../../../blit/src/workspace.ts";
+import { Workspace } from "../../src/workspace.ts";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -296,7 +296,7 @@ app.whenReady().then(async () => {
 	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take
 	// `build/icon.icns` from its bundle instead. Same artwork either way.
 	if (process.platform === "darwin" && app.dock) {
-		const icon = nativeImage.createFromPath(join(here, "..", "..", "build", "icon.png"));
+		const icon = nativeImage.createFromPath(join(here, "..", "build", "icon.png"));
 		if (!icon.isEmpty()) app.dock.setIcon(icon);
 	}
 	createWindow();
@@ -305,7 +305,7 @@ app.whenReady().then(async () => {
 		watchSources({
 			renderer,
 			main: here,
-			blit: join(here, "..", "..", "..", "blit", "src"),
+			blit: join(here, "..", "..", "src"),
 			window: () => win,
 			afterReload: sendState,
 		});

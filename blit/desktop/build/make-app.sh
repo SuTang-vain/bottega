@@ -2,9 +2,9 @@
 # Build `Blit.app` — a Dock-able bundle that runs *this working tree*.
 #
 # The bundle holds no copy of the app. Its entry point is one line that imports
-# `src/main/main.js` from the absolute path this script was run in, so editing a
+# `desktop/main/main.js` from the absolute path this script was run in, so editing a
 # file and relaunching is the whole edit-run loop — the same relationship the
-# `blit` command has with `blit/src`, and the reason this is worth doing at all
+# `blit` command has with `src/`, and the reason this is worth doing at all
 # instead of packaging a release.
 #
 # What it *does* hold is Electron, cloned from `node_modules` with `cp -c`: on
@@ -17,7 +17,7 @@
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-project="$(dirname "$here")"
+project="$(cd "$here/../.." && pwd)"
 electron="$project/node_modules/electron/dist/Electron.app"
 target="$here/Blit.app"
 
@@ -37,7 +37,7 @@ JSON
 cat > "$app/loader.js" <<JS
 // The whole bundle. Everything else lives in the working tree, which is the
 // point: this file names it, and nothing here is a copy of it.
-import "$project/src/main/main.js";
+import "$project/desktop/main/main.js";
 JS
 
 cp "$here/icon.icns" "$target/Contents/Resources/icon.icns"
@@ -59,4 +59,4 @@ mv "$target/Contents/MacOS/Electron" "$target/Contents/MacOS/Blit"
 codesign --force --sign - --deep "$target" >/dev/null 2>&1 || echo "note: could not re-sign; the app may refuse to open" >&2
 
 echo "wrote $target"
-echo "it runs $project/src/main/main.js — edit, relaunch, no rebuild"
+echo "it runs $project/desktop/main/main.js — edit, relaunch, no rebuild"

@@ -9,12 +9,12 @@
  */
 
 import { resolve } from "node:path";
-import { conversation } from "../../../blit/src/conversation.ts";
-import { loadEnv } from "../../../blit/src/env.ts";
-import { systemPrompt } from "../../../blit/src/prompt.ts";
-import { renderWorkspace } from "../../../blit/src/render.ts";
-import { Session } from "../../../blit/src/session.ts";
-import { Workspace } from "../../../blit/src/workspace.ts";
+import { conversation } from "../../src/conversation.ts";
+import { loadEnv } from "../../src/env.ts";
+import { systemPrompt } from "../../src/prompt.ts";
+import { renderWorkspace } from "../../src/render.ts";
+import { Session } from "../../src/session.ts";
+import { Workspace } from "../../src/workspace.ts";
 import { snapshot, windowFromFrame } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 

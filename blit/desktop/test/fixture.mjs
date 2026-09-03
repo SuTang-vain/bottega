@@ -12,11 +12,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bootstrapWorkspace } from "../../blit/src/actions.ts";
-import { DEFAULT_APPS } from "../../blit/src/apps/index.ts";
-import { userSays } from "../../blit/src/apps/channels/local.ts";
-import { step } from "../../blit/src/loop.ts";
-import { Workspace } from "../../blit/src/workspace.ts";
+import { bootstrapWorkspace } from "../../src/actions.ts";
+import { DEFAULT_APPS } from "../../src/apps/index.ts";
+import { userSays } from "../../src/apps/channels/local.ts";
+import { step } from "../../src/loop.ts";
+import { Workspace } from "../../src/workspace.ts";
 
 const args = process.argv.slice(2);
 const budgetAt = args.indexOf("--budget");

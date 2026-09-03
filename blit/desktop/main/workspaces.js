@@ -9,14 +9,14 @@
 
 import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { bootstrapWorkspace, toolsFor } from "../../../blit/src/actions.ts";
-import { DEFAULT_APPS, getApp } from "../../../blit/src/apps/index.ts";
-import { conversation } from "../../../blit/src/conversation.ts";
-import { loadEnv } from "../../../blit/src/env.ts";
-import { allModels, FAUX_PROVIDER, screenBudget } from "../../../blit/src/models.ts";
-import { systemPrompt } from "../../../blit/src/prompt.ts";
-import { estimateTokens } from "../../../blit/src/render.ts";
-import { Workspace } from "../../../blit/src/workspace.ts";
+import { bootstrapWorkspace, toolsFor } from "../../src/actions.ts";
+import { DEFAULT_APPS, getApp } from "../../src/apps/index.ts";
+import { conversation } from "../../src/conversation.ts";
+import { loadEnv } from "../../src/env.ts";
+import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
+import { systemPrompt } from "../../src/prompt.ts";
+import { estimateTokens } from "../../src/render.ts";
+import { Workspace } from "../../src/workspace.ts";
 import { offered } from "./keys.js";
 
 /**

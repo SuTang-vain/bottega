@@ -11,11 +11,11 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { applyAction, bootstrapWorkspace } from "../../blit/src/actions.ts";
-import { DEFAULT_APPS } from "../../blit/src/apps/index.ts";
-import { captureFrame } from "../../blit/src/trajectory.ts";
-import { Workspace } from "../../blit/src/workspace.ts";
-import { snapshot, windowFromFrame } from "../src/main/snapshot.js";
+import { applyAction, bootstrapWorkspace } from "../../src/actions.ts";
+import { DEFAULT_APPS } from "../../src/apps/index.ts";
+import { captureFrame } from "../../src/trajectory.ts";
+import { Workspace } from "../../src/workspace.ts";
+import { snapshot, windowFromFrame } from "../main/snapshot.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-desktop-"));
 // The store goes with it. Without this every run of the tests leaves a project

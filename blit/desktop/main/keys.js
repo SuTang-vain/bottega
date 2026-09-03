@@ -4,7 +4,7 @@
  * and the rest itself — so "adding a key" here is two things: writing a line to
  * `~/.blit/.env`, and setting the variable in this process so the change lands
  * without a relaunch. There is no second store and no format of our own; the
- * file is the same one `blit/src/env.ts` already reads, which is what keeps the
+ * file is the same one `src/env.ts` already reads, which is what keeps the
  * CLI and this app talking to the same providers.
  *
  * The list is curated rather than pi's whole catalog. pi ships thirty-eight
@@ -26,11 +26,11 @@ import {
 	keyVar,
 	providerId,
 	writeCustomProviders,
-} from "../../../blit/src/providers.ts";
-import { allModels } from "../../../blit/src/models.ts";
+} from "../../src/providers.ts";
+import { allModels } from "../../src/models.ts";
 
 /**
- * The file keys are written to. `blit/src/env.ts` reads it for the CLI too.
+ * The file keys are written to. `src/env.ts` reads it for the CLI too.
  *
  * A function rather than a constant, and reading `BLIT_HOME` the way
  * `Workspace.home()` does: a module-level constant is evaluated when this file
