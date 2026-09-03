@@ -1,0 +1,24 @@
+# Node
+node_modules/
+dist/
+out/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[oc]
+.venv
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Runtime session state. What a run leaves behind inside a project directory
+# is ignored by the .gitignore in that directory, not from here — a rule that
+# names the directory it lives above stops matching the day it is renamed.
+.blit/
+.viewport/
+
+# macOS
+.DS_Store
