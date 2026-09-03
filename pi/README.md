@@ -1,0 +1,41 @@
+# pi
+
+blit as a [pi](https://github.com/earendil-works/pi-mono) extension.
+
+pi owns the loop: the model call, the TUI, the session file, retries. This
+extension owns what the model sees. Before every call it discards pi's
+transcript and hands over one rendered screen of blit's windows, the way
+`blit/src/loop.ts` does; the tools are blit's, registered under their own names;
+each turn is recorded into the same workspace, frames and journal included.
+
+```
+pi -e ~/Projects/umwelt/pi/blit.ts
+```
+
+`/blit` says where the workspace is and how big the screen is. The workspace
+lives under `~/.blit/`, keyed by the project directory, named after the pi
+session id — the same store `blit list` reads.
+
+## What pi gives, and what it cannot
+
+- `context` fires before every model call and may replace the message list.
+  That is the whole trick: the replacement is one user message, the screen.
+- `before_agent_start` carries the person's prompt into the chat window and
+  swaps in blit's system prompt.
+- `turn_end` closes the step: the model's text and the actions its tools
+  applied go to the journal and the frame.
+- Compaction is cancelled. Nothing accumulates.
+
+What pi keeps in its own session file is a transcript for a person: prompts,
+replies, tool rows. The model never sees it again. `ctx.getContextUsage()` and
+the footer's context percentage are therefore about the transcript, not the
+request, and will not mean much here.
+
+The replacement happens in memory, per call. It is not logged by pi. A dsh
+plugin is where the same replacement is a durable event on the session log.
+
+## Running it
+
+The extension imports `../blit/src/*.ts` directly. `pnpm install` in `blit/`
+first; pi loads TypeScript through jiti and resolves those imports from blit's
+own `node_modules`. The `package.json` here only pins the pi types for editors.

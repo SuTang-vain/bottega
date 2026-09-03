@@ -1,0 +1,231 @@
+/** blit as a pi extension: pi's loop, pi's screen, blit's world.
+ *
+ * pi owns the model call, the TUI, the session file and the retries. This
+ * extension owns what the model *sees*: before every call it throws pi's
+ * transcript away and hands over one rendered screen of blit's windows, exactly
+ * as `blit/src/loop.ts` would. The tools are blit's tools, registered under
+ * their own names (five of them shadow pi's builtins), and each one applies its
+ * action to the workspace the way the loop does. What pi keeps in its session
+ * file is the person's messages and the model's replies — a transcript for a
+ * person to scroll — while the workspace on disk is the record the agent runs
+ * on, frames and journal included.
+ *
+ * So a step here is the same step as in blit: `beginStep` before the call,
+ * `finishStep` after the turn. What differs is who asks the model.
+ *
+ *     pi -e path/to/blit.ts
+ */
+
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
+import { Text } from "@earendil-works/pi-tui";
+import { bootstrapWorkspace, toolsFor } from "../blit/src/actions.ts";
+import { isSpeaking, userSays } from "../blit/src/apps/channels/local.ts";
+import { DEFAULT_APPS } from "../blit/src/apps/index.ts";
+import { applyCall, beginStep, finishStep, type AppliedAction, type BegunStep } from "../blit/src/step.ts";
+import { systemPrompt } from "../blit/src/prompt.ts";
+import { estimateTokens } from "../blit/src/render.ts";
+import {
+	DEFAULT_CONTEXT_BUDGET,
+	MIN_WINDOW_BUDGET,
+	screenFromContext,
+	UNKNOWN_MODEL_RESERVE,
+	Workspace,
+	type WorkspaceConfig,
+} from "../blit/src/workspace.ts";
+
+/** The provider name a workspace carries when pi, not blit, asks the model. */
+const PROVIDER = "pi";
+
+const apps = [...DEFAULT_APPS];
+const tools = toolsFor(apps);
+const toolNames = tools.map((tool) => tool.name);
+
+/**
+ * How big a screen this session may draw.
+ *
+ * The same two bounds `blit new` applies: what the model can physically hold,
+ * less its output and this harness's overhead, and what pi's model metadata
+ * says the context is. pi knows the model, so the physics comes from `ctx.model`
+ * rather than from blit's own catalog.
+ */
+function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
+	const overhead = estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) + estimateTokens(JSON.stringify(tools));
+	const context = ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
+	const policy = screenFromContext(context, overhead);
+	if (!ctx.model) return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
+	const room = context - (ctx.model.maxTokens ?? 0) - overhead;
+	return room > 2000 ? Math.min(policy, Math.floor(room)) : policy;
+}
+
+/** One blit workspace per pi session, under blit's own store for this project. */
+async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
+	const name = `pi-${ctx.sessionManager.getSessionId()}`;
+	try {
+		const ws = Workspace.open(name, ctx.cwd);
+		// The model may have changed since the session was last open; the screen
+		// budget follows it.
+		ws.data.config.model = ctx.model?.id ?? ws.data.config.model;
+		ws.data.viewport.budget = screenBudget(ctx, ws.data.config);
+		return ws;
+	} catch {
+		const config: WorkspaceConfig = {
+			provider: PROVIDER,
+			model: ctx.model?.id ?? null,
+			workdir: ctx.cwd,
+			apps,
+			order: "stable",
+			retries: 0,
+			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
+			instructions: null,
+		};
+		return bootstrapWorkspace(name, config, { budget: screenBudget(ctx, config), cwd: ctx.cwd });
+	}
+}
+
+function blocks(message: AssistantMessage): { text: string; thinking: string } {
+	const parts = Array.isArray(message.content) ? message.content : [];
+	return {
+		text: parts
+			.filter((block) => block.type === "text")
+			.map((block) => ("text" in block ? block.text : ""))
+			.join("\n"),
+		thinking: parts
+			.filter((block) => block.type === "thinking")
+			.map((block) => ("thinking" in block ? block.thinking : ""))
+			.join("\n"),
+	};
+}
+
+/** What a chat post says, without the verb. */
+function spoken(args: Record<string, unknown>): string {
+	return String(args.input ?? "").replace(/^\s*post\b\s*/, "");
+}
+
+/** The arguments of a call on one line, for the row the TUI draws. */
+function summarize(args: Record<string, unknown>): string {
+	return Object.entries(args)
+		.map(([key, value]) => {
+			const text = typeof value === "string" ? value : JSON.stringify(value);
+			const flat = text.replace(/\s+/g, " ");
+			return `${key}=${flat.length > 60 ? `${flat.slice(0, 57)}…` : flat}`;
+		})
+		.join(" ");
+}
+
+export default function (pi: ExtensionAPI) {
+	let ws: Workspace | undefined;
+	/** The step in flight: begun at the last `context`, finished at `turn_end`. */
+	let begun: BegunStep | undefined;
+	let calls: { name: string; arguments: Record<string, unknown> }[] = [];
+	let actions: AppliedAction[] = [];
+
+	function status(ctx: ExtensionContext): void {
+		if (!ws) return;
+		const screen = begun ? estimateTokens(begun.prompt) : 0;
+		ctx.ui.setStatus("blit", `blit · step ${ws.data.step} · ${ws.onScreen().length} windows · screen ${screen}/${ws.data.viewport.budget}`);
+	}
+
+	// blit's tools, one for one. Five of them shadow pi's builtins by name, which
+	// is the point: the system prompt is blit's and names them; the renderers are
+	// ours because pi's expect the shape of its own results.
+	for (const tool of tools) {
+		pi.registerTool({
+			name: tool.name,
+			label: tool.name,
+			description: tool.description,
+			parameters: tool.parameters as never,
+			async execute(toolCallId, params) {
+				if (!ws) throw new Error("blit: no workspace open for this session");
+				const args = (params ?? {}) as Record<string, unknown>;
+				const call: ToolCall = { type: "toolCall", id: toolCallId, name: tool.name, arguments: args };
+				calls.push({ name: tool.name, arguments: args });
+				const applied = await applyCall(ws, tools, call);
+				actions.push(applied);
+				ws.save();
+				// Speaking is an action in the chat app, and the model's loose text is
+				// nobody's message — so what the person should read is the post, shown
+				// in pi's transcript as a message of its own rather than as a tool row.
+				if (isSpeaking(applied) && !applied.note.includes("rejected")) {
+					pi.sendMessage({ customType: "blit-chat", content: spoken(args), display: true });
+				}
+				return { content: [{ type: "text", text: applied.note }], details: {} };
+			},
+			renderCall(args, theme) {
+				const a = (args ?? {}) as Record<string, unknown>;
+				if (isSpeaking({ name: tool.name, arguments: a })) return new Text(`${theme.fg("accent", "chat")} ${spoken(a)}`, 0, 0);
+				return new Text(`${theme.fg("accent", tool.name)} ${summarize(a)}`, 0, 0);
+			},
+			renderResult(result, _options, theme) {
+				const first = result.content[0];
+				const note = first && first.type === "text" ? first.text : "";
+				return new Text(theme.fg("muted", note), 0, 0);
+			},
+		});
+	}
+
+	pi.on("session_start", async (_event, ctx) => {
+		ws = await openWorkspace(ctx);
+		begun = undefined;
+		calls = [];
+		actions = [];
+		pi.setActiveTools(toolNames);
+		status(ctx);
+	});
+
+	pi.on("session_shutdown", async () => {
+		ws?.save();
+	});
+
+	// Nothing accumulates, so there is nothing to compact. pi's threshold is
+	// measured on its own transcript, which the model never sees.
+	pi.on("session_before_compact", async () => ({ cancel: true }));
+
+	// The person spoke: into the chat window, where the agent will see it.
+	pi.on("before_agent_start", async (event, ctx) => {
+		if (!ws) ws = await openWorkspace(ctx);
+		if (event.prompt.trim()) {
+			userSays(ws, event.prompt, ws.data.step);
+			ws.save();
+		}
+		return { systemPrompt: systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined) };
+	});
+
+	// Before every model call: one screen, and nothing else. A retry of the same
+	// step reuses the screen it already rendered.
+	pi.on("context", async (_event, ctx) => {
+		if (!ws) return;
+		if (!begun) begun = beginStep(ws);
+		status(ctx);
+		return { messages: [{ role: "user", content: begun.prompt, timestamp: Date.now() }] };
+	});
+
+	// The model answered and its tools ran: the step is over, record it.
+	pi.on("turn_end", async (event, ctx) => {
+		if (!ws || !begun) return;
+		const message = event.message;
+		if (message.role !== "assistant") return;
+		const { text, thinking } = blocks(message);
+		finishStep(ws, begun, { text, thinking, calls, actions, usage: message.usage as Usage | undefined });
+		begun = undefined;
+		calls = [];
+		actions = [];
+		status(ctx);
+	});
+
+	pi.registerCommand("blit", {
+		description: "Where this session's blit workspace is, and how big its screen is",
+		handler: async (_args, ctx) => {
+			if (!ws) {
+				ctx.ui.notify("blit: no workspace yet", "warning");
+				return;
+			}
+			const lines = [
+				`workspace ${ws.root}`,
+				`step ${ws.data.step} · ${ws.windows.length} windows (${ws.onScreen().length} on screen) · screen budget ${ws.data.viewport.budget} tokens`,
+				`apps ${ws.data.config.apps.join(", ")}`,
+			];
+			ctx.ui.notify(lines.join("\n"), "info");
+		},
+	});
+}
