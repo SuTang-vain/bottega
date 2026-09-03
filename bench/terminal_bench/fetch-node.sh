@@ -8,7 +8,7 @@
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$here/.cache"
-version=v22.13.0
+version=v24.20.0
 
 for arch in arm64 x64; do
   out="$here/.cache/node-linux-$arch.tar.gz"
