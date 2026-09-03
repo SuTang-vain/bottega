@@ -13,8 +13,8 @@ import { conversation } from "@umwelt/core/conversation.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
-import { Session } from "../../src/session.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
+import { Session } from "../../src/session.ts";
 import { snapshot, windowFromFrame } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 
@@ -50,7 +50,14 @@ export class Agent {
 		const view = {
 			turn: () => this.emit(),
 			action: (entry) => {
-				this.feed.push({ kind: "action", id: `a${(this.said += 1)}`, tool: entry.tool, args: entry.args, note: entry.note });
+				this.said += 1;
+				this.feed.push({
+					kind: "action",
+					id: `a${this.said}`,
+					tool: entry.tool,
+					args: entry.args,
+					note: entry.note,
+				});
 				if (this.feed.length > 300) this.feed.splice(0, this.feed.length - 300);
 				this.emit();
 			},
@@ -61,9 +68,10 @@ export class Agent {
 			// it has and enough to sort by.
 			note: (text) => {
 				if (this.replaying) return;
+				this.said += 1;
 				this.feed.push({
 					kind: "note",
-					id: `n${(this.said += 1)}`,
+					id: `n${this.said}`,
 					note: text,
 					after: this.saidCount(),
 				});
@@ -227,9 +235,7 @@ export class Agent {
 			this.spentAt = step;
 			const usage = this.session.ws.totalUsage();
 			const prompt = usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0;
-			this.spent = usage
-				? { cost: usage.cost.total, cached: prompt ? usage.cacheRead / prompt : 0 }
-				: null;
+			this.spent = usage ? { cost: usage.cost.total, cached: prompt ? usage.cacheRead / prompt : 0 } : null;
 		}
 		return this.spent;
 	}
@@ -269,9 +275,7 @@ function strip(text) {
 
 /** The prompt that frame was looking at, rebuilt from the windows it stored. */
 function screenFromFrame(frame) {
-	const windows = [...(frame.windows ?? [])]
-		.filter((win) => win.onScreen)
-		.sort((a, b) => a.paint - b.paint);
+	const windows = [...(frame.windows ?? [])].filter((win) => win.onScreen).sort((a, b) => a.paint - b.paint);
 	if (!windows.length) return `(no windows — step ${frame.step})`;
 	const blocks = windows.map((win) => {
 		const bits = [`${win.id} ${win.app}`];
@@ -286,7 +290,7 @@ function screenFromFrame(frame) {
 
 function windowsFromFrame(frame) {
 	return [...(frame.windows ?? [])]
-		.sort((a, b) => (a.paint < 0) - (b.paint < 0) || a.paint - b.paint)
+		.sort((a, b) => Number(a.paint < 0) - Number(b.paint < 0) || a.paint - b.paint)
 		.map((win) => windowFromFrame(win));
 }
 

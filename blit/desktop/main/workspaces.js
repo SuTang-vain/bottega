@@ -8,15 +8,14 @@
  */
 
 import { existsSync, mkdirSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
 import { conversation } from "@umwelt/core/conversation.ts";
-import { loadEnv } from "@umwelt/core/env.ts";
-import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
+import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
 import { offered } from "./keys.js";
 
 /**
@@ -71,6 +70,7 @@ export async function createWorkspace(workdir, choice = {}) {
 		throw new Error("no API key yet — add one from the key panel, or export a provider's variable");
 	}
 	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
+	/** @type {import("@umwelt/core/workspace.ts").WorkspaceConfig} */
 	const config = {
 		provider: target.provider,
 		model: target.model ?? null,
@@ -135,7 +135,11 @@ export async function catalog() {
 				}))
 				.sort((a, b) => a.id.localeCompare(b.id)),
 		}));
-	list.push({ id: FAUX_PROVIDER, name: "faux — offline, scripted", models: [{ id: FAUX_PROVIDER, context: 0, reasoning: false }] });
+	list.push({
+		id: FAUX_PROVIDER,
+		name: "faux — offline, scripted",
+		models: [{ id: FAUX_PROVIDER, context: 0, reasoning: false }],
+	});
 	// Named by brand, because that is the name somebody recognises and the one the
 	// key panel will ask about. Choosing one opens the panel, not the picker.
 	const wants = offered()

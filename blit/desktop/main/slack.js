@@ -26,7 +26,11 @@ export async function identify(token) {
 		headers: { Authorization: `Bearer ${value}` },
 	}).then((response) => response.json());
 	if (!answer.ok) throw new Error(`slack refused it: ${answer.error ?? "unknown"}`);
-	return { team: String(answer.team ?? "slack"), user: String(answer.user ?? ""), id: accountId(String(answer.team ?? "slack")) };
+	return {
+		team: String(answer.team ?? "slack"),
+		user: String(answer.user ?? ""),
+		id: accountId(String(answer.team ?? "slack")),
+	};
 }
 
 /** Verify a token, then keep it under the name Slack gave its workspace. */

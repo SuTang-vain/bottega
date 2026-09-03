@@ -21,7 +21,7 @@ md.use({
 		code({ text, lang }) {
 			const language = (lang ?? "").split(/\s+/)[0];
 			const known = language && hljs.getLanguage(language);
-			const body = known ? hljs.highlight(text, { language, ignoreIllegals: true }).value : escape(text);
+			const body = known ? hljs.highlight(text, { language, ignoreIllegals: true }).value : escapeHtml(text);
 			return `<pre><code class="hljs${known ? ` language-${language}` : ""}">${body}</code></pre>`;
 		},
 		// Rendered without an `href`: the page has nowhere to navigate to, and
@@ -30,13 +30,13 @@ md.use({
 		link({ href, tokens }) {
 			const label = this.parser.parseInline(tokens);
 			if (!/^https?:\/\//.test(href)) return label;
-			const url = escape(href).replace(/"/g, "&quot;");
+			const url = escapeHtml(href).replace(/"/g, "&quot;");
 			return `<a data-url="${url}" title="${url}">${label}</a>`;
 		},
 	},
 });
 
-function escape(text) {
+function escapeHtml(text) {
 	return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 

@@ -13,17 +13,18 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { userSays } from "@umwelt/core/apps/channels/local.ts";
-import { step } from "../../src/loop.ts";
+import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
+import { step } from "../../src/loop.ts";
 
 const args = process.argv.slice(2);
 const budgetAt = args.indexOf("--budget");
 // A small screen is the interesting one: windows stand down to a line and drop
 // out of the prompt entirely, which is the state this GUI exists to show.
 const budget = budgetAt < 0 ? 4000 : Number(args[budgetAt + 1]);
-const dir = args.find((arg) => !arg.startsWith("--") && arg !== String(budget)) ?? mkdtempSync(join(tmpdir(), "blit-demo-"));
+const dir =
+	args.find((arg) => !arg.startsWith("--") && arg !== String(budget)) ?? mkdtempSync(join(tmpdir(), "blit-demo-"));
 mkdirSync(dir, { recursive: true });
 
 writeFileSync(
@@ -174,7 +175,7 @@ ws.save();
 
 for (let i = 0; i < TURNS.length; i += 1) {
 	const report = await step(ws);
-	if (report.finished) break;
+	if (report.idle) break;
 }
 
 console.log(`${dir} ${ws.name}`);

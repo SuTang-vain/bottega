@@ -13,10 +13,10 @@
  * answer to it — a transcript is either in the context or it is not.
  */
 
-import { getApp } from "@umwelt/core/apps/index.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
-import { activity } from "@umwelt/core/apps/journal.ts";
 import { pathOf, relativeTo } from "@umwelt/core/apps/editor.ts";
+import { getApp } from "@umwelt/core/apps/index.ts";
+import { activity } from "@umwelt/core/apps/journal.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
 import { composited, paintOrder, slice } from "@umwelt/core/render.ts";
 import { render } from "./markdown.js";
 
@@ -69,7 +69,7 @@ function editorData(win, view) {
 	};
 }
 
-function terminalData(win, view) {
+function terminalData(win, _view) {
 	const { lines, dropped } = tail(win.lines);
 	return {
 		command: typeof win.state.command === "string" ? win.state.command : "",
@@ -92,7 +92,7 @@ function filesData(win) {
 	const entries = lines.map((line) => {
 		if (mode === "list") {
 			const match = /^(.*?)\s{2,}([\d.]+\s?[KMGTB]*)$/.exec(line);
-			return match ? { name: match[1].trim(), meta: match[2] } : { name: line, meta: "" };
+			return match ? { name: (match[1] ?? "").trim(), meta: match[2] ?? "" } : { name: line, meta: "" };
 		}
 		const match = /^(.+?):(\d+):(.*)$/.exec(line);
 		return match ? { name: match[1], line: Number(match[2]), text: match[3] } : { name: line, text: "" };
@@ -141,7 +141,7 @@ const EXTRACT = {
 	 * carries. Frames recorded while the turns still lived in window state keep
 	 * rendering as turns, because they still have them.
 	 */
-	chat: (win, view, ws) => {
+	chat: (win, _view, ws) => {
 		const live = ws?.root ? conversation(ws) : Array.isArray(win.state.turns) ? win.state.turns : null;
 		if (!live) return { lines: tail(win.lines).lines };
 		return { turns: live.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)) };
@@ -164,6 +164,10 @@ const EXTRACT = {
  * indices into the window's flat buffer and `cost` is what it spent. A window
  * holding four hundred lines with `view.to - view.from` of forty is a window the
  * agent can only see a tenth of, and that fact belongs on the screen.
+ *
+ * @param {{ data: { focus: string | null } }} ws — only the focus is read, so a frame can stand in for a workspace
+ * @param {import("@umwelt/core/workspace.ts").WindowState} win
+ * @param {{ onScreen?: boolean, paint?: number, view?: Pick<import("@umwelt/core/render.ts").Slice, "from" | "to" | "total" | "cost"> }} [options]
  */
 export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 	const app = getApp(win.app);
@@ -179,7 +183,7 @@ export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 		focused: ws.data.focus === win.id,
 		collapsed: Boolean(win.collapsed),
 		onScreen,
-		paint,
+		paint: paint ?? -1,
 		budget: win.budget,
 		weight: win.weight,
 		fixed: win.fixed,
@@ -197,6 +201,7 @@ export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
  */
 export function windowFromFrame(fw) {
 	const buffer = Array.isArray(fw.buffer) && fw.buffer.length ? fw.buffer : (fw.lines ?? []);
+	/** @type {import("@umwelt/core/workspace.ts").WindowState} */
 	const win = {
 		id: fw.id,
 		app: fw.app,
@@ -213,20 +218,16 @@ export function windowFromFrame(fw) {
 		state: fw.state && typeof fw.state === "object" ? structuredClone(fw.state) : {},
 		blockHash: "",
 	};
-	const described = windowState(
-		{ data: { focus: fw.focused ? fw.id : null } },
-		win,
-		{
-			onScreen: Boolean(fw.onScreen),
-			paint: typeof fw.paint === "number" ? fw.paint : -1,
-			view: {
-				from: fw.from ?? (buffer.length ? 1 : 0),
-				to: fw.to ?? buffer.length,
-				total: fw.buffered ?? buffer.length,
-				cost: fw.onScreen ? (fw.cost ?? 0) : 0,
-			},
+	const described = windowState({ data: { focus: fw.focused ? fw.id : null } }, win, {
+		onScreen: Boolean(fw.onScreen),
+		paint: typeof fw.paint === "number" ? fw.paint : -1,
+		view: {
+			from: fw.from ?? (buffer.length ? 1 : 0),
+			to: fw.to ?? buffer.length,
+			total: fw.buffered ?? buffer.length,
+			cost: fw.onScreen ? (fw.cost ?? 0) : 0,
 		},
-	);
+	});
 	if (fw.state && typeof fw.state === "object") return described;
 	return { ...described, data: { lines: fw.lines ?? [] } };
 }
@@ -243,7 +244,7 @@ export function snapshot(ws, extra = {}) {
 	// to see, since the agent cannot.
 	const windows = [...ws.windows]
 		.map((win) => windowState(ws, win, { onScreen: onScreen.has(win.id), paint: painted.get(win.id) ?? -1 }))
-		.sort((a, b) => (a.paint < 0) - (b.paint < 0) || a.paint - b.paint);
+		.sort((a, b) => Number(a.paint < 0) - Number(b.paint < 0) || a.paint - b.paint);
 
 	const used = windows.reduce((sum, win) => sum + (win.onScreen ? win.view.cost : 0), 0);
 	const config = ws.data.config;

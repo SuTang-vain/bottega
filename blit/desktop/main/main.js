@@ -11,13 +11,13 @@
  * extra steps.
  */
 
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { loadEnv } from "@umwelt/core/env.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { APIS } from "../../src/providers.ts";
 import { Agent } from "./agent.js";
-import { accounts as slackAccounts, addAccount as addSlackAccount, removeAccount as removeSlackAccount } from "./slack.js";
 import {
 	addProvider,
 	anyKey,
@@ -29,7 +29,11 @@ import {
 	setKey,
 	setService,
 } from "./keys.js";
-import { Workspace } from "@umwelt/core/workspace.ts";
+import {
+	addAccount as addSlackAccount,
+	removeAccount as removeSlackAccount,
+	accounts as slackAccounts,
+} from "./slack.js";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -197,9 +201,7 @@ ipcMain.handle("blit:removeKey", (_event, provider) => {
 ipcMain.handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 	const key = Agent.keyFor(workdir, session);
 	const chose = await new Promise((resolve) => {
-		const menu = Menu.buildFromTemplate([
-			{ label: "Delete Chat…", click: () => resolve("delete") },
-		]);
+		const menu = Menu.buildFromTemplate([{ label: "Delete Chat…", click: () => resolve("delete") }]);
 		menu.popup({ window: win, callback: () => resolve(null) });
 	});
 	if (chose !== "delete") return { deleted: false };

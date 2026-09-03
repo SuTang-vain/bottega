@@ -1,15 +1,25 @@
 {
-  "name": "@umwelt/pi",
-  "version": "0.1.0",
-  "private": true,
-  "description": "blit as a pi extension \u2014 pi's loop and screen, blit's world",
-  "type": "module",
-  "license": "MIT",
-  "author": "Richard Chien <stdrc@outlook.com>",
-  "devDependencies": {
-    "@earendil-works/pi-coding-agent": "^0.84.1"
-  },
-  "dependencies": {
-    "@umwelt/core": "workspace:*"
-  }
+	"name": "@umwelt/pi",
+	"version": "0.1.0",
+	"private": true,
+	"description": "blit as a pi extension \u2014 pi's loop and screen, blit's world",
+	"type": "module",
+	"license": "MIT",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"devDependencies": {
+		"@earendil-works/pi-ai": "^0.84.4",
+		"@earendil-works/pi-coding-agent": "^0.84.4",
+		"@earendil-works/pi-tui": "^0.84.4",
+		"@types/node": "^24.12.4",
+		"typescript": "^5.9.3"
+	},
+	"dependencies": {
+		"@umwelt/core": "workspace:*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit"
+	}
 }

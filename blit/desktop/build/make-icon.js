@@ -8,10 +8,10 @@
  *     bash build/make-icns.sh          # the .icns macOS wants
  */
 
-import { app, BrowserWindow } from "electron";
 import { writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { app, BrowserWindow } from "electron";
 
 const here = dirname(fileURLToPath(import.meta.url));
 

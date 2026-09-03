@@ -25,18 +25,22 @@ process.env.BLIT_HOME = dir;
 writeFileSync(join(dir, "solver.py"), "def add(a, b):\n    return a + b\n\n\ndef main():\n    print(add(2, 3))\n");
 writeFileSync(join(dir, "SPEC.md"), "# spec\n\nadd returns the sum.\n");
 
-const ws = await bootstrapWorkspace(Workspace.newSessionId(), {
-	provider: "faux",
-	model: "faux",
-	baseUrl: null,
-	thinking: null,
-	workdir: dir,
-	apps: [...DEFAULT_APPS],
-	order: "stable",
-	retries: 0,
-	contextBudget: 32_000,
-	instructions: null,
-}, { budget: 6000, cwd: dir });
+const ws = await bootstrapWorkspace(
+	Workspace.newSessionId(),
+	{
+		provider: "faux",
+		model: "faux",
+		baseUrl: null,
+		thinking: null,
+		workdir: dir,
+		apps: [...DEFAULT_APPS],
+		order: "stable",
+		retries: 0,
+		contextBudget: 32_000,
+		instructions: null,
+	},
+	{ budget: 6000, cwd: dir },
+);
 
 const ctx = { workdir: dir };
 const call = (name, args) => applyAction(ws, { type: "toolCall", id: "t", name, arguments: args }, ctx);
@@ -50,7 +54,9 @@ await call("task_update", { task: "t1", status: "doing" });
 
 const state = snapshot(ws, { busy: null, feed: [], doc: null });
 
-console.log(`session ${state.session.id} · ${state.screen.used}/${state.screen.budget} tok · ${state.windows.length} windows\n`);
+console.log(
+	`session ${state.session.id} · ${state.screen.used}/${state.screen.budget} tok · ${state.windows.length} windows\n`,
+);
 for (const win of state.windows) {
 	const keys = Object.keys(win.data).join(", ");
 	console.log(

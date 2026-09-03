@@ -135,12 +135,12 @@ async function drawRail() {
 					{ class: "group-head" },
 					h("span", { class: "where", title: project.workdir }, shortPath(project.workdir)),
 					h("button", {
-							class: "plus icon",
-							title: "new chat here",
-							"aria-label": "new chat here",
-							html: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.7v8.6M3.7 8h8.6"/></svg>',
-							onclick: () => openSetup({ workdir: project.workdir }),
-						}),
+						class: "plus icon",
+						title: "new chat here",
+						"aria-label": "new chat here",
+						html: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.7v8.6M3.7 8h8.6"/></svg>',
+						onclick: () => openSetup({ workdir: project.workdir }),
+					}),
 				),
 				project.sessions.map((session) => chatRow(project.workdir, session)),
 			),
@@ -261,7 +261,9 @@ function activateModel(index) {
 	const options = $("setup-model-list").querySelectorAll('[role="option"]');
 	if (!options.length) return;
 	activeModel = (index + options.length) % options.length;
-	options.forEach((option, at) => option.classList.toggle("active", at === activeModel));
+	options.forEach((option, at) => {
+		option.classList.toggle("active", at === activeModel);
+	});
 	const active = options[activeModel];
 	$("setup-model").setAttribute("aria-activedescendant", active.id);
 	active.scrollIntoView({ block: "nearest" });
@@ -380,7 +382,12 @@ async function openSetup(what, prefer) {
 	closeModelMenu(false);
 	const config = {
 		...(starting
-			? { provider: shelf.suggested?.provider, model: shelf.suggested?.model, context: shelf.context, thinking: "medium" }
+			? {
+					provider: shelf.suggested?.provider,
+					model: shelf.suggested?.model,
+					context: shelf.context,
+					thinking: "medium",
+				}
 			: {
 					provider: state.session.provider,
 					model: state.session.model,
@@ -604,7 +611,14 @@ function drawKeys() {
 	const note = $("keys-note");
 	note.classList.toggle("error", Boolean(adding?.note) && !adding.note.startsWith("found"));
 	if (adding) note.textContent = adding.note;
-	else note.replaceChildren("Saved to ", h("code", {}, "~/.blit/.env"), " — the ", h("code", {}, "blit"), " command reads it too.");
+	else
+		note.replaceChildren(
+			"Saved to ",
+			h("code", {}, "~/.blit/.env"),
+			" — the ",
+			h("code", {}, "blit"),
+			" command reads it too.",
+		);
 	$("key-rows").querySelector("input")?.focus();
 }
 
@@ -622,7 +636,12 @@ function keyRows() {
 		// Whatever went wrong reaching the main process, said in the panel rather
 		// than only in a console nobody has open.
 		keyNote && !typing
-			? h("div", { class: "key-row" }, h("span", { class: "key-name" }), h("span", { class: "key-what error" }, keyNote))
+			? h(
+					"div",
+					{ class: "key-row" },
+					h("span", { class: "key-name" }),
+					h("span", { class: "key-what error" }, keyNote),
+				)
 			: null,
 		...known.map(keyRow),
 		...(custom.length ? [h("div", { class: "key-heading" }, "your endpoints"), ...custom.map(keyRow)] : []),
@@ -697,7 +716,11 @@ function slackRows() {
 			{ class: "key-row" },
 			h("span", { class: "key-name" }, "add one"),
 			h("span", { class: "key-what" }, paste),
-			h("span", { class: "key-do" }, slackNote ? h("span", { class: slackNote.startsWith("added") ? "dim" : "error" }, slackNote) : null),
+			h(
+				"span",
+				{ class: "key-do" },
+				slackNote ? h("span", { class: slackNote.startsWith("added") ? "dim" : "error" }, slackNote) : null,
+			),
 		),
 	);
 	return rows;
@@ -788,11 +811,7 @@ function keyRow(entry) {
 								"span",
 								{ class: "key-do" },
 								entry.console
-									? h(
-											"button",
-											{ class: "ghost", onclick: () => window.blit.openExternal(entry.console) },
-											"Get one ↗",
-										)
+									? h("button", { class: "ghost", onclick: () => window.blit.openExternal(entry.console) }, "Get one ↗")
 									: null,
 								h("button", { onclick: edit }, "Add key"),
 								entry.custom ? removal : null,
@@ -827,7 +846,12 @@ function typingRow(entry) {
 		},
 	});
 	return [
-		h("span", { class: "key-what" }, serviceChoice(entry, (service) => (typingService = service)), field),
+		h(
+			"span",
+			{ class: "key-what" },
+			serviceChoice(entry, (service) => (typingService = service)),
+			field,
+		),
 		h(
 			"span",
 			{ class: "key-do" },
@@ -886,9 +910,7 @@ async function save(entry, value, service) {
 async function forget(entry) {
 	// An endpoint is not a key: taking its key away would leave a provider in the
 	// picker that cannot answer. Remove the whole definition, key included.
-	await keysChanged(
-		entry.custom ? await window.blit.removeProvider(entry.id) : await window.blit.removeKey(entry.id),
-	);
+	await keysChanged(entry.custom ? await window.blit.removeProvider(entry.id) : await window.blit.removeKey(entry.id));
 	forgetting = null;
 	drawKeys();
 }
@@ -910,8 +932,7 @@ function endpointForm() {
 	const set = (key) => (event) => {
 		adding[key] = event.target.type === "checkbox" ? event.target.checked : event.target.value;
 	};
-	const row = (label, ...rest) =>
-		h("div", { class: "key-row" }, h("span", { class: "key-name" }, label), ...rest);
+	const row = (label, ...rest) => h("div", { class: "key-row" }, h("span", { class: "key-name" }, label), ...rest);
 
 	const models = h("textarea", {
 		class: "key-input models",
@@ -926,12 +947,16 @@ function endpointForm() {
 		row(
 			"Name",
 			// The one field here holding prose rather than a machine string.
-			h("span", { class: "key-what" }, h("input", {
-				class: "key-input prose",
-				value: adding.name,
-				placeholder: "my proxy",
-				oninput: set("name"),
-			})),
+			h(
+				"span",
+				{ class: "key-what" },
+				h("input", {
+					class: "key-input prose",
+					value: adding.name,
+					placeholder: "my proxy",
+					oninput: set("name"),
+				}),
+			),
 		),
 		row(
 			"Speaks",
@@ -947,31 +972,37 @@ function endpointForm() {
 							drawKeys(); // the URL hint belongs to the protocol
 						},
 					},
-					(apis ?? []).map((entry) =>
-						h("option", { value: entry.id, selected: entry.id === adding.api }, entry.label),
-					),
+					(apis ?? []).map((entry) => h("option", { value: entry.id, selected: entry.id === adding.api }, entry.label)),
 				),
 			),
 		),
 		row(
 			"URL",
-			h("span", { class: "key-what" }, h("input", {
-				class: "key-input",
-				value: adding.baseUrl,
-				placeholder: shape?.hint ?? "https://host/v1",
-				oninput: set("baseUrl"),
-			})),
+			h(
+				"span",
+				{ class: "key-what" },
+				h("input", {
+					class: "key-input",
+					value: adding.baseUrl,
+					placeholder: shape?.hint ?? "https://host/v1",
+					oninput: set("baseUrl"),
+				}),
+			),
 		),
 		row(
 			"Key",
-			h("span", { class: "key-what" }, h("input", {
-				class: "key-input",
-				type: "password",
-				value: adding.key,
-				placeholder: "the endpoint's API key",
-				autocomplete: "off",
-				oninput: set("key"),
-			})),
+			h(
+				"span",
+				{ class: "key-what" },
+				h("input", {
+					class: "key-input",
+					type: "password",
+					value: adding.key,
+					placeholder: "the endpoint's API key",
+					autocomplete: "off",
+					oninput: set("key"),
+				}),
+			),
 		),
 		row(
 			"Models",
@@ -1003,11 +1034,16 @@ function endpointForm() {
 			h(
 				"span",
 				{ class: "key-what" },
-				h("label", { class: "key-check" }, h("input", {
-					type: "checkbox",
-					checked: adding.reasoning,
-					onchange: set("reasoning"),
-				}), "these models think"),
+				h(
+					"label",
+					{ class: "key-check" },
+					h("input", {
+						type: "checkbox",
+						checked: adding.reasoning,
+						onchange: set("reasoning"),
+					}),
+					"these models think",
+				),
 			),
 		),
 	];
@@ -1033,7 +1069,10 @@ async function addEndpoint() {
 		api: adding.api,
 		baseUrl: adding.baseUrl,
 		key: adding.key,
-		models: adding.models.split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+		models: adding.models
+			.split(/\r?\n/)
+			.map((line) => line.trim())
+			.filter(Boolean),
 		context: adding.context,
 		reasoning: adding.reasoning,
 	});
@@ -1059,7 +1098,17 @@ async function addEndpoint() {
 $("keys-add").addEventListener("click", () => {
 	adding = adding
 		? null
-		: { name: "", api: apis?.[0]?.id ?? "openai-completions", baseUrl: "", key: "", models: "", context: 128_000, reasoning: false, note: "", busy: false };
+		: {
+				name: "",
+				api: apis?.[0]?.id ?? "openai-completions",
+				baseUrl: "",
+				key: "",
+				models: "",
+				context: 128_000,
+				reasoning: false,
+				note: "",
+				busy: false,
+			};
 	keyNote = "";
 	drawKeys();
 });
@@ -1213,9 +1262,7 @@ function drawChat(turns) {
 
 	// The agent's asides sort to where they happened — `after` is how many turns
 	// had been said at the time — so a later message cannot push one down.
-	const notes = state.feed.filter(
-		(item) => item.kind === "note" && (viewing == null || item.after <= turns.length),
-	);
+	const notes = state.feed.filter((item) => item.kind === "note" && (viewing == null || item.after <= turns.length));
 	const entries = [
 		...turns.map((turn, index) => ({ id: turn.id, at: index + 1, turn })),
 		...notes.map((note) => ({ id: note.id, at: note.after + 0.5, note })),
@@ -1287,7 +1334,8 @@ const SAYS = {
 		const input = String(a.input ?? "").trim();
 		const [verb, ...rest] = input.split(/\s+/);
 		const detail = rest.join(" ");
-		if (verb === "post") return a.app === "chat" ? ["Sending a reply", ""] : [`Posting in ${a.app}`, detail.split(/\s+/)[0] ?? ""];
+		if (verb === "post")
+			return a.app === "chat" ? ["Sending a reply", ""] : [`Posting in ${a.app}`, detail.split(/\s+/)[0] ?? ""];
 		if (verb === "find") return ["Searching for", detail];
 		if (verb === "open") return [`Opening in ${a.app}`, detail];
 		return [`${a.app}: ${verb || "…"}`, detail];
@@ -1307,7 +1355,12 @@ function saying(busy) {
 	if (busy.action) {
 		const say = SAYS[busy.action];
 		const [verb, detail] = say ? say(busy.arguments ?? {}) : [busy.action, ""];
-		return [verb, String(detail ?? "").replace(/\s+/g, " ").trim()];
+		return [
+			verb,
+			String(detail ?? "")
+				.replace(/\s+/g, " ")
+				.trim(),
+		];
 	}
 	// Nothing named yet: it is producing text for itself. The character count is
 	// the only sign of life there is, so it is the only thing worth saying.
@@ -1324,7 +1377,12 @@ function drawBusy() {
 	line.replaceChildren(
 		...[
 			h("span", { class: "pulse" }),
-			h("span", { class: "act" }, h("span", { class: "tool" }, verb), detail ? h("span", { class: "dim" }, detail) : null),
+			h(
+				"span",
+				{ class: "act" },
+				h("span", { class: "tool" }, verb),
+				detail ? h("span", { class: "dim" }, detail) : null,
+			),
 			h("button", { class: "ghost stop", onclick: () => window.blit.interrupt() }, "stop"),
 			// `replaceChildren` is a DOM method, not `h`: it stringifies whatever it
 			// is handed, so a `null` in this list becomes the word "null" on screen.
@@ -1498,9 +1556,7 @@ function showDoc(title, content) {
 					"section",
 					{ class: role.break ? "doc-role break" : "doc-role" },
 					h("h2", {}, role.name),
-					...(role.body
-						? [h("pre", role.wrap ? { class: "wrap" } : {}, role.body)]
-						: role.parts.map(fold)),
+					...(role.body ? [h("pre", role.wrap ? { class: "wrap" } : {}, role.body)] : role.parts.map(fold)),
 				),
 			);
 		}
@@ -1692,10 +1748,7 @@ document.addEventListener("keydown", (event) => {
 		toggleRail();
 		return;
 	}
-	if (
-		(event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-		!event.target.closest("textarea, input, select")
-	) {
+	if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !event.target.closest("textarea, input, select")) {
 		const steps = frameSteps();
 		if (steps.length) {
 			event.preventDefault();

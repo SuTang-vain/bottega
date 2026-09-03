@@ -40,7 +40,10 @@ check(
 	plain.data.viewport.budget === DEFAULT_CONTEXT - overheadFor(plain.data.config),
 	`a ${DEFAULT_CONTEXT / 1000}k default should buy ${DEFAULT_CONTEXT - overheadFor(plain.data.config)}, not ${plain.data.viewport.budget}`,
 );
-check(plain.windows.some((win) => win.app === "chat"), "a chat you cannot speak in");
+check(
+	plain.windows.some((win) => win.app === "chat"),
+	"a chat you cannot speak in",
+);
 
 // What `＋` does with the dialog filled in.
 const chosen = await createWorkspace(dir, {

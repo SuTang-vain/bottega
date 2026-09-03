@@ -1,0 +1,12 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		// The main process and its tests are plain JavaScript that imports typed
+		// sources. Check what the types can tell us about that code; do not ask
+		// it to annotate every parameter.
+		"allowJs": true,
+		"checkJs": true,
+		"noImplicitAny": false
+	},
+	"include": ["main/**/*.js", "main/**/*.cjs", "test/**/*.mjs", "test/**/*.js", "build/**/*.js"]
+}

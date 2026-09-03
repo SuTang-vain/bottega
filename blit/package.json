@@ -1,37 +1,37 @@
 {
-  "name": "blit",
-  "version": "0.1.0",
-  "description": "An agent whose context is a screen of windows, redrawn each turn from state \u2014 and a desktop that draws that screen for a person",
-  "type": "module",
-  "license": "MIT",
-  "author": "Richard Chien <stdrc@outlook.com>",
-  "bin": {
-    "blit": "src/cli.ts"
-  },
-  "engines": {
-    "node": ">=24"
-  },
-  "scripts": {
-    "check": "tsc --noEmit",
-    "test": "node --test src/*.test.ts && node desktop/test/snapshot.mjs && node desktop/test/newchat.mjs && node desktop/test/keys.mjs",
-    "blit": "node src/cli.ts",
-    "start": "electron .",
-    "dev": "electron . --dev",
-    "demo": "node desktop/test/fixture.mjs",
-    "shot": "electron desktop/test/shot.js",
-    "icon": "electron desktop/build/make-icon.js && bash desktop/build/make-icns.sh",
-    "app": "bash desktop/build/make-app.sh"
-  },
-  "dependencies": {
-    "@umwelt/core": "workspace:*",
-    "@earendil-works/pi-ai": "^0.84.3",
-    "highlight.js": "^11.12.0",
-    "marked": "^18.0.9"
-  },
-  "devDependencies": {
-    "@types/node": "^24.12.4",
-    "electron": "^43.4.0",
-    "typescript": "^5.9.3"
-  },
-  "main": "desktop/main/main.js"
+	"name": "blit",
+	"version": "0.1.0",
+	"description": "An agent whose context is a screen of windows, redrawn each turn from state \u2014 and a desktop that draws that screen for a person",
+	"type": "module",
+	"license": "MIT",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"bin": {
+		"blit": "src/cli.ts"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit && tsc --noEmit -p desktop",
+		"test": "node --test src/*.test.ts && node desktop/test/snapshot.mjs && node desktop/test/newchat.mjs && node desktop/test/keys.mjs",
+		"blit": "node src/cli.ts",
+		"start": "electron .",
+		"dev": "electron . --dev",
+		"demo": "node desktop/test/fixture.mjs",
+		"shot": "electron desktop/test/shot.js",
+		"icon": "electron desktop/build/make-icon.js && bash desktop/build/make-icns.sh",
+		"app": "bash desktop/build/make-app.sh"
+	},
+	"dependencies": {
+		"@umwelt/core": "workspace:*",
+		"@earendil-works/pi-ai": "^0.84.3",
+		"highlight.js": "^11.12.0",
+		"marked": "^18.0.9"
+	},
+	"devDependencies": {
+		"@types/node": "^24.12.4",
+		"electron": "^43.4.0",
+		"typescript": "^5.9.3"
+	},
+	"main": "desktop/main/main.js"
 }

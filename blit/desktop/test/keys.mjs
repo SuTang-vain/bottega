@@ -18,8 +18,8 @@ import { customProviders } from "../../src/providers.ts";
 import {
 	addProvider,
 	anyKey,
-	keysFile,
 	keyStatus,
+	keysFile,
 	loadKeys,
 	offered,
 	PROVIDERS,
@@ -48,10 +48,7 @@ for (const brand of PROVIDERS) {
 	check(brand.services.length > 0, `'${brand.id}' offers no service`);
 	for (const service of brand.services) {
 		check(Boolean(catalogue.getProvider(service.id)), `pi has no provider '${service.id}'`);
-		check(
-			Boolean(catalogue.getModel(service.id, service.model)),
-			`'${service.id}' does not serve '${service.model}'`,
-		);
+		check(Boolean(catalogue.getModel(service.id, service.model)), `'${service.id}' does not serve '${service.model}'`);
 		// The variable is pi's, not ours: set it and pi must consider that service
 		// configured. A typo here is a key saved where nothing will look for it.
 		const before = process.env[service.env];
@@ -64,7 +61,10 @@ for (const brand of PROVIDERS) {
 	// identical lines.
 	if (brand.services.length > 1) {
 		const labels = brand.services.map((service) => service.where);
-		check(labels.every(Boolean) && new Set(labels).size === labels.length, `'${brand.id}' cannot tell its services apart`);
+		check(
+			labels.every(Boolean) && new Set(labels).size === labels.length,
+			`'${brand.id}' cannot tell its services apart`,
+		);
 	}
 }
 // The app is written in one language, and a table of other people's brand and
@@ -88,18 +88,24 @@ check(
 );
 
 check(!anyKey(), "a fresh home already has a key");
-check(of("openai").source === null, "an unconfigured provider is not reported as such");
+check(of("openai")?.source === null, "an unconfigured provider is not reported as such");
 
 // Saving one.
 setKey("openai", "sk-test-abcdefgh1234");
 check(process.env.OPENAI_API_KEY === "sk-test-abcdefgh1234", "the key did not reach this process");
-check(of("openai").source === "file", `openai came back as ${of("openai").source}`);
-check(of("openai").hint === "sk-tes…1234", `the hint is ${of("openai").hint}`);
-check(!keyStatus().some((entry) => JSON.stringify(entry).includes("abcdefgh")), "a whole key is on its way to the page");
+check(of("openai")?.source === "file", `openai came back as ${of("openai")?.source}`);
+check(of("openai")?.hint === "sk-tes…1234", `the hint is ${of("openai")?.hint}`);
+check(
+	!keyStatus().some((entry) => JSON.stringify(entry).includes("abcdefgh")),
+	"a whole key is on its way to the page",
+);
 check(anyKey(), "a saved key does not count as one");
 
 // A file of secrets, at the mode a file of secrets should have.
-check((statSync(keysFile()).mode & 0o077) === 0, `the store is mode ${(statSync(keysFile()).mode & 0o777).toString(8)}`);
+check(
+	(statSync(keysFile()).mode & 0o077) === 0,
+	`the store is mode ${(statSync(keysFile()).mode & 0o777).toString(8)}`,
+);
 
 // blit's own loader is the reader that matters: the CLI has to see what the app
 // wrote, in a process that never called `setKey`.
@@ -112,25 +118,28 @@ check(process.env.OPENAI_API_KEY === "sk-test-abcdefgh1234", "blit's loader cann
 setKey("openai", "sk-test-second-key-9999");
 const text = readFileSync(keysFile(), "utf8");
 check(text.match(/^OPENAI_API_KEY=/gm)?.length === 1, "replacing a key left two lines for it");
-check(of("openai").hint === "sk-tes…9999", "replacing a key did not change what is reported");
+check(of("openai")?.hint === "sk-tes…9999", "replacing a key did not change what is reported");
 
 // A key exported in the environment wins at every launch, so it must not be
 // offered for editing — a Replace button there writes a line nothing reads.
 process.env.XAI_API_KEY = "xai-from-the-shell";
-check(of("xai").source === "env", `a shell variable came back as ${of("xai").source}`);
+check(of("xai")?.source === "env", `a shell variable came back as ${of("xai")?.source}`);
 
 // Removing takes one variable and one line.
 setKey("google", "gem-keep-this-one-4444");
 removeKey("openai");
 check(process.env.OPENAI_API_KEY === undefined, "a removed key is still in this process");
-check(of("openai").source === null, "a removed key is still reported");
-check(of("google").source === "file", "removing one key took another with it");
+check(of("openai")?.source === null, "a removed key is still reported");
+check(of("google")?.source === "file", "removing one key took another with it");
 check(!readFileSync(keysFile(), "utf8").includes("OPENAI_API_KEY"), "the removed line is still in the file");
 check(!/\n\s*\n\s*\n/.test(readFileSync(keysFile(), "utf8")), "removing a key left the file full of holes");
 
 // What a paste gone wrong looks like. Both would be written as a line the file
 // cannot read back, which is a key that silently stops working.
-for (const [bad, what] of [["   ", "an empty key"], ["one\ntwo", "a key with a line break"]]) {
+for (const [bad, what] of [
+	["   ", "an empty key"],
+	["one\ntwo", "a key with a line break"],
+]) {
 	let threw = false;
 	try {
 		setKey("deepseek", bad);
@@ -139,7 +148,7 @@ for (const [bad, what] of [["   ", "an empty key"], ["one\ntwo", "a key with a l
 	}
 	check(threw, `${what} was accepted`);
 }
-check(of("deepseek").source === null, "a rejected key was stored anyway");
+check(of("deepseek")?.source === null, "a rejected key was stored anyway");
 
 // A hand-written store is somebody's to keep: comments and unrelated lines
 // survive a write.
@@ -167,10 +176,15 @@ check(moonshot()?.services.length === 3, `moonshot offers ${moonshot()?.services
 setService("moonshot", "moonshotai-cn");
 check(moonshot()?.service === "moonshotai-cn", `the choice did not stick: ${moonshot()?.service}`);
 check(moonshot()?.ambiguous === false, "a chosen service is still ambiguous");
-check(readFileSync(keysFile(), "utf8").includes("BLIT_SERVICE_MOONSHOT=moonshotai-cn"), "the choice was not written down");
+check(
+	readFileSync(keysFile(), "utf8").includes("BLIT_SERVICE_MOONSHOT=moonshotai-cn"),
+	"the choice was not written down",
+);
 // And the endpoint it is not is the one the picker must not offer.
 check(
-	offered().find((entry) => entry.id === "moonshot")?.shadowed.includes("moonshotai"),
+	offered()
+		.find((entry) => entry.id === "moonshot")
+		?.shadowed.includes("moonshotai"),
 	"the endpoint this key cannot reach is still on offer",
 );
 
@@ -180,7 +194,10 @@ process.env.MINIMAX_CN_API_KEY = "mm-cn-abcdefgh1234";
 const minimax = () => keyStatus().find((entry) => entry.id === "minimax");
 check(minimax()?.service === "minimax-cn", `minimax resolved to ${minimax()?.service}`);
 check(minimax()?.ambiguous === false, "an unambiguous key was flagged");
-check(offered().find((entry) => entry.id === "minimax")?.shadowed.length === 0, "a distinct-variable sibling was shadowed");
+check(
+	offered().find((entry) => entry.id === "minimax")?.shadowed.length === 0,
+	"a distinct-variable sibling was shadowed",
+);
 // The model a fresh chat would use comes from the service, not the brand.
 check(minimax()?.model === "MiniMax-M3", `minimax defaults to ${minimax()?.model}`);
 
@@ -223,11 +240,14 @@ for (const [spec, what] of [
 	[{ name: "x", api: "openai-completions", baseUrl: "https://h/v1", models: [] }, "an endpoint with no models"],
 	[{ name: "x", api: "carrier-pigeon", baseUrl: "https://h/v1", models: ["m"] }, "an unknown protocol"],
 	[{ name: "OpenAI", api: "openai-completions", baseUrl: "https://h/v1", models: ["m"] }, "a name pi already uses"],
-	[{ name: "My proxy", api: "openai-completions", baseUrl: "https://h/v1", models: ["m"] }, "a name already taken here"],
+	[
+		{ name: "My proxy", api: "openai-completions", baseUrl: "https://h/v1", models: ["m"] },
+		"a name already taken here",
+	],
 ]) {
 	let threw = false;
 	try {
-		addProvider(spec);
+		addProvider(/** @type {any} */ (spec));
 	} catch {
 		threw = true;
 	}

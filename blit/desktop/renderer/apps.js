@@ -94,7 +94,12 @@ function filesBody(win) {
 		const at = dropped + i;
 		const cls = inView(win.view, at, win.collapsed) ? "row" : "row out";
 		if (mode === "list") {
-			return h("div", { class: cls }, h("span", { class: "name" }, entry.name), h("span", { class: "meta" }, entry.meta));
+			return h(
+				"div",
+				{ class: cls },
+				h("span", { class: "name" }, entry.name),
+				h("span", { class: "meta" }, entry.meta),
+			);
 		}
 		return h(
 			"div",

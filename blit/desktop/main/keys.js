@@ -19,6 +19,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { allModels } from "../../src/models.ts";
 import {
 	APIS,
 	customProviders,
@@ -27,7 +28,6 @@ import {
 	providerId,
 	writeCustomProviders,
 } from "../../src/providers.ts";
-import { allModels } from "../../src/models.ts";
 
 /**
  * The file keys are written to. `src/env.ts` reads it for the CLI too.
@@ -224,7 +224,14 @@ export const PROVIDERS = [
 		id: "xiaomi",
 		name: "Xiaomi",
 		services: [
-			{ id: "xiaomi", where: "direct", host: "api.xiaomimimo.com", env: "XIAOMI_API_KEY", model: "mimo-v2.5-pro", console: null },
+			{
+				id: "xiaomi",
+				where: "direct",
+				host: "api.xiaomimimo.com",
+				env: "XIAOMI_API_KEY",
+				model: "mimo-v2.5-pro",
+				console: null,
+			},
 			{
 				id: "xiaomi-token-plan-cn",
 				where: "plan, mainland China",
@@ -318,6 +325,9 @@ export function offered() {
 				where: service.where ?? null,
 				host: service.host ?? null,
 				ambiguous,
+				custom: false,
+				api: undefined,
+				baseUrl: undefined,
 				services: brand.services.map((entry) => ({
 					id: entry.id,
 					where: entry.where ?? brand.name,
@@ -342,7 +352,12 @@ export function offered() {
 			custom: true,
 			api: provider.api,
 			baseUrl: provider.baseUrl,
+			where: null,
+			host: null,
+			ambiguous: false,
+			/** @type {{ id: string, where: string, host: string | null, configured: boolean }[]} */
 			services: [],
+			/** @type {string[]} */
 			shadowed: [],
 		})),
 	];
@@ -358,7 +373,10 @@ function parse(text) {
 		if (!line || line.startsWith("#")) continue;
 		const eq = line.indexOf("=");
 		if (eq < 0) continue;
-		const key = line.slice(0, eq).replace(/^export\s+/, "").trim();
+		const key = line
+			.slice(0, eq)
+			.replace(/^export\s+/, "")
+			.trim();
 		if (!key) continue;
 		let value = line.slice(eq + 1).trim();
 		const quote = value[0];
@@ -546,7 +564,7 @@ export function removeKey(id) {
  * `~/.blit/providers.json` and the key to `~/.blit/.env` beside every other key;
  * from there it is a provider like any pi ships.
  */
-export function addProvider({ name, api, baseUrl, key, models, context, reasoning }) {
+export function addProvider({ name, api, baseUrl, key, models, context, reasoning = false }) {
 	const title = String(name ?? "").trim();
 	if (!title) throw new Error("give it a name");
 	const id = providerId(title);
@@ -557,7 +575,9 @@ export function addProvider({ name, api, baseUrl, key, models, context, reasonin
 	if (allModels().getProvider(id)) throw new Error(`'${id}' is taken — pick another name`);
 
 	if (!(api in APIS)) throw new Error(`unknown protocol '${api}'`);
-	const url = String(baseUrl ?? "").trim().replace(/\/$/, "");
+	const url = String(baseUrl ?? "")
+		.trim()
+		.replace(/\/$/, "");
 	if (!/^https?:\/\/.+/.test(url)) throw new Error("the base URL must start with http:// or https://");
 
 	const window = Number(context) || 128_000;
@@ -606,7 +626,9 @@ export function removeProvider(id) {
 export async function probeModels({ api, baseUrl, key }) {
 	const shape = APIS[api];
 	if (!shape) throw new Error(`unknown protocol '${api}'`);
-	const url = String(baseUrl ?? "").trim().replace(/\/$/, "");
+	const url = String(baseUrl ?? "")
+		.trim()
+		.replace(/\/$/, "");
 	if (!/^https?:\/\/.+/.test(url)) throw new Error("the base URL must start with http:// or https://");
 	const response = await fetch(shape.list(url), {
 		headers: shape.headers(String(key ?? "").trim()),
@@ -617,7 +639,9 @@ export async function probeModels({ api, baseUrl, key }) {
 	// `{ data: [{ id }] }` is what both protocols answer. A gateway that answers
 	// a bare array is close enough to read.
 	const list = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
-	const ids = list.map((entry) => (typeof entry === "string" ? entry : entry?.id)).filter((id) => typeof id === "string");
+	const ids = list
+		.map((entry) => (typeof entry === "string" ? entry : entry?.id))
+		.filter((id) => typeof id === "string");
 	if (!ids.length) throw new Error("the endpoint listed no models");
 	return ids.sort((a, b) => a.localeCompare(b));
 }

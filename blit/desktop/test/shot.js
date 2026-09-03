@@ -7,8 +7,8 @@
  *     node_modules/.bin/electron test/shot.js <workdir> <session> [--say "..."] [--out shot.png]
  */
 
-import { app, BrowserWindow, nativeTheme } from "electron";
 import { writeFileSync } from "node:fs";
+import { app, BrowserWindow, nativeTheme } from "electron";
 import "../main/main.js";
 
 if (process.argv.includes("--dark")) nativeTheme.themeSource = "dark";
@@ -19,13 +19,13 @@ const VALUED = new Set(["--out", "--say", "--click"]);
 const positionals = [];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 1) {
-	const arg = argv[i];
-	if (VALUED.has(arg) && argv[i + 1] && !argv[i + 1].startsWith("-")) i += 1;
+	const arg = argv[i] ?? "";
+	if (VALUED.has(arg) && argv[i + 1] && !argv[i + 1]?.startsWith("-")) i += 1;
 	else if (!arg.startsWith("-") && !arg.endsWith("shot.js")) positionals.push(arg);
 }
 const [workdir, session] = positionals;
 const outFlag = argv.indexOf("--out");
-const out = outFlag >= 0 ? argv[outFlag + 1] : "shot.png";
+const out = (outFlag >= 0 ? argv[outFlag + 1] : undefined) ?? "shot.png";
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Anything thrown in here would otherwise be an unhandled rejection in a process
@@ -37,10 +37,11 @@ process.on("unhandledRejection", (error) => {
 
 app.whenReady().then(async () => {
 	const win = BrowserWindow.getAllWindows()[0];
+	if (!win) throw new Error("the app opened no window");
 	// `once` after the event has already fired waits forever, and whether it has
 	// is a race with how long the main process took to get here.
 	if (win.webContents.isLoading()) {
-		await new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+		await new Promise((resolve) => win.webContents.once("did-finish-load", () => resolve(undefined)));
 	}
 	// Panes remember whether they were folded, which would make one screenshot
 	// depend on the last one. A photograph starts from the defaults.
@@ -48,7 +49,7 @@ app.whenReady().then(async () => {
 		(() => { try { localStorage.removeItem("blit.layout"); } catch {} })()
 	`);
 	win.webContents.reload();
-	await new Promise((resolve) => win.webContents.once("did-finish-load", resolve));
+	await new Promise((resolve) => win.webContents.once("did-finish-load", () => resolve(undefined)));
 	await wait(500);
 
 	// `--click <selector>`, as many times as it is given: what a person would
@@ -58,9 +59,7 @@ app.whenReady().then(async () => {
 	const clicks = async () => {
 		for (let i = 0; i < argv.length; i += 1) {
 			if (argv[i] !== "--click") continue;
-			await win.webContents.executeJavaScript(
-				`document.querySelector(${JSON.stringify(argv[i + 1])}).click()`,
-			);
+			await win.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(argv[i + 1])}).click()`);
 			await wait(500);
 		}
 	};
