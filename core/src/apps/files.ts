@@ -17,11 +17,11 @@
  * what this harness was losing on.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
 import { human, relativeTo } from "./editor.ts";
-import { stateString, type AppDef } from "./index.ts";
+import { type AppDef, stateString } from "./index.ts";
 
 function label(root: string, path: string): string {
 	const rel = relativeTo(root, path);
@@ -93,7 +93,7 @@ function globToRe(glob: string): RegExp {
 /** Files under `path`, depth-first, skipping the directories nobody means to search. */
 function walkFiles(path: string, onFile: (p: string) => boolean): void {
 	const visit = (p: string): boolean => {
-		let stat;
+		let stat: Stats;
 		try {
 			stat = statSync(p);
 		} catch {
@@ -185,7 +185,8 @@ export function grepFiles(
 		// Context turns "there is a match at line 40" into "here is what line 40
 		// is inside", which is the read the agent would otherwise spend a step on.
 		const wanted = new Set<number>();
-		for (const i of hit) for (let j = i - around; j <= i + around; j += 1) if (j >= 0 && j < lines.length) wanted.add(j);
+		for (const i of hit)
+			for (let j = i - around; j <= i + around; j += 1) if (j >= 0 && j < lines.length) wanted.add(j);
 		let previous = -2;
 		for (const i of [...wanted].sort((a, b) => a - b)) {
 			if (out.length >= GREP_CAP) break;

@@ -31,7 +31,7 @@
 
 import type { Workspace } from "../../workspace.ts";
 import { accountFor, tokenVar } from "./accounts.ts";
-import { BackendError, run, type Backend, type Channel, type Message } from "./backend.ts";
+import { type Backend, BackendError, type Channel, type Message, run } from "./backend.ts";
 
 /**
  * Where the calls go.
@@ -141,8 +141,10 @@ function explain(code: string, json: Record<string, any>): string {
 		case "channel_not_found":
 			return "channel_not_found — no such channel, or this token is not allowed to see it";
 		case "missing_scope":
-			return `missing_scope — this token needs ${json.needed ?? "a scope it does not have"}` +
-				`${json.provided ? ` (it has: ${json.provided})` : ""}; add it under OAuth & Permissions and reinstall`;
+			return (
+				`missing_scope — this token needs ${json.needed ?? "a scope it does not have"}` +
+				`${json.provided ? ` (it has: ${json.provided})` : ""}; add it under OAuth & Permissions and reinstall`
+			);
 		case "invalid_auth":
 		case "token_revoked":
 		case "account_inactive":
@@ -236,7 +238,10 @@ export const slackBackend: Backend = {
 	},
 
 	async history(at, channel, limit) {
-		return readMessages(await run(get(at, "conversations.history", { channel, limit: String(limit) })), "conversations.history");
+		return readMessages(
+			await run(get(at, "conversations.history", { channel, limit: String(limit) })),
+			"conversations.history",
+		);
 	},
 
 	async replies(at, channel, root, limit) {
@@ -250,7 +255,10 @@ export const slackBackend: Backend = {
 		// Read, not discarded: Slack answers a refusal with `{"ok": false}` and a
 		// 200 beside it, so `body` throwing is the only thing between a message
 		// that never left and an agent that believes it has spoken.
-		body(await run(send(at, "chat.postMessage", { channel, text, ...(thread ? { thread_ts: thread } : {}) })), "chat.postMessage");
+		body(
+			await run(send(at, "chat.postMessage", { channel, text, ...(thread ? { thread_ts: thread } : {}) })),
+			"chat.postMessage",
+		);
 	},
 
 	async join(at, channel) {

@@ -14,8 +14,8 @@
  */
 
 import { createHash } from "node:crypto";
-import type { Order, WindowState, Workspace } from "./workspace.ts";
 import { getApp } from "./apps/index.ts";
+import type { Order, WindowState, Workspace } from "./workspace.ts";
 import { setMaxContentSource, setMinContentSource } from "./workspace.ts";
 
 // The allocator decides who collapses, but the minimum belongs to the app, and
@@ -113,7 +113,7 @@ const MIN_CONTENT_TOKENS = 12;
  * app that owns its body (the editor holds several files, so one line range is a
  * fiction); `cost` is what the body actually spent, whichever path produced it.
  */
-function titleBar(ws: Workspace, win: WindowState, cost: number, range?: Slice): string {
+function titleBar(_ws: Workspace, win: WindowState, _cost: number, range?: Slice): string {
 	const app = getApp(win.app);
 	// `w7` is the whole of a window's identity: assigned when it opens, never
 	// reused, never renumbered. The bar used to also carry `#N`, the window's
@@ -178,7 +178,6 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 	return out;
 }
 
-
 /** Windows in this turn's prompt: all of them. */
 export function composited(ws: Workspace): WindowState[] {
 	return ws.onScreen();
@@ -209,10 +208,7 @@ export function paintOrder(ws: Workspace, windows: WindowState[], order: Order):
 	// noisy it has been lately, a decision about where noise belongs.
 	const rank = (win: WindowState): number => (paintsLast(ws, win) ? 1 : 0);
 	return [...windows].sort(
-		(a, b) =>
-			rank(a) - rank(b) ||
-			a.changedAt - b.changedAt ||
-			(position.get(a.id) ?? 0) - (position.get(b.id) ?? 0),
+		(a, b) => rank(a) - rank(b) || a.changedAt - b.changedAt || (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0),
 	);
 }
 

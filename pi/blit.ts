@@ -16,15 +16,15 @@
  *     pi -e path/to/blit.ts
  */
 
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
 import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
-import { applyCall, beginStep, finishStep, type AppliedAction, type BegunStep } from "@umwelt/core/step.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
+import { type AppliedAction, applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
 	MIN_WINDOW_BUDGET,
@@ -50,10 +50,12 @@ const toolNames = tools.map((tool) => tool.name);
  * rather than from blit's own catalog.
  */
 function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
-	const overhead = estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) + estimateTokens(JSON.stringify(tools));
+	const overhead =
+		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) + estimateTokens(JSON.stringify(tools));
 	const context = ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
 	const policy = screenFromContext(context, overhead);
-	if (!ctx.model) return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
+	if (!ctx.model)
+		return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
 	const room = context - (ctx.model.maxTokens ?? 0) - overhead;
 	return room > 2000 ? Math.min(policy, Math.floor(room)) : policy;
 }
@@ -123,7 +125,10 @@ export default function (pi: ExtensionAPI) {
 	function status(ctx: ExtensionContext): void {
 		if (!ws) return;
 		const screen = begun ? estimateTokens(begun.prompt) : 0;
-		ctx.ui.setStatus("blit", `blit · step ${ws.data.step} · ${ws.onScreen().length} windows · screen ${screen}/${ws.data.viewport.budget}`);
+		ctx.ui.setStatus(
+			"blit",
+			`blit · step ${ws.data.step} · ${ws.onScreen().length} windows · screen ${screen}/${ws.data.viewport.budget}`,
+		);
 	}
 
 	// blit's tools, one for one. Five of them shadow pi's builtins by name, which
@@ -153,7 +158,8 @@ export default function (pi: ExtensionAPI) {
 			},
 			renderCall(args, theme) {
 				const a = (args ?? {}) as Record<string, unknown>;
-				if (isSpeaking({ name: tool.name, arguments: a })) return new Text(`${theme.fg("accent", "chat")} ${spoken(a)}`, 0, 0);
+				if (isSpeaking({ name: tool.name, arguments: a }))
+					return new Text(`${theme.fg("accent", "chat")} ${spoken(a)}`, 0, 0);
 				return new Text(`${theme.fg("accent", tool.name)} ${summarize(a)}`, 0, 0);
 			},
 			renderResult(result, _options, theme) {

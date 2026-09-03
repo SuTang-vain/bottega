@@ -21,9 +21,9 @@
  * the agent decides what earns one.
  */
 
-import { Type, type Tool } from "@earendil-works/pi-ai";
+import { type Tool, Type } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { appState, type AppDef } from "./index.ts";
+import { type AppDef, appState } from "./index.ts";
 
 interface Note {
 	id: string;

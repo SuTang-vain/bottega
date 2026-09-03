@@ -31,9 +31,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { cacheMarks, commonPrefix, splitForCache } from "./step.ts";
-import { estimateTokens, renderWorkspace } from "./render.ts";
 import type { AppCtx } from "./apps/index.ts";
+import { estimateTokens, renderWorkspace } from "./render.ts";
+import { cacheMarks, commonPrefix, splitForCache } from "./step.ts";
 import { push, type Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const roots: string[] = [];
@@ -72,7 +72,7 @@ async function act(ws: Workspace, ctx: AppCtx, name: string, args: Record<string
 }
 
 /** Prefix share of each turn against the one before it. */
-async function shares(ws: Workspace, ctx: AppCtx, turns: (() => Promise<void>)[]): Promise<number[]> {
+async function _shares(ws: Workspace, _ctx: AppCtx, turns: (() => Promise<void>)[]): Promise<number[]> {
 	const out: number[] = [];
 	let previous = renderWorkspace(ws);
 	for (const turn of turns) {
@@ -125,11 +125,21 @@ describe("a window collapses instead of starving", () => {
 		const workdir = join(root, "project");
 		mkdirSync(workdir, { recursive: true });
 		for (let i = 1; i <= 5; i += 1) {
-			writeFileSync(join(workdir, `c${i}.py`), Array.from({ length: 120 }, (_, n) => `# c${i} line ${n + 1}`).join("\n"));
+			writeFileSync(
+				join(workdir, `c${i}.py`),
+				Array.from({ length: 120 }, (_, n) => `# c${i} line ${n + 1}`).join("\n"),
+			);
 		}
 		const ws = await bootstrapWorkspace(
 			`collapse${budget}`,
-			{ provider: "faux", model: "faux", workdir, apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"], order: "stable", retries: 0 },
+			{
+				provider: "faux",
+				model: "faux",
+				workdir,
+				apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
+				order: "stable",
+				retries: 0,
+			},
 			{ budget, cwd: root },
 		);
 		const ctx: AppCtx = { workdir };
@@ -246,7 +256,14 @@ describe("a window collapses instead of starving", () => {
 		writeFileSync(join(workdir, "tiny.py"), "def f():\n    return 1\n");
 		const ws = await bootstrapWorkspace(
 			"small",
-			{ provider: "faux", model: "faux", workdir, apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"], order: "stable", retries: 0 },
+			{
+				provider: "faux",
+				model: "faux",
+				workdir,
+				apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
+				order: "stable",
+				retries: 0,
+			},
 			{ cwd: root },
 		);
 		await act(ws, { workdir }, "read", { path: "tiny.py" });
@@ -267,14 +284,19 @@ describe("cutting the screen into blocks does not change the screen", () => {
 
 	test("whatever the cuts, the blocks concatenate to exactly the input", () => {
 		for (const marks of [[], [1], [screen.length - 1], [10], [10, 25], [25, 10], [10, 10], [0, 10, screen.length]]) {
-			const joined = splitForCache(screen, marks).map((b) => b.text).join("");
+			const joined = splitForCache(screen, marks)
+				.map((b) => b.text)
+				.join("");
 			assert.equal(joined, screen, `cuts at ${marks.join(",")} changed the screen`);
 		}
 	});
 
 	test("every cut point is a breakpoint, and the tail is not", () => {
 		const cut = splitForCache(screen, [10, 25]);
-		assert.deepEqual(cut.map((b) => b.cacheControl ?? false), [true, true, false]);
+		assert.deepEqual(
+			cut.map((b) => b.cacheControl ?? false),
+			[true, true, false],
+		);
 	});
 
 	test("a cut outside the text is dropped rather than producing an empty block", () => {

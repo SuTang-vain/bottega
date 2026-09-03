@@ -61,7 +61,10 @@ describe("the conversation store", () => {
 		append(ws, "agent", "two", 1);
 		ws.save();
 		const again = Workspace.open(ws.name, join(ws.data.config.workdir, ".."));
-		assert.deepEqual(conversation(again).map((turn) => turn.id), ["m1", "m2"]);
+		assert.deepEqual(
+			conversation(again).map((turn) => turn.id),
+			["m1", "m2"],
+		);
 		append(again, "user", "three", 2);
 		assert.equal(conversation(again).at(-1)?.id, "m3");
 	});
@@ -89,11 +92,10 @@ describe("the conversation store", () => {
 		// Write: the old pair goes down first, so the log is the whole record.
 		userSays(ws, "and what was said after the move", 2);
 		const turns = conversation(ws);
-		assert.deepEqual(turns.map((t) => t.text), [
-			"what an older build wrote",
-			"and its answer",
-			"and what was said after the move",
-		]);
+		assert.deepEqual(
+			turns.map((t) => t.text),
+			["what an older build wrote", "and its answer", "and what was said after the move"],
+		);
 		assert.equal(turns.at(-1)?.id, "m3");
 		assert.equal(chat.state.turns, undefined, "the window must stop carrying it, or it is kept twice");
 	});
@@ -103,7 +105,10 @@ describe("the conversation store", () => {
 		userSays(ws, "survives", 1);
 		// A process killed mid-append. The bytes before it are still a record.
 		writeFileSync(logOf(ws), `${readFileSync(logOf(ws), "utf8")}{"id":"m2","who":"ag`);
-		assert.deepEqual(conversation(ws).map((turn) => turn.text), ["survives"]);
+		assert.deepEqual(
+			conversation(ws).map((turn) => turn.text),
+			["survives"],
+		);
 	});
 
 	test("the window is a rendering of the log, not the place it is kept", async () => {
@@ -124,7 +129,8 @@ describe("the conversation store", () => {
 		const ws = await fixture();
 		const long = "x".repeat(2_000);
 		// Well past what the window can ever render, so the tail is doing the work.
-		for (let n = 0; n < 60; n += 1) append(ws, n % 2 ? "agent" : "user", `turn-${String(n).padStart(3, "0")} ${long}`, n);
+		for (let n = 0; n < 60; n += 1)
+			append(ws, n % 2 ? "agent" : "user", `turn-${String(n).padStart(3, "0")} ${long}`, n);
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
 		userSays(ws, "the latest thing anyone said", 61);

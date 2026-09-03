@@ -101,8 +101,11 @@ export function userSays(at: Workspace, text: string, step = 0): void {
  * both halves. In one function, because four copies of a string comparison is
  * how a rename silently stops a benchmark from counting anything.
  */
-export function isSpeaking(action: { name: string; arguments?: Record<string, unknown> } | { tool: string; args?: string }): boolean {
-	if ("tool" in action) return action.tool === "app" && /\bchat\b/.test(action.args ?? "") && /\bpost\b/.test(action.args ?? "");
+export function isSpeaking(
+	action: { name: string; arguments?: Record<string, unknown> } | { tool: string; args?: string },
+): boolean {
+	if ("tool" in action)
+		return action.tool === "app" && /\bchat\b/.test(action.args ?? "") && /\bpost\b/.test(action.args ?? "");
 	if (action.name !== "app") return false;
 	const args = action.arguments ?? {};
 	return args.app === localBackend.name && /^\s*post\b/.test(String(args.input ?? ""));

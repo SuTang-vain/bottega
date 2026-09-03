@@ -82,7 +82,13 @@ const REPLIES = {
 	ok: true,
 	messages: [
 		{ type: "message", user: "U_ALICE", text: "can you look at build 42?", ts: "1756299000.000100", reply_count: 2 },
-		{ type: "message", user: "U_BOB", text: "it was the cache", ts: "1756299100.000100", thread_ts: "1756299000.000100" },
+		{
+			type: "message",
+			user: "U_BOB",
+			text: "it was the cache",
+			ts: "1756299100.000100",
+			thread_ts: "1756299000.000100",
+		},
 	],
 };
 
@@ -120,7 +126,13 @@ function service(argv: string[]): Promise<string> {
 			...(body.thread_ts ? { thread_ts: body.thread_ts } : {}),
 		});
 		if (body.thread_ts) {
-			(REPLIES.messages as any[]).push({ type: "message", user: "U_ME", text: body.text, ts, thread_ts: body.thread_ts });
+			(REPLIES.messages as any[]).push({
+				type: "message",
+				user: "U_ME",
+				text: body.text,
+				ts,
+				thread_ts: body.thread_ts,
+			});
 			// Slack counts it on the parent as well, in both calls that return it.
 			for (const set of [HISTORY[body.channel].messages as any[], REPLIES.messages as any[]]) {
 				const parent = set.find((m) => m.ts === body.thread_ts);
@@ -193,7 +205,6 @@ after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-
 describe("the slack app", () => {
 	test("contributes no tools, and is reached through the one app action", async () => {
 		const named = toolsFor(["slack", "journal"]).map((tool) => tool.name);
@@ -205,7 +216,9 @@ describe("the slack app", () => {
 		);
 		// And the action disappears when nothing answers it.
 		assert.ok(
-			!toolsFor(["files", "journal"]).map((tool) => tool.name).includes("app"),
+			!toolsFor(["files", "journal"])
+				.map((tool) => tool.name)
+				.includes("app"),
 			"an action with no app behind it should not be offered",
 		);
 	});
@@ -319,7 +332,11 @@ describe("the slack app", () => {
 		const note = await verb(ws, ctx, "open #locked");
 		assert.match(note, /not_in_channel/);
 		assert.match(note, /join it first/, "the error has to say what to do next");
-		assert.equal(ws.windows.length, before, "a window opened for a channel that refused to be read is paid for every turn");
+		assert.equal(
+			ws.windows.length,
+			before,
+			"a window opened for a channel that refused to be read is paid for every turn",
+		);
 		assert.doesNotMatch(renderWorkspace(ws), /not read yet/);
 	});
 

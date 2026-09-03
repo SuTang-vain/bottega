@@ -19,12 +19,12 @@
  */
 
 import { isAbsolute, resolve } from "node:path";
-import { Type, type Tool } from "@earendil-works/pi-ai";
+import { type Tool, Type } from "@earendil-works/pi-ai";
 import { editFile, pathOf, replaceLines, showFile, writeFile } from "./apps/editor.ts";
 import { globFiles, grepFiles, showDir } from "./apps/files.ts";
+import type { AppCtx } from "./apps/index.ts";
 import { stateString } from "./apps/index.ts";
 import { runCommand } from "./apps/terminal.ts";
-import type { AppCtx } from "./apps/index.ts";
 import type { WindowState, Workspace } from "./workspace.ts";
 
 export const SYSCALLS: Tool[] = [
@@ -79,7 +79,9 @@ export const SYSCALLS: Tool[] = [
 			"the surrounding lines instead of spending a read on them. `ls` returns the window to a listing.",
 		parameters: Type.Object({
 			pattern: Type.String({ description: "Regular expression to match against each line." }),
-			path: Type.Optional(Type.String({ description: "File or directory to search; defaults to the working directory." })),
+			path: Type.Optional(
+				Type.String({ description: "File or directory to search; defaults to the working directory." }),
+			),
 			include: Type.Optional(Type.String({ description: "Only search paths matching this glob, e.g. '*.py'." })),
 			context: Type.Optional(Type.Number({ description: "Lines of context on each side of a match, like grep -C." })),
 			mode: Type.Optional(
@@ -96,7 +98,9 @@ export const SYSCALLS: Tool[] = [
 			"Use this to locate a file; use `grep` to search inside them.",
 		parameters: Type.Object({
 			pattern: Type.String({ description: "Glob pattern matched against paths relative to the working directory." }),
-			path: Type.Optional(Type.String({ description: "Directory to search under; defaults to the working directory." })),
+			path: Type.Optional(
+				Type.String({ description: "Directory to search under; defaults to the working directory." }),
+			),
 		}),
 	},
 	{
@@ -130,7 +134,7 @@ function at(ctx: AppCtx, path: string): string {
 async function windowFor(
 	ws: Workspace,
 	app: string,
-	ctx: AppCtx,
+	_ctx: AppCtx,
 	openWindow: (app: string, arg?: string) => Promise<WindowState>,
 	/**
 	 * Which window, when an app has more than one. The editor has one per file, so

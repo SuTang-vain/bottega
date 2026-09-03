@@ -17,7 +17,11 @@ import type { Workspace } from "../../workspace.ts";
 
 /** An id from what a person typed, in the shape an account name must be. */
 export function accountId(name: string): string {
-	return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+	return name
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "");
 }
 
 /** Where one account's secret lives. */

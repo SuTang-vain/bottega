@@ -14,18 +14,18 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
+import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { allModels, resolveTarget, screenBudget } from "./models.ts";
 import {
 	APIS,
+	type CustomProvider,
 	customProviders,
 	defaultMaxTokens,
 	keyVar,
 	providerId,
 	providersFile,
 	writeCustomProviders,
-	type CustomProvider,
 } from "./providers.ts";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-providers-"));
 
@@ -67,7 +67,10 @@ describe("endpoints of your own", () => {
 	test("a definition survives the round trip, and a broken entry is dropped", () => {
 		writeCustomProviders([PROXY, BOX, { id: "junk" } as unknown as CustomProvider]);
 		const read = customProviders();
-		assert.deepEqual(read.map((entry) => entry.id), ["my-proxy", "claude-box"]);
+		assert.deepEqual(
+			read.map((entry) => entry.id),
+			["my-proxy", "claude-box"],
+		);
 		assert.equal(read[0]?.models[0]?.context, 128_000);
 	});
 

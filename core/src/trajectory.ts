@@ -9,8 +9,8 @@
  * point is to see windows leave and re-enter the context.
  */
 
-import { getApp } from "./apps/index.ts";
 import { localBackend } from "./apps/channels/local.ts";
+import { getApp } from "./apps/index.ts";
 import { conversation } from "./conversation.ts";
 import { composited, estimateTokens, paintOrder, slice } from "./render.ts";
 import type { Workspace } from "./workspace.ts";

@@ -17,17 +17,17 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
-	retryAssistantCall,
-	Type,
-	validateToolCall,
 	type AssistantMessage,
 	type Context,
 	type Message,
 	type Model,
 	type Models,
+	retryAssistantCall,
 	type Tool,
 	type ToolCall,
 	type ToolResultMessage,
+	Type,
+	validateToolCall,
 } from "@earendil-works/pi-ai";
 
 const MAX_OUTPUT = 8000;
@@ -88,7 +88,12 @@ function runTool(call: ToolCall, workdir: string, say: (text: string) => void): 
 	try {
 		switch (call.name) {
 			case "list_files":
-				return { output: readdirSync(workdir).filter((n) => !n.startsWith(".")).join("\n"), done: false };
+				return {
+					output: readdirSync(workdir)
+						.filter((n) => !n.startsWith("."))
+						.join("\n"),
+					done: false,
+				};
 			case "read_file": {
 				const path = at(workdir, String(args.path));
 				if (!existsSync(path) || !statSync(path).isFile()) return { output: `not a file: ${args.path}`, done: false };
@@ -237,9 +242,19 @@ export function runTests(
 			? spawnSync(
 					"docker",
 					[
-						"run", "--rm", "--network", "none",
-						"-v", `${workdir}:/work`, "-w", "/work",
-						DOCKER_IMAGE, "python", "-m", "unittest", testModule,
+						"run",
+						"--rm",
+						"--network",
+						"none",
+						"-v",
+						`${workdir}:/work`,
+						"-w",
+						"/work",
+						DOCKER_IMAGE,
+						"python",
+						"-m",
+						"unittest",
+						testModule,
 					],
 					{ encoding: "utf8" },
 				)

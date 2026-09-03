@@ -12,11 +12,11 @@
 
 import { newSession } from "@umwelt/core/actions.ts";
 import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
-import { conversation, type Turn } from "@umwelt/core/conversation.ts";
 import { activity } from "@umwelt/core/apps/journal.ts";
-import { step } from "./loop.ts";
+import { conversation, type Turn } from "@umwelt/core/conversation.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
-import { Workspace, type WindowState } from "@umwelt/core/workspace.ts";
+import { type WindowState, Workspace } from "@umwelt/core/workspace.ts";
+import { step } from "./loop.ts";
 
 const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
 export const DIM = ansi("2");
@@ -100,12 +100,18 @@ export const COMMANDS: { name: string; description: string; run(session: Session
 	{
 		name: "screen",
 		description: "the exact context the agent sees this turn",
-		run: (session) => session.present({ kind: "screen", title: "the screen the agent sees", body: screenText(renderWorkspace(session.ws)) }),
+		run: (session) =>
+			session.present({
+				kind: "screen",
+				title: "the screen the agent sees",
+				body: screenText(renderWorkspace(session.ws)),
+			}),
 	},
 	{
 		name: "journal",
 		description: "everything it has done, in full",
-		run: (session) => session.present({ kind: "journal", title: "everything it has done", body: journalText(session.entries()) }),
+		run: (session) =>
+			session.present({ kind: "journal", title: "everything it has done", body: journalText(session.entries()) }),
 	},
 	{
 		name: "new",
@@ -280,7 +286,9 @@ export class Session {
 	private async handle(line: string): Promise<boolean> {
 		if (!line.startsWith("/") || line.startsWith("//")) return false;
 		const [verb] = line.slice(1).split(/\s+/);
-		const command = COMMANDS.find((entry) => entry.name === verb) ?? (verb === "quit" ? COMMANDS.find((e) => e.name === "exit") : undefined);
+		const command =
+			COMMANDS.find((entry) => entry.name === verb) ??
+			(verb === "quit" ? COMMANDS.find((e) => e.name === "exit") : undefined);
 		if (!command) {
 			this.view.note(`unknown command '${line}' — ${COMMANDS.map((entry) => `/${entry.name}`).join(", ")}`);
 			return true;
@@ -418,7 +426,9 @@ export class Session {
 			const spoke = conversation(this.ws).length > before;
 			if (!this.quit) {
 				if (!spoke && taken >= this.options.maxSteps) {
-					this.view.note(`(still working after ${this.options.maxSteps} steps and hasn't said anything — ask it to continue)`);
+					this.view.note(
+						`(still working after ${this.options.maxSteps} steps and hasn't said anything — ask it to continue)`,
+					);
 				} else if (!spoke) {
 					this.view.note("(the agent stopped without saying anything)");
 				}

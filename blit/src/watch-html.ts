@@ -174,17 +174,18 @@ addEventListener("keydown", e => {
 });
 `;
 
-const escape = (s: string): string => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string);
+const escapeHtml = (s: string): string =>
+	s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c] as string);
 
 export function renderRunHtml(run: WatchRun, backHref?: string): string {
 	const title = run.task.length > 90 ? `${run.task.slice(0, 90)}…` : run.task;
 	return `<!doctype html>
 <html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escape(run.trial)} · 窗口回放</title><style>${RUN_STYLE}</style></head><body><div class="wrap">
-${backHref ? `<p class="meta"><a href="${escape(backHref)}">← 全部轨迹</a></p>` : ""}
-<h1>${escape(run.trial)}</h1>
-<p class="meta">${escape(title)}<br>${run.steps.length} 步 · $${run.totalCost.toFixed(2)}${
-		run.job ? ` · ${escape(run.job)}` : ""
+<title>${escapeHtml(run.trial)} · 窗口回放</title><style>${RUN_STYLE}</style></head><body><div class="wrap">
+${backHref ? `<p class="meta"><a href="${escapeHtml(backHref)}">← 全部轨迹</a></p>` : ""}
+<h1>${escapeHtml(run.trial)}</h1>
+<p class="meta">${escapeHtml(title)}<br>${run.steps.length} 步 · $${run.totalCost.toFixed(2)}${
+		run.job ? ` · ${escapeHtml(run.job)}` : ""
 	}</p>
 
 <div class="bar"><div class="controls">
@@ -197,8 +198,8 @@ ${backHref ? `<p class="meta"><a href="${escape(backHref)}">← 全部轨迹</a>
 <div class="panel"><div id="strip" class="strip"></div></div>
 <div class="legend">
   ${["chat", "files", "editor", "terminal", "tasks", "journal"]
-			.map((a) => `<span class="key"><i class="chip" style="background:var(--${a})"></i>${a}</span>`)
-			.join("")}
+		.map((a) => `<span class="key"><i class="chip" style="background:var(--${a})"></i>${a}</span>`)
+		.join("")}
   <span class="key"><i class="chip" style="background:var(--bad);border-radius:50%"></i>本步重绘</span>
   <span class="key">条高 = 该窗口占用的 token · 自上而下即 prompt 的实际顺序 · 点窗口看内容</span>
 </div>

@@ -85,7 +85,10 @@ export function parseScreen(text: string): { windows: WatchWindow[]; tokens: num
 			const [, id = "", app = "", middle = "", cost = "0", cap = "0", tail = ""] = head;
 			// The middle is ` · #3 · main.py.c · 2 files `; the column marker, when
 			// present, is the `#N`. Docked windows have none.
-			const parts = middle.split("·").map((p) => p.trim()).filter(Boolean);
+			const parts = middle
+				.split("·")
+				.map((p) => p.trim())
+				.filter(Boolean);
 			const columnPart = parts.find((p) => /^#\d+$/.test(p));
 			current = {
 				id,
@@ -140,7 +143,9 @@ export function readRun(dir: string, label: { agent?: string; job?: string; tria
 	const trace = readTrace(dir);
 	const stepsDir = join(dir, TRACE_STEPS);
 	const prompts = existsSync(stepsDir)
-		? readdirSync(stepsDir).filter((f) => f.endsWith(".prompt.txt")).sort()
+		? readdirSync(stepsDir)
+				.filter((f) => f.endsWith(".prompt.txt"))
+				.sort()
 		: [];
 
 	const steps: WatchStep[] = [];
@@ -157,10 +162,11 @@ export function readRun(dir: string, label: { agent?: string; job?: string; tria
 			windows: parsed.windows,
 			screenTokens: parsed.tokens,
 			screenBudget: parsed.budget,
-			actions: (row.actions as { tool: string; note: string }[] | undefined)?.map((a) => ({
-				name: a.tool,
-				note: a.note,
-			})) ?? [],
+			actions:
+				(row.actions as { tool: string; note: string }[] | undefined)?.map((a) => ({
+					name: a.tool,
+					note: a.note,
+				})) ?? [],
 			calls: (row.calls as { name: string; arguments: unknown }[] | undefined) ?? [],
 			thinking: said.thinking,
 			text: said.text,

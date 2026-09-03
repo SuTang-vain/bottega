@@ -13,8 +13,17 @@
  * Persisted as one JSON file so the whole workspace can be diffed and hand-edited.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+import {
+	appendFileSync,
+	existsSync,
+	mkdirSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
@@ -337,7 +346,9 @@ export class Workspace {
 	 */
 	static projectDir(cwd: string = process.cwd()): string {
 		const home = Workspace.home();
-		const slug = resolve(cwd).replace(/^[/\\]/, "").replace(/[/\\:]/g, "-");
+		const slug = resolve(cwd)
+			.replace(/^[/\\]/, "")
+			.replace(/[/\\:]/g, "-");
 		return join(home, ".blit", "projects", slug);
 	}
 
@@ -463,9 +474,7 @@ export class Workspace {
 		const root = existsSync(join(inProject, "workspace.json")) || !legacy ? inProject : join(legacy, name);
 		const path = join(root, "workspace.json");
 		if (!existsSync(path)) {
-			throw new WorkspaceError(
-				`no session '${name}' for ${resolve(cwd ?? process.cwd())} — \`blit list\` shows them`,
-			);
+			throw new WorkspaceError(`no session '${name}' for ${resolve(cwd ?? process.cwd())} — \`blit list\` shows them`);
 		}
 		const data = JSON.parse(readFileSync(path, "utf8")) as WorkspaceData;
 		// Fields added after a workspace was created: fill them in rather than
@@ -718,9 +727,7 @@ export class Workspace {
 			}
 		}
 		for (const win of dynamic) {
-			win.budget = win.collapsed
-				? COLLAPSED_BUDGET
-				: clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
+			win.budget = win.collapsed ? COLLAPSED_BUDGET : clampBudget(budget.get(win.id) ?? MIN_WINDOW_BUDGET, screen);
 		}
 
 		// Off-screen windows keep a nominal budget so their title bars read sanely
@@ -735,7 +742,9 @@ export class Workspace {
 	/** What was typed here before, oldest first. */
 	inputHistory(): string[] {
 		if (!existsSync(this.historyPath)) return [];
-		return readFileSync(this.historyPath, "utf8").split("\n").filter((line) => line.trim());
+		return readFileSync(this.historyPath, "utf8")
+			.split("\n")
+			.filter((line) => line.trim());
 	}
 
 	rememberInput(line: string): void {

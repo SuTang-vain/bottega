@@ -24,8 +24,8 @@
 
 import type { Tool } from "@earendil-works/pi-ai";
 import type { Anchor, WindowState, Workspace } from "../workspace.ts";
-import { slack } from "./channels/slack-app.ts";
 import { chat } from "./channels/chat-app.ts";
+import { slack } from "./channels/slack-app.ts";
 import { editor } from "./editor.ts";
 import { files } from "./files.ts";
 import { journal } from "./journal.ts";

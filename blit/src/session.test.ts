@@ -9,16 +9,16 @@
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "node:http";
 import { after, describe, test } from "node:test";
-import { step } from "./loop.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
-import { COMMANDS, Session, type Doc, type Doing, type Entry, type Presenter } from "./session.ts";
-import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import type { Turn } from "@umwelt/core/conversation.ts";
+import { conversation } from "@umwelt/core/conversation.ts";
+import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { step } from "./loop.ts";
+import { COMMANDS, type Doc, type Doing, type Entry, type Presenter, Session } from "./session.ts";
 
 const roots: string[] = [];
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
@@ -132,10 +132,17 @@ describe("a model call that never answers", () => {
 		const running = session.run();
 		// Not "a moment later" — until the request is provably open, or this would
 		// be measuring a session that had not started one.
-		for (let waited = 0; waited < 5000 && !view.busyStates.some((state) => state?.startsWith("thinking")); waited += 25) {
+		for (
+			let waited = 0;
+			waited < 5000 && !view.busyStates.some((state) => state?.startsWith("thinking"));
+			waited += 25
+		) {
 			await new Promise<void>((resolve) => setTimeout(resolve, 25));
 		}
-		assert.ok(view.busyStates.some((state) => state?.startsWith("thinking")), "no call was ever in flight");
+		assert.ok(
+			view.busyStates.some((state) => state?.startsWith("thinking")),
+			"no call was ever in flight",
+		);
 
 		const started = Date.now();
 		session.leave();
@@ -204,7 +211,10 @@ describe("session", () => {
 		session.submit("/exit");
 		await running;
 
-		assert.deepEqual(view.docs.map((doc) => doc.kind), ["screen", "journal", "help"]);
+		assert.deepEqual(
+			view.docs.map((doc) => doc.kind),
+			["screen", "journal", "help"],
+		);
 		// `/screen` is the actual prompt body, not a description of it.
 		assert.match(view.docs[0]?.body ?? "", /WORKSPACE · workdir/);
 		// `/help` is generated from the same table that dispatches, so a command

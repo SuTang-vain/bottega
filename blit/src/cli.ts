@@ -11,38 +11,34 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
-import { parseArgs, type ParseArgsConfig } from "node:util";
+import { join, resolve } from "node:path";
+import { type ParseArgsConfig, parseArgs } from "node:util";
 import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { ALL_APPS, DEFAULT_APPS, getApp, type AppCtx } from "@umwelt/core/apps/index.ts";
 import { accountId } from "@umwelt/core/apps/channels/accounts.ts";
-import { refreshCatalog } from "./catalog.ts";
-import { loadEnv } from "@umwelt/core/env.ts";
-import { runSession, step, type StepReport } from "./loop.ts";
-import { allModels, FAUX_PROVIDER, ModelError, resolveTarget, screenBudget } from "./models.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice, stall, STALL_STOP } from "@umwelt/core/render.ts";
 import { userSays } from "@umwelt/core/apps/channels/local.ts";
+import { type AppCtx, DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
 import { conversation } from "@umwelt/core/conversation.ts";
+import { loadEnv } from "@umwelt/core/env.ts";
+import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { traceMeta } from "@umwelt/core/record.ts";
-import { replayTrace } from "./replay.ts";
-import { renderTraceHtml } from "./trace.ts";
-import { findRuns, readRun } from "./watch.ts";
-import { renderIndexHtml, renderRunHtml, type IndexRow } from "./watch-html.ts";
+import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
 import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
-	DEFAULT_SCREEN_BUDGET,
-	screenFromContext,
-	push,
-	Workspace,
-	WorkspaceError,
 	type Order,
+	screenFromContext,
+	Workspace,
 	type WorkspaceConfig,
+	WorkspaceError,
 } from "@umwelt/core/workspace.ts";
+import { refreshCatalog } from "./catalog.ts";
+import { runSession, type StepReport } from "./loop.ts";
+import { allModels, FAUX_PROVIDER, ModelError, screenBudget } from "./models.ts";
+import { replayTrace } from "./replay.ts";
+import { renderTraceHtml } from "./trace.ts";
+import { findRuns, readRun } from "./watch.ts";
+import { type IndexRow, renderIndexHtml, renderRunHtml } from "./watch-html.ts";
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const ORDERS = ["stable", "spatial"] as const;
@@ -152,7 +148,7 @@ function ctxOf(ws: Workspace): AppCtx {
 	return { workdir: ws.data.config.workdir };
 }
 
-function printStep(report: StepReport, verbose: boolean): void {
+function _printStep(report: StepReport, verbose: boolean): void {
 	console.log(`── step ${report.step} ── prompt ~${report.promptTokens} tok`);
 	if (verbose && report.thinking) console.log(`thinking: ${report.thinking}`);
 	if (report.text.trim()) console.log(report.text.trim());
@@ -185,7 +181,10 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
 	const instructionsFile = str(values, "instructions-file");
 	const thinking = choice(values, "thinking", THINKING_LEVELS, "off");
-	const apps = (str(values, "apps") ?? DEFAULT_APPS.join(",")).split(",").map((a) => a.trim()).filter(Boolean);
+	const apps = (str(values, "apps") ?? DEFAULT_APPS.join(","))
+		.split(",")
+		.map((a) => a.trim())
+		.filter(Boolean);
 	// `--slack <name>` is one entry in the accounts map, not a field of its own:
 	// the core config should not learn the name of every chat service anyone
 	// installs. A second service adds a flag here and nothing else.
@@ -232,11 +231,10 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
 }
 
-
 const COMMANDS: Record<string, Command> = {
 	solve: {
 		summary: "one-shot: create a workspace, give it a task, run until it yields",
-		usage: "blit solve --provider <id> --model <id> [--workdir dir] [--steps N] \"<task>\"",
+		usage: 'blit solve --provider <id> --model <id> [--workdir dir] [--steps N] "<task>"',
 		options: {
 			provider: { type: "string" },
 			model: { type: "string" },
@@ -316,30 +314,30 @@ const COMMANDS: Record<string, Command> = {
 			const usage = ws.totalUsage();
 			const peak = Math.max(0, ...ws.frames<{ promptTokens?: number }>().map((f) => f.promptTokens ?? 0));
 			const result = {
-					outcome,
-					steps,
-					input_tokens: usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0,
-					output_tokens: usage?.output ?? 0,
-					cache_read: usage?.cacheRead ?? 0,
-					cache_write: usage?.cacheWrite ?? 0,
-					cost_usd: usage?.cost.total ?? 0,
-					peak_prompt_tokens: peak,
-				};
-				// The marker a benchmark run greps for to tell "the agent stopped"
-				// from "something stopped the agent". `trials.py` still knows the old
-				// spelling, because jobs recorded before the rename carry it.
-				console.log(`\nBLIT_RESULT ${JSON.stringify(result)}`);
-				// stdout reaches a harness through a terminal it captures by scrollback,
-				// which truncates on a long or timed-out run — so also persist the result
-				// to a file when asked, where it survives whatever the pane kept.
-				const resultFile = process.env.BLIT_RESULT_FILE;
-				if (resultFile) {
-					try {
-						writeFileSync(resultFile, JSON.stringify(result));
-					} catch {
-						// A convenience for analysis; never fail the run over it.
-					}
+				outcome,
+				steps,
+				input_tokens: usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0,
+				output_tokens: usage?.output ?? 0,
+				cache_read: usage?.cacheRead ?? 0,
+				cache_write: usage?.cacheWrite ?? 0,
+				cost_usd: usage?.cost.total ?? 0,
+				peak_prompt_tokens: peak,
+			};
+			// The marker a benchmark run greps for to tell "the agent stopped"
+			// from "something stopped the agent". `trials.py` still knows the old
+			// spelling, because jobs recorded before the rename carry it.
+			console.log(`\nBLIT_RESULT ${JSON.stringify(result)}`);
+			// stdout reaches a harness through a terminal it captures by scrollback,
+			// which truncates on a long or timed-out run — so also persist the result
+			// to a file when asked, where it survives whatever the pane kept.
+			const resultFile = process.env.BLIT_RESULT_FILE;
+			if (resultFile) {
+				try {
+					writeFileSync(resultFile, JSON.stringify(result));
+				} catch {
+					// A convenience for analysis; never fail the run over it.
 				}
+			}
 		},
 	},
 
@@ -366,7 +364,8 @@ const COMMANDS: Record<string, Command> = {
 					found += 1;
 				}
 			}
-			if (!found) console.log(everywhere ? "no sessions yet" : `no sessions in ${process.cwd()} — run \`blit\` to start one`);
+			if (!found)
+				console.log(everywhere ? "no sessions yet" : `no sessions in ${process.cwd()} — run \`blit\` to start one`);
 		},
 	},
 
@@ -413,7 +412,9 @@ const COMMANDS: Record<string, Command> = {
 			if (flag(values, "system")) {
 				const prompt = systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined);
 				console.log(prompt);
-				console.error(`\n[system prompt ~${estimateTokens(prompt)} tok, ${toolsFor(ws.data.config.apps).length} tools]`);
+				console.error(
+					`\n[system prompt ~${estimateTokens(prompt)} tok, ${toolsFor(ws.data.config.apps).length} tools]`,
+				);
 				return;
 			}
 			const text = renderWorkspace(ws);
@@ -634,14 +635,14 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 
-
 	wm: {
 		summary: "run any window-manager action by hand (focus, close, resize, ...)",
 		usage: 'blit wm <workspace> <action> \'{"window": "w3", "rows": 30}\'',
 		async run(_values, positionals) {
 			const ws = requireWorkspace(positionals);
 			const action = positionals[1];
-			if (!action) throw new UsageError(
+			if (!action)
+				throw new UsageError(
 					`missing <action> (one of: ${toolsFor(ws.data.config.apps)
 						.map((tool) => tool.name)
 						.join(", ")})`,
@@ -653,7 +654,11 @@ const COMMANDS: Record<string, Command> = {
 			} catch (error) {
 				throw new UsageError(`arguments must be JSON: ${raw} (${String(error)})`);
 			}
-			const result = await applyAction(ws, { type: "toolCall", id: "manual", name: action, arguments: args }, ctxOf(ws));
+			const result = await applyAction(
+				ws,
+				{ type: "toolCall", id: "manual", name: action, arguments: args },
+				ctxOf(ws),
+			);
 			ws.save();
 			console.log(result.note);
 		},
@@ -769,12 +774,12 @@ function help(): void {
 }
 
 /** Fail with a usage message from an expression position. */
-function die(message: string): never {
+function _die(message: string): never {
 	throw new UsageError(message);
 }
 
 /** Re-derive the screen budget from a context size, on a session already made. */
-function setContext(ws: Workspace, contextBudget: number): void {
+function _setContext(ws: Workspace, contextBudget: number): void {
 	const config = ws.data.config;
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +

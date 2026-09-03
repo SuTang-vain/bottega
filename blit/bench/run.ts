@@ -12,17 +12,16 @@
  * Scoring is by the tests, never by what the agent says it did.
  */
 
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
 import { openWindow } from "@umwelt/core/actions.ts";
 import { userSays } from "@umwelt/core/apps/channels/local.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
+import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "../src/loop.ts";
 import { allModels } from "../src/models.ts";
-import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);
@@ -194,7 +193,9 @@ async function main(): Promise<void> {
 	rmSync(outDir, { recursive: true, force: true });
 	mkdirSync(outDir, { recursive: true });
 	const results: Result[] = [];
-	console.log(`${harness} · ${provider}/${model} · ${tasks.length} exercise(s), ${maxAttempts} attempt(s) each · tests on ${runner}\n`);
+	console.log(
+		`${harness} · ${provider}/${model} · ${tasks.length} exercise(s), ${maxAttempts} attempt(s) each · tests on ${runner}\n`,
+	);
 	console.log("exercise        1st   final  steps  peak-in  $      note");
 	console.log("-".repeat(72));
 
@@ -217,15 +218,7 @@ async function main(): Promise<void> {
 			const message = attempt === 0 ? firstMessage(stub, testModule) : retryMessage(note);
 			try {
 				if (harness === "blit" || harness === "viewport") {
-					const run = await blitAttempt(
-						`${task}-${attempt}`,
-						sandbox,
-						message,
-						maxSteps,
-						ws,
-						model,
-						provider,
-					);
+					const run = await blitAttempt(`${task}-${attempt}`, sandbox, message, maxSteps, ws, model, provider);
 					ws = run.ws;
 					steps += run.steps;
 					cost += run.cost;

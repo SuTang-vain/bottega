@@ -12,13 +12,13 @@
  * more room, scroll back — not because it has to in order to work.
  */
 
-import { Type, type Tool, type ToolCall } from "@earendil-works/pi-ai";
-import { enabledApps, getApp, type AppCtx, type RunCtx } from "./apps/index.ts";
+import { basename } from "node:path";
+import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
+import { type AppCtx, enabledApps, getApp, type RunCtx } from "./apps/index.ts";
 import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
-import { basename } from "node:path";
-import { push, Workspace, type Anchor, type WindowState, type WorkspaceConfig } from "./workspace.ts";
+import { type Anchor, push, type WindowState, Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
 
@@ -67,15 +67,12 @@ export function wmTools(apps: string[] = []): Tool[] {
 				"`close terminal` puts down forty commands at once. Nothing is destroyed: the file is still on " +
 				"disk and reads back. Docked windows cannot be closed, and are simply kept.",
 			parameters: Type.Object({
-				target: Type.Union(
-					[Type.String(), Type.Array(Type.String())],
-					{
-						description:
-							"What to close: a window id ('w4'), what a window is showing ('src/solver.py'), or an " +
-							"app name standing for all of its windows ('terminal'). Pass a list to close several " +
-							"at once — ['w7', 'src/solver.py'].",
-					},
-				),
+				target: Type.Union([Type.String(), Type.Array(Type.String())], {
+					description:
+						"What to close: a window id ('w4'), what a window is showing ('src/solver.py'), or an " +
+						"app name standing for all of its windows ('terminal'). Pass a list to close several " +
+						"at once — ['w7', 'src/solver.py'].",
+				}),
 				...(canKeep
 					? {
 							note: Type.Optional(
@@ -115,7 +112,6 @@ export function wmTools(apps: string[] = []): Tool[] {
 				"budget means fewer windows visible and a cheaper prompt.",
 			parameters: Type.Object({ tokens: Type.Number({ description: "Total tokens of window content." }) }),
 		},
-
 	];
 }
 
@@ -229,7 +225,7 @@ export async function newSession(from: Workspace): Promise<Workspace> {
 	return ws;
 }
 
-/** Create and place a window. *//** Create and place a window. */
+/** Create and place a window. */ /** Create and place a window. */
 export async function openWindow(
 	ws: Workspace,
 	app: string,
@@ -338,7 +334,10 @@ async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<Windo
  * bare `utils.py` matching both `src/utils.py` and `tests/utils.py` is not a
  * request to close both, it is a question the agent has to answer.
  */
-function resolve(ws: Workspace, target: string): { kind: "id" | "title" | "leaf" | "app" | "none"; wins: WindowState[] } {
+function resolve(
+	ws: Workspace,
+	target: string,
+): { kind: "id" | "title" | "leaf" | "app" | "none"; wins: WindowState[] } {
 	const byId = ws.windows.find((w) => w.id === target);
 	if (byId) return { kind: "id", wins: [byId] };
 	const byTitle = ws.windows.find((w) => w.title === target);
@@ -460,10 +459,9 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				// where one name ends. Splitting is a parser, and a parser here is a
 				// way to close the wrong file.
 				const given = args.target ?? args.window;
-				const named = (Array.isArray(given) ? given : [given])
-					.map((name) => String(name ?? "").trim())
-					.filter(Boolean);
-				if (!named.length) throw new Error("close needs a target: a window id, what a window is showing, or an app name");
+				const named = (Array.isArray(given) ? given : [given]).map((name) => String(name ?? "").trim()).filter(Boolean);
+				if (!named.length)
+					throw new Error("close needs a target: a window id, what a window is showing, or an app name");
 				const raw = named.join(", ");
 
 				// The note is taken *before* anything closes, and only if it lands: an
@@ -516,7 +514,8 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 				if (!closing.length) return { note: `closed nothing${tail}` };
 				if (closing.length === 1) {
 					const win = closing[0] as WindowState;
-					const what = win.title && !named.includes(win.title) ? `${win.id} ${win.app} (${win.title})` : `${win.id} ${win.app}`;
+					const what =
+						win.title && !named.includes(win.title) ? `${win.id} ${win.app} (${win.title})` : `${win.id} ${win.app}`;
 					return { note: `closed ${what}${tail}` };
 				}
 				const apps_ = [...new Set(closing.map((w) => w.app))].join(", ");

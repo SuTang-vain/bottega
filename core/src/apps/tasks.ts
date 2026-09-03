@@ -23,9 +23,9 @@
  * The journal is what has happened; this is what is meant to.
  */
 
-import { StringEnum, Type, type Tool } from "@earendil-works/pi-ai";
+import { StringEnum, type Tool, Type } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { type AppDef } from "./index.ts";
+import type { AppDef } from "./index.ts";
 
 type Status = "todo" | "doing" | "done" | "dropped";
 

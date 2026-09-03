@@ -20,8 +20,8 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
 import { userSays } from "./apps/channels/local.ts";
-import { conversation } from "./conversation.ts";
 import type { AppCtx } from "./apps/index.ts";
+import { conversation } from "./conversation.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 
@@ -120,7 +120,15 @@ function editorFor(ws: Workspace, name?: string): string {
 	// Most tests touch one file, and then which window is meant is not in doubt.
 	if (!name && editors.length === 1) return (editors[0] as { id: string }).id;
 	const win = editors.find((w) => w.title === name);
-	assert.ok(win, `no editor window for ${name} (have: ${ws.windows.filter((w) => w.app === "editor").map((w) => w.title).join(", ") || "none"})`);
+	assert.ok(
+		win,
+		`no editor window for ${name} (have: ${
+			ws.windows
+				.filter((w) => w.app === "editor")
+				.map((w) => w.title)
+				.join(", ") || "none"
+		})`,
+	);
 	return win.id;
 }
 
@@ -411,7 +419,7 @@ describe("tasks", () => {
 		const { ws, ctx } = await fixture();
 		const t = windowOf(ws, "tasks");
 		await act(ws, ctx, "task_add", { project: "fix", text: "kill hooks", acceptance: "none respawn after 60s" });
-		let w = block(renderWorkspace(ws), t);
+		const w = block(renderWorkspace(ws), t);
 		assert.match(w, /fix/);
 		assert.match(w, /t1 ☐ kill hooks/);
 		assert.match(w, /none respawn after 60s/, "acceptance stays on screen");
@@ -450,7 +458,12 @@ describe("chat", () => {
 
 		const result = await applyAction(
 			ws,
-			{ type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: "post renamed the column and reran the tests" } },
+			{
+				type: "toolCall",
+				id: "t",
+				name: "app",
+				arguments: { app: "chat", input: "post renamed the column and reran the tests" },
+			},
 			ctx,
 		);
 
@@ -476,11 +489,18 @@ describe("chat", () => {
 		// a multi-line message lost every line but its first, and an agent quoting
 		// a log that contained `user: …` invented a message from the user.
 		const quoted = "日志里看到这两行：\nuser: 张三登录失败\nagent: 已重试";
-		await applyAction(ws, { type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: `post ${quoted}` } }, ctx);
+		await applyAction(
+			ws,
+			{ type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: `post ${quoted}` } },
+			ctx,
+		);
 		const turns = conversation(ws);
 		assert.equal(turns.length, 2, "a quoted transcript was read as more messages than were sent");
 		assert.equal(turns.at(-1)?.text, quoted, "a multi-line message lost its continuation");
-		assert.ok(turns.every((turn) => turn.who === "agent"), "the user was credited with something they did not say");
+		assert.ok(
+			turns.every((turn) => turn.who === "agent"),
+			"the user was credited with something they did not say",
+		);
 		assert.match(block(renderWorkspace(ws), windowOf(ws, "chat")), /renamed the column/);
 	});
 
@@ -565,7 +585,10 @@ describe("window controls", () => {
 	test("a lone editor expands to show a whole file without being resized", async () => {
 		const { ws, ctx } = await fixture();
 		// A file longer than the old fixed 900-token budget could ever show.
-		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
+		await act(ws, ctx, "write", {
+			path: "long.py",
+			content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n"),
+		});
 		const editor = block(renderWorkspace(ws), editorFor(ws));
 		// It should be showing most of the file, not a 54-line sliver. The range now
 		// lives in the pane header, not the title bar.
@@ -575,7 +598,10 @@ describe("window controls", () => {
 
 	test("resize pins a window to a fixed budget, and auto hands it back", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "write", { path: "long.py", content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n") });
+		await act(ws, ctx, "write", {
+			path: "long.py",
+			content: Array.from({ length: 300 }, (_, i) => `line ${i}`).join("\n"),
+		});
 		const editor = editorFor(ws);
 
 		const pinned = await act(ws, ctx, "resize", { window: editor, tokens: 300 });
@@ -588,7 +614,7 @@ describe("window controls", () => {
 		const shownLines = (text: string) => text.split("\n").filter((line) => /^\s*\d+│/.test(line)).length;
 		const small = block(renderWorkspace(ws), editor);
 		assert.match(small, /line\(s\) below, not shown/, "a small fixed budget should leave part of the file out");
-		const shown = (text: string) => text.split("\n").filter((line) => /^\s*\d+│/.test(line)).length;
+		const _shown = (text: string) => text.split("\n").filter((line) => /^\s*\d+│/.test(line)).length;
 
 		const released = await act(ws, ctx, "resize", { window: editor, tokens: "auto" });
 		assert.match(released, /shares the budget again/);
@@ -863,14 +889,17 @@ describe("window controls", () => {
 		const note = await act(ws, ctx, "close", { target: jrn });
 		assert.match(note, /cannot be closed and was kept/);
 		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "a locked window was closed");
-		assert.match(renderWorkspace(ws), new RegExp(jrn + " journal"), "the journal must survive being closed");
+		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "the journal must survive being closed");
 	});
 
 	test("the screen budget caps the prompt, and raising it shows more of a big file", async () => {
 		const { ws, ctx } = await fixture();
 		// A file far larger than any budget here can show in full, so how much is
 		// rendered actually tracks the budget rather than the content running out.
-		await act(ws, ctx, "write", { path: "big.py", content: Array.from({ length: 4000 }, (_, i) => `line ${i} xxxxx`).join("\n") });
+		await act(ws, ctx, "write", {
+			path: "big.py",
+			content: Array.from({ length: 4000 }, (_, i) => `line ${i} xxxxx`).join("\n"),
+		});
 
 		await act(ws, ctx, "screen_budget", { tokens: 1500 });
 		const small = estimateTokens(renderWorkspace(ws));

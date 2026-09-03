@@ -30,8 +30,8 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, relative } from "node:path";
 import { takeWithin } from "../render.ts";
-import { type WindowState } from "../workspace.ts";
-import { appState, stateString, type AppDef } from "./index.ts";
+import type { WindowState } from "../workspace.ts";
+import { type AppDef, appState, stateString } from "./index.ts";
 
 /** Lines of context shown around the region an operation touched. */
 const AROUND = 6;
@@ -236,9 +236,7 @@ export function editFile(win: WindowState, path: string, old: string, replacemen
 	if (at < 0) throw new Error(`that text is not in ${basename(path)}${nearestHint(body, old)}`);
 	if (!all && body.indexOf(old, at + 1) >= 0) {
 		const times = body.split(old).length - 1;
-		throw new Error(
-			`\`old\` occurs ${times} times in ${basename(path)} — give more surrounding text, or pass \`all\``,
-		);
+		throw new Error(`\`old\` occurs ${times} times in ${basename(path)} — give more surrounding text, or pass \`all\``);
 	}
 	const next = all ? body.split(old).join(replacement) : body.slice(0, at) + replacement + body.slice(at + old.length);
 	writeFileSync(path, next);

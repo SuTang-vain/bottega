@@ -18,9 +18,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { createProvider, envApiKeyAuth, type Api, type Model, type MutableModels } from "@earendil-works/pi-ai";
+import { type Api, createProvider, envApiKeyAuth, type Model, type MutableModels } from "@earendil-works/pi-ai";
 import { keyVar } from "@umwelt/core/env.ts";
+
 export { keyVar } from "@umwelt/core/env.ts";
+
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -81,7 +83,11 @@ export function providersFile(): string {
 
 /** An id from a name: what a person typed, in the shape a provider id must be. */
 export function providerId(name: string): string {
-	return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+	return name
+		.trim()
+		.toLowerCase()
+		.replace(/[^a-z0-9]+/g, "-")
+		.replace(/^-|-$/g, "");
 }
 
 function isCustom(value: unknown): value is CustomProvider {

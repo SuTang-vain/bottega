@@ -29,9 +29,9 @@
  * throws away the cache of everything behind it, every turn.
  */
 
-import { Type, type Tool } from "@earendil-works/pi-ai";
+import { type Tool, Type } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
-import { result, stateNumber, stateString, type AppDef } from "./index.ts";
+import { type AppDef, result, stateNumber, stateString } from "./index.ts";
 
 /**
  * Entries kept in storage. Search reaches all of them; only the view rolls, so
@@ -76,7 +76,6 @@ function entries(win: WindowState): Entry[] {
 	}
 	return value as Entry[];
 }
-
 
 function expanded(win: WindowState): string[] {
 	const value = win.state.expanded;
@@ -230,7 +229,8 @@ const TOOLS: Tool[] = [
 
 export const journal: AppDef = {
 	name: "journal",
-	summary: "a searchable log of every action you have taken, one elided line each; always the last window on the screen",
+	summary:
+		"a searchable log of every action you have taken, one elided line each; always the last window on the screen",
 	// A log is the one window that grows without the agent deciding to grow it, so
 	// it has a ceiling where a file window does not. But the first number chosen
 	// for that ceiling — 1200 tokens, about 48 entries — was far under what a real
@@ -306,7 +306,9 @@ export const journal: AppDef = {
 					(!since || entry.step >= since) &&
 					(!query || `${entry.tool} ${entry.args} ${entry.note}`.toLowerCase().includes(query.toLowerCase())),
 			);
-			const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`].filter(Boolean).join(" ");
+			const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`]
+				.filter(Boolean)
+				.join(" ");
 			// Into a window of its own. Filtering the journal in place replaced the
 			// recent activity with the matches — which is the thing the agent reads
 			// the journal for — and getting it back meant remembering to search for

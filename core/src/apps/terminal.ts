@@ -49,8 +49,8 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { push, type WindowState, type Workspace } from "../workspace.ts";
-import { stateNumber, stateString, type AppDef } from "./index.ts";
+import { push, type WindowState } from "../workspace.ts";
+import { type AppDef, stateNumber, stateString } from "./index.ts";
 
 const PWD_MARKER = "__viewport_pwd__";
 const DEFAULT_TIMEOUT = 120;
@@ -63,7 +63,11 @@ function tilde(path: string): string {
 	return home && path.startsWith(home) ? `~${path.slice(home.length)}` : path;
 }
 
-function runBash(command: string, cwd: string, seconds: number): Promise<{ output: string; cwd: string; code: number }> {
+function runBash(
+	command: string,
+	cwd: string,
+	seconds: number,
+): Promise<{ output: string; cwd: string; code: number }> {
 	// The marker survives a failing command, so `cd` still takes effect.
 	const script = `${command}\n__viewport_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__viewport_status`;
 	return new Promise((done) => {

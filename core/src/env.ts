@@ -28,7 +28,10 @@ function parseDotenv(text: string): Record<string, string> {
 		if (!line || line.startsWith("#")) continue;
 		const eq = line.indexOf("=");
 		if (eq < 0) continue;
-		const key = line.slice(0, eq).replace(/^export\s+/, "").trim();
+		const key = line
+			.slice(0, eq)
+			.replace(/^export\s+/, "")
+			.trim();
 		if (!key) continue;
 		let value = line.slice(eq + 1).trim();
 		const quote = value[0];

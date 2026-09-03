@@ -12,34 +12,34 @@
  */
 
 import {
-	contentText,
-	isContextOverflow,
-	retryAssistantCall,
 	type AssistantMessage,
 	type Context,
+	contentText,
+	isContextOverflow,
 	type RetryPolicy,
+	retryAssistantCall,
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import { toolsFor } from "@umwelt/core/actions.ts";
 import { isSpeaking } from "@umwelt/core/apps/channels/local.ts";
+import { STALL_STOP, stall } from "@umwelt/core/render.ts";
+import { type AppliedAction, applyCall, beginStep, finishStep, type StepReport } from "@umwelt/core/step.ts";
+import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
-import { stall, STALL_STOP } from "@umwelt/core/render.ts";
-import { applyCall, beginStep, finishStep, type AppliedAction, type StepReport } from "@umwelt/core/step.ts";
-import { WorkspaceError, type Workspace } from "@umwelt/core/workspace.ts";
 
 // The step's two halves and the cache arithmetic live in `step.ts`; they are
 // re-exported here because this is where everything used to find them.
 export {
+	type AppliedAction,
 	applyCall,
+	type BegunStep,
 	beginStep,
 	cacheMarks,
 	commonPrefix,
 	finishStep,
-	splitForCache,
-	type AppliedAction,
-	type BegunStep,
 	type StepOutcome,
 	type StepReport,
+	splitForCache,
 } from "@umwelt/core/step.ts";
 
 function blocks(content: AssistantMessage["content"]): { text: string; thinking: string; calls: ToolCall[] } {
@@ -180,7 +180,11 @@ function progressOf(
 	return { chars, action: block?.name, arguments: block?.arguments };
 }
 
-export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (progress: Progress) => void): Promise<StepReport> {
+export async function step(
+	ws: Workspace,
+	signal?: AbortSignal,
+	onProgress?: (progress: Progress) => void,
+): Promise<StepReport> {
 	const config = ws.data.config;
 	const tools = toolsFor(config.apps);
 	const begun = beginStep(ws);
@@ -201,37 +205,41 @@ export async function step(ws: Workspace, signal?: AbortSignal, onProgress?: (pr
 	// caller that would like to say which it is while it happens. Neither is
 	// possible from a promise that resolves once, at the end.
 	let starved = false;
-	const assistant = await retryAssistantCall(async () => {
-		const watchdog = new AbortController();
-		const stream = models.streamSimple(model, context, {
-			sessionId: `blit:${ws.name}`,
-			...(config.thinking ? { reasoning: config.thinking } : {}),
-			// So a person can stop a turn that is already in flight. Waiting for the
-			// model to finish before noticing is not an interrupt, it is a promise to
-			// interrupt later.
-			signal: signal ? AbortSignal.any([signal, watchdog.signal]) : watchdog.signal,
-		});
-		let timer = setTimeout(() => {
-			starved = true;
-			watchdog.abort();
-		}, idleTimeoutMs());
-		let chars = 0;
-		try {
-			for await (const event of stream) {
+	const assistant = await retryAssistantCall(
+		async () => {
+			const watchdog = new AbortController();
+			const stream = models.streamSimple(model, context, {
+				sessionId: `blit:${ws.name}`,
+				...(config.thinking ? { reasoning: config.thinking } : {}),
+				// So a person can stop a turn that is already in flight. Waiting for the
+				// model to finish before noticing is not an interrupt, it is a promise to
+				// interrupt later.
+				signal: signal ? AbortSignal.any([signal, watchdog.signal]) : watchdog.signal,
+			});
+			let timer = setTimeout(() => {
+				starved = true;
+				watchdog.abort();
+			}, idleTimeoutMs());
+			let chars = 0;
+			try {
+				for await (const event of stream) {
+					clearTimeout(timer);
+					timer = setTimeout(() => {
+						starved = true;
+						watchdog.abort();
+					}, idleTimeoutMs());
+					const progress = progressOf(event, chars);
+					chars = progress.chars;
+					if (onProgress) onProgress(progress);
+				}
+				return await stream.result();
+			} finally {
 				clearTimeout(timer);
-				timer = setTimeout(() => {
-					starved = true;
-					watchdog.abort();
-				}, idleTimeoutMs());
-				const progress = progressOf(event, chars);
-				chars = progress.chars;
-				if (onProgress) onProgress(progress);
 			}
-			return await stream.result();
-		} finally {
-			clearTimeout(timer);
-		}
-	}, retry, undefined);
+		},
+		retry,
+		undefined,
+	);
 	if (assistant.stopReason === "error" || assistant.stopReason === "aborted") {
 		// The watchdog, not a person. Said plainly, because the shape of this
 		// failure from the outside is silence: the request is open, nothing

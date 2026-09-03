@@ -17,10 +17,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { toolsFor, wmTools } from "@umwelt/core/actions.ts";
 import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
-import { screenBudget, screenBudgetFor } from "./models.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { SYSCALLS } from "@umwelt/core/syscalls.ts";
+import { screenBudget, screenBudgetFor } from "./models.ts";
 
 /**
  * What the harness may spend before the agent has seen anything.
@@ -64,9 +64,17 @@ describe("the harness pays for its own context too", () => {
 	});
 
 	test("the screen budget comes from the model, and leaves room for its answer", () => {
-		const base = { provider: "openrouter", baseUrl: null, thinking: null, workdir: ".", apps: DEFAULT_APPS, order: "stable" as const, retries: 0, instructions: null };
-		const overhead =
-			estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
+		const base = {
+			provider: "openrouter",
+			baseUrl: null,
+			thinking: null,
+			workdir: ".",
+			apps: DEFAULT_APPS,
+			order: "stable" as const,
+			retries: 0,
+			instructions: null,
+		};
+		const overhead = estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
 
 		// A 1M model should be given most of a million, not a constant picked when
 		// context windows were smaller — that constant is four fifths waste here
@@ -81,7 +89,16 @@ describe("the harness pays for its own context too", () => {
 	});
 
 	test("a small context is a small screen, not a small screen minus a reserve", () => {
-		const base = { provider: "openrouter", baseUrl: null, thinking: null, workdir: ".", apps: DEFAULT_APPS, order: "stable" as const, retries: 0, instructions: null };
+		const base = {
+			provider: "openrouter",
+			baseUrl: null,
+			thinking: null,
+			workdir: ".",
+			apps: DEFAULT_APPS,
+			order: "stable" as const,
+			retries: 0,
+			instructions: null,
+		};
 		const overhead = estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
 		const model = "anthropic/claude-opus-5";
 

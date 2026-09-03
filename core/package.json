@@ -1,26 +1,26 @@
 {
-  "name": "@umwelt/core",
-  "version": "0.1.0",
-  "private": true,
-  "description": "The agent's world: windows, apps, the screen they are rendered into, and the two halves of a step around it",
-  "type": "module",
-  "license": "MIT",
-  "author": "Richard Chien <stdrc@outlook.com>",
-  "exports": {
-    "./*": "./src/*"
-  },
-  "engines": {
-    "node": ">=24"
-  },
-  "scripts": {
-    "check": "tsc --noEmit",
-    "test": "node --test src/*.test.ts"
-  },
-  "dependencies": {
-    "@earendil-works/pi-ai": "^0.84.3"
-  },
-  "devDependencies": {
-    "@types/node": "^24.12.4",
-    "typescript": "^5.9.3"
-  }
+	"name": "@umwelt/core",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The agent's world: windows, apps, the screen they are rendered into, and the two halves of a step around it",
+	"type": "module",
+	"license": "MIT",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"exports": {
+		"./*": "./src/*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "node --test src/*.test.ts"
+	},
+	"dependencies": {
+		"@earendil-works/pi-ai": "^0.84.3"
+	},
+	"devDependencies": {
+		"@types/node": "^24.12.4",
+		"typescript": "^5.9.3"
+	}
 }
