@@ -46,8 +46,16 @@ const renderer = join(here, "..", "renderer");
 /** key -> Agent, for every chat that has been opened this run. */
 const agents = new Map();
 /** The one being drawn. */
+/** @type {string | null} */
 let active = null;
+/** @type {import("electron").BrowserWindow | null} */
 let win = null;
+
+/** The window, where a handler can only have been reached from one. */
+function theWindow() {
+	if (!win) throw new Error("the app has no window open");
+	return win;
+}
 
 function createWindow() {
 	win = new BrowserWindow({
@@ -202,11 +210,11 @@ ipcMain.handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 	const key = Agent.keyFor(workdir, session);
 	const chose = await new Promise((resolve) => {
 		const menu = Menu.buildFromTemplate([{ label: "Delete Chat…", click: () => resolve("delete") }]);
-		menu.popup({ window: win, callback: () => resolve(null) });
+		menu.popup({ window: theWindow(), callback: () => resolve(null) });
 	});
 	if (chose !== "delete") return { deleted: false };
 
-	const { response } = await dialog.showMessageBox(win, {
+	const { response } = await dialog.showMessageBox(theWindow(), {
 		type: "warning",
 		buttons: ["Delete", "Cancel"],
 		defaultId: 1,
@@ -232,7 +240,7 @@ ipcMain.handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 ipcMain.handle("blit:configure", (_event, patch) => current()?.configure(patch) ?? { ok: false });
 
 ipcMain.handle("blit:pickFolder", async () => {
-	const picked = await dialog.showOpenDialog(win, { properties: ["openDirectory", "createDirectory"] });
+	const picked = await dialog.showOpenDialog(theWindow(), { properties: ["openDirectory", "createDirectory"] });
 	if (picked.canceled || !picked.filePaths[0]) return null;
 	return { workdir: picked.filePaths[0], sessions: sessionsIn(picked.filePaths[0]) };
 });

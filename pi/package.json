@@ -10,8 +10,8 @@
 		"@earendil-works/pi-ai": "^0.84.4",
 		"@earendil-works/pi-coding-agent": "^0.84.4",
 		"@earendil-works/pi-tui": "^0.84.4",
-		"@types/node": "^24.12.4",
-		"typescript": "^5.9.3"
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2"
 	},
 	"dependencies": {
 		"@umwelt/core": "workspace:*"

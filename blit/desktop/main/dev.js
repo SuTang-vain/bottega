@@ -15,9 +15,10 @@ const RENDERER = new Set([".css", ".html", ".js"]);
 const MAIN = new Set([".cjs", ".js", ".ts"]);
 
 function debounce(fn, ms = 160) {
+	/** @type {ReturnType<typeof setTimeout> | null} */
 	let timer = null;
 	return () => {
-		clearTimeout(timer);
+		if (timer) clearTimeout(timer);
 		timer = setTimeout(fn, ms);
 	};
 }
