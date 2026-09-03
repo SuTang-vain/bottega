@@ -2,7 +2,7 @@
 	"name": "umwelt",
 	"private": true,
 	"version": "0.1.0",
-	"description": "An agent's world is small, constructed, and someone's responsibility",
+	"description": "An agent harness where the context is a projection of app state, not a transcript",
 	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"engines": {

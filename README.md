@@ -1,16 +1,21 @@
 # umwelt
 
-**An agent's world is small, constructed, and someone's responsibility.**
+**An agent harness where the context is a projection of app state, not a transcript.**
 
 [![ci](https://github.com/botiverse/umwelt/actions/workflows/ci.yml/badge.svg)](https://github.com/botiverse/umwelt/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-umwelt is an agent harness built on one claim: what a model should see is not
-the transcript of everything that has happened, but a **screen** — a set of
-windows, each owned by an app, each showing the current state of something,
-rendered fresh every turn against a token budget. There is no history to
-compact because nothing accumulates. What survives a step is what is in a
-window.
+In umwelt the agent's world is the state of its apps: the files it has open,
+the commands it has run, the channel it is talking in, its notes, its plan,
+its journal. What the model sees on any turn is a small set of **windows** onto
+that state — one screen, rendered fresh from the apps against a token budget.
+The screen is a projection of the whole world; the world is never the screen.
+
+So there is no transcript. Nothing accumulates between turns and nothing is
+compacted, because the context is redrawn from state rather than appended to.
+A window under pressure shows less of itself, then stands down to a line
+naming what is behind it; the state behind it is intact, and the agent can
+bring it back.
 
 The repository holds the world as a package (`core/`), a reference runtime
 that owns the whole loop and draws the same screen for a person as a desktop
@@ -22,26 +27,16 @@ Terminal-Bench 2.0 (`bench/`).
 
 ## The idea
 
-The name is Jakob von Uexküll's. An organism does not live in the environment
-as it objectively is — the *Umgebung* — but in the part of it that its senses
-and its effectors reach: its *Umwelt*. A tick's world has three things in it,
-and a person walking through the same meadow lives in a different one. The
-gap between the two is not a defect; it is what makes a world livable.
+Every mainstream harness keeps a transcript: user turn, assistant turn, tool
+call, tool result, forever. Everything that ever happened is still in the
+prompt, in the order it happened, and the only tools for shaping it are
+truncation and compaction. Context management becomes the problem.
 
-Every mainstream harness gives the model the Umgebung: a transcript in which
-everything that ever happened is still present, in the order it happened, and
-the only tools for shaping it are truncation and compaction. umwelt gives it
-an Umwelt, and Uexküll's terms map onto the architecture one for one:
-
-| Uexküll | here |
-| --- | --- |
-| **Umgebung** — the surroundings, all of them | the machine, the filesystem, the chat service's servers |
-| **Umwelt** — the world as it exists for the subject | the windows on the screen; what is not in a window does not exist for the agent |
-| **Merkwelt** — what can be perceived | what the apps project into their windows |
-| **Wirkwelt** — what can be acted on | the verbs and syscalls |
-| **Funktionskreis** — the functional circle | render, infer, act, state changes, render: one step |
-
-Three things follow, and they are the whole thesis:
+umwelt separates the two things a transcript conflates. **State** lives in
+apps and is the agent's world — a file is in the editor, a command's output is
+in the terminal, a decision is in the notes. **Context** is a projection of
+that state: each turn, the apps render their windows into one screen, sized in
+tokens, and that screen is the entire prompt. Three things follow:
 
 - **Context is a budget, not a consequence.** The prompt cannot grow with
   time, only with what the windows are allowed to spend. A run at step 400
@@ -49,14 +44,16 @@ Three things follow, and they are the whole thesis:
 - **Nothing is compacted, because there is nothing to compact.** The screen
   is drawn from state each turn rather than appended to. In chess terms the
   usual harness ships the PGN; this one ships the FEN.
-- **Pressure degrades a window; it does not delete one.** Under budget a
+- **Pressure degrades a window; it does not delete state.** Under budget a
   window shows less of itself, then stands down to a line naming what is
-  behind it. Only the agent closes things.
+  behind it. Only the agent closes things, and what it learned is written
+  down at that moment, because afterwards it is no longer looking at it.
 
-And one architectural consequence: the thing that constructs the world is a
-separate concern from the thing that thinks. `core/` builds the screen and
-knows nothing about models. A runtime plugs in underneath — its own loop, or
-somebody else's — and decides how a turn is taken.
+And one architectural consequence: the thing that projects the world is a
+separate concern from the thing that thinks. `core/` owns the apps, their
+state and the render, and knows nothing about models. A runtime plugs in
+underneath — its own loop, or somebody else's — and decides how a turn is
+taken.
 
 ## What is here
 
