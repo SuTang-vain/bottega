@@ -12,7 +12,7 @@
  * through the same key store.
  */
 
-import { keyVar } from "../../providers.ts";
+import { keyVar } from "../../env.ts";
 import type { Workspace } from "../../workspace.ts";
 
 /** An id from what a person typed, in the shape an account name must be. */

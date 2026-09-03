@@ -25,6 +25,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import { withLiveCatalogs } from "./catalog.ts";
+import { type FauxTurn, fauxTurnLine } from "./faux.ts";
+export { type FauxTurn, fauxTurnLine } from "./faux.ts";
 import { registerCustom } from "./providers.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -145,19 +147,6 @@ export function resolveTarget(config: WorkspaceConfig, script = ""): Target {
 
 // -- faux provider ------------------------------------------------------------
 
-/** One recorded turn, in the shape the trajectory recorder and `replay` speak. */
-export interface FauxTurn {
-	thinking?: string;
-	text?: string;
-	calls?: { name: string; arguments?: unknown }[];
-}
-
-/** Serialise a turn as the single `json:` line `parseFauxScript` reads back. */
-export function fauxTurnLine(turn: FauxTurn): string {
-	// JSON escapes newlines, so a turn is always exactly one line — which is what
-	// lets a whole trajectory be a file of one-line-per-step scripts.
-	return `json: ${JSON.stringify(turn)}`;
-}
 
 /**
  * Parse one scripted turn. Recognised lines:

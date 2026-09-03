@@ -30,7 +30,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fauxTurnLine } from "./models.ts";
+import { fauxTurnLine } from "./faux.ts";
 
 /** The file names a recording is made of, shared with the replayer. */
 export const TRACE_META = "meta.json";

@@ -79,3 +79,13 @@ export function loadEnv(start: string = process.cwd()): string | undefined {
 	}
 	return found;
 }
+
+/**
+ * The environment variable a custom provider's key is kept in.
+ *
+ * Derived rather than chosen, so that nothing has to remember a second name, and
+ * prefixed so it cannot collide with a variable pi already means something by.
+ */
+export function keyVar(id: string): string {
+	return `BLIT_KEY_${id.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+}
