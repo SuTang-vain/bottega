@@ -4,7 +4,7 @@
 	"private": true,
 	"description": "How the runtimes are measured: Terminal-Bench through Harbor, the polyglot A/B, and five hand-written tasks",
 	"type": "module",
-	"license": "MIT",
+	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"engines": {
 		"node": ">=24"

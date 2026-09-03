@@ -4,7 +4,7 @@
 	"private": true,
 	"description": "The agent's world: windows, apps, the screen they are rendered into, and the two halves of a step around it",
 	"type": "module",
-	"license": "MIT",
+	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"exports": {
 		"./*": "./src/*"

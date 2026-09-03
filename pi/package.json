@@ -4,7 +4,7 @@
 	"private": true,
 	"description": "blit as a pi extension \u2014 pi's loop and screen, blit's world",
 	"type": "module",
-	"license": "MIT",
+	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"devDependencies": {
 		"@earendil-works/pi-ai": "^0.84.4",
