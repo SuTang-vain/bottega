@@ -154,17 +154,21 @@ def report(by_arm: dict[str, list[Run]]) -> None:
     tasks = sorted({r.task for runs in by_arm.values() for r in runs})
 
     print("\n═══ uptake — was the thing used at all ═══\n")
-    print(f"  {'arm':<18}{'close':>7}{'close+note':>12}{'note_add':>10}{'note_upd':>10}"
-          f"{'note_rm':>9}{'open':>6}{'peak files':>12}")
+    print(
+        f"  {'arm':<18}{'close':>7}{'close+note':>12}{'note_add':>10}{'note_upd':>10}"
+        f"{'note_rm':>9}{'open':>6}{'peak files':>12}"
+    )
     for arm in arms:
         runs = by_arm[arm]
         c = Counter()
         for r in runs:
             c.update(r.calls)
             c["close_note"] += r.close_with_note
-        print(f"  {arm:<18}{c['close']:>7}{c['close_note']:>12}{c['note_add']:>10}"
-              f"{c['note_update']:>10}{c['note_remove']:>9}{c['open']:>6}"
-              f"{max((r.peak_open for r in runs), default=0):>12}")
+        print(
+            f"  {arm:<18}{c['close']:>7}{c['close_note']:>12}{c['note_add']:>10}"
+            f"{c['note_update']:>10}{c['note_remove']:>9}{c['open']:>6}"
+            f"{max((r.peak_open for r in runs), default=0):>12}"
+        )
     print("\n  (totals across every trial in the arm, not per-run averages)")
 
     print("\n═══ what it cost ═══\n")
@@ -186,8 +190,10 @@ def report(by_arm: dict[str, list[Run]]) -> None:
         print()
 
     print("═══ totals ═══\n")
-    print(f"  {'arm':<16}{'pass':>7}{'steps/run':>12}{'in_tok/run':>13}{'out_tok/run':>13}"
-          f"{'cost/run':>10}{'wall/run':>10}{'infer/run':>11}{'peak_ctx':>10}")
+    print(
+        f"  {'arm':<16}{'pass':>7}{'steps/run':>12}{'in_tok/run':>13}{'out_tok/run':>13}"
+        f"{'cost/run':>10}{'wall/run':>10}{'infer/run':>11}{'peak_ctx':>10}"
+    )
     for arm in arms:
         runs = by_arm[arm]
         hits = sum(1 for r in runs if r.resolved)

@@ -20,7 +20,6 @@ from __future__ import annotations
 import argparse
 import collections
 import json
-import re
 import statistics as st
 from pathlib import Path
 
@@ -43,6 +42,7 @@ def collect(jobs_dir: Path, jobs: list[str]) -> list[dict]:
     sorted list, which interleaves the agents and scatters one round across
     three.
     """
+
     def stamp_of(job: str) -> str:
         for agent in AGENTS:
             if job.endswith(f"-{agent}"):
@@ -67,18 +67,28 @@ def collect(jobs_dir: Path, jobs: list[str]) -> list[dict]:
             # it as a failure is how thirteen environment failures once moved a
             # three-way comparison by four points, unevenly.
             if not trial.graded:
-                ungraded.append(dict(round=round_index, agent=agent,
-                                     task=trial.task, why=trial.why_ungraded))
+                ungraded.append(dict(round=round_index, agent=agent, task=trial.task, why=trial.why_ungraded))
                 continue
-            rows.append(dict(
-                round=round_index, agent=agent, task=trial.task,
-                passed=trial.passed, exception=exception,
-                outcome=((data.get("agent_result") or {}).get("metadata") or {}).get("outcome"),
-                cost=trial.cost, reported_cost=trial.reported_cost,
-                steps=trial.n_steps, calls=trial.n_calls, peak=trial.peak_prompt,
-                tools=dict(trial.tools), fresh=trial.tokens["fresh"],
-                out=trial.tokens["output"], cr=trial.tokens["cache_read"],
-                cw=trial.tokens["cache_write"]))
+            rows.append(
+                dict(
+                    round=round_index,
+                    agent=agent,
+                    task=trial.task,
+                    passed=trial.passed,
+                    exception=exception,
+                    outcome=((data.get("agent_result") or {}).get("metadata") or {}).get("outcome"),
+                    cost=trial.cost,
+                    reported_cost=trial.reported_cost,
+                    steps=trial.n_steps,
+                    calls=trial.n_calls,
+                    peak=trial.peak_prompt,
+                    tools=dict(trial.tools),
+                    fresh=trial.tokens["fresh"],
+                    out=trial.tokens["output"],
+                    cr=trial.tokens["cache_read"],
+                    cw=trial.tokens["cache_write"],
+                )
+            )
     if ungraded:
         print(f"skipped {len(ungraded)} trial(s) the verifier never reached:")
         for u in ungraded:
@@ -95,41 +105,58 @@ def summarise(rows: list[dict]) -> dict:
         by_round[agent] = []
         for rnd in rounds:
             these = [r for r in rows if r["agent"] == agent and r["round"] == rnd]
-            by_round[agent].append(dict(
-                passed=sum(1 for r in these if r["passed"]), n=len(these),
-                cost=round(sum(r["cost"] for r in these), 2),
-                steps=sum(r.get("steps") or 0 for r in these)))
+            by_round[agent].append(
+                dict(
+                    passed=sum(1 for r in these if r["passed"]),
+                    n=len(these),
+                    cost=round(sum(r["cost"] for r in these), 2),
+                    steps=sum(r.get("steps") or 0 for r in these),
+                )
+            )
 
     grid = []
     for task in tasks:
         cell = {}
         for agent in AGENTS:
-            these = sorted((r for r in rows if r["agent"] == agent and r["task"] == task),
-                           key=lambda r: r["round"])
+            these = sorted(
+                (r for r in rows if r["agent"] == agent and r["task"] == task), key=lambda r: r["round"]
+            )
             cell[agent] = dict(
-                runs=[dict(passed=r["passed"], steps=r.get("steps"), cost=round(r["cost"], 2),
-                           outcome=r.get("outcome"), exception=r.get("exception")) for r in these],
-                passes=sum(1 for r in these if r["passed"]), n=len(these),
+                runs=[
+                    dict(
+                        passed=r["passed"],
+                        steps=r.get("steps"),
+                        cost=round(r["cost"], 2),
+                        outcome=r.get("outcome"),
+                        exception=r.get("exception"),
+                    )
+                    for r in these
+                ],
+                passes=sum(1 for r in these if r["passed"]),
+                n=len(these),
                 steps_med=int(st.median([r.get("steps") or 0 for r in these])) if these else 0,
                 cost_med=round(st.median([r["cost"] for r in these]), 3) if these else 0,
                 fresh=int(st.median([r.get("fresh") or 0 for r in these])) if these else 0,
                 cr=int(st.median([r.get("cr") or 0 for r in these])) if these else 0,
                 cw=int(st.median([r.get("cw") or 0 for r in these])) if these else 0,
                 out=int(st.median([r.get("out") or 0 for r in these])) if these else 0,
-                peak=int(st.median([r.get("peak") or 0 for r in these])) if these else 0)
+                peak=int(st.median([r.get("peak") or 0 for r in these])) if these else 0,
+            )
         grid.append(dict(task=task, agents=cell))
 
     totals = {}
     for agent in AGENTS:
         these = [r for r in rows if r["agent"] == agent]
         totals[agent] = dict(
-            passed=sum(1 for r in these if r["passed"]), n=len(these),
+            passed=sum(1 for r in these if r["passed"]),
+            n=len(these),
             steps=sum(r.get("steps") or 0 for r in these),
             fresh=sum(r.get("fresh") or 0 for r in these),
             cr=sum(r.get("cr") or 0 for r in these),
             cw=sum(r.get("cw") or 0 for r in these),
             out=sum(r.get("out") or 0 for r in these),
-            cost=round(sum(r["cost"] for r in these), 2))
+            cost=round(sum(r["cost"] for r in these), 2),
+        )
 
     tools = collections.Counter()
     calls = steps = 0
@@ -140,12 +167,21 @@ def summarise(rows: list[dict]) -> dict:
         calls += r.get("calls") or 0
         steps += r.get("steps") or 0
 
-    flips = [g["task"] for g in grid
-             if any(0 < g["agents"][a]["passes"] < g["agents"][a]["n"] for a in AGENTS)]
+    flips = [
+        g["task"] for g in grid if any(0 < g["agents"][a]["passes"] < g["agents"][a]["n"] for a in AGENTS)
+    ]
 
-    return dict(tasks=tasks, rounds=rounds, by_round=by_round, grid=grid, totals=totals,
-                tools=dict(tools.most_common()), calls_per_step=round(calls / steps, 2) if steps else 0,
-                flips=flips, trials=len(rows))
+    return dict(
+        tasks=tasks,
+        rounds=rounds,
+        by_round=by_round,
+        grid=grid,
+        totals=totals,
+        tools=dict(tools.most_common()),
+        calls_per_step=round(calls / steps, 2) if steps else 0,
+        flips=flips,
+        trials=len(rows),
+    )
 
 
 def main() -> None:
@@ -157,8 +193,7 @@ def main() -> None:
     args = ap.parse_args()
 
     jobs_dir = Path(args.jobs_dir)
-    names = [p.name for p in jobs_dir.iterdir()
-             if p.is_dir() and (not args.match or args.match in p.name)]
+    names = [p.name for p in jobs_dir.iterdir() if p.is_dir() and (not args.match or args.match in p.name)]
     # A round is a timestamp with a job for every harness. Selecting by "the last
     # N*3 job directories" instead silently absorbs any unrelated run that shares
     # the prefix and shifts the window by one, which is how a round lost an agent.
@@ -172,7 +207,7 @@ def main() -> None:
     complete = sorted(s for s, agents in by_stamp.items() if set(AGENTS) <= agents)
     if not complete:
         raise SystemExit(f"no round in {jobs_dir} has a job for each of {', '.join(AGENTS)}")
-    wanted = [f"{stamp}-{agent}" for stamp in complete[-args.rounds:] for agent in AGENTS]
+    wanted = [f"{stamp}-{agent}" for stamp in complete[-args.rounds :] for agent in AGENTS]
     rows = collect(jobs_dir, wanted)
     summary = summarise(rows)
     summary["jobs"] = wanted

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import html
-import json
 import statistics
 from collections import Counter, defaultdict
 from datetime import datetime
@@ -148,8 +147,10 @@ footer{{margin-top:72px;padding-top:20px;border-top:1px solid var(--line);color:
 
 
 def stat(k: str, v: str, d: str = "", cls: str = "") -> str:
-    return (f'<div class="stat"><div class="k">{esc(k)}</div>'
-            f'<div class="v {cls}">{v}</div><div class="d">{esc(d)}</div></div>')
+    return (
+        f'<div class="stat"><div class="k">{esc(k)}</div>'
+        f'<div class="v {cls}">{v}</div><div class="d">{esc(d)}</div></div>'
+    )
 
 
 def runs_cell(group: list[trials.Trial]) -> str:
@@ -164,8 +165,9 @@ def runs_cell(group: list[trials.Trial]) -> str:
 
 
 def bar(fraction: float, colour: str) -> str:
-    return (f'<div class="bar"><span style="width:{100 * fraction:.0f}%;'
-            f'background:var(--{colour})"></span></div>')
+    return (
+        f'<div class="bar"><span style="width:{100 * fraction:.0f}%;background:var(--{colour})"></span></div>'
+    )
 
 
 # ─────────────────────────────── sections ───────────────────────────────
@@ -198,13 +200,15 @@ def section_arms(rows: list[tuple]) -> str:
     """
     if not rows:
         return ""
-    out = ["<h2>这一夜改了什么，各改动量到了什么</h2>",
-           "<p>每一行是一次真跑，不是估算。<b>不要跨行直接比分数</b>：上面两行是整套 23 题，"
-           "下面几行是最贵的 6 道长题——缓存复用随轮数累积，把四步的题和四十步的题混在一个平均里，"
-           "会让一个帮到了每一次长跑的改动报告为「没有变化」。</p>",
-           '<div class="wrap"><table><thead><tr><th>改动</th><th>题目</th><th class="n">trial</th>'
-           '<th class="n">pass@1</th><th class="n">缓存复用</th><th class="n">步数/次</th>'
-           '<th class="n">成本/次</th><th>它做了什么</th></tr></thead><tbody>']
+    out = [
+        "<h2>这一夜改了什么，各改动量到了什么</h2>",
+        "<p>每一行是一次真跑，不是估算。<b>不要跨行直接比分数</b>：上面两行是整套 23 题，"
+        "下面几行是最贵的 6 道长题——缓存复用随轮数累积，把四步的题和四十步的题混在一个平均里，"
+        "会让一个帮到了每一次长跑的改动报告为「没有变化」。</p>",
+        '<div class="wrap"><table><thead><tr><th>改动</th><th>题目</th><th class="n">trial</th>'
+        '<th class="n">pass@1</th><th class="n">缓存复用</th><th class="n">步数/次</th>'
+        '<th class="n">成本/次</th><th>它做了什么</th></tr></thead><tbody>',
+    ]
     for label, note, ts in rows:
         graded = [t for t in ts if t.graded]
         tok = Counter()
@@ -221,7 +225,8 @@ def section_arms(rows: list[tuple]) -> str:
             f'<td class="n">{100 * hit:.0f}%</td>'
             f'<td class="n">{statistics.mean([t.n_steps for t in ts]):.1f}</td>'
             f'<td class="n">{money(statistics.mean([t.cost for t in ts]))}</td>'
-            f'<td style="white-space:normal;color:var(--ink-2)">{esc(note)}</td></tr>')
+            f'<td style="white-space:normal;color:var(--ink-2)">{esc(note)}</td></tr>'
+        )
     out.append("</tbody></table></div>")
     return "\n".join(out)
 
@@ -239,11 +244,13 @@ def section_arm_tasks(rows: list[tuple]) -> str:
     if not rows:
         return ""
     tasks = sorted({t.task for _, _, ts in rows for t in ts})
-    out = ["<h2>逐题 × 逐版本（viewport 自己）</h2>",
-           "<p>每格三行：判定、步数、成本与缓存复用。空格表示这一版没有跑过这道题——"
-           "中间两版是只挑最贵的 6 道长题跑的，因为缓存复用随轮数累积，"
-           "把四步的题和四十步的题混在一个平均里会让一个帮到了每次长跑的改动读成「没有变化」。</p>",
-           '<div class="wrap"><table><thead><tr><th>task</th>']
+    out = [
+        "<h2>逐题 × 逐版本（viewport 自己）</h2>",
+        "<p>每格三行：判定、步数、成本与缓存复用。空格表示这一版没有跑过这道题——"
+        "中间两版是只挑最贵的 6 道长题跑的，因为缓存复用随轮数累积，"
+        "把四步的题和四十步的题混在一个平均里会让一个帮到了每次长跑的改动读成「没有变化」。</p>",
+        '<div class="wrap"><table><thead><tr><th>task</th>',
+    ]
     for label, _, _ in rows:
         out.append(f'<th class="n">{esc(label)}</th>')
     out.append("</tr></thead><tbody>")
@@ -255,18 +262,24 @@ def section_arm_tasks(rows: list[tuple]) -> str:
                 cells.append('<td class="n" style="color:var(--ink-3)">—</td>')
                 continue
             graded = [t for t in group if t.graded]
-            marks = "".join(f'<span class="{"ok" if t.passed else "no"}">{"✓" if t.passed else "✗"}</span>'
-                            for t in graded) or '<span class="un">!</span>'
+            marks = (
+                "".join(
+                    f'<span class="{"ok" if t.passed else "no"}">{"✓" if t.passed else "✗"}</span>'
+                    for t in graded
+                )
+                or '<span class="un">!</span>'
+            )
             tok = Counter()
             for t in group:
                 tok.update(t.tokens)
             prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
-            hit = f'{100 * tok["cache_read"] / prompt:.0f}%' if prompt else "—"
+            hit = f"{100 * tok['cache_read'] / prompt:.0f}%" if prompt else "—"
             cells.append(
                 f'<td class="n"><span class="runs">{marks}</span><br>'
                 f'<span style="color:var(--ink-3)">{statistics.mean([t.n_steps for t in group]):.0f} 步</span><br>'
-                f'{money(statistics.mean([t.cost for t in group]))} · '
-                f'<span style="color:var(--ink-3)">{hit}</span></td>')
+                f"{money(statistics.mean([t.cost for t in group]))} · "
+                f'<span style="color:var(--ink-3)">{hit}</span></td>'
+            )
         out.append(f"<tr><td>{esc(task)}</td>" + "".join(cells) + "</tr>")
     out.append("</tbody></table></div>")
     return "\n".join(out)
@@ -293,8 +306,12 @@ def section_paired(rows: list[tuple]) -> str:
             tok.update(t.tokens)
         prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
         steps = sum(t.n_steps for t in ts)
-        return (statistics.mean([t.n_steps for t in ts]), statistics.mean([t.cost for t in ts]),
-                tok["cache_read"] / max(1, prompt), sum(t.cost for t in ts) / max(1, steps))
+        return (
+            statistics.mean([t.n_steps for t in ts]),
+            statistics.mean([t.cost for t in ts]),
+            tok["cache_read"] / max(1, prompt),
+            sum(t.cost for t in ts) / max(1, steps),
+        )
 
     a = agg([t for t in first if t.task in common])
     b = agg([t for t in last if t.task in common])
@@ -303,24 +320,33 @@ def section_paired(rows: list[tuple]) -> str:
     # nothing to do with the cache: db-wal-recovery went from 34 steps to 11
     # because a fix let it stop issuing a command that destroyed what another was
     # reading, and that alone drags a suite mean around.
-    out = [f"<h2>把第一版和最后一版摆在同样的 {len(common)} 道题上</h2>",
-           "<p>跨版本比总平均是不成立的：最后一版没跑到套件里最贵的几道题，"
-           "光这一点对均值的影响就大于任何被测出来的改动。只有配对能比。</p>",
-           '<div class="grid">',
-           stat("每一步的成本", f"{money(a[3])} → {money(b[3])}",
-                f"降 {100 * (1 - b[3] / max(1e-9, a[3])):.0f}% —— 这是这项工作真正在动的数",
-                "vp"),
-           stat("缓存复用", f"{100 * a[2]:.0f}% → {100 * b[2]:.0f}%", "同一批题、同一价卡"),
-           stat("成本/次", f"{money(a[1])} → {money(b[1])}", f"降 {100 * (1 - b[1] / max(1e-9, a[1])):.0f}%（含步数变化）"),
-           stat("步数/次", f"{a[0]:.1f} → {b[0]:.1f}", "不是普遍下降，见下"),
-           "</div>",
-           "<p><b>步数这一格不要当成果读。</b>逐题看是 4 道降、6 道升、11 道基本持平——"
-           "均值被 db-wal-recovery（34 → 11 步）和 chess-best-move（36 → 20 步）这几道"
-           "步数本来最高的题拉下来的，而 db-wal 的缩短是并行步修复的功劳，跟缓存无关。"
-           "把成本除以步数，剩下的才是这项工作买到的东西。</p>",
-           f'<p class="sub">{esc(first_label)} → {esc(last_label)}；'
-           f'{len(common)} 道题，{len([t for t in first if t.task in common])} 与 '
-           f'{len([t for t in last if t.task in common])} 个 trial。</p>']
+    out = [
+        f"<h2>把第一版和最后一版摆在同样的 {len(common)} 道题上</h2>",
+        "<p>跨版本比总平均是不成立的：最后一版没跑到套件里最贵的几道题，"
+        "光这一点对均值的影响就大于任何被测出来的改动。只有配对能比。</p>",
+        '<div class="grid">',
+        stat(
+            "每一步的成本",
+            f"{money(a[3])} → {money(b[3])}",
+            f"降 {100 * (1 - b[3] / max(1e-9, a[3])):.0f}% —— 这是这项工作真正在动的数",
+            "vp",
+        ),
+        stat("缓存复用", f"{100 * a[2]:.0f}% → {100 * b[2]:.0f}%", "同一批题、同一价卡"),
+        stat(
+            "成本/次",
+            f"{money(a[1])} → {money(b[1])}",
+            f"降 {100 * (1 - b[1] / max(1e-9, a[1])):.0f}%（含步数变化）",
+        ),
+        stat("步数/次", f"{a[0]:.1f} → {b[0]:.1f}", "不是普遍下降，见下"),
+        "</div>",
+        "<p><b>步数这一格不要当成果读。</b>逐题看是 4 道降、6 道升、11 道基本持平——"
+        "均值被 db-wal-recovery（34 → 11 步）和 chess-best-move（36 → 20 步）这几道"
+        "步数本来最高的题拉下来的，而 db-wal 的缩短是并行步修复的功劳，跟缓存无关。"
+        "把成本除以步数，剩下的才是这项工作买到的东西。</p>",
+        f'<p class="sub">{esc(first_label)} → {esc(last_label)}；'
+        f"{len(common)} 道题，{len([t for t in first if t.task in common])} 与 "
+        f"{len([t for t in last if t.task in common])} 个 trial。</p>",
+    ]
     return "\n".join(out)
 
 
@@ -380,10 +406,13 @@ def section_headline(by: dict, holes: list[trials.Trial]) -> str:
     # one harness's denominator and not another's is exactly how a three-way
     # comparison moved four points today before anyone opened the verifier log —
     # so also report the score on the tasks where all three were actually scored.
-    everywhere = sorted({
-        task for task in {key[1] for key in by}
-        if all(any(t.graded for t in by.get((agent, task), [])) for agent in AGENTS)
-    })
+    everywhere = sorted(
+        {
+            task
+            for task in {key[1] for key in by}
+            if all(any(t.graded for t in by.get((agent, task), [])) for agent in AGENTS)
+        }
+    )
     out.append('<div class="grid">')
     for agent in AGENTS:
         group = [t for key, ts in by.items() if key[0] == agent for t in ts]
@@ -404,22 +433,26 @@ def section_headline(by: dict, holes: list[trials.Trial]) -> str:
         out.append(stat(agent, f"{pct(passed, len(group))}", detail, COLOUR[agent]))
     out.append("</div>")
     if everywhere:
-        out.append(f'<p>大字是各自被评上分的全部 trial 混在一起；第二行是把范围收窄到'
-                   f'<b>每一家都拿到分数的 {len(everywhere)} 道题</b>，并且<b>每题只算一票</b>。'
-                   f'两者该一起读，而且第二行才是能比的那个：前三列每题跑了三次、最后一列只跑了一次，'
-                   f'混在一起的比率会按各自的题目分布加权，而不是按题目。</p>'
-                   f'<p class="note"><b>最后一列是单次采样。</b>21 道题里翻一题就是 4.8 个点，'
-                   f'所以它和前三列之间的几个点不构成差异。这一列能说的是「没有塌方」，'
-                   f'成本那几行才是这次真正测出来的东西。</p>')
+        out.append(
+            f"<p>大字是各自被评上分的全部 trial 混在一起；第二行是把范围收窄到"
+            f"<b>每一家都拿到分数的 {len(everywhere)} 道题</b>，并且<b>每题只算一票</b>。"
+            f"两者该一起读，而且第二行才是能比的那个：前三列每题跑了三次、最后一列只跑了一次，"
+            f"混在一起的比率会按各自的题目分布加权，而不是按题目。</p>"
+            f'<p class="note"><b>最后一列是单次采样。</b>21 道题里翻一题就是 4.8 个点，'
+            f"所以它和前三列之间的几个点不构成差异。这一列能说的是「没有塌方」，"
+            f"成本那几行才是这次真正测出来的东西。</p>"
+        )
     return "\n".join(out)
 
 
 def section_matrix(by: dict, tasks: list[str]) -> str:
-    out = ["<h2>逐题</h2>",
-           "<p>每个格子是三次 pass@1。<span class='ok'>✓</span> 通过，"
-           "<span class='no'>✗</span> 失败，<span style='color:var(--ink-3)'>·</span> 没有第三次。"
-           "步数取中位数，成本和缓存取均值。绿底是 viewport 赢过另外两家，红底是输给其中一家。</p>",
-           '<div class="wrap"><table><thead><tr><th>task</th>']
+    out = [
+        "<h2>逐题</h2>",
+        "<p>每个格子是三次 pass@1。<span class='ok'>✓</span> 通过，"
+        "<span class='no'>✗</span> 失败，<span style='color:var(--ink-3)'>·</span> 没有第三次。"
+        "步数取中位数，成本和缓存取均值。绿底是 viewport 赢过另外两家，红底是输给其中一家。</p>",
+        '<div class="wrap"><table><thead><tr><th>task</th>',
+    ]
     for agent in AGENTS:
         out.append(f'<th><span class="dot {COLOUR[agent]}"></span> {esc(agent)}</th>')
     for agent in AGENTS:
@@ -437,40 +470,54 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
         for agent in AGENTS:
             group = by.get((agent, task), [])
             cells.append(f"<td>{runs_cell(group)}</td>")
-            steps.append(f'<td class="n">{int(statistics.median([t.n_steps for t in group])) if group else "—"}</td>')
-            costs.append(f'<td class="n">{money(statistics.mean([t.cost for t in group])) if group else "—"}</td>')
+            steps.append(
+                f'<td class="n">{int(statistics.median([t.n_steps for t in group])) if group else "—"}</td>'
+            )
+            costs.append(
+                f'<td class="n">{money(statistics.mean([t.cost for t in group])) if group else "—"}</td>'
+            )
             tok = Counter()
             for t in group:
                 tok.update(t.tokens)
             prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
-            hits.append(f'<td class="n">{f"{100 * tok["cache_read"] / prompt:.0f}%" if prompt else "—"}</td>')
-        rates = {a: (sum(t.passed for t in by.get((a, task), [])) / max(1, len(by.get((a, task), []))))
-                 for a in AGENTS}
+            hits.append(f'<td class="n">{f"{100 * tok['cache_read'] / prompt:.0f}%" if prompt else "—"}</td>')
+        rates = {
+            a: (sum(t.passed for t in by.get((a, task), [])) / max(1, len(by.get((a, task), []))))
+            for a in AGENTS
+        }
         mark = ""
         others = max(rates["claude-code"], rates["pi"])
         if rates["blit"] < others:
             mark = ' style="background:color-mix(in srgb, var(--bad) 7%, transparent)"'
         elif rates["blit"] > others:
             mark = ' style="background:color-mix(in srgb, var(--good) 7%, transparent)"'
-        out.append(f"<tr{mark}><td>{esc(task)}</td>" + "".join(cells) + "".join(steps)
-                   + "".join(costs) + "".join(hits) + "</tr>")
+        out.append(
+            f"<tr{mark}><td>{esc(task)}</td>"
+            + "".join(cells)
+            + "".join(steps)
+            + "".join(costs)
+            + "".join(hits)
+            + "</tr>"
+        )
     out.append("</tbody></table></div>")
     return "\n".join(out)
 
 
 def section_cost(by: dict) -> str:
-    out = ["<h2>成本与 token</h2>",
-           "<p>三家各自报的账互不可比：pi 用的价目表早于这个模型，报的约是实际的八分之一。"
-           "下表全部按同一张价卡从原始 token 重算——Opus 5：输入 $5/M，输出 $25/M，"
-           "缓存读 $0.5/M，<b>缓存写 $6.25/M</b>。</p>",
-           "<p><b>主指标是「每步输入成本」</b>，不是缓存命中率。后者把「写了一份永远读不到的缓存」"
-           "和「该付的 fresh」放进同一个分母：在一次让每步成本减半的改动里，它只从 64% 动到 66%。"
-           "「$/run」则混进了步数变化，而步数会因为与缓存无关的原因移动。</p>",
-           '<div class="wrap"><table><thead><tr><th>harness</th>'
-           '<th class="n">步/run</th><th class="n">缓存读/步</th><th class="n">缓存写/步</th>'
-           '<th class="n">fresh/步</th><th>缓存命中</th>'
-           '<th class="n">输入 $/步</th><th class="n">真实 $/run</th>'
-           '<th class="n">自报 $/run</th></tr></thead><tbody>']
+    out = [
+        "<h2>成本与 token</h2>",
+        "<p>三家各自报的账互不可比：pi 用的价目表早于这个模型，报的约是实际的八分之一。"
+        "下表全部按同一张价卡从原始 token 重算——Opus 5：输入 $5/M，输出 $25/M，"
+        "缓存读 $0.5/M，<b>缓存写 $6.25/M</b>。</p>",
+        "<p><b>主指标是「每步输入成本」</b>，不是缓存命中率。后者把「写了一份永远读不到的缓存」"
+        "和「该付的 fresh」放进同一个分母：在一次让每步成本减半的改动里，它只从 64% 动到 66%。"
+        "「$/run」则混进了步数变化，而步数会因为与缓存无关的原因移动。</p>",
+        '<div class="wrap"><table><thead><tr><th>harness</th>'
+        '<th class="n">步/run</th><th class="n">缓存读/步</th><th class="n">缓存写/步</th>'
+        '<th class="n">fresh/步</th><th>缓存命中</th>'
+        '<th class="n">输入 $/步</th><th class="n">真实 $/run</th>'
+        '<th class="n">自报 $/run</th></tr></thead><tbody>',
+    ]
     for agent in AGENTS:
         group = [t for key, ts in by.items() if key[0] == agent for t in ts]
         if not group:
@@ -492,7 +539,8 @@ def section_cost(by: dict) -> str:
             f'<td>{bar(hit, COLOUR[agent])}<span class="d">{100 * hit:.0f}%</span></td>'
             f'<td class="n"><b>${per_step:.4f}</b></td>'
             f'<td class="n">{money(sum(t.cost for t in group) / n)}</td>'
-            f'<td class="n" style="color:var(--ink-3)">{money(sum(t.reported_cost for t in group) / n)}</td></tr>')
+            f'<td class="n" style="color:var(--ink-3)">{money(sum(t.reported_cost for t in group) / n)}</td></tr>'
+        )
     out.append("</tbody></table></div>")
     return "\n".join(out)
 
@@ -501,23 +549,31 @@ def section_holes(all_trials: list[trials.Trial]) -> str:
     holes = [t for t in all_trials if not t.graded]
     by_reason: Counter = Counter(t.why_ungraded for t in holes)
     by_agent: Counter = Counter(t.agent for t in holes)
-    out = ["<h2>测量完整性</h2>",
-           "<p class='lede'>今天有三类故障长得和「harness 做错了题」一模一样，"
-           "而且它们在三家之间分布不均，所以会直接歪曲对比。</p>"]
-    out.append('<div class="card"><table><thead><tr><th>故障</th><th>伪装成</th><th>真相在哪里</th></tr></thead><tbody>'
-               "<tr><td>docker 地址池耗尽</td><td>claude-code 13 分钟交出 68 个零</td>"
-               "<td>harbor 的 stderr，被杀掉的运行留下 15 个僵尸网络占满 30 个 /24</td></tr>"
-               "<tr><td>评分器联网装环境失败</td><td>13 个 trial <code>reward: 0.0</code></td>"
-               "<td><code>verifier/test-stdout.txt</code>，pytest 从未运行</td></tr>"
-               "<tr><td>agent 没收到任务</td><td>pi 在一题上 0/3</td>"
-               "<td><code>n_input_tokens == 0</code>；instruction 以 <code>-</code> 开头被当成选项</td></tr>"
-               "</tbody></table></div>")
+    out = [
+        "<h2>测量完整性</h2>",
+        "<p class='lede'>今天有三类故障长得和「harness 做错了题」一模一样，"
+        "而且它们在三家之间分布不均，所以会直接歪曲对比。</p>",
+    ]
+    out.append(
+        '<div class="card"><table><thead><tr><th>故障</th><th>伪装成</th><th>真相在哪里</th></tr></thead><tbody>'
+        "<tr><td>docker 地址池耗尽</td><td>claude-code 13 分钟交出 68 个零</td>"
+        "<td>harbor 的 stderr，被杀掉的运行留下 15 个僵尸网络占满 30 个 /24</td></tr>"
+        "<tr><td>评分器联网装环境失败</td><td>13 个 trial <code>reward: 0.0</code></td>"
+        "<td><code>verifier/test-stdout.txt</code>，pytest 从未运行</td></tr>"
+        "<tr><td>agent 没收到任务</td><td>pi 在一题上 0/3</td>"
+        "<td><code>n_input_tokens == 0</code>；instruction 以 <code>-</code> 开头被当成选项</td></tr>"
+        "</tbody></table></div>"
+    )
     if holes:
         out.append(f"<h3>最终仍未评上分的 {len(holes)} 个 trial</h3>")
-        out.append('<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>原因</th></tr></thead><tbody>')
+        out.append(
+            '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>原因</th></tr></thead><tbody>'
+        )
         for t in sorted(holes, key=lambda t: (t.agent, t.task)):
-            out.append(f'<tr><td>{esc(t.agent)}</td><td>{esc(t.task)}</td>'
-                       f'<td class="un">{esc(t.why_ungraded)}</td></tr>')
+            out.append(
+                f"<tr><td>{esc(t.agent)}</td><td>{esc(t.task)}</td>"
+                f'<td class="un">{esc(t.why_ungraded)}</td></tr>'
+            )
         out.append("</tbody></table></div>")
         out.append(f"<p>按 harness：{esc(dict(by_agent))}；按原因：{esc(dict(by_reason))}。</p>")
     else:
@@ -537,34 +593,47 @@ def section_tools(by: dict) -> str:
             calls += t.n_calls
     if not tools:
         return ""
-    out = ["<h2>viewport 用了哪些工具</h2>",
-           f"<p>{num(steps)} 步里发出 {num(calls)} 次调用，"
-           f"平均每步 {calls / max(1, steps):.2f} 次。</p>",
-           '<div class="wrap"><table><thead><tr><th>tool</th><th class="n">次数</th>'
-           '<th class="n">占比</th><th></th></tr></thead><tbody>']
+    out = [
+        "<h2>viewport 用了哪些工具</h2>",
+        f"<p>{num(steps)} 步里发出 {num(calls)} 次调用，平均每步 {calls / max(1, steps):.2f} 次。</p>",
+        '<div class="wrap"><table><thead><tr><th>tool</th><th class="n">次数</th>'
+        '<th class="n">占比</th><th></th></tr></thead><tbody>',
+    ]
     top = tools.most_common()
     biggest = top[0][1] if top else 1
     for name, count in top:
-        out.append(f'<tr><td><code>{esc(name)}</code></td><td class="n">{num(count)}</td>'
-                   f'<td class="n">{pct(count, calls)}</td><td>{bar(count / biggest, "vp")}</td></tr>')
+        out.append(
+            f'<tr><td><code>{esc(name)}</code></td><td class="n">{num(count)}</td>'
+            f'<td class="n">{pct(count, calls)}</td><td>{bar(count / biggest, "vp")}</td></tr>'
+        )
     out.append("</tbody></table></div>")
-    zero = [t for t in ("grep", "glob", "ls", "scroll_window", "resize", "focus", "screen_budget")
-            if not tools.get(t)]
+    zero = [
+        t
+        for t in ("grep", "glob", "ls", "scroll_window", "resize", "focus", "screen_budget")
+        if not tools.get(t)
+    ]
     if zero:
-        out.append(f"<p class='note'>一次都没被调用过：{' '.join(f'<code>{esc(t)}</code>' for t in zero)}。"
-                   "工具存在不等于工具被用——这几个每回合都在 schema 里付 token。</p>")
+        out.append(
+            f"<p class='note'>一次都没被调用过：{' '.join(f'<code>{esc(t)}</code>' for t in zero)}。"
+            "工具存在不等于工具被用——这几个每回合都在 schema 里付 token。</p>"
+        )
     return "\n".join(out)
 
 
 def section_trials(all_trials: list[trials.Trial]) -> str:
-    out = ["<h2>附录：每一次 trial</h2>",
-           '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>结果</th>'
-           '<th class="n">步</th><th class="n">调用</th><th class="n">输入 tok</th>'
-           '<th class="n">输出 tok</th><th>缓存命中</th><th class="n">真实 $</th>'
-           '<th class="n">墙钟 s</th><th class="n">峰值 prompt</th></tr></thead><tbody>']
+    out = [
+        "<h2>附录：每一次 trial</h2>",
+        '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>结果</th>'
+        '<th class="n">步</th><th class="n">调用</th><th class="n">输入 tok</th>'
+        '<th class="n">输出 tok</th><th>缓存命中</th><th class="n">真实 $</th>'
+        '<th class="n">墙钟 s</th><th class="n">峰值 prompt</th></tr></thead><tbody>',
+    ]
     for t in sorted(all_trials, key=lambda t: (t.task, t.agent)):
-        verdict = ('<span class="ok">pass</span>' if t.passed else
-                   ('<span class="un">未评分</span>' if not t.graded else '<span class="no">fail</span>'))
+        verdict = (
+            '<span class="ok">pass</span>'
+            if t.passed
+            else ('<span class="un">未评分</span>' if not t.graded else '<span class="no">fail</span>')
+        )
         if t.timed_out:
             verdict += ' <span class="un">(超时)</span>'
         out.append(
@@ -573,7 +642,8 @@ def section_trials(all_trials: list[trials.Trial]) -> str:
             f'<td class="n">{t.n_steps or "—"}</td><td class="n">{t.n_calls or "—"}</td>'
             f'<td class="n">{num(t.prompt_tokens)}</td><td class="n">{num(t.tokens["output"])}</td>'
             f'<td class="n">{100 * t.cache_hit:.0f}%</td><td class="n">{money(t.cost)}</td>'
-            f'<td class="n">{t.wall_s:.0f}</td><td class="n">{num(t.peak_prompt) if t.peak_prompt else "—"}</td></tr>')
+            f'<td class="n">{t.wall_s:.0f}</td><td class="n">{num(t.peak_prompt) if t.peak_prompt else "—"}</td></tr>'
+        )
     out.append("</tbody></table></div>")
     return "\n".join(out)
 
@@ -586,12 +656,16 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
 
     parts = [head("viewport 基准终版 · Terminal-Bench 2.0")]
     parts.append("<h1>viewport / claude-code / pi</h1>")
-    parts.append(f'<p class="sub">Terminal-Bench 2.0 · {len(tasks)} 题 · 每题每家 3 次 pass@1 · '
-                 f'openrouter/anthropic/claude-opus-5 · 生成于 {datetime.now():%Y-%m-%d %H:%M}</p>')
-    parts.append(f'<div class="grid">{stat("总 trial", num(len(all_trials)))}'
-                 f'{stat("总步数", num(total_steps))}'
-                 f'{stat("总花费（统一价卡）", money(total_cost))}'
-                 f'{stat("题目", num(len(tasks)))}</div>')
+    parts.append(
+        f'<p class="sub">Terminal-Bench 2.0 · {len(tasks)} 题 · 每题每家 3 次 pass@1 · '
+        f"openrouter/anthropic/claude-opus-5 · 生成于 {datetime.now():%Y-%m-%d %H:%M}</p>"
+    )
+    parts.append(
+        f'<div class="grid">{stat("总 trial", num(len(all_trials)))}'
+        f"{stat('总步数', num(total_steps))}"
+        f"{stat('总花费（统一价卡）', money(total_cost))}"
+        f"{stat('题目', num(len(tasks)))}</div>"
+    )
     parts.append(section_headline(by, [t for t in all_trials if not t.graded]))
     parts.append(section_matrix(by, tasks))
     if arms:
@@ -605,8 +679,10 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
     if notes:
         parts.append(notes)
     parts.append(section_trials(all_trials))
-    parts.append("<footer>由 <code>final_report.py</code> 生成，数据全部经过 <code>trials.py</code>，"
-                 "所以这一页和实时看板、CSV 不可能对同一次运行给出不同说法。</footer>")
+    parts.append(
+        "<footer>由 <code>final_report.py</code> 生成，数据全部经过 <code>trials.py</code>，"
+        "所以这一页和实时看板、CSV 不可能对同一次运行给出不同说法。</footer>"
+    )
     parts.append("</main></body></html>")
     return "\n".join(parts)
 
@@ -616,10 +692,19 @@ def main() -> None:
     ap.add_argument("--stamp", action="append", required=True, help="job prefix; repeatable")
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--notes", default="", help="an HTML fragment to splice in before the appendix")
-    ap.add_argument("--now", default="", metavar="STAMP",
-                    help="a viewport job to report as a fourth harness column, the current build")
-    ap.add_argument("--arm", action="append", default=[], metavar="STAMP:LABEL:NOTE",
-                    help="a viewport-only job to report as one arm of the night's work; repeatable")
+    ap.add_argument(
+        "--now",
+        default="",
+        metavar="STAMP",
+        help="a viewport job to report as a fourth harness column, the current build",
+    )
+    ap.add_argument(
+        "--arm",
+        action="append",
+        default=[],
+        metavar="STAMP:LABEL:NOTE",
+        help="a viewport-only job to report as one arm of the night's work; repeatable",
+    )
     ap.add_argument("--out", default=str(HERE / "final.html"))
     args = ap.parse_args()
 

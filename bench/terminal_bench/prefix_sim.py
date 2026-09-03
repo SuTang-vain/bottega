@@ -241,8 +241,10 @@ def main() -> None:
         # memory belongs to one run: carrying it into the next would date every
         # window in it to a screen from another task.
         for name, make in POLICIES.items():
-            policy = make() if isinstance(make, type) else (
-                LruWindows(split=make.split) if isinstance(make, LruWindows) else make
+            policy = (
+                make()
+                if isinstance(make, type)
+                else (LruWindows(split=make.split) if isinstance(make, LruWindows) else make)
             )
             previous = None
             for screen in screens:
@@ -268,8 +270,10 @@ def main() -> None:
     base = statistics.median(shares["as-is (今天)"])
     for name in POLICIES:
         med = statistics.median(shares[name])
-        print(f"| {name} | {100 * med:.1f}% | {100 * statistics.mean(shares[name]):.1f}% | "
-              f"{'—' if name.startswith('as-is') else f'{med / max(1e-9, base):.2f}×'} |")
+        print(
+            f"| {name} | {100 * med:.1f}% | {100 * statistics.mean(shares[name]):.1f}% | "
+            f"{'—' if name.startswith('as-is') else f'{med / max(1e-9, base):.2f}×'} |"
+        )
 
     print("\n前缀断在哪一段:\n")
     print("| 绘制顺序 | " + " | ".join(sorted({k for d in died_in.values() for k in d})) + " |")

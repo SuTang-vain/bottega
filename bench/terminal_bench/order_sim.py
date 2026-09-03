@@ -246,8 +246,13 @@ POLICIES: dict[str, set[str] | None | str] = {
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--job", action="append", default=[], dest="jobs", required=True)
-    ap.add_argument("--user-every", type=int, default=0, metavar="K",
-                    help="simulate a person speaking every K steps (0 = the run as recorded)")
+    ap.add_argument(
+        "--user-every",
+        type=int,
+        default=0,
+        metavar="K",
+        help="simulate a person speaking every K steps (0 = the run as recorded)",
+    )
     args = ap.parse_args()
 
     runs: list[str] = []
@@ -290,7 +295,11 @@ def main() -> None:
     print("\nby run")
     for task, results in sorted(per_run.items()):
         best = max(results, key=lambda name: results[name])
-        print(f"  {task[:38].ljust(38)} " + "  ".join(f"{results[name]:.0%}" for name in POLICIES) + f"   best: {best}")
+        print(
+            f"  {task[:38].ljust(38)} "
+            + "  ".join(f"{results[name]:.0%}" for name in POLICIES)
+            + f"   best: {best}"
+        )
     print("  " + " " * 38 + "  ".join(name.split(" ")[0][:5].rjust(4) for name in POLICIES))
 
 

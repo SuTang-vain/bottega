@@ -176,15 +176,17 @@ def _claude_code(trial_dir: Path) -> tuple[Counter, list[Step]]:
     extra = metrics.get("extra") or {}
     read = extra.get("total_cache_read_input_tokens", 0)
     written = extra.get("total_cache_creation_input_tokens", 0)
-    return Counter({
-        # `total_prompt_tokens` already includes both cache figures, so fresh
-        # input is what is left of it rather than the whole of it.
-        "fresh": max(0, metrics.get("total_prompt_tokens", 0) - read - written),
-        "cache_read": read,
-        "cache_write": written,
-        "output": metrics.get("total_completion_tokens", 0),
-        "steps": metrics.get("total_steps", 0),
-    }), []
+    return Counter(
+        {
+            # `total_prompt_tokens` already includes both cache figures, so fresh
+            # input is what is left of it rather than the whole of it.
+            "fresh": max(0, metrics.get("total_prompt_tokens", 0) - read - written),
+            "cache_read": read,
+            "cache_write": written,
+            "output": metrics.get("total_completion_tokens", 0),
+            "steps": metrics.get("total_steps", 0),
+        }
+    ), []
 
 
 def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
@@ -194,7 +196,7 @@ def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
         return tokens, steps
     for line in sessions[0].read_text().splitlines():
         try:
-            message = (json.loads(line).get("message") or {})
+            message = json.loads(line).get("message") or {}
         except json.JSONDecodeError:
             continue
         usage = message.get("usage")
@@ -206,8 +208,11 @@ def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
             cache_read=usage.get("cacheRead", 0),
             cache_write=usage.get("cacheWrite", 0),
             output=usage.get("output", 0),
-            calls=[c.get("name", "?") for c in (message.get("content") or [])
-                   if isinstance(c, dict) and c.get("type") == "toolCall"],
+            calls=[
+                c.get("name", "?")
+                for c in (message.get("content") or [])
+                if isinstance(c, dict) and c.get("type") == "toolCall"
+            ],
         )
         steps.append(step)
         for key in ("fresh", "cache_read", "cache_write", "output"):
@@ -297,8 +302,10 @@ def read_trial(trial_dir: Path, agent: str) -> Trial | None:
         # never ran. Every task installs its environment from the network when it
         # scores; when that fails Harbor still writes `reward: 0.0`.
         out.why_ungraded = (
-            "grader could not install uv" if "uvx: command not found" in text
-            else "grader's dependencies timed out" if "network timeout" in text
+            "grader could not install uv"
+            if "uvx: command not found" in text
+            else "grader's dependencies timed out"
+            if "network timeout" in text
             else "grader produced no verdict"
         )
         return out
@@ -347,7 +354,9 @@ def main() -> None:
     cut = sum(1 for t in trials if not t.completed)
     if cut:
         print(f"\n{cut} trial(s) were cut off mid-run and are left out of the per-run columns.")
-    print("\n| harness | graded | pass@1 (graded) | steps/run | prompt tok/run | cache hit | cost/run (ran) | reported |")
+    print(
+        "\n| harness | graded | pass@1 (graded) | steps/run | prompt tok/run | cache hit | cost/run (ran) | reported |"
+    )
     print("|---|---|---|---|---|---|---|---|")
     for agent, group in sorted(by_agent.items()):
         graded = [t for t in group if t.graded]

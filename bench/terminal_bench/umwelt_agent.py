@@ -116,7 +116,9 @@ def _dist_tarball() -> Path:
     # Shipping an unpatched build is not an error anywhere — it simply drops the
     # flag and the run costs what it used to — so check it here, loudly, rather
     # than discover it as "the cache stopped helping" three hours into a suite.
-    converter = PACKAGE_ROOT / "node_modules" / "@earendil-works" / "pi-ai" / "dist" / "api" / "openai-completions.js"
+    converter = (
+        PACKAGE_ROOT / "node_modules" / "@earendil-works" / "pi-ai" / "dist" / "api" / "openai-completions.js"
+    )
     if converter.exists() and "blit: honour per-block cacheControl" not in converter.read_text():
         raise RuntimeError(
             "pi-ai is not patched — `pnpm install` at the workspace root applies patches/.\n"
@@ -225,9 +227,7 @@ class UmweltAgent(BaseInstalledAgent):
             )
         tarball = CACHE / name
         if not tarball.exists():
-            raise FileNotFoundError(
-                f"{tarball} missing — run bench/terminal_bench/fetch-node.sh first"
-            )
+            raise FileNotFoundError(f"{tarball} missing — run bench/terminal_bench/fetch-node.sh first")
         return tarball
 
     def _provider_and_model(self) -> tuple[str, str]:

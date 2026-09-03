@@ -30,7 +30,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import trials
@@ -66,8 +66,13 @@ STATES: dict[str, tuple[str, str, str, str]] = {
     "unknown": ("?", "?", "dim", ""),
 }
 ANSI_COLOURS = {
-    "green": "\033[32m", "red": "\033[31m", "yellow": "\033[33m", "magenta": "\033[35m",
-    "cyan": "\033[36m", "dim": "\033[2m", "bold white on red": "\033[1;41m",
+    "green": "\033[32m",
+    "red": "\033[31m",
+    "yellow": "\033[33m",
+    "magenta": "\033[35m",
+    "cyan": "\033[36m",
+    "dim": "\033[2m",
+    "bold white on red": "\033[1;41m",
 }
 RESET = "\033[0m"
 # Escape sequences are the only thing here whose width is not their length, and
@@ -131,7 +136,7 @@ def started_when(trial_dir: Path) -> float:
     return getattr(stat, "st_birthtime", stat.st_ctime)
 
 
-_TRIAL_CACHE: dict[tuple[str, float], "trials.Trial | None"] = {}
+_TRIAL_CACHE: dict[tuple[str, float], trials.Trial | None] = {}
 
 
 def read_one(trial_dir: Path, agent: str):
@@ -228,7 +233,7 @@ def eta(state: dict, target: int) -> str:
     if not (state["since"] and target):
         return ""
     done = sum(c["done"] for c in state["totals"].values())
-    elapsed = (datetime.now(timezone.utc) - state["since"]).total_seconds()
+    elapsed = (datetime.now(UTC) - state["since"]).total_seconds()
     left = target * len(state["totals"]) - done
     if left <= 0 or not done or not elapsed:
         return ""
@@ -239,7 +244,7 @@ def header(state: dict) -> str:
     done = sum(c["done"] for c in state["totals"].values())
     if not state["since"]:
         return f"{done} trials done"
-    seconds = int((datetime.now(timezone.utc) - state["since"]).total_seconds())
+    seconds = int((datetime.now(UTC) - state["since"]).total_seconds())
     return f"elapsed {seconds // 60}m{seconds % 60:02d}s  ·  {done} trials done"
 
 
@@ -266,7 +271,9 @@ def plain(stamp: str, state: dict, tasks: list[str], target: int, colour: bool, 
         legend = "   ".join(f"{draw(k)} {v[3]}" for k, v in STATES.items() if v[3])
         lines.append("  " + legend + ("   amber = hit the time cap" if colour else ""))
         lines.append("")
-    lines.append(f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'timeout':>9}{'ungraded':>10}{'cost':>9}{'claimed':>10}")
+    lines.append(
+        f"  {'agent':<14}{'done':>10}{'pass':>7}{'fail':>7}{'timeout':>9}{'ungraded':>10}{'cost':>9}{'claimed':>10}"
+    )
     for agent in order:
         c = totals.get(agent, Counter())
         lines.append(
@@ -281,7 +288,7 @@ def plain(stamp: str, state: dict, tasks: list[str], target: int, colour: bool, 
     if running:
         shown = ", ".join(f"{t}×{n}" if n > 1 else t for t, n in running.most_common(6))
         lines.append(f"  in flight ({sum(running.values())}): {shown}")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for when, agent, task, kind in state["recent"]:
         ago = int((now - when).total_seconds())
         lines.append(f"    {draw(kind)} {agent:<13}{task:<28}{ago // 60}m{ago % 60:02d}s ago")
@@ -313,16 +320,28 @@ def fancy(stamp: str, state: dict, tasks: list[str], target: int):
         board.add_row(task, *(cell(grid[a].get(task, [])) for a in order))
 
     summary = Table(show_header=True, expand=False, padding=(0, 1))
-    for name, side in (("agent", "left"), ("", "left"), ("done", "right"), ("ok", "right"),
-                       ("bad", "right"), ("slow", "right"), ("ungraded", "right"), ("cost", "right"), ("claimed", "right")):
+    for name, side in (
+        ("agent", "left"),
+        ("", "left"),
+        ("done", "right"),
+        ("ok", "right"),
+        ("bad", "right"),
+        ("slow", "right"),
+        ("ungraded", "right"),
+        ("cost", "right"),
+        ("claimed", "right"),
+    ):
         summary.add_column(name, justify=side, no_wrap=True)
     for agent in order:
         c = totals.get(agent, Counter())
         filled = min(14, int(14 * c["done"] / target)) if target else 0
         bar = Text("━" * filled, style="green") + Text("━" * (14 - filled), style="dim")
         summary.add_row(
-            agent, bar, f"{c['done']}/{target}" if target else str(c["done"]),
-            Text(str(c["pass"]), style="green"), Text(str(c["fail"]), style="red"),
+            agent,
+            bar,
+            f"{c['done']}/{target}" if target else str(c["done"]),
+            Text(str(c["pass"]), style="green"),
+            Text(str(c["fail"]), style="red"),
             Text(str(c["timeout"]), style="yellow"),
             Text(str(c["ungraded"]), style="bold white on red" if c["ungraded"] else "dim"),
             f"${c['cost_milli'] / 1000:.2f}",
@@ -344,7 +363,7 @@ def fancy(stamp: str, state: dict, tasks: list[str], target: int):
         shown = ", ".join(f"{t}×{n}" if n > 1 else t for t, n in running.most_common(6))
         tail.append(f"  in flight ({sum(running.values())}): ", style="cyan")
         tail.append(shown + "\n", style="dim")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for when, agent, task, kind in state["recent"]:
         ago = int((now - when).total_seconds())
         tail.append("    ")
@@ -361,13 +380,15 @@ def main() -> None:
     ap.add_argument("--once", action="store_true")
     ap.add_argument("--every", type=float, default=5.0)
     ap.add_argument("--suite", default=str(HERE / "suite-baseline.txt"))
-    ap.add_argument("--trials", type=int, default=0,
-                    help="attempts per task; inferred from the run when not given")
+    ap.add_argument(
+        "--trials", type=int, default=0, help="attempts per task; inferred from the run when not given"
+    )
     ap.add_argument("--no-color", action="store_true")
     ap.add_argument("--plain", action="store_true", help="skip rich even when it is installed")
     ap.add_argument("--ascii", action="store_true", help="+ and x, for a terminal that draws ✓ wide")
-    ap.add_argument("--windowed", action="store_true",
-                    help="draw in the normal buffer instead of taking the whole screen")
+    ap.add_argument(
+        "--windowed", action="store_true", help="draw in the normal buffer instead of taking the whole screen"
+    )
     args = ap.parse_args()
 
     stamp = args.stamp or latest_stamp()

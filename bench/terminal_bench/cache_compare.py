@@ -55,8 +55,9 @@ def summarise(rows: list[trials.Trial]) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("arms", nargs="+", help="job=label, in the order to compare")
-    ap.add_argument("--min-steps", type=int, default=0,
-                    help="only tasks whose baseline run took at least this many steps")
+    ap.add_argument(
+        "--min-steps", type=int, default=0, help="only tasks whose baseline run took at least this many steps"
+    )
     args = ap.parse_args()
 
     labels: list[str] = []
@@ -72,8 +73,13 @@ def main() -> None:
     if args.min_steps:
         tasks = [t for t in tasks if summarise(data[first][t])["steps"] >= args.min_steps]
 
-    print(f"\n| task | 步数 {first} | " + " | ".join(f"命中 {l}" for l in labels)
-          + " | " + " | ".join(f"${l}" for l in labels) + " |")
+    print(
+        f"\n| task | 步数 {first} | "
+        + " | ".join(f"命中 {l}" for l in labels)
+        + " | "
+        + " | ".join(f"${l}" for l in labels)
+        + " |"
+    )
     print("|---" * (2 + 2 * len(labels)) + "|")
     for task in tasks:
         cells = []
@@ -94,8 +100,10 @@ def main() -> None:
         if not rows:
             continue
         s = summarise(rows)
-        print(f"| {label} | {len(tasks)} | {s['n']} | {s['passed']}/{s['n']} | {s['steps']:.1f} | "
-              f"{100 * s['hit']:.0f}% | {s['cw']:,.0f} | ${s['cost']:.2f} |")
+        print(
+            f"| {label} | {len(tasks)} | {s['n']} | {s['passed']}/{s['n']} | {s['steps']:.1f} | "
+            f"{100 * s['hit']:.0f}% | {s['cw']:,.0f} | ${s['cost']:.2f} |"
+        )
 
     # Reuse accumulates with turns, so the effect must be read against run length.
     print("\n按运行长度分组（以 " + first + " 的步数为准）:\n")

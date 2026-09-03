@@ -1,0 +1,23 @@
+# Lint and format for the benchmark driver. Scoped here on purpose: the task
+# fixtures under bench/tasks/*/setup are deliberately flawed programs, and
+# linting them would fight the benchmark.
+[project]
+name = "umwelt-terminal-bench"
+version = "0.0.0"
+description = "Terminal-Bench 2.0 through Harbor, comparing the umwelt runtimes with other harnesses"
+requires-python = ">=3.12"
+dependencies = ["harbor>=0.20"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 110
+
+[tool.ruff.format]
+indent-style = "space"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+# Long lines are HTML and f-strings in the report generators; the formatter
+# already wraps what it can. Lambdas bound to names are how the small helpers
+# in these scripts read.
+ignore = ["E501", "E731", "E741"]

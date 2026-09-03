@@ -114,6 +114,7 @@ def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
         return {"OPENAI_BASE_URL": f"{OPENROUTER_BASE}/v1", "OPENAI_API_KEY": key}
     return {}
 
+
 # Leave the VM's own overhead some room. Every trial is a container sized by its
 # task's declared memory, and overcommitting is how a night of runs turns into
 # `unknown_agent_error` and grader timeouts. The fraction is of what Docker has,
@@ -241,7 +242,10 @@ def local_image_sizes() -> dict[str, float]:
     try:
         out = subprocess.run(
             ["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}\t{{.Size}}"],
-            capture_output=True, text=True, check=True, timeout=30,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
         )
     except Exception:
         return {}
@@ -304,13 +308,19 @@ def network_capacity() -> tuple[int, int]:
     try:
         pools = subprocess.run(
             ["docker", "info", "--format", "{{json .DefaultAddressPools}}"],
-            capture_output=True, text=True, check=True, timeout=30,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
         ).stdout.strip()
         # Only IPv4 pools carry compose networks here; each /24 pool is one.
         allowed = sum(1 for pool in json.loads(pools or "[]") if ":" not in pool.get("Base", ""))
         existing = subprocess.run(
             ["docker", "network", "ls", "--format", "{{.Name}}"],
-            capture_output=True, text=True, check=True, timeout=30,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
         ).stdout.split()
         # bridge/host/none are built in and take nothing from the pools.
         used = [n for n in existing if n not in ("bridge", "host", "none")]
@@ -341,7 +351,10 @@ def docker_capacity() -> tuple[int, int]:
     try:
         out = subprocess.run(
             ["docker", "info", "--format", "{{.MemTotal}} {{.NCPU}}"],
-            capture_output=True, text=True, check=True, timeout=30,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
         )
         memory, cpus = out.stdout.split()
         return int(memory) // (1024 * 1024), int(cpus)
@@ -349,9 +362,7 @@ def docker_capacity() -> tuple[int, int]:
         pass
     try:
         if sys.platform == "darwin":
-            out = subprocess.run(
-                ["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, check=True
-            )
+            out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, check=True)
             return int(out.stdout.strip()) // (1024 * 1024), os.cpu_count() or 4
         memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024 * 1024)
         return int(memory), os.cpu_count() or 4
@@ -391,7 +402,8 @@ def prepull_images(tasks: list[TaskInfo]) -> None:
             continue
         present = subprocess.run(
             ["docker", "image", "inspect", task.image],
-            capture_output=True, text=True,
+            capture_output=True,
+            text=True,
         )
         if present.returncode != 0:
             missing.append(task.image)
@@ -482,24 +494,34 @@ def run_agent(
     base = base_agent(label)
     job_name = f"{stamp}-{label.replace('@', '-')}"
     cmd = [
-        "harbor", "run",
-        "--dataset", DATASET,
-        "--agent", AGENTS[base],
-        "--model", agent_model(base, model),
-        "--n-attempts", str(trials),
-        "--n-concurrent", str(concurrency),
-        "--jobs-dir", str(jobs_dir),
-        "--job-name", job_name,
+        "harbor",
+        "run",
+        "--dataset",
+        DATASET,
+        "--agent",
+        AGENTS[base],
+        "--model",
+        agent_model(base, model),
+        "--n-attempts",
+        str(trials),
+        "--n-concurrent",
+        str(concurrency),
+        "--jobs-dir",
+        str(jobs_dir),
+        "--job-name",
+        job_name,
         # Harbor's built-in agents install themselves over the network *inside*
         # the trial container, and the 2.0 images are amd64 — so on an Apple
         # Silicon host that `npm install -g` runs emulated and blows the default
         # 360s. viewport installs offline from an uploaded tarball and never
         # needs this, which is exactly why it must be granted: otherwise the
         # comparison measures install strategy, not harness.
-        "--agent-setup-timeout-multiplier", str(setup_timeout_x),
+        "--agent-setup-timeout-multiplier",
+        str(setup_timeout_x),
         # Everything else stretches too: the task authors' timeouts assume the
         # image runs natively, and here every instruction is translated.
-        "--timeout-multiplier", str(timeout_x),
+        "--timeout-multiplier",
+        str(timeout_x),
     ]
     # Every task installs its test environment from the network when it scores,
     # so a suite downloads the same wheels once per trial and one of them asks for
@@ -638,8 +660,19 @@ def _note(ts: list[Trial]) -> str:
 
 
 CSV_COLUMNS = [
-    "agent", "task", "trial", "resolved", "reward", "error",
-    "outcome", "steps", "in_tok", "out_tok", "cache", "cost", "peak",
+    "agent",
+    "task",
+    "trial",
+    "resolved",
+    "reward",
+    "error",
+    "outcome",
+    "steps",
+    "in_tok",
+    "out_tok",
+    "cache",
+    "cost",
+    "peak",
 ]
 
 
@@ -663,40 +696,78 @@ def write_csv(runs: list[AgentRun], path: Path) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Compare harnesses on Terminal-Bench 2.0 (Harbor).")
-    ap.add_argument("-t", "--task", action="append", default=[], dest="tasks",
-                    help="task id (repeatable); must exist in the dataset")
-    ap.add_argument("--agents", default="blit,claude-code",
-                    help="comma-separated subset of: " + ", ".join(AGENTS))
+    ap.add_argument(
+        "-t",
+        "--task",
+        action="append",
+        default=[],
+        dest="tasks",
+        help="task id (repeatable); must exist in the dataset",
+    )
+    ap.add_argument(
+        "--agents", default="blit,claude-code", help="comma-separated subset of: " + ", ".join(AGENTS)
+    )
     ap.add_argument("--trials", type=int, default=1, help="attempts per task")
-    ap.add_argument("--model", default="anthropic/claude-opus-5",
-                    help="the model as OpenRouter names it, identical for every harness")
-    ap.add_argument("--concurrency", type=int, default=0,
-                    help="trials in flight per agent (0 = derive from declared task memory)")
+    ap.add_argument(
+        "--model",
+        default="anthropic/claude-opus-5",
+        help="the model as OpenRouter names it, identical for every harness",
+    )
+    ap.add_argument(
+        "--concurrency",
+        type=int,
+        default=0,
+        help="trials in flight per agent (0 = derive from declared task memory)",
+    )
     ap.add_argument("--sequential", action="store_true", help="run agents one at a time")
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--csv", default=str(RESULTS / "bench-metrics.csv"))
     ap.add_argument("--list", action="store_true", help="print the dataset's tasks and exit")
-    ap.add_argument("--suite", metavar="FILE", nargs="?", const=str(HERE / "suite-20.txt"),
-                    help="run the task list in FILE (default: suite-20.txt), one id per line")
-    ap.add_argument("--pick", type=int, default=0, metavar="N",
-                    help="choose the N cheapest tasks instead of naming them")
+    ap.add_argument(
+        "--suite",
+        metavar="FILE",
+        nargs="?",
+        const=str(HERE / "suite-20.txt"),
+        help="run the task list in FILE (default: suite-20.txt), one id per line",
+    )
+    ap.add_argument(
+        "--pick", type=int, default=0, metavar="N", help="choose the N cheapest tasks instead of naming them"
+    )
     ap.add_argument("--difficulty", default="", help="restrict --pick, e.g. easy,medium")
     ap.add_argument("--category", default="", help="restrict --pick, e.g. debugging,security")
-    ap.add_argument("--arm", action="append", default=[], dest="arms", metavar="LABEL[:K=V;K=V]",
-                    help="one configuration of one harness, e.g. "
-                         "'viewport@bare:apps=chat,files,editor,terminal,tasks,journal'. "
-                         "Repeat for an A/B; replaces --agents. Each arm gets its own job "
-                         "and its own CSV label, so arms are never averaged together.")
-    ap.add_argument("--dry-run", action="store_true",
-                    help="resolve the plan and print it without starting any container")
-    ap.add_argument("--no-prepull", action="store_true",
-                    help="do not fetch task images up front (they then race the start timeout)")
-    ap.add_argument("--timeout-x", type=float, default=2.0,
-                    help="multiplier on every task timeout; the 2.0 images are amd64 and "
-                         "run emulated here, so the authors' budgets are optimistic")
-    ap.add_argument("--setup-timeout-x", type=float, default=4.0,
-                    help="multiplier on agent setup time; the built-in agents npm-install "
-                         "themselves inside an emulated container and blow the 360s default")
+    ap.add_argument(
+        "--arm",
+        action="append",
+        default=[],
+        dest="arms",
+        metavar="LABEL[:K=V;K=V]",
+        help="one configuration of one harness, e.g. "
+        "'viewport@bare:apps=chat,files,editor,terminal,tasks,journal'. "
+        "Repeat for an A/B; replaces --agents. Each arm gets its own job "
+        "and its own CSV label, so arms are never averaged together.",
+    )
+    ap.add_argument(
+        "--dry-run", action="store_true", help="resolve the plan and print it without starting any container"
+    )
+    ap.add_argument(
+        "--no-prepull",
+        action="store_true",
+        help="do not fetch task images up front (they then race the start timeout)",
+    )
+    ap.add_argument(
+        "--timeout-x",
+        type=float,
+        default=2.0,
+        help="multiplier on every task timeout; the 2.0 images are amd64 and "
+        "run emulated here, so the authors' budgets are optimistic",
+    )
+    ap.add_argument(
+        "--setup-timeout-x",
+        type=float,
+        default=4.0,
+        help="multiplier on agent setup time; the built-in agents npm-install "
+        "themselves inside an emulated container and blow the 360s default",
+    )
     args = ap.parse_args()
 
     catalog = survey_tasks()
@@ -737,10 +808,13 @@ def main() -> None:
     if args.pick:
         want_diff = {d.strip() for d in args.difficulty.split(",") if d.strip()}
         want_cat = {c.strip() for c in args.category.split(",") if c.strip()}
-        pool = [t for t in catalog
-                if not t.bad
-                and (not want_diff or t.difficulty in want_diff)
-                and (not want_cat or t.category in want_cat)]
+        pool = [
+            t
+            for t in catalog
+            if not t.bad
+            and (not want_diff or t.difficulty in want_diff)
+            and (not want_cat or t.category in want_cat)
+        ]
         pool.sort(key=lambda t: (t.weight, t.id))
         chosen: list[TaskInfo] = []
         seen: set[str] = set()
@@ -823,10 +897,19 @@ def main() -> None:
     stamp = datetime.now().strftime("%m%d-%H%M%S")
 
     def go(label: str) -> AgentRun:
-        return run_agent(label, args.tasks, args.trials, concurrency,
-                         args.model, keys, jobs_dir, stamp,
-                         args.setup_timeout_x, args.timeout_x,
-                         arms.get(label))
+        return run_agent(
+            label,
+            args.tasks,
+            args.trials,
+            concurrency,
+            args.model,
+            keys,
+            jobs_dir,
+            stamp,
+            args.setup_timeout_x,
+            args.timeout_x,
+            arms.get(label),
+        )
 
     if args.sequential:
         runs = [go(label) for label in labels]
