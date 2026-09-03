@@ -5,12 +5,14 @@
  * wire-format test could not see it because a new workspace is made before any
  * of that runs.
  *
- *     node test/newchat.mjs
+ *     node --test test/newchat.test.mjs
  */
 
+import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { before, describe, test } from "node:test";
 import { toolsFor } from "@umwelt/core/actions.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
@@ -24,48 +26,63 @@ process.env.BLIT_HOME = dir;
 // machine that happens to be configured, which is the opposite of a test.
 process.env.OPENROUTER_API_KEY ??= "not-a-real-key";
 
-const fail = [];
-const check = (ok, what) => (ok ? null : fail.push(what));
 const overheadFor = (config) =>
 	estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
 	estimateTokens(JSON.stringify(toolsFor(config.apps)));
 
-// What `＋` does with nothing chosen.
-const plain = await createWorkspace(dir);
-check(plain.data.config.contextBudget === DEFAULT_CONTEXT, `default context is ${plain.data.config.contextBudget}`);
-check(plain.data.viewport.budget > 0, "a fresh workspace has no screen budget");
-// A catalogued model needs nothing held back: what the reply costs is charged
-// against the model's own window, not against the screen.
-check(
-	plain.data.viewport.budget === DEFAULT_CONTEXT - overheadFor(plain.data.config),
-	`a ${DEFAULT_CONTEXT / 1000}k default should buy ${DEFAULT_CONTEXT - overheadFor(plain.data.config)}, not ${plain.data.viewport.budget}`,
-);
-check(
-	plain.windows.some((win) => win.app === "chat"),
-	"a chat you cannot speak in",
-);
+describe("＋", () => {
+	/** @type {Awaited<ReturnType<typeof createWorkspace>>} */
+	let plain;
+	/** @type {Awaited<ReturnType<typeof createWorkspace>>} */
+	let chosen;
 
-// What `＋` does with the dialog filled in.
-const chosen = await createWorkspace(dir, {
-	provider: "faux",
-	model: "faux",
-	contextBudget: 32_000,
-	thinking: "high",
+	before(async () => {
+		plain = await createWorkspace(dir);
+		chosen = await createWorkspace(dir, {
+			provider: "faux",
+			model: "faux",
+			contextBudget: 32_000,
+			thinking: "high",
+		});
+	});
+
+	test("with nothing chosen, the default context buys a screen", () => {
+		assert.equal(
+			plain.data.config.contextBudget,
+			DEFAULT_CONTEXT,
+			`default context is ${plain.data.config.contextBudget}`,
+		);
+		assert.ok(plain.data.viewport.budget > 0, "a fresh workspace has no screen budget");
+		// A catalogued model needs nothing held back: what the reply costs is charged
+		// against the model's own window, not against the screen.
+		assert.equal(
+			plain.data.viewport.budget,
+			DEFAULT_CONTEXT - overheadFor(plain.data.config),
+			`a ${DEFAULT_CONTEXT / 1000}k default should buy ${DEFAULT_CONTEXT - overheadFor(plain.data.config)}, not ${plain.data.viewport.budget}`,
+		);
+		assert.ok(
+			plain.windows.some((win) => win.app === "chat"),
+			"a chat you cannot speak in",
+		);
+	});
+
+	test("with the dialog filled in, the choices stick and the screen fits under them", () => {
+		const config = chosen.data.config;
+		assert.ok(
+			config.provider === "faux" && config.model === "faux",
+			`model came out as ${config.provider}/${config.model}`,
+		);
+		assert.equal(config.contextBudget, 32_000, `context came out as ${config.contextBudget}`);
+		assert.equal(config.thinking, "high", `thinking came out as ${config.thinking}`);
+		assert.equal(
+			chosen.data.viewport.budget,
+			screenFor(config),
+			"the screen budget is not what the configuration affords",
+		);
+		assert.ok(chosen.data.viewport.budget < 32_000, "the screen swallowed the whole context, overhead and all");
+	});
+
+	test("two new chats are two sessions in the same project, not one reused", () => {
+		assert.notEqual(plain.name, chosen.name, "two new chats got the same session");
+	});
 });
-const config = chosen.data.config;
-check(config.provider === "faux" && config.model === "faux", `model came out as ${config.provider}/${config.model}`);
-check(config.contextBudget === 32_000, `context came out as ${config.contextBudget}`);
-check(config.thinking === "high", `thinking came out as ${config.thinking}`);
-check(chosen.data.viewport.budget === screenFor(config), "the screen budget is not what the configuration affords");
-check(chosen.data.viewport.budget < 32_000, "the screen swallowed the whole context, overhead and all");
-
-// The two are different sessions in the same project, not one reused.
-check(plain.name !== chosen.name, "two new chats got the same session");
-
-console.log(
-	`default ${DEFAULT_CONTEXT / 1000}k → screen ${plain.data.viewport.budget}, ` +
-		`chosen 32k → screen ${chosen.data.viewport.budget} ` +
-		`(overhead ~${overheadFor(config)})`,
-);
-console.log(fail.length ? `\nFAIL\n  ${fail.join("\n  ")}` : "\nok");
-process.exitCode = fail.length ? 1 : 0;

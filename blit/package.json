@@ -3,7 +3,7 @@
 	"version": "0.1.0",
 	"description": "An agent whose context is a screen of windows, redrawn each turn from state \u2014 and a desktop that draws that screen for a person",
 	"type": "module",
-	"license": "MIT",
+	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"bin": {
 		"blit": "src/cli.ts"
@@ -13,7 +13,7 @@
 	},
 	"scripts": {
 		"check": "tsc --noEmit && tsc --noEmit -p desktop",
-		"test": "node --test src/*.test.ts && node desktop/test/snapshot.mjs && node desktop/test/newchat.mjs && node desktop/test/keys.mjs",
+		"test": "node --test src/*.test.ts desktop/test/*.test.mjs",
 		"blit": "node src/cli.ts",
 		"start": "electron .",
 		"dev": "electron . --dev",
