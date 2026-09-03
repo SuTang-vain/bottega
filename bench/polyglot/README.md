@@ -11,10 +11,10 @@ benchmark](https://github.com/Aider-AI/polyglot-benchmark) (Python track, which
 is Exercism's practice set), run through two harnesses.
 
 ```sh
-bash bench/setup.sh                         # clone the corpus into bench/.data
-node bench/run.ts --harness blit
-node bench/run.ts --harness baseline
-node bench/run.ts --harness blit --runner docker   # pinned interpreter
+bash bench/polyglot/setup.sh                # clone the corpus into bench/polyglot/.data
+node bench/polyglot/run.ts --harness blit
+node bench/polyglot/run.ts --harness baseline
+node bench/polyglot/run.ts --harness blit --runner docker   # pinned interpreter
 ```
 
 ## Why a baseline instead of the leaderboard

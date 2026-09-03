@@ -38,7 +38,7 @@ mkdir -p ~/.cache/harbor-datasets && cd ~/.cache/harbor-datasets
 harbor datasets download terminal-bench@2.0
 
 # once: the node runtimes the offline install needs (both architectures)
-blit/bench/terminal_bench/fetch-node.sh
+bench/terminal_bench/fetch-node.sh
 ```
 
 Then drive it through `bench.py`, which screens tasks, sizes concurrency and puts
@@ -53,7 +53,7 @@ python bench.py -t fix-git --agents blit,claude-code
 Or call Harbor directly for one task:
 
 ```sh
-export PYTHONPATH=/path/to/blit/bench/terminal_bench OPENROUTER_API_KEY=...
+export PYTHONPATH=/path/to/bench/terminal_bench OPENROUTER_API_KEY=...
 harbor run -d terminal-bench@2.0 -i fix-git \
   --agent blit_agent:BlitAgent -m openrouter/anthropic/claude-opus-5
 ```

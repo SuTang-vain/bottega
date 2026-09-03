@@ -27,6 +27,7 @@ from pathlib import Path
 import trials
 
 HERE = Path(__file__).resolve().parent
+RESULTS = HERE / "results"
 AGENTS = ("blit", "viewport", "claude-code", "pi")
 
 
@@ -152,7 +153,7 @@ def main() -> None:
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
     ap.add_argument("--match", default="", help="substring the job names must contain")
     ap.add_argument("--rounds", type=int, default=3)
-    ap.add_argument("--out", default=str(HERE / "compare.json"))
+    ap.add_argument("--out", default=str(RESULTS / "compare.json"))
     args = ap.parse_args()
 
     jobs_dir = Path(args.jobs_dir)

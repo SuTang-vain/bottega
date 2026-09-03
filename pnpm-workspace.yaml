@@ -2,6 +2,7 @@ packages:
   - core
   - blit
   - pi
+  - bench
 
 allowBuilds:
   electron: true

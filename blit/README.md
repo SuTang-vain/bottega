@@ -629,7 +629,7 @@ change. `volatile` is the override, and which windows deserve it is a question
 with a measurable answer rather than an obvious one.
 
 The measurement is free: re-ordering is a permutation of screens that are
-already recorded, so `bench/terminal_bench/order_sim.py` replays 1,134 turns of
+already recorded, so `../bench/terminal_bench/order_sim.py` replays 1,134 turns of
 real runs under each candidate and reports the prefix each would have kept.
 
 | painted last | mean prefix kept |
@@ -705,7 +705,7 @@ what the agent claims. Every check was validated against both a hand-solved and
 an untouched copy before use.
 
 ```sh
-bash tasks/run.sh openrouter anthropic/claude-opus-5
+bash ../bench/tasks/run.sh openrouter anthropic/claude-opus-5
 ```
 
 claude-opus-5 with a 24-step cap, measured on the earlier design where the agent
@@ -751,7 +751,7 @@ single largest cause was one misplaced breakpoint: the client library's
 automatic one landed on the volatile tail, an entry written every request and
 read zero times, which was 71% of the bill.
 
-Details and the run-by-run table: [bench/terminal_bench](bench/terminal_bench/).
+Details and the run-by-run table: [bench/terminal_bench](../bench/terminal_bench/).
 
 The seven-day history behind all of this — what was asked, what was argued
 back and forth, and how the benchmark was optimized, regressed and re-optimized

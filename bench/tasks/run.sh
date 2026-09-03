@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the task set against one model and report pass/fail plus action mix.
 #
-#   tasks/run.sh <provider> <model> [steps] [tag]
+#   bench/tasks/run.sh <provider> <model> [steps] [tag]
 #
 # Each task gets a fresh sandbox and a fresh workspace, so runs are independent.
 # `check.sh <sandbox> <log>` decides pass/fail: the point of the whole exercise
@@ -17,7 +17,7 @@ model="${2:?}"
 steps="${3:-24}"
 tag="${4:-run}"
 
-out="$repo/sandboxes/bench-$tag"
+out="$here/.runs/$tag"
 rm -rf "$out"
 mkdir -p "$out"
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /** Run the polyglot exercises through one harness and score them.
  *
- *     node bench/run.ts --harness blit --model anthropic/claude-opus-5
- *     node bench/run.ts --harness baseline --model anthropic/claude-opus-5
+ *     node bench/polyglot/run.ts --harness blit --model anthropic/claude-opus-5
+ *     node bench/polyglot/run.ts --harness baseline --model anthropic/claude-opus-5
  *
  * Protocol, matching how the benchmark is normally run: give the agent the
  * instructions and the stub, let it work, then *the harness* runs the tests —
@@ -20,8 +20,8 @@ import { openWindow } from "@umwelt/core/actions.ts";
 import { userSays } from "@umwelt/core/apps/channels/local.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
-import { step } from "../src/loop.ts";
-import { allModels } from "../src/models.ts";
+import { step } from "blit/loop.ts";
+import { allModels } from "blit/models.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 const HERE = dirname(new URL(import.meta.url).pathname);
@@ -56,7 +56,7 @@ function taskList(): string[] {
 /** Copy an exercise into a fresh sandbox: instructions, stub, test. */
 function setup(task: string, sandbox: string): { stub: string; testModule: string } {
 	const source = join(EXERCISES, task);
-	if (!existsSync(source)) throw new Error(`exercise '${task}' not found — run bench/setup.sh first`);
+	if (!existsSync(source)) throw new Error(`exercise '${task}' not found — run bench/polyglot/setup.sh first`);
 	rmSync(sandbox, { recursive: true, force: true });
 	mkdirSync(sandbox, { recursive: true });
 

@@ -15,6 +15,25 @@ importers:
         specifier: ^2.5.12
         version: 2.5.12
 
+  bench:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.4
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../core
+      blit:
+        specifier: workspace:*
+        version: link:../blit
+    devDependencies:
+      '@types/node':
+        specifier: ^24.12.4
+        version: 24.13.3
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
   blit:
     dependencies:
       '@earendil-works/pi-ai':
@@ -775,7 +794,7 @@ snapshots:
       '@aws-sdk/types': 3.974.5
       '@smithy/core': 3.33.3
       '@smithy/fetch-http-handler': 5.7.2
-      '@smithy/node-http-handler': 4.7.3
+      '@smithy/node-http-handler': 4.12.0
       '@smithy/types': 4.17.2
       tslib: 2.8.1
 

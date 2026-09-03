@@ -1,0 +1,24 @@
+{
+	"name": "@umwelt/bench",
+	"version": "0.1.0",
+	"private": true,
+	"description": "How the runtimes are measured: Terminal-Bench through Harbor, the polyglot A/B, and five hand-written tasks",
+	"type": "module",
+	"license": "MIT",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@earendil-works/pi-ai": "^0.84.4",
+		"@umwelt/core": "workspace:*",
+		"blit": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^24.12.4",
+		"typescript": "^5.9.3"
+	}
+}

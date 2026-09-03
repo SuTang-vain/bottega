@@ -33,5 +33,8 @@
 		"electron": "^43.4.0",
 		"typescript": "^5.9.3"
 	},
-	"main": "desktop/main/main.js"
+	"main": "desktop/main/main.js",
+	"exports": {
+		"./*": "./src/*"
+	}
 }

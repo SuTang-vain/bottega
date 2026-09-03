@@ -36,6 +36,7 @@ from datetime import datetime
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+RESULTS = HERE / "results"
 REPO = HERE.parents[2]
 DATASET = "terminal-bench@2.0"
 # Where `harbor datasets download` put the tasks, read for screening only.
@@ -672,7 +673,7 @@ def main() -> None:
                     help="trials in flight per agent (0 = derive from declared task memory)")
     ap.add_argument("--sequential", action="store_true", help="run agents one at a time")
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
-    ap.add_argument("--csv", default=str(HERE / "bench-metrics.csv"))
+    ap.add_argument("--csv", default=str(RESULTS / "bench-metrics.csv"))
     ap.add_argument("--list", action="store_true", help="print the dataset's tasks and exit")
     ap.add_argument("--suite", metavar="FILE", nargs="?", const=str(HERE / "suite-20.txt"),
                     help="run the task list in FILE (default: suite-20.txt), one id per line")
