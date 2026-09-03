@@ -17,11 +17,11 @@ A window under pressure shows less of itself, then stands down to a line
 naming what is behind it; the state behind it is intact, and the agent can
 bring it back.
 
-The repository holds the world as a package (`core/`), a reference runtime
-that owns the whole loop and draws the same screen for a person as a desktop
-(`blit/`), the same world as a guest inside [pi](https://github.com/earendil-works/pi-mono)
-(`pi/`), and the benchmarks that put them next to Claude Code, Codex and pi on
-Terminal-Bench 2.0 (`bench/`).
+The repository holds the world as a package (`core/`); **blit**, the app — a
+desktop with its own loop inside (`blit/`); umwelt inside
+[pi](https://github.com/earendil-works/pi-mono), the first of the existing
+harnesses it runs in (`pi/`); and the benchmarks that put them next to Claude
+Code, Codex and pi on Terminal-Bench 2.0 (`bench/`).
 
 ![the blit desktop: a conversation on the left, the agent's windows on the right, in the order they are painted into the prompt](docs/desktop.png)
 
@@ -60,8 +60,8 @@ taken.
 | package | what it is |
 | --- | --- |
 | [`core/`](core/) | The world. A workspace of windows; the apps that own them (files, editor, terminal, notes, tasks, journal, chat); the render that turns them into one screen against a budget, painting the least recently changed first so the prompt's prefix stays the same bytes; the syscalls and window controls; and the two halves of a step around the model call that is *not* here. |
-| [`blit/`](blit/) | The reference runtime. Owns the loop — render, one single-shot completion, apply the actions — a headless command line for benchmarks and scripts, and an Electron desktop that draws the agent's screen for a person: one card per window, as the app that owns it, in the order the model reads them. |
-| [`pi/`](pi/) | The same world inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
+| [`blit/`](blit/) | The app. An Electron desktop with its own loop inside — render, one single-shot completion, apply the actions — that draws the agent's screen for a person: one card per window, as the app that owns it, in the order the model reads them. Plus a headless command line for benchmarks and scripts. |
+| [`pi/`](pi/) | umwelt inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
 | [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code, Codex and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |
 
 The argument for all of this, with the measurements that shaped it, is in
@@ -110,8 +110,8 @@ node src/cli.ts --help      # list, render, trace, replay, watch, …
 **Inside pi** — the same world, pi's loop:
 
 ```sh
-pi -e pi/blit.ts            # interactive
-pi -p -e pi/blit.ts "the task" < /dev/null   # headless
+pi -e pi/umwelt.ts          # interactive
+pi -p -e pi/umwelt.ts "the task" < /dev/null   # headless
 ```
 
 **A benchmark** — a three-way comparison on one Terminal-Bench task, after
@@ -120,7 +120,7 @@ the one-time fetch of the offline bundles described in
 
 ```sh
 cd bench/terminal_bench
-python bench.py -t fix-git --agents blit,pi-blit,claude-code --trials 1
+python bench.py -t fix-git --agents blit,pi-umwelt,claude-code --trials 1
 ```
 
 ## How a turn works
@@ -156,12 +156,18 @@ is no longer looking at it and has no other memory of it.
 
 ## Runtimes
 
-A runtime is `core/` plus whose loop and whose front end. Two exist:
+Two kinds. **blit** is the app: a desktop with its own loop inside, owning
+every part of a turn — the reference, and the ceiling the others are measured
+against. Everything else is **umwelt inside an existing harness**: the same
+world, the same screen, with the host's loop and the host's front end. One
+exists so far, and two more are planned:
 
 | | loop | front end | what it owns |
 | --- | --- | --- | --- |
-| **blit** | its own | its desktop | everything: the reference, and the ceiling the others are measured against |
-| **pi-blit** | pi's | pi's | what the model sees; pi keeps the transcript, the retries and the session file |
+| **blit** | its own | its desktop | everything |
+| **pi-umwelt** | pi's | pi's | what the model sees; pi keeps the transcript, the retries and the session file |
+| umwelt in dsh | dsh's | dsh's | planned |
+| umwelt in Claude Code | Claude Code's | Claude Code's | planned |
 
 They honour one contract, so one benchmark measures both. A bench sets two
 environment variables and reads two files:
@@ -181,9 +187,9 @@ install beside the workspace and what command line to type.
 Experimental, and honest about it. The design has been measured on one
 benchmark and a few models, the numbers are in [`blit/README.md`](blit/README.md)
 with their caveats, and the interfaces will change. What is stable is the
-claim; what is being worked out is how much of the world a guest runtime can
-construct inside a harness it does not own. A dsh plugin and a Claude Code
-plugin are the next two answers to that question.
+claim; what is being worked out is how much of the world umwelt can construct
+inside a harness it does not own. dsh and Claude Code are the next two
+answers to that question.
 
 ## Contributing
 

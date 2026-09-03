@@ -1,26 +1,26 @@
-/** blit as a pi extension: pi's loop, pi's screen, blit's world.
+/** umwelt as a pi extension: pi's loop, pi's screen, the world from core.
  *
  * pi owns the model call, the TUI, the session file and the retries. This
  * extension owns what the model *sees*: before every call it throws pi's
- * transcript away and hands over one rendered screen of blit's windows, exactly
- * as `blit/src/loop.ts` would. The tools are blit's tools, registered under
- * their own names (five of them shadow pi's builtins), and each one applies its
- * action to the workspace the way the loop does. What pi keeps in its session
- * file is the person's messages and the model's replies — a transcript for a
- * person to scroll — while the workspace on disk is the record the agent runs
- * on, frames and journal included.
+ * transcript away and hands over one rendered screen of the workspace's
+ * windows, exactly as blit's own loop would. The tools are core's, registered
+ * under their own names (five of them shadow pi's builtins), and each one
+ * applies its action to the workspace the way the loop does. What pi keeps in
+ * its session file is the person's messages and the model's replies — a
+ * transcript for a person to scroll — while the workspace on disk is the
+ * record the agent runs on, frames and journal included.
  *
  * So a step here is the same step as in blit: `beginStep` before the call,
  * `finishStep` after the turn. What differs is who asks the model.
  *
- *     pi -e path/to/blit.ts
+ *     pi -e path/to/umwelt.ts
  *
  * Headless, it also honours the runtime contract a bench relies on: with
  * `UMWELT_TRACE_DIR` set every step is traced, and with `UMWELT_RESULT_FILE`
  * set the run's summary is written when the agent settles — the same files a
  * `blit solve` leaves, so the same reader measures both.
  *
- *     UMWELT_RESULT_FILE=result.json pi -p -e path/to/blit.ts "the task" < /dev/null
+ *     UMWELT_RESULT_FILE=result.json pi -p -e path/to/umwelt.ts "the task" < /dev/null
  */
 
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
@@ -42,7 +42,7 @@ import {
 	type WorkspaceConfig,
 } from "@umwelt/core/workspace.ts";
 
-/** The provider name a workspace carries when pi, not blit, asks the model. */
+/** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";
 
 const apps = [...DEFAULT_APPS];
@@ -52,7 +52,7 @@ const toolNames = tools.map((tool) => tool.name);
 /**
  * How big a screen this session may draw.
  *
- * The same two bounds `blit new` applies: what the model can physically hold,
+ * The same two bounds blit applies: what the model can physically hold,
  * less its output and this harness's overhead, and what pi's model metadata
  * says the context is. pi knows the model, so the physics comes from `ctx.model`
  * rather than from blit's own catalog.
@@ -68,7 +68,7 @@ function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
 	return room > 2000 ? Math.min(policy, Math.floor(room)) : policy;
 }
 
-/** One blit workspace per pi session, under blit's own store for this project. */
+/** One workspace per pi session, in the shared store for this project. */
 async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 	const name = `pi-${ctx.sessionManager.getSessionId()}`;
 	try {
@@ -137,13 +137,13 @@ export default function (pi: ExtensionAPI) {
 		if (!ws) return;
 		const screen = begun ? estimateTokens(begun.prompt) : 0;
 		ctx.ui.setStatus(
-			"blit",
-			`blit · step ${ws.data.step} · ${ws.onScreen().length} windows · screen ${screen}/${ws.data.viewport.budget}`,
+			"umwelt",
+			`umwelt · step ${ws.data.step} · ${ws.onScreen().length} windows · screen ${screen}/${ws.data.viewport.budget}`,
 		);
 	}
 
-	// blit's tools, one for one. Five of them shadow pi's builtins by name, which
-	// is the point: the system prompt is blit's and names them; the renderers are
+	// core's tools, one for one. Five of them shadow pi's builtins by name, which
+	// is the point: the system prompt is core's and names them; the renderers are
 	// ours because pi's expect the shape of its own results.
 	for (const tool of tools) {
 		pi.registerTool({
@@ -152,7 +152,7 @@ export default function (pi: ExtensionAPI) {
 			description: tool.description,
 			parameters: tool.parameters as never,
 			async execute(toolCallId, params) {
-				if (!ws) throw new Error("blit: no workspace open for this session");
+				if (!ws) throw new Error("umwelt: no workspace open for this session");
 				const args = (params ?? {}) as Record<string, unknown>;
 				const call: ToolCall = { type: "toolCall", id: toolCallId, name: tool.name, arguments: args };
 				calls.push({ name: tool.name, arguments: args });
@@ -164,7 +164,7 @@ export default function (pi: ExtensionAPI) {
 				// in pi's transcript as a message of its own rather than as a tool row.
 				if (isSpeaking(applied) && !applied.note.includes("rejected")) {
 					spoke = true;
-					pi.sendMessage({ customType: "blit-chat", content: spoken(args), display: true });
+					pi.sendMessage({ customType: "umwelt-chat", content: spoken(args), display: true });
 				}
 				return { content: [{ type: "text", text: applied.note }], details: {} };
 			},
@@ -258,11 +258,11 @@ export default function (pi: ExtensionAPI) {
 		writeResult(summarize(ws, spoke ? "done" : "idle", ws.data.step));
 	});
 
-	pi.registerCommand("blit", {
-		description: "Where this session's blit workspace is, and how big its screen is",
+	pi.registerCommand("umwelt", {
+		description: "Where this session's workspace is, and how big its screen is",
 		handler: async (_args, ctx) => {
 			if (!ws) {
-				ctx.ui.notify("blit: no workspace yet", "warning");
+				ctx.ui.notify("umwelt: no workspace yet", "warning");
 				return;
 			}
 			const lines = [

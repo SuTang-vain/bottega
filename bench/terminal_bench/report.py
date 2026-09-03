@@ -27,7 +27,7 @@ import trials
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results"
-AGENTS = ("blit", "pi-blit", "claude-code", "pi")
+AGENTS = ("blit", "pi-umwelt", "claude-code", "pi")
 
 
 def _int(v) -> int:

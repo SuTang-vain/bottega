@@ -15,7 +15,7 @@ workspace; a runtime is a subclass that says what to install beside it and
 what command line to type:
 
     BlitAgent     blit's own loop, driven by `blit solve`
-    PiBlitAgent   the same world inside pi, driven by `pi --print -e pi/blit.ts`
+    PiUmweltAgent the same world inside pi, driven by `pi --print -e pi/umwelt.ts`
 
 Harbor takes a custom agent as an import path, exactly as terminal-bench 0.2 did:
 
@@ -63,7 +63,7 @@ INCLUDE = (
     "core/src",
     "core/package.json",
     "core/node_modules",
-    "pi/blit.ts",
+    "pi/umwelt.ts",
     "pi/package.json",
     "pi/node_modules",
 )
@@ -408,7 +408,7 @@ class BlitAgent(UmweltAgent):
         )
 
 
-class PiBlitAgent(UmweltAgent):
+class PiUmweltAgent(UmweltAgent):
     """The same world inside pi: pi's loop and print mode, blit's screen.
 
     pi comes from the node+pi bundle `fetch-agents.sh` builds, which brings its
@@ -422,7 +422,7 @@ class PiBlitAgent(UmweltAgent):
     @staticmethod
     @override
     def name() -> str:
-        return "pi-blit"
+        return "pi-umwelt"
 
     @override
     async def install_runtime(self, environment: BaseEnvironment) -> None:
@@ -449,7 +449,7 @@ class PiBlitAgent(UmweltAgent):
         return (
             "pi --print --mode json "
             f"--session-dir {AGENT_LOGS}/pi/sessions "
-            "-e /opt/umwelt/pi/blit.ts "
+            "-e /opt/umwelt/pi/umwelt.ts "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
             # The instruction opens with a bullet in one task; pi's parser takes
             # a leading `-` for a flag. A leading newline is the seam pi's own

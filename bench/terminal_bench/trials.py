@@ -223,7 +223,7 @@ def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
 # Every umwelt runtime leaves the same trajectory, so one reader serves blit and
 # blit-inside-pi alike. `viewport` is what blit was called until 2026-08-12, and
 # every job recorded before that carries the old name in its directory.
-READERS = {"blit": _umwelt, "pi-blit": _umwelt, "viewport": _umwelt, "claude-code": _claude_code, "pi": _pi}
+READERS = {"blit": _umwelt, "pi-umwelt": _umwelt, "viewport": _umwelt, "claude-code": _claude_code, "pi": _pi}
 
 
 def canonical(agent: str) -> str:
@@ -240,7 +240,7 @@ def canonical(agent: str) -> str:
 #: day after the rename, so logs from either side of it must read the same.
 FINISHED = {
     "blit": ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT"),
-    "pi-blit": ('"type":"agent_settled"',),
+    "pi-umwelt": ('"type":"agent_settled"',),
     "viewport": ("VIEWPORT_RESULT",),
     "claude-code": ("total_cost_usd",),
     "pi": ("usage",),

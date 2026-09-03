@@ -52,7 +52,7 @@ mkdir -p ~/.cache/harbor-datasets && cd ~/.cache/harbor-datasets
 harbor datasets download terminal-bench@2.0
 
 # once: the node runtimes the offline install needs (both architectures),
-# and the comparison agents (claude-code, and pi for the pi-blit runtime)
+# and the comparison agents (claude-code, and pi for the pi-umwelt runtime)
 bench/terminal_bench/fetch-node.sh
 bench/terminal_bench/fetch-agents.sh
 ```
@@ -65,13 +65,13 @@ Harbor's own Python — `~/.local/share/uv/tools/harbor/bin/python`, or
 ```sh
 python bench.py --list                    # 89 tasks, cheapest first
 python bench.py --pick 4 --dry-run        # the plan, no containers
-python bench.py -t fix-git --agents blit,pi-blit,claude-code
+python bench.py -t fix-git --agents blit,pi-umwelt,claude-code
 ```
 
 There are two runtimes of this experiment to put beside the others: `blit`
-(`umwelt_agent:BlitAgent`) is blit's own loop, driven by `blit solve`; `pi-blit`
-(`umwelt_agent:PiBlitAgent`) is the same world inside pi, driven by
-`pi --print -e pi/blit.ts`. Both are installed offline the same way and leave
+(`umwelt_agent:BlitAgent`) is the blit app's own loop, driven by `blit solve`;
+`pi-umwelt` (`umwelt_agent:PiUmweltAgent`) is the same world inside pi, driven
+by `pi --print -e pi/umwelt.ts`. Both are installed offline the same way and leave
 the same result behind.
 
 Or call Harbor directly for one task:
@@ -118,7 +118,7 @@ a task never sees the harness's own state among its files.
 
 The runtime is told where to leave its record through two variables,
 `UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`, both pointing under `/logs/agent`;
-that is the whole contract between the bench and a runtime, and `PiBlitAgent`
+that is the whole contract between the bench and a runtime, and `PiUmweltAgent`
 satisfies it with a different command line and the same reader. Everything
 written to `/logs/agent` is synced back to the host after the run, so
 `umwelt-result.json` (the token/cost/outcome summary) and `trajectory/` (every

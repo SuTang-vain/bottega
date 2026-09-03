@@ -55,8 +55,8 @@ commitlint enforces the shape; the sentence is on you.
 | package | owns |
 | --- | --- |
 | `core/` | the world: windows, apps, the render, the syscalls, a step's two halves. Knows no model. |
-| `blit/` | the reference runtime: the loop that asks a model, the headless CLI, the desktop |
-| `pi/` | the same world as a pi extension |
+| `blit/` | the app: an Electron desktop with its own loop inside, and the headless CLI |
+| `pi/` | umwelt inside pi |
 | `bench/` | how the runtimes are measured |
 
 A change that makes `core/` aware of a runtime is in the wrong place.
