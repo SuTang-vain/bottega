@@ -9,8 +9,8 @@ under emulation, which is what the built-in agents do:
     claude-code  downloads a linux-x64 binary and runs its installer   17–24 min
                                                                        (timed out)
 
-viewport's own adapter takes 9–17 seconds for the same job, because it uploads a
-tarball and unpacks it. There is nothing special about viewport in that — it is
+blit's own adapter takes 9–17 seconds for the same job, because it uploads a
+tarball and unpacks it. There is nothing special about blit in that — it is
 just the only one written for a machine where the containers are emulated. So
 these subclasses replace `install()` with the same trick, and change nothing
 else: same class, same flags, same command line, same everything Harbor measures.
@@ -72,7 +72,7 @@ class PiOffline(Pi):
         spent and a 1.4 kB log holding nothing but the echoed prompt, which is a
         fact about the command line and not about pi.
 
-        The proper fix is a `--` separator, which is what viewport's own adapter
+        The proper fix is a `--` separator, which is what blit's own adapter
         uses — but Harbor builds pi's command line inside `run()` and offers no
         hook for it, and `render_instruction` is the only seam. So the text gets
         one leading newline, which every parser treats as an ordinary character

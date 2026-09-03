@@ -12,7 +12,7 @@ can be computed rather than run. This takes the screens from a finished job,
 splits them into named segments, re-emits them under a candidate policy, and
 reports the prefix each policy would have won — before any of it is built.
 
-    python3 prefix_sim.py --job jobs/0810-183426-viewport
+    python3 prefix_sim.py --job jobs/0810-183426-blit
 
 **The question this was built to answer has been answered, and the answer
 shipped.** On the 1209 turns of the 0810-1834 baseline: splitting the composite
@@ -222,7 +222,7 @@ def prompts_of(steps_dir: str) -> list[str]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--job", default="jobs/0810-183426-viewport")
+    ap.add_argument("--job", default="jobs/0810-183426-blit")
     ap.add_argument("--limit", type=int, default=0, help="only this many runs")
     args = ap.parse_args()
 

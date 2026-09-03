@@ -13,7 +13,7 @@ instead of flailing for 28.
 So this pairs by task, reports the hit rate as the clean signal, and shows steps
 beside cost so the two are never confused.
 
-    python3 cache_compare.py 0810-183426-viewport=baseline 0811-060227-viewport=breakpoint
+    python3 cache_compare.py 0810-183426-blit=baseline 0811-060227-blit=breakpoint
 """
 
 from __future__ import annotations

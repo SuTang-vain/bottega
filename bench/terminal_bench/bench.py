@@ -42,13 +42,13 @@ DATASET = "terminal-bench@2.0"
 # Where `harbor datasets download` put the tasks, read for screening only.
 TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
 
-# Each harness, in the order the report lists them. viewport is ours, by import
+# Each harness, in the order the report lists them. blit is ours, by import
 # path; the rest are Harbor's own, so the only variable is the harness.
 # All by import path, including the two that Harbor ships: the stock adapters
 # install themselves over the network inside every trial's container, which on
 # these emulated images costs minutes to tens of minutes each time and is thrown
 # away with the container. `offline_agents` subclasses them to upload a cached
-# artifact instead, exactly as viewport's adapter does, and changes nothing else.
+# artifact instead, exactly as blit's adapter does, and changes nothing else.
 AGENTS: dict[str, str] = {
     "blit": "umwelt_agent:BlitAgent",
     "pi-blit": "umwelt_agent:PiBlitAgent",
@@ -488,7 +488,7 @@ def run_agent(
     """One harness end to end, into its own job. Never raises — a failure is
     recorded on the AgentRun so the other harnesses still report."""
     out = AgentRun(label)
-    # `viewport@notes` is the viewport adapter configured one particular way. The
+    # `blit@notes` is the blit adapter configured one particular way. The
     # arm is part of the label so two configurations of one harness land in two
     # jobs and two sets of CSV rows, and can never be averaged together.
     base = base_agent(label)
@@ -513,7 +513,7 @@ def run_agent(
         # Harbor's built-in agents install themselves over the network *inside*
         # the trial container, and the 2.0 images are amd64 — so on an Apple
         # Silicon host that `npm install -g` runs emulated and blows the default
-        # 360s. viewport installs offline from an uploaded tarball and never
+        # 360s. blit installs offline from an uploaded tarball and never
         # needs this, which is exactly why it must be granted: otherwise the
         # comparison measures install strategy, not harness.
         "--agent-setup-timeout-multiplier",
@@ -742,7 +742,7 @@ def main() -> None:
         dest="arms",
         metavar="LABEL[:K=V;K=V]",
         help="one configuration of one harness, e.g. "
-        "'viewport@bare:apps=chat,files,editor,terminal,tasks,journal'. "
+        "'blit@bare:apps=chat,files,editor,terminal,tasks,journal'. "
         "Repeat for an A/B; replaces --agents. Each arm gets its own job "
         "and its own CSV label, so arms are never averaged together.",
     )

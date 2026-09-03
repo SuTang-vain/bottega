@@ -1,7 +1,7 @@
 """Compare configurations of one harness against each other.
 
 `report.py` answers "how do three harnesses compare"; this answers "did adding
-something to viewport change anything", which needs different numbers. Outcome
+something to blit change anything", which needs different numbers. Outcome
 alone cannot settle it: three identical 20-task runs scored 18/20 each and failed
 *different* tasks, so on three tasks the pass count is noise wearing a number.
 
@@ -11,7 +11,7 @@ number downstream of it means anything, and that is worth knowing on its own —
 prints uptake first, then the continuous measures (steps, tokens, wall time)
 where a paired per-task comparison has some chance of showing through the noise.
 
-    python3 arm_report.py jobs/0810-0139-viewport-bare jobs/0810-0139-viewport-notes
+    python3 arm_report.py jobs/0810-0139-blit-bare jobs/0810-0139-blit-notes
     python3 arm_report.py --stamp 0810-0139
 """
 
@@ -243,7 +243,7 @@ def main() -> None:
 
     by_arm: dict[str, list[Run]] = {}
     for job in dirs:
-        # jobs/0810-0139-viewport-notes → viewport-notes
+        # jobs/0810-0139-blit-notes → blit-notes
         arm = job.name.split("-", 2)[-1]
         runs = collect(job, arm)
         if runs:

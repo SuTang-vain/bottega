@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 #: The current build is reported beside the three harnesses rather than as an
 #: arm, because that is the comparison being asked for — but it is one trial per
 #: task against three, and every table that shows it says so.
-NOW = "viewport 现在"
+NOW = "blit now"
 AGENTS: list[str] = ["blit", "claude-code", "pi"]
 COLOUR = {"blit": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
 
@@ -232,7 +232,7 @@ def section_arms(rows: list[tuple]) -> str:
 
 
 def section_arm_tasks(rows: list[tuple]) -> str:
-    """Every task, under every version of viewport that ran it.
+    """Every task, under every version of blit that ran it.
 
     The aggregate table above cannot show what a mean is made of, and on this
     suite the mean is made of very unequal parts: six tasks cost more than the
@@ -245,7 +245,7 @@ def section_arm_tasks(rows: list[tuple]) -> str:
         return ""
     tasks = sorted({t.task for _, _, ts in rows for t in ts})
     out = [
-        "<h2>逐题 × 逐版本（viewport 自己）</h2>",
+        "<h2>逐题 × 逐版本（blit 自己）</h2>",
         "<p>每格三行：判定、步数、成本与缓存复用。空格表示这一版没有跑过这道题——"
         "中间两版是只挑最贵的 6 道长题跑的，因为缓存复用随轮数累积，"
         "把四步的题和四十步的题混在一个平均里会让一个帮到了每次长跑的改动读成「没有变化」。</p>",
@@ -450,7 +450,7 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
         "<h2>逐题</h2>",
         "<p>每个格子是三次 pass@1。<span class='ok'>✓</span> 通过，"
         "<span class='no'>✗</span> 失败，<span style='color:var(--ink-3)'>·</span> 没有第三次。"
-        "步数取中位数，成本和缓存取均值。绿底是 viewport 赢过另外两家，红底是输给其中一家。</p>",
+        "步数取中位数，成本和缓存取均值。绿底是 blit 赢过另外两家，红底是输给其中一家。</p>",
         '<div class="wrap"><table><thead><tr><th>task</th>',
     ]
     for agent in AGENTS:
@@ -594,7 +594,7 @@ def section_tools(by: dict) -> str:
     if not tools:
         return ""
     out = [
-        "<h2>viewport 用了哪些工具</h2>",
+        "<h2>blit 用了哪些工具</h2>",
         f"<p>{num(steps)} 步里发出 {num(calls)} 次调用，平均每步 {calls / max(1, steps):.2f} 次。</p>",
         '<div class="wrap"><table><thead><tr><th>tool</th><th class="n">次数</th>'
         '<th class="n">占比</th><th></th></tr></thead><tbody>',
@@ -654,8 +654,8 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
     total_cost = sum(t.cost for t in all_trials)
     total_steps = sum(t.n_steps for t in all_trials)
 
-    parts = [head("viewport 基准终版 · Terminal-Bench 2.0")]
-    parts.append("<h1>viewport / claude-code / pi</h1>")
+    parts = [head("blit 基准终版 · Terminal-Bench 2.0")]
+    parts.append("<h1>blit / claude-code / pi</h1>")
     parts.append(
         f'<p class="sub">Terminal-Bench 2.0 · {len(tasks)} 题 · 每题每家 3 次 pass@1 · '
         f"openrouter/anthropic/claude-opus-5 · 生成于 {datetime.now():%Y-%m-%d %H:%M}</p>"
@@ -696,14 +696,14 @@ def main() -> None:
         "--now",
         default="",
         metavar="STAMP",
-        help="a viewport job to report as a fourth harness column, the current build",
+        help="a blit job to report as a fourth harness column, the current build",
     )
     ap.add_argument(
         "--arm",
         action="append",
         default=[],
         metavar="STAMP:LABEL:NOTE",
-        help="a viewport-only job to report as one arm of the night's work; repeatable",
+        help="a blit-only job to report as one arm of the night's work; repeatable",
     )
     ap.add_argument("--out", default=str(HERE / "final.html"))
     args = ap.parse_args()

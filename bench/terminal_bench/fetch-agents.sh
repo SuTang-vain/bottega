@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cache the comparison agents so they install offline, like viewport does.
+# Cache the comparison agents so they install offline, like blit does.
 #
 # Harbor's built-in agents install themselves over the network inside every
 # trial's container, which on an emulated amd64 image costs minutes to tens of

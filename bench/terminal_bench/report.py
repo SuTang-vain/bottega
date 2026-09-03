@@ -2,7 +2,7 @@
 """Build the three-way comparison report from a set of job directories.
 
 Reads what each harness actually recorded rather than a single summary line,
-because the three record different things in different places: viewport writes a
+because the three record different things in different places: blit writes a
 trajectory per step, Claude Code a stream-json log whose final `result` object
 carries the usage, pi a `message_end` per assistant turn. Normalising them here
 is what makes step counts and cache figures comparable at all.

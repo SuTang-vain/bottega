@@ -12,7 +12,7 @@ So a trial is read here, once, and the readers all consume the same answer.
 The three harnesses record entirely different things in different places, which
 is the reason this is worth a module rather than a function:
 
-  * viewport writes one line per step, with that step's usage and its calls
+  * blit writes one line per step, with that step's usage and its calls
   * claude-code totals its own run in `final_metrics`; it keeps a `steps` array
     but puts no usage in it, so per-step figures are not available for it at all
   * pi records usage on every assistant message in its session log
