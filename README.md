@@ -77,7 +77,7 @@ version). The benchmarks additionally want Python 3.12+, Docker and
 git clone https://github.com/botiverse/umwelt.git
 cd umwelt
 pnpm install        # links the packages, applies patches/, installs the git hooks
-pnpm -r test        # 144 tests plus the desktop's, all offline
+pnpm -r test        # 171 tests, all offline
 ```
 
 API keys are read from the environment, from the nearest `.env`, or from

@@ -551,7 +551,7 @@ is tested through the DOM — dispatch a real tool call, then assert on what
 `renderWorkspace` produced.
 
 ```sh
-pnpm -r test               # node --test, no framework: 116 in core, 28 here, then the desktop's checks
+pnpm -r test               # node --test, no framework: 116 in core, 55 here (28 for the loop, 27 for the desktop)
 ```
 
 Every assertion is about **rendered output**, never internal state. An action
