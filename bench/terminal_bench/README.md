@@ -16,7 +16,7 @@ not grow with time should matter more than it does on single-file exercises.
 moving to it deleted three of this directory's jobs:
 
 - **No comparison adapters.** claude-code, codex and pi are built in. Only
-  `blit_agent.py` remains, loaded by import path exactly as before
+  `umwelt_agent.py` remains, loaded by import path exactly as before
   (`--agent module:Class`), so nothing about how we plug in had to change.
 - **No scraping.** Harbor records tokens and cost per trial itself. The old
   driver mined them out of an asciinema recording, which silently returned zeros
@@ -28,6 +28,18 @@ moving to it deleted three of this directory's jobs:
 It also ships an **oracle** agent that verifies each task is solvable, which is
 the thing that made 0.1.1's broken graders so expensive to discover.
 
+## Requirements
+
+Python ≥ 3.12 — the adapter uses `typing.override` — and one third-party
+package, Harbor (`uv tool install harbor`); `pyproject.toml` says the same.
+Docker, with enough memory given to its VM to run several task containers at
+once (see [what actually limits concurrency](#what-actually-limits-concurrency)
+below). Two fetch scripts fill the offline bundles the adapters upload:
+`fetch-node.sh` for the node runtimes and `fetch-agents.sh` for the comparison
+agents and pi. If this host reaches the model through a proxy, run with
+`NODE_USE_ENV_PROXY=1`, because Node's `fetch` ignores `http_proxy` otherwise.
+What a run produces — the CSVs and the HTML reports — lives in `results/`.
+
 ## Running it
 
 ```sh
@@ -37,25 +49,35 @@ uv tool install harbor
 mkdir -p ~/.cache/harbor-datasets && cd ~/.cache/harbor-datasets
 harbor datasets download terminal-bench@2.0
 
-# once: the node runtimes the offline install needs (both architectures)
+# once: the node runtimes the offline install needs (both architectures),
+# and the comparison agents (claude-code, and pi for the pi-blit runtime)
 bench/terminal_bench/fetch-node.sh
+bench/terminal_bench/fetch-agents.sh
 ```
 
 Then drive it through `bench.py`, which screens tasks, sizes concurrency and puts
-the harnesses side by side:
+the harnesses side by side. The scripts import `harbor`, so run them with
+Harbor's own Python — `~/.local/share/uv/tools/harbor/bin/python`, or
+`uv tool run --from harbor python` — where this README says `python`:
 
 ```sh
 python bench.py --list                    # 89 tasks, cheapest first
 python bench.py --pick 4 --dry-run        # the plan, no containers
-python bench.py -t fix-git --agents blit,claude-code
+python bench.py -t fix-git --agents blit,pi-blit,claude-code
 ```
+
+There are two runtimes of this experiment to put beside the others: `blit`
+(`umwelt_agent:BlitAgent`) is blit's own loop, driven by `blit solve`; `pi-blit`
+(`umwelt_agent:PiBlitAgent`) is the same world inside pi, driven by
+`pi --print -e pi/blit.ts`. Both are installed offline the same way and leave
+the same result behind.
 
 Or call Harbor directly for one task:
 
 ```sh
 export PYTHONPATH=/path/to/bench/terminal_bench OPENROUTER_API_KEY=...
 harbor run -d terminal-bench@2.0 -i fix-git \
-  --agent blit_agent:BlitAgent -m openrouter/anthropic/claude-opus-5
+  --agent umwelt_agent:BlitAgent -m openrouter/anthropic/claude-opus-5
 ```
 
 ## The container is amd64, this machine is not
@@ -76,12 +98,13 @@ ways: by memory, and by CPU with two cores held back. The second is the one that
 bit before — a trial starved of CPU still finishes, but its *grader* times out,
 so a task the agent solved is recorded as a failure.
 
-## The blit adapter
+## The adapter
 
-`blit_agent.py` installs node and this experiment into the task container
+`umwelt_agent.py` installs node and this experiment into the task container
 **offline**: the runtime and the whole app (source and `node_modules`) are
 uploaded as tarballs and only unpacked, because the base images ship no node and
-some tasks cut network egress before the agent runs. It then runs one command:
+some tasks cut network egress before the agent runs. `BlitAgent` then runs one
+command:
 
 ```sh
 blit solve --provider openrouter --model <model> --steps 60 --workdir . '<instruction>'
@@ -91,15 +114,19 @@ blit solve --provider openrouter --model <model> --steps 60 --workdir . '<instru
 steps until the agent yields. The workspace itself lives in a temp directory, so
 a task never sees the harness's own state among its files.
 
-Everything written to `/logs/agent` is synced back to the host after the run, so
-`blit-result.json` (the token/cost/outcome summary) and `trajectory/` (every
+The runtime is told where to leave its record through two variables,
+`UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`, both pointing under `/logs/agent`;
+that is the whole contract between the bench and a runtime, and `PiBlitAgent`
+satisfies it with a different command line and the same reader. Everything
+written to `/logs/agent` is synced back to the host after the run, so
+`umwelt-result.json` (the token/cost/outcome summary) and `trajectory/` (every
 step's screen, response, actions and cost — replayable with `blit replay`)
 survive the container, including when the trial times out.
 
 ## First pilot (2026-08-09)
 
 Three harnesses, one model (claude-opus-5 via OpenRouter), three tasks, three
-trials each — 27 runs. Raw per-trial data in `pilot-2026-08-09.csv`.
+trials each — 27 runs. Raw per-trial data in `results/pilot-2026-08-09.csv`.
 
 ### Outcome (trials passed / 3)
 
@@ -164,7 +191,7 @@ outcome and wall time only; on those it tracks blit.
 
 `bench.py` now screens the dataset instead of leaving choice to memory:
 
-    python bench.py --list                 # all 80, lightest first, with why
+    python bench.py --list                 # all 89, lightest first, with why
     python bench.py --pick 6 --dry-run     # what it would run, no containers
     python bench.py --pick 6 --trials 1    # actually run them
 
@@ -173,8 +200,8 @@ three directions: heavy libraries in the `Dockerfile` (the image build), and the
 work the task hands the *agent* — visible in the instruction and the reference
 solution, never in the image. `oom` and `hf-model-inference` ship two-line
 Dockerfiles and then ask for a model download; that is why the instruction is
-read too. Anything at weight ≥ 2 has, on this 16 GB box, failed setup for every
-agent regardless of harness, so `--pick` skips it and naming it prints a warning
+read too. Anything at weight ≥ 2 has, in the 15.7 GB Docker VM described above,
+failed setup for every agent regardless of harness, so `--pick` skips it and naming it prints a warning
 before the containers start. `--include-heavy` overrides.
 
 `--pick` also takes one task per *family*: `crack-7z-hash`, `crack-7z-hash.easy`

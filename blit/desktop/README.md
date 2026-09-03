@@ -70,8 +70,7 @@ remembered.
 The screen is **read-only, on purpose**. Nothing here drives the agent's
 workspace: no scrubbing back through steps, no stepping, no reaching into a
 window. Those windows belong to the agent, and this is the pane you watch it
-work in — everything you say to it goes through the conversation, exactly as it
-does in the terminal.
+work in — everything you say to it goes through the conversation.
 
 There is no history, either. What is on screen is the workspace as it is, the
 same way the prompt is, and the only record of what happened is the one the
@@ -82,9 +81,8 @@ where a trajectory belongs.
 ## Install and run
 
 ```sh
-cd blit
-pnpm install
-npm start
+pnpm install                 # at the workspace root
+pnpm --filter blit start     # or `npm start` inside blit/
 ```
 
 There is no build step anywhere: Electron 43
@@ -214,10 +212,11 @@ Electron's main process is Node, so nothing is shimmed and nothing is proxied
 over a socket. The renderer gets none of it — `contextIsolation` on,
 `nodeIntegration` off, and a CSP of `default-src 'none'`.
 
-**It is a second front end, not a second integration.** `Session` takes a
-`Presenter` — `turn`, `action`, `note`, `show`, `busy`, `reset` — and blit's TUI
-is one implementation. `agent.js` is another: each callback becomes an event, and
-after each of them the workspace is snapshotted and sent to the page. There is no
+**It is a front end, not an integration.** `Session` takes a `Presenter` —
+`turn`, `action`, `note`, `show`, `busy`, `reset` — and `agent.js` is the one
+implementation of it, now that the terminal front end the seam was cut for is
+gone: each callback becomes an event, and after each of them the workspace is
+snapshotted and sent to the page. There is no
 model of the session in this app. There is one workspace, and the page is a view
 of it, the same way the prompt is.
 
@@ -243,7 +242,7 @@ depends on the order things arrive in.
 ## Tests
 
 ```sh
-npm test                    # the wire format: real syscalls in, checked payload out
+npm test                    # in blit/: its suite, then the wire format — real syscalls in, checked payload out
 npm run demo -- /tmp/basket # a scripted chat, offline, with every app populated
 npm run shot -- /tmp/basket <session> --dark --out shot.png
 ```
@@ -280,8 +279,9 @@ what a person would click, so what it photographs is what ships.
   `~/.blit/providers.json`.
 - **`maxSteps` is fixed at 30** and there is no model, context or `--apps`
   picker; a session created here takes blit's defaults.
-- **`/screen`, `/journal` and the other slash commands** reach the page as a
-  pager, but nothing types them: the composer sends everything to the agent.
+- **`/screen`, `/journal` and the other commands** are still in `Session`'s
+  table, and `show` would deliver them to the page as a pager, but nothing types
+  them: the composer sends everything to the agent.
 - **Chats stay open once opened.** There is no way to stop one from the UI
   short of quitting; every chat you have visited this run keeps its loop alive
   (idle, waiting on a queue — it costs nothing until you speak to it).

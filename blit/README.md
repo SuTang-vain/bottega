@@ -42,10 +42,11 @@ Three things follow:
 
 `--context 32000` asks the request to cost about 32,000 tokens, and that is all
 it means. What is left for windows is that minus the fixed parts — the system
-prompt and every tool schema, 5,524 tokens between them — so a 32k session gets
-a 26.5k screen.
+prompt and every tool schema, about 5.7k tokens between them (measured, and held
+under a 6k ceiling by `src/overhead.test.ts`, which prints who is spending when
+it is breached) — so a 32k session gets a screen of about 26k.
 
-It used to get 18.5k. A quarter of the context was held back for the model's
+It used to get about 18k. A quarter of the context was held back for the model's
 reply, and in a design with no transcript that is space kept against an
 accumulation that cannot happen: the reply is thrown away at the end of the turn
 and never enters another prompt. What the answer really costs is room inside the
@@ -82,20 +83,23 @@ pretending to a dimension that does not exist.
 ## Install
 
 ```sh
-cd blit
-pnpm install
-npm start         # the desktop
-npm link          # optional: puts the headless `blit` command on your PATH
+pnpm install      # at the workspace root: links @umwelt/core into blit/
+pnpm -r test      # every package's suite; `npm test` inside one runs its own
+pnpm -r check     # typecheck
+pnpm lint         # biome
 ```
 
 Sources run on Node's built-in TypeScript stripping — no build step. Requires
-Node ≥ 24. `npm run check` typechecks. Without `npm link`, write
-`node blit/src/cli.ts` wherever this README says `blit`.
+Node ≥ 24 and pnpm: `@umwelt/core` is a `workspace:*` dependency, which `npm
+install` cannot resolve and `npm link` breaks. Nothing is put on your `PATH`;
+write `node blit/src/cli.ts` (or `npm run blit --` inside `blit/`) wherever this
+README says `blit`.
 
 The person's front end is the desktop, under [`desktop/`](desktop/README.md):
-one card per window, drawn as the app that owns it, in the order they are
-painted into the prompt. It and the headless command share `src/`; the
-command is what the bench and scripts drive.
+`pnpm --filter blit start` from the root, or `npm start` inside `blit/`. One
+card per window, drawn as the app that owns it, in the order they are painted
+into the prompt. It and the headless command share `src/`; the command is what
+the bench and scripts drive.
 
 Sessions live under `~/.blit/projects/<project path>/`, one directory each —
 nothing to add to `.gitignore`, nothing to leak in a commit, and it still works
@@ -110,7 +114,7 @@ API keys are read from the environment, the nearest `.env`, or `~/.blit/.env`.
 An endpoint pi has no entry for — your own proxy, a gateway, a box on the
 network — goes in `~/.blit/providers.json`, and is then a provider like any
 other: `blit models` lists it, `--provider` takes it, and its key is read from
-`BLIT_KEY_<NAME>`. Three protocols, because those are the ones pi implements:
+`BLIT_KEY_<NAME>`:
 
 ```json
 [{ "id": "my-proxy", "name": "My proxy",
@@ -120,61 +124,47 @@ other: `blit models` lists it, `--provider` takes it, and its key is read from
 ```
 
 The context window is yours to state because the screen is sized from it, and
-nothing on the wire will tell blit what it is. Blit Desktop writes this file
-from a form, which is the easier way in.
+nothing on the wire will tell blit what it is. The desktop writes this file from
+a form, which is the easier way in; [desktop/README.md](desktop/README.md)
+documents the form.
 
 ## Usage
 
 From the outside it is a conversation. Nothing about windows, steps or tokens is
 exposed, because a person testing the agent should not have to care. The
-desktop (`npm start`) opens a project and carries on its last session; sessions
-do not end when a context fills — there is no compaction — so a project usually
-has one.
+desktop opens a project and carries on its last session; sessions do not end
+when a context fills — there is no compaction — so a project usually has one.
 
-The terminal front end that used to answer to a bare `blit` is gone: three front
-ends bought nothing over one, and the desktop is the one. What follows is the
-headless command line, which the bench and scripts drive. A terminal
-conversation, if you want one, is `blit new`, `blit say`, `blit run`:
-
-```text
-0812-0533-af35 · anthropic/claude-opus-5 · /…/project
-
-▌ rename fmt_row to format_row everywhere, docs included
-⠹ grep pattern=fmt_row
-
-  Done — fmt_row is now format_row in store.py, report.py, and README.md.
-
-› which files did you touch?
-
-  Three files: store.py (the def), report.py (import + call), and README.md.
-```
-
-One typed line is a message posted into the agent's `chat` window plus a run of
-steps until it yields; everything it posts comes back as a reply, and it may send
-several while it works. The input stays put while it works, so a correction
-lands at the next step rather than after the turn. `/screen` shows the exact context of the current turn and `/journal`
-everything it has done, both on the alternate screen with vim keys; `/new` and
-`/delete` handle sessions without leaving. `--verbose` streams every action into
-the transcript.
-
-Every bug this front end has had was invisible to a pipe and obvious in a real
-terminal, so it is tested through one (`tmux`, driving an actual PTY): input
-that echoed nothing, double-width characters wrapping short because a
-hand-rolled wrapper measured with `String.length`, Ctrl-C doing nothing under
-the Kitty keyboard protocol and then exiting on the first of its two events.
-
-The workspace is still there when you want it:
+The command line is the headless half. It has no conversation in it: the
+terminal front end that used to answer to a bare `blit` is gone, because three
+front ends bought nothing over one, and the desktop is the one. What is left is
+what the bench and scripts drive. `solve` is the command the bench runs — a
+fresh workspace, the task posted into its chat window, and steps until the
+agent yields:
 
 ```sh
-blit list                  # sessions here, newest first
-blit render <session>      # the exact prompt body, and its token count
-blit windows <session>     # every window and what it costs
-blit trace <session> --open  # the trajectory, as an animated window manager
-blit wm <session> resize '{"window":"w3","tokens":1200}'
+blit solve --provider openrouter --model anthropic/claude-opus-5 --workdir . "make the tests pass"
 ```
 
-For offline work there is the `faux` provider: apps run for real, the model's
-turns come from a queue (`blit script`).
+The rest look at a workspace, or at what a run left behind:
+
+```text
+list      sessions here, newest first
+delete    delete sessions here
+models    list the providers and models pi offers
+render    print the exact prompt the model would see this turn
+windows   list the windows, in the order they are painted
+budget    what each window costs this turn, and what a message list would have cost
+wm        run any window-manager action by hand (focus, close, resize, ...)
+set       change a workspace's rendering knobs: --order, --context
+script    queue one scripted turn for the offline `faux` provider
+trace     render the trajectory as an animated window manager (HTML)
+watch     replay recorded runs as the window manager, step by step, in a browser
+replay    re-run a recorded trajectory offline and diff it against the recording
+```
+
+`blit <command> --help` prints the usage. For offline work there is the `faux`
+provider: apps run for real, the model's turns come from a queue (`blit script`).
 
 ## What the model sees
 
@@ -374,7 +364,7 @@ wrappers disagree about argv, flags and output. What none of them disagree about
 is `conversations.list`, `conversations.history`, `chat.postMessage` and
 `conversations.replies` underneath. The parsers are written against the stable
 half; retargeting at a wrapper you already have is four argv builders in
-`src/apps/channels/slack.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
+`core/src/apps/channels/slack.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
 at call time and never written into the workspace.
 
 Scopes: `channels:read` `channels:history` `chat:write` `users:read`
@@ -435,128 +425,6 @@ a *refusal* the same way, `{"ok": false}` with a 200 beside it, and the response
 used to be discarded, so a post to a channel the token could not write to was
 reported to the agent as sent. It believed it had spoken and waited for a reply.
 That check stays; the costume it was checking is gone.
-
-### A window is a view of the service, not a log of a fetch
-
-`slack` is the first app whose state is not the workspace's. Channels,
-messages and names live in Slack; a window holds a *snapshot* and is re-derived
-whenever a verb touches it. So opening `#eng` twice refreshes one window rather
-than stacking two, and `post` reads the channel back instead of appending what
-it sent — the service may have rewritten the text, and it certainly assigned the
-id a reply will need.
-
-`sh slack ...` would work and would be worse in a way worth naming: its output
-lands in a terminal window that is a transcript of one fetch, stale the moment
-it is written and duplicated by the next one. The projection costs one window
-per channel, however many times it is read.
-
-The service is reached through a **backend**: an adapter that turns each of four
-questions into an argv and turns the answer back into `Channel` and `Message`.
-Nothing above that line knows what Slack is, and nothing below it knows what a
-window is, so a second service is a file of argv builders and JSON readers.
-
-**One app per service, not one app with a switch.** `channelsApp(backend)` builds
-an app and `slack` is what you get from handing it the Slack adapter; a future
-`discord` is the same call with a different one, sharing every verb, every window
-kind and every rendering rule. The adapter writes its own catalog clause, because
-that is the one thing the two do not share — Slack has public and private
-channels in a flat workspace, Discord has text channels inside categories inside
-a server, and a "channel" there is not quite the same object. It was briefly one app called `channels` with
-`BLIT_CHANNELS_BACKEND` choosing the service, which was wrong twice: it made a
-second mechanism for something `--apps` already decides, and because the switch
-was global it made "Slack and Discord at once" impossible to express. Two apps
-say it by existing. It also put an indirection in front of the agent for nothing
-— the window was titled `slack` while the app answering to it was `channels`.
-
-The service is not the agent's choice either way. Which workspace, which account,
-which service is a deployment fact, the way the working directory is, and an
-agent able to re-point itself at another company's Slack mid-session has a
-capability nobody meant to give it. `use <service>` existed for an afternoon, and
-a real run spent a step on `use slack` before its first `list` — anything in the
-catalog reads as something that has to be done.
-
-Two things about the adapter are deliberate. It returns **argv and never a shell
-string**, so a message containing a backtick or a quote is an argument and
-cannot become syntax. And Slack's transport is `curl` against the Web API rather
-than a wrapper CLI: "the Slack CLI" is not one program — the official `slack`
-builds and deploys Slack *apps* and cannot read a channel, and the community
-wrappers disagree about argv, flags and output. What none of them disagree about
-is `conversations.list`, `conversations.history`, `chat.postMessage` and
-`conversations.replies` underneath. The parsers are written against the stable
-half; retargeting at a wrapper you already have is four argv builders in
-`src/apps/channels/slack.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
-at call time and never written into the workspace.
-
-Scopes: `channels:read` `channels:history` `chat:write` `users:read`
-`channels:join`, and — for private channels — `groups:read` `groups:history`.
-
-### Which Slack, per session
-
-`--slack <name>` puts a Slack identity in the workspace config, beside the model
-and the provider, and its token is read from `BLIT_KEY_SLACK_<NAME>` in
-`~/.blit/.env` — the same split every other credential already uses: **the config
-names the thing, the key store holds the secret.** A token in `workspace.json`
-would be a token in a file whose whole design is to be diffed and hand-edited.
-Unnamed falls back to `SLACK_BOT_TOKEN` / `SLACK_TOKEN`, which is what a shell
-already has and what one CLI run wants.
-
-It belongs to the session because identity does: one agent, one Slack app, one
-token. A desktop holding four conversations at once is four sessions in one
-process, and a variable read from the environment cannot tell them apart — so
-without this, the GUI could not offer Slack at all without giving every chat the
-same Slack.
-
-It also answers a question that has no good answer otherwise. Once something
-polls for incoming messages, *which session receives one?* "Whichever is in
-front" is a GUI notion the CLI does not have, and "whichever has the channel
-open" delivers to both when two do. Routing by identity is a choice somebody
-made on purpose, written down where the session's other choices are.
-
-### The token is the permission model, and the list says so
-
-A bot reads only the channels it has been invited to, and `conversations.list`
-answers *both* questions at once: here are the channels, and here is whether you
-may read them. So the directory marks the ones it cannot (`#design · not
-joined`) rather than letting the agent discover it one refused call at a time,
-and `join` lifts it where Slack allows an identity to lift it itself — a public
-channel, yes; a private one has to invite you.
-
-That friction is the feature. A bot's reach is exactly the set of channels
-somebody put it in, which is visible to everyone in them and revocable by
-anyone. A user token has no such granularity: it sees whatever the person sees,
-and nothing in Slack distinguishes what the agent read from what the person did.
-
-### Who a message is from
-
-`app(slack, "as Foil https://…/foil.png")` signs every send with that name and
-picture until `as none`. It is kept on the home window so it survives a resume,
-defaults from `BLIT_CHANNELS_NAME` / `BLIT_CHANNELS_ICON`, and — the part that
-matters — it is **in the title bar**: `slack · 7 channels · as Foil`. An agent
-whose only memory between turns is the screen cannot be told once in a tool
-result who it is currently pretending to be.
-
-It needs `chat:write.customize`, and without that scope Slack **takes the call,
-drops the name and the icon, and still answers `ok`**. So the send path reads
-the answer instead of trusting it: the response echoes the stored message, and a
-costume missing from the echo is reported as ignored, with the scope that buys
-it. Reading that answer also fixed a worse bug it was hiding — `chat.postMessage`
-reports a refusal in the body with a 200 beside it, and the response used to be
-thrown away, so a post to a channel the token could not write to was reported to
-the agent as sent.
-
-A per-message name is not the app's profile, and nothing reachable from a bot
-token is. The picture and name on the app's own page come from its Display
-Information, which is app *configuration* — changeable through
-`apps.manifest.update` with an app configuration token (`xoxe.xoxp-…`,
-`app_configurations:write`), and, for the icon, only by uploading it there.
-
-The two are in tension by design, which is worth saying out loud before reaching
-for either. `username` exists so that one app can speak under *many* names; a
-detail page is one page. If what you want is one identity everywhere, do not
-override anything — set the name and icon once where the app is configured, and
-messages carry it for free (every message already arrives with
-`bot_profile.name`). Reach for `as` only when the name is meant to vary, and
-accept that the page behind it then names the app rather than the voice.
 
 The same fact decides where a window may come from: **a window is a consequence
 of a successful read**. `open` fetches before it opens anything, because the
@@ -683,7 +551,7 @@ is tested through the DOM — dispatch a real tool call, then assert on what
 `renderWorkspace` produced.
 
 ```sh
-cd blit && npm test        # node --test, no framework
+pnpm -r test               # node --test, no framework: 116 in core, 28 here, then the desktop's checks
 ```
 
 Every assertion is about **rendered output**, never internal state. An action
@@ -698,7 +566,7 @@ journal reports its total rather than only what fits.
 
 ## Tasks
 
-[`tasks/`](tasks/) holds five typical agentic tasks with machine checks — the
+[`../bench/tasks/`](../bench/tasks/) holds five typical agentic tasks with machine checks — the
 verdict comes from running the program, running the acceptance test, grepping
 the files, or checking that the answer actually reached the user, never from
 what the agent claims. Every check was validated against both a hand-solved and
@@ -752,10 +620,6 @@ automatic one landed on the volatile tail, an entry written every request and
 read zero times, which was 71% of the bill.
 
 Details and the run-by-run table: [bench/terminal_bench](../bench/terminal_bench/).
-
-The seven-day history behind all of this — what was asked, what was argued
-back and forth, and how the benchmark was optimized, regressed and re-optimized
-— is in [JOURNEY.md](JOURNEY.md).
 
 ## Findings
 
@@ -940,7 +804,7 @@ is here is the part that asks a model and the part that shows a person:
 
 ```text
 src/
-  cli.ts        # the headless commands: new, say, run, solve, and what a run left behind
+  cli.ts        # the headless commands: solve, and what a run left behind
   loop.ts       # the step: core's beginStep -> one inference -> apply -> core's finishStep
   session.ts    # one live conversation as an event stream, which the desktop presents
   models.ts     # pi model resolution + the offline `faux` provider
@@ -950,9 +814,11 @@ src/
   trace.ts      # frames -> a self-contained animated HTML window manager
   watch.ts      # what a benchmark run left behind, and watch-html.ts to draw it
 desktop/        # the Electron front end: main/, renderer/, test/, build/
-tasks/          # five agentic tasks with machine checks, and a runner
-bench/          # the polyglot A/B, and terminal_bench/ for the harness comparison
 ```
+
+The benchmarks are the sibling [`../bench/`](../bench/): `terminal_bench/` for
+the harness comparison, `polyglot/` for the earlier A/B, `tasks/` for five
+agentic tasks with machine checks.
 
 `../core/src/`:
 
@@ -965,7 +831,7 @@ bench/          # the polyglot A/B, and terminal_bench/ for the harness comparis
   prompt.ts     # the system prompt (app catalog generated from the registry)
   trajectory.ts # per-step frames: geometry + content + damage + cost
   record.ts     # the trace a run writes, one file per step
-  apps/         # chat, files, editor, terminal, notes, tasks, journal
+  apps/         # files, editor, terminal, notes, tasks, journal, and channels/ (chat, slack)
 ```
 
 A session is `~/.blit/projects/<project>/<id>/`: `workspace.json` (the whole

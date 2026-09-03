@@ -9,7 +9,7 @@ transcript and hands over one rendered screen of blit's windows, the way
 each turn is recorded into the same workspace, frames and journal included.
 
 ```
-pi -e ~/Projects/umwelt/pi/blit.ts
+pi -e pi/blit.ts      # from the workspace root
 ```
 
 `/blit` says where the workspace is and how big the screen is. The workspace
@@ -31,8 +31,7 @@ replies, tool rows. The model never sees it again. `ctx.getContextUsage()` and
 the footer's context percentage are therefore about the transcript, not the
 request, and will not mean much here.
 
-The replacement happens in memory, per call. It is not logged by pi. A dsh
-plugin is where the same replacement is a durable event on the session log.
+The replacement happens in memory, per call. It is not logged by pi.
 
 ## Running it
 
@@ -46,3 +45,14 @@ terminal, so close it —
 ```sh
 pi -p --model openrouter/anthropic/claude-haiku-4.5 -e pi/blit.ts "make hello.txt say hi" < /dev/null
 ```
+
+Headless is also where the runtime contract is honoured. Any runtime that takes
+its steps through core's `beginStep` / `finishStep` is given two variables:
+with `UMWELT_TRACE_DIR` set, every step is traced into that directory, and with
+`UMWELT_RESULT_FILE` set, the run's summary — a `RunResult`, from
+`core/src/record.ts` — is written there when the agent settles. They are the
+same files `blit solve` leaves, so the same reader measures both, and the
+reader cannot tell which runtime it was. That is how this extension runs on the
+bench: `--agents pi-blit` in
+[`bench/terminal_bench`](../bench/terminal_bench/README.md) is the
+`PiBlitAgent` adapter driving `pi -p -e pi/blit.ts` inside the task container.

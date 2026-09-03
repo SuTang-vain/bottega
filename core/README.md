@@ -23,8 +23,8 @@ the package exports its `src/` as is; the workspace link keeps the real path
 outside `node_modules`, which is where Node draws the line.
 
 ```sh
-npm test      # 116 tests: the render, the apps, the conversation, the cache marks
-npm run check
+npm test         # 116 tests: the render, the apps, the conversation, the cache marks
+npm run check    # or, from the workspace root, `pnpm -r test` and `pnpm -r check`
 ```
 
 The ideas behind it are argued, with numbers, in [`../blit/README.md`](../blit/README.md).

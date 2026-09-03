@@ -778,7 +778,7 @@ async function main(): Promise<void> {
 	}
 	// Bare `blit` used to open a terminal conversation. The person's front end is
 	// the desktop now (`npm start`); the command line is the headless half — the
-	// bench and scripts drive it with `new`, `say` and `run`.
+	// bench and scripts drive it with `solve`.
 	if (!name) {
 		help();
 		return;

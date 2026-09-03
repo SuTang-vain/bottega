@@ -1,8 +1,8 @@
 # bench — blit against a plain message list
 
 > **Status.** This A/B predates the Terminal-Bench comparison in
-> [terminal_bench/](terminal_bench/), which is where a harness change is measured
-> now. The numbers below are from the four-app configuration this runner still
+> [`../terminal_bench/`](../terminal_bench/), which is the live benchmark — where
+> a harness change is measured now; this one is kept as a record. The numbers below are from the four-app configuration this runner still
 > uses (`chat`, `files`, `editor`, `journal`) — deliberately not updated, since a
 > new harness against an old baseline is not a comparison.
 
