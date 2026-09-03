@@ -52,7 +52,7 @@ import { existsSync, statSync } from "node:fs";
 import { push, type WindowState } from "../workspace.ts";
 import { type AppDef, stateNumber, stateString } from "./index.ts";
 
-const PWD_MARKER = "__viewport_pwd__";
+const PWD_MARKER = "__umwelt_pwd__";
 const DEFAULT_TIMEOUT = 120;
 
 /** How much of a command fits in a title bar. */
@@ -69,7 +69,7 @@ function runBash(
 	seconds: number,
 ): Promise<{ output: string; cwd: string; code: number }> {
 	// The marker survives a failing command, so `cd` still takes effect.
-	const script = `${command}\n__viewport_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__viewport_status`;
+	const script = `${command}\n__umwelt_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__umwelt_status`;
 	return new Promise((done) => {
 		// Its own process group, so a command that starts a server can be killed
 		// along with what it started. Killing only bash leaves the child holding
@@ -123,7 +123,7 @@ function runBash(
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
-			done({ output: `viewport: failed to start bash: ${error.message}`, cwd, code: 127 });
+			done({ output: `umwelt: failed to start bash: ${error.message}`, cwd, code: 127 });
 		});
 		child.on("close", (code) => finish(code ?? 0));
 	});

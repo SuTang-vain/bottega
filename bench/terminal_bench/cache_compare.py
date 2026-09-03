@@ -31,7 +31,7 @@ HERE = Path(__file__).resolve().parent
 def load(job: str) -> dict[str, list[trials.Trial]]:
     out: dict[str, list[trials.Trial]] = defaultdict(list)
     for trial_dir in sorted((HERE / "jobs" / job).glob("*__*")):
-        trial = trials.read_trial(trial_dir, "viewport")
+        trial = trials.read_trial(trial_dir, "blit")
         if trial and trial.graded:
             out[trial.task].append(trial)
     return out

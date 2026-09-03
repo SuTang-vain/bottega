@@ -31,6 +31,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fauxTurnLine } from "./faux.ts";
+import type { Workspace } from "./workspace.ts";
 
 /** The file names a recording is made of, shared with the replayer. */
 export const TRACE_META = "meta.json";
@@ -119,10 +120,10 @@ function harnessCommit(): string | null {
  * app set and the screen budget to rebuild the workspace that produced them.
  */
 export function traceMeta(meta: Omit<RunMeta, "started" | "commit">): void {
-	const dir = process.env.VIEWPORT_TRACE_DIR;
+	const dir = traceDir();
 	if (!dir) return;
 	try {
-		ensure(dir, process.env.VIEWPORT_TRACE_GIT === "1");
+		ensure(dir, traceGit());
 		const full: RunMeta = { ...meta, started: new Date().toISOString(), commit: harnessCommit() };
 		writeFileSync(join(dir, TRACE_META), `${JSON.stringify(full, null, 2)}\n`);
 	} catch {
@@ -136,16 +137,16 @@ function ensure(dir: string, useGit: boolean): void {
 	mkdirSync(join(dir, TRACE_STEPS), { recursive: true });
 	if (useGit && !existsSync(join(dir, ".git"))) {
 		git(dir, ["init", "-q"]);
-		git(dir, ["config", "user.email", "trace@viewport"]);
-		git(dir, ["config", "user.name", "viewport"]);
+		git(dir, ["config", "user.email", "trace@umwelt"]);
+		git(dir, ["config", "user.name", "umwelt"]);
 	}
 }
 
 /** Record one step to the configured trace dir, or do nothing if there is none. */
 export function traceStep(t: StepTrace): void {
-	const dir = process.env.VIEWPORT_TRACE_DIR;
+	const dir = traceDir();
 	if (!dir) return;
-	const useGit = process.env.VIEWPORT_TRACE_GIT === "1";
+	const useGit = traceGit();
 	try {
 		ensure(dir, useGit);
 		const pad = String(t.step).padStart(4, "0");
@@ -198,5 +199,73 @@ export function traceStep(t: StepTrace): void {
 		}
 	} catch {
 		// A trajectory is worth having but never worth crashing a run over.
+	}
+}
+
+/**
+ * Where a run is asked to leave its trajectory, and whether to version it.
+ *
+ * The names belong to the world, not to one runtime: a bench sets them once and
+ * every runtime that takes steps through `finishStep` records to the same place
+ * in the same shape. The `VIEWPORT_*` spellings are read for the jobs and
+ * scripts that still set them.
+ */
+export function traceDir(): string | undefined {
+	return process.env.UMWELT_TRACE_DIR || process.env.VIEWPORT_TRACE_DIR || undefined;
+}
+
+function traceGit(): boolean {
+	return (process.env.UMWELT_TRACE_GIT ?? process.env.VIEWPORT_TRACE_GIT) === "1";
+}
+
+/**
+ * What a run came to, in one record — the half of the runtime contract that a
+ * benchmark reads. `outcome` is the runtime's own word for how it ended
+ * (`done`, `idle`, `steps_exhausted`, `looping: …`, `inference_error: …`,
+ * `killed`); the rest is arithmetic over what the workspace recorded.
+ */
+export interface RunResult {
+	outcome: string;
+	steps: number;
+	input_tokens: number;
+	output_tokens: number;
+	cache_read: number;
+	cache_write: number;
+	cost_usd: number;
+	peak_prompt_tokens: number;
+}
+
+/** The line a runtime prints at the end so a log can tell "stopped" from "was stopped". */
+export const RESULT_MARKER = "UMWELT_RESULT";
+
+/** Add up what the workspace recorded into a `RunResult`. */
+export function summarize(ws: Workspace, outcome: string, steps: number): RunResult {
+	const usage = ws.totalUsage();
+	const peak = Math.max(0, ...ws.frames<{ promptTokens?: number }>().map((f) => f.promptTokens ?? 0));
+	return {
+		outcome,
+		steps,
+		input_tokens: usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0,
+		output_tokens: usage?.output ?? 0,
+		cache_read: usage?.cacheRead ?? 0,
+		cache_write: usage?.cacheWrite ?? 0,
+		cost_usd: usage?.cost.total ?? 0,
+		peak_prompt_tokens: peak,
+	};
+}
+
+/**
+ * Persist the result where the run was asked to, if it was asked. stdout
+ * reaches a bench through a terminal it captures by scrollback, which
+ * truncates on a long or timed-out run; a file survives whatever the pane kept.
+ * Never fails the run: the result is for analysis, the work is already done.
+ */
+export function writeResult(result: RunResult): void {
+	const file = process.env.UMWELT_RESULT_FILE || process.env.BLIT_RESULT_FILE;
+	if (!file) return;
+	try {
+		writeFileSync(file, JSON.stringify(result));
+	} catch {
+		// A convenience for analysis; never fail the run over it.
 	}
 }

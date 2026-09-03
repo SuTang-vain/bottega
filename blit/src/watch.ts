@@ -21,7 +21,7 @@
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { TRACE_FRAMES, TRACE_JSONL, TRACE_META, TRACE_STEPS } from "@umwelt/core/record.ts";
+import { TRACE_JSONL, TRACE_META, TRACE_STEPS } from "@umwelt/core/record.ts";
 
 export interface WatchWindow {
 	id: string;
@@ -201,8 +201,4 @@ export function findRuns(jobsDir: string): { dir: string; job: string; trial: st
 		}
 	}
 	return found;
-}
-
-export function hasFrames(dir: string): boolean {
-	return existsSync(join(dir, TRACE_FRAMES));
 }

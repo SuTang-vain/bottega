@@ -50,7 +50,8 @@ TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
 # away with the container. `offline_agents` subclasses them to upload a cached
 # artifact instead, exactly as viewport's adapter does, and changes nothing else.
 AGENTS: dict[str, str] = {
-    "blit": "blit_agent:BlitAgent",
+    "blit": "umwelt_agent:BlitAgent",
+    "pi-blit": "umwelt_agent:PiBlitAgent",
     "claude-code": "offline_agents:ClaudeCodeOffline",
     "pi": "offline_agents:PiOffline",
     "codex": "codex",
@@ -92,7 +93,7 @@ def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
 def agent_model(label: str, model: str) -> str:
     """`--model` in the spelling this agent's adapter parses."""
     # These split a leading `provider/` off to pick an API key and a client.
-    if label in ("blit", "pi"):
+    if label in ("blit", "pi", "pi-blit"):
         return f"openrouter/{model}"
     # Claude Code and Codex reach OpenRouter by base URL instead, and want the
     # model name exactly as the endpoint knows it.

@@ -19,13 +19,10 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Api, createProvider, envApiKeyAuth, type Model, type MutableModels } from "@earendil-works/pi-ai";
-import { keyVar } from "@umwelt/core/env.ts";
-
-export { keyVar } from "@umwelt/core/env.ts";
-
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
+import { keyVar } from "@umwelt/core/env.ts";
 
 /**
  * The protocols an endpoint can speak, and what a base URL for each looks like.

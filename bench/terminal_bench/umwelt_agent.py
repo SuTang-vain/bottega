@@ -1,15 +1,26 @@
-"""Harbor adapter for blit.
+"""Harbor adapters for the umwelt runtimes.
 
 Terminal-Bench exists to compare *harnesses*: the agent is pluggable, the tasks
 and the grading are not, and Claude Code, Codex and pi are all first-class
-built-in agents. So this is the only way to put this experiment next to them on
+built-in agents. So this is the only way to put these runtimes next to them on
 equal terms — identical tasks, identical containers, identical scoring, and
 (pointing everything at OpenRouter) an identical model underneath.
+
+Every runtime that takes its steps through core's `beginStep`/`finishStep`
+honours one contract, and this file is the bench's half of it. A runtime is
+given `UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`; it leaves a `RunResult` in
+the first and a trajectory in the second; the reader here cannot tell which
+runtime it was. `UmweltAgent` is that reader plus the offline install of the
+workspace; a runtime is a subclass that says what to install beside it and
+what command line to type:
+
+    BlitAgent     blit's own loop, driven by `blit solve`
+    PiBlitAgent   the same world inside pi, driven by `pi --print -e pi/blit.ts`
 
 Harbor takes a custom agent as an import path, exactly as terminal-bench 0.2 did:
 
     harbor run --dataset terminal-bench@2.0 \
-        --agent blit_agent:BlitAgent --model openrouter/anthropic/claude-opus-5
+        --agent umwelt_agent:BlitAgent --model openrouter/anthropic/claude-opus-5
 
 Everything is installed **offline**. The task base images ship no node, and some
 tasks break the network before the agent runs (cron-broken-network cuts egress in
@@ -45,7 +56,17 @@ from harbor.models.agent.context import AgentContext
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = WORKSPACE_ROOT / "blit"
 CACHE = Path(__file__).resolve().parent / ".cache"
-INCLUDE = ("blit/src", "blit/package.json", "blit/node_modules", "core/src", "core/package.json", "core/node_modules")
+INCLUDE = (
+    "blit/src",
+    "blit/package.json",
+    "blit/node_modules",
+    "core/src",
+    "core/package.json",
+    "core/node_modules",
+    "pi/blit.ts",
+    "pi/package.json",
+    "pi/node_modules",
+)
 STORE = "node_modules/.pnpm"
 # Store entries the agent never loads: the desktop's Electron, the type checker,
 # and the pi types the extension package pins. Together they are most of the
@@ -67,8 +88,15 @@ NODE_BY_MACHINE = {
 # Where the agent writes inside the container. Harbor downloads this whole
 # directory to the host after the run, so anything here survives the trial.
 AGENT_LOGS = "/logs/agent"
-RESULT_FILE = "blit-result.json"
+RESULT_FILE = "umwelt-result.json"
 TRACE_DIR = "trajectory"
+# The runtime contract, as environment: where to leave the summary and the
+# trajectory. Set for every runtime, read by core's `writeResult` and `traceStep`.
+CONTRACT_ENV = {
+    "UMWELT_RESULT_FILE": f"{AGENT_LOGS}/{RESULT_FILE}",
+    "UMWELT_TRACE_DIR": f"{AGENT_LOGS}/{TRACE_DIR}",
+}
+PI_BUNDLE = CACHE / "node-pi-linux-x64.tar.gz"
 
 
 def _dist_tarball() -> Path:
@@ -95,9 +123,9 @@ def _dist_tarball() -> Path:
             "Without it the screen ships as one block and the cache breakpoint is lost."
         )
 
-    out = CACHE / "blit-dist.tar.gz"
+    out = CACHE / "umwelt-dist.tar.gz"
     CACHE.mkdir(exist_ok=True)
-    tmp = CACHE / f"blit-dist.{os.getpid()}.tmp.tar.gz"
+    tmp = CACHE / f"umwelt-dist.{os.getpid()}.tmp.tar.gz"
 
     def strip(info: tarfile.TarInfo) -> tarfile.TarInfo | None:
         if ".test." in Path(info.name).name:
@@ -117,7 +145,7 @@ def _dist_tarball() -> Path:
             for name in INCLUDE:
                 path = WORKSPACE_ROOT / name
                 if not path.exists():
-                    raise FileNotFoundError(f"cannot package blit: {path} is missing")
+                    raise FileNotFoundError(f"cannot package the workspace: {path} is missing")
                 tar.add(path, arcname=name, filter=strip)
             tar.add(WORKSPACE_ROOT / STORE, arcname=STORE, filter=store_entry)
         os.replace(tmp, out)  # atomic: readers never see a partial archive
@@ -129,25 +157,29 @@ def _dist_tarball() -> Path:
 # The launcher, written into the container. It is a file rather than a long
 # `env A=B node ...` command line so that the trajectory and result paths are
 # fixed in one place and cannot drift between install and run.
-LAUNCHER = f"""#!/bin/bash
+# {AGENT_LOGS} is synced back to the host, so anything written there survives
+# the container: the result summary (which outlives a truncated console capture)
+# and the full trajectory — every step's screen, response, actions and cost — so
+# an expensive run can be analysed and replayed afterwards without re-running it.
+CONTRACT_EXPORTS = "\n".join(f'export {key}="{value}"' for key, value in CONTRACT_ENV.items())
+BLIT_LAUNCHER = f"""#!/bin/bash
 export PATH="/opt/node/bin:$PATH"
-# {AGENT_LOGS} is synced back to the host, so anything written here survives the
-# container: the result summary (which outlives a truncated console capture) and
-# the full trajectory — every step's screen, response, actions and cost — so an
-# expensive run can be analysed and replayed afterwards without re-running it.
-export BLIT_RESULT_FILE="{AGENT_LOGS}/{RESULT_FILE}"
-export VIEWPORT_TRACE_DIR="{AGENT_LOGS}/{TRACE_DIR}"
+{CONTRACT_EXPORTS}
 exec node --experimental-strip-types /opt/umwelt/blit/src/cli.ts "$@"
 """
 
 
-class BlitAgent(BaseInstalledAgent):
-    """blit, driven non-interactively by `blit solve`."""
+class UmweltAgent(BaseInstalledAgent):
+    """What every umwelt runtime shares: the offline install and the reader.
 
-    @staticmethod
-    @override
-    def name() -> str:
-        return "blit"
+    A subclass names itself, installs whatever runs beside the workspace, and
+    says what command line starts a run. Everything after that — the result
+    file, the trajectory, the numbers Harbor is told — is this class's.
+    """
+
+    #: The node tarball to unpack at /opt/node, or None when the runtime's own
+    #: bundle brings node with it.
+    NEEDS_NODE = True
 
     def __init__(
         self,
@@ -198,56 +230,50 @@ class BlitAgent(BaseInstalledAgent):
             )
         return tarball
 
-    @override
-    async def install(self, environment: BaseEnvironment) -> None:
-        node_tarball = await self._node_tarball(environment)
-        await self.exec_as_root(
-            environment,
-            command=f"mkdir -p /opt/node-dist /opt/blit-dist /opt/node /opt/umwelt {AGENT_LOGS}",
-        )
-        # Upload before unpacking: the install must not need the network, whatever
-        # state the task's own setup left it in.
-        await environment.upload_file(node_tarball, "/opt/node-dist/node.tar.gz")
-        await environment.upload_file(_dist_tarball(), "/opt/blit-dist/blit.tar.gz")
-
-        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as handle:
-            handle.write(LAUNCHER)
-            launcher = Path(handle.name)
-        try:
-            await environment.upload_file(launcher, "/usr/local/bin/blit")
-        finally:
-            launcher.unlink(missing_ok=True)
-
-        await self.exec_as_root(
-            environment,
-            command=(
-                "set -eu; "
-                "tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1; "
-                "tar -xzf /opt/blit-dist/blit.tar.gz -C /opt/umwelt; "
-                "chmod +x /usr/local/bin/blit; "
-                f"chmod 777 {AGENT_LOGS}"
-            ),
-        )
-
-    def _solve_command(self, instruction: str) -> str:
+    def _provider_and_model(self) -> tuple[str, str]:
         if not self.model_name or "/" not in self.model_name:
             raise ValueError(
                 f"model must be 'provider/model', got {self.model_name!r} "
                 "(e.g. openrouter/anthropic/claude-opus-5)"
             )
         provider, model = self.model_name.split("/", 1)
-        return (
-            "blit solve "
-            f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
-            f"--steps {self._steps} "
-            + (f"--context {self._context} " if self._context else "")
-            + (f"--apps {shlex.quote(self._apps)} " if self._apps else "")
-            # `--` before the instruction: task instructions are markdown, and one
-            # of them opens with a bullet. Without this the argument parser reads
-            # the leading `-` as an unknown option and the run dies before its
-            # first step, which looks like an agent that did nothing.
-            + f"--workdir . -- {shlex.quote(instruction)}"
+        return provider, model
+
+    async def upload_text(self, environment: BaseEnvironment, text: str, path: str) -> None:
+        """Write a small file into the container, by upload rather than by shell."""
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as handle:
+            handle.write(text)
+            local = Path(handle.name)
+        try:
+            await environment.upload_file(local, path)
+        finally:
+            local.unlink(missing_ok=True)
+
+    async def install_runtime(self, environment: BaseEnvironment) -> None:
+        """What runs beside the workspace: a launcher, a second runtime, anything."""
+
+    @override
+    async def install(self, environment: BaseEnvironment) -> None:
+        await self.exec_as_root(
+            environment,
+            command=f"mkdir -p /opt/node-dist /opt/umwelt-dist /opt/node /opt/umwelt {AGENT_LOGS}",
         )
+        # Upload before unpacking: the install must not need the network, whatever
+        # state the task's own setup left it in.
+        unpack = f"tar -xzf /opt/umwelt-dist/umwelt.tar.gz -C /opt/umwelt; chmod 777 {AGENT_LOGS}"
+        if self.NEEDS_NODE:
+            await environment.upload_file(await self._node_tarball(environment), "/opt/node-dist/node.tar.gz")
+            unpack = f"tar -xzf /opt/node-dist/node.tar.gz -C /opt/node --strip-components=1; {unpack}"
+        await environment.upload_file(_dist_tarball(), "/opt/umwelt-dist/umwelt.tar.gz")
+        await self.exec_as_root(environment, command=f"set -eu; {unpack}")
+        await self.install_runtime(environment)
+
+    def command(self, instruction: str) -> str:
+        """The command line that runs the task, in the runtime's own words."""
+        raise NotImplementedError
+
+    def log_name(self) -> str:
+        return f"{self.name()}.log"
 
     @override
     async def run(
@@ -256,7 +282,7 @@ class BlitAgent(BaseInstalledAgent):
         environment: BaseEnvironment,
         context: AgentContext,
     ) -> None:
-        provider = (self.model_name or "").split("/", 1)[0]
+        provider, _ = self._provider_and_model()
         # Only the key the chosen provider needs, so a missing unrelated key is
         # never the reason a run fails.
         wanted = {
@@ -269,18 +295,18 @@ class BlitAgent(BaseInstalledAgent):
         if wanted and not env:
             raise ValueError(f"provider '{provider}' needs one of {wanted} in the environment")
 
-        command = self._solve_command(self.render_instruction(instruction))
+        command = self.command(self.render_instruction(instruction))
         await self.exec_as_agent(
             environment,
-            command=f"{command} 2>&1 | tee {AGENT_LOGS}/blit.log",
-            env=env,
+            command=f"{command} 2>&1 | tee {AGENT_LOGS}/{self.log_name()}",
+            env={**CONTRACT_ENV, **env},
         )
 
     def _result_from_trajectory(self) -> dict | None:
         """Rebuild the run summary by adding up the per-step trace.
 
-        Same shape as `viewport-result.json`, so the caller cannot tell which
-        source it got. `outcome` says `killed`, because a trajectory that exists
+        Same shape as the result file, so the caller cannot tell which source
+        it got. `outcome` says `killed`, because a trajectory that exists
         without a summary is precisely a run that did not reach its own ending.
         """
         trace = self.logs_dir / TRACE_DIR / "trace.jsonl"
@@ -350,3 +376,84 @@ class BlitAgent(BaseInstalledAgent):
             "cache_write": result.get("cache_write"),
             "peak_prompt_tokens": result.get("peak_prompt_tokens"),
         }
+
+
+class BlitAgent(UmweltAgent):
+    """blit, driven non-interactively by `blit solve`."""
+
+    @staticmethod
+    @override
+    def name() -> str:
+        return "blit"
+
+    @override
+    async def install_runtime(self, environment: BaseEnvironment) -> None:
+        await self.upload_text(environment, BLIT_LAUNCHER, "/usr/local/bin/blit")
+        await self.exec_as_root(environment, command="chmod +x /usr/local/bin/blit")
+
+    @override
+    def command(self, instruction: str) -> str:
+        provider, model = self._provider_and_model()
+        return (
+            "blit solve "
+            f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
+            f"--steps {self._steps} "
+            + (f"--context {self._context} " if self._context else "")
+            + (f"--apps {shlex.quote(self._apps)} " if self._apps else "")
+            # `--` before the instruction: task instructions are markdown, and one
+            # of them opens with a bullet. Without this the argument parser reads
+            # the leading `-` as an unknown option and the run dies before its
+            # first step, which looks like an agent that did nothing.
+            + f"--workdir . -- {shlex.quote(instruction)}"
+        )
+
+
+class PiBlitAgent(UmweltAgent):
+    """The same world inside pi: pi's loop and print mode, blit's screen.
+
+    pi comes from the node+pi bundle `fetch-agents.sh` builds, which brings its
+    own node, so the plain node tarball is not needed. The extension is loaded
+    from the workspace tarball; it imports `@umwelt/core` through the workspace
+    link that ships with it, and pi resolves its own packages from its own tree.
+    """
+
+    NEEDS_NODE = False
+
+    @staticmethod
+    @override
+    def name() -> str:
+        return "pi-blit"
+
+    @override
+    async def install_runtime(self, environment: BaseEnvironment) -> None:
+        if not PI_BUNDLE.exists():
+            raise FileNotFoundError(f"{PI_BUNDLE} missing — run bench/terminal_bench/fetch-agents.sh first")
+        await self.exec_as_root(environment, command="mkdir -p /opt/pi-dist")
+        await environment.upload_file(PI_BUNDLE, "/opt/pi-dist/node-pi.tar.gz")
+        await self.exec_as_root(
+            environment,
+            command=(
+                "set -eu; "
+                "tar -xzf /opt/pi-dist/node-pi.tar.gz -C /opt --strip-components=0; "
+                "ln -sf /opt/node/bin/node /usr/local/bin/node; "
+                "ln -sf /opt/node/bin/pi /usr/local/bin/pi; "
+                "pi --version"
+            ),
+        )
+
+    @override
+    def command(self, instruction: str) -> str:
+        provider, model = self._provider_and_model()
+        # `--print` reads stdin when it is not a terminal, so close it; the
+        # session dir lands under the synced logs so pi's own record survives too.
+        return (
+            "pi --print --mode json "
+            f"--session-dir {AGENT_LOGS}/pi/sessions "
+            "-e /opt/umwelt/pi/blit.ts "
+            f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
+            # The instruction opens with a bullet in one task; pi's parser takes
+            # a leading `-` for a flag. A leading newline is the seam pi's own
+            # adapter uses, and the only one there is.
+            f"{shlex.quote(chr(10) + instruction if instruction.startswith('-') else instruction)} "
+            "< /dev/null"
+        )

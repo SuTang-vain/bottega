@@ -59,10 +59,9 @@ export function loadEnv(start: string = process.cwd()): string | undefined {
 	}
 	// A coding agent is run from whatever directory the work is in, and that
 	// directory has no reason to hold anyone's API key. `~/.blit/.env` is the one
-	// place a key can live that every project can see; the old name is still read,
-	// because a rename should not log anybody out.
+	// place a key can live that every project can see.
 	if (!found) {
-		for (const dir of [".blit", ".viewport"]) {
+		for (const dir of [".blit"]) {
 			const home = process.env.HOME ? join(process.env.HOME, dir, ".env") : "";
 			if (home && existsSync(home)) {
 				found = home;

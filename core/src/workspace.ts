@@ -25,18 +25,10 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
 
 export const WORKSPACES_DIRNAME = ".blit";
-
-/**
- * What this store used to be called. Sessions are kept on disk and outlive a
- * rename, so a directory that already holds one keeps working — a project you
- * were mid-conversation with should not lose its windows because the tool got a
- * better name.
- */
-const LEGACY_DIRNAME = ".viewport";
 
 /**
  * How much *context* a run is meant to occupy, all in — a policy, not a limit.
@@ -429,19 +421,6 @@ export class Workspace {
 	 * Where workspaces used to live. Still read, never written: a session someone
 	 * is in the middle of should not disappear because the storage moved.
 	 */
-	static legacyBaseDir(cwd: string = process.cwd()): string | undefined {
-		let dir = resolve(cwd);
-		for (;;) {
-			for (const name of [WORKSPACES_DIRNAME, LEGACY_DIRNAME]) {
-				const candidate = join(dir, name);
-				if (existsSync(candidate)) return candidate;
-			}
-			const parent = dirname(dir);
-			if (parent === dir) return undefined;
-			dir = parent;
-		}
-	}
-
 	static baseDir(cwd: string = process.cwd()): string {
 		return Workspace.projectDir(cwd);
 	}
@@ -469,12 +448,12 @@ export class Workspace {
 	}
 
 	static open(name: string, cwd?: string): Workspace {
-		const legacy = Workspace.legacyBaseDir(cwd);
-		const inProject = join(Workspace.projectDir(cwd), name);
-		const root = existsSync(join(inProject, "workspace.json")) || !legacy ? inProject : join(legacy, name);
+		const root = join(Workspace.projectDir(cwd), name);
 		const path = join(root, "workspace.json");
 		if (!existsSync(path)) {
-			throw new WorkspaceError(`no session '${name}' for ${resolve(cwd ?? process.cwd())} — \`blit list\` shows them`);
+			throw new WorkspaceError(
+				`no session '${name}' for ${resolve(cwd ?? process.cwd())} in ${Workspace.projectDir(cwd)}`,
+			);
 		}
 		const data = JSON.parse(readFileSync(path, "utf8")) as WorkspaceData;
 		// Fields added after a workspace was created: fill them in rather than

@@ -28,7 +28,7 @@ import trials
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results"
-AGENTS = ("blit", "viewport", "claude-code", "pi")
+AGENTS = ("blit", "pi-blit", "claude-code", "pi")
 
 
 def _int(v) -> int:
@@ -134,7 +134,7 @@ def summarise(rows: list[dict]) -> dict:
     tools = collections.Counter()
     calls = steps = 0
     for r in rows:
-        if r["agent"] != "viewport":
+        if r["agent"] != "blit":
             continue
         tools.update(r.get("tools") or {})
         calls += r.get("calls") or 0

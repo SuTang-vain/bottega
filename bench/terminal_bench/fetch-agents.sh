@@ -45,7 +45,7 @@ else
     mkdir -p /opt/node
     tar -xzf /out/node-linux-x64.tar.gz -C /opt/node --strip-components=1
     export PATH=/opt/node/bin:$PATH
-    npm install -g @mariozechner/pi-coding-agent@latest --no-fund --no-audit >/dev/null
+    npm install -g @earendil-works/pi-coding-agent@0.84.4 --no-fund --no-audit >/dev/null
     pi --version
     cd /opt && tar -czf /out/node-pi-linux-x64.tar.gz node
   '

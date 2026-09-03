@@ -27,21 +27,6 @@ import { type AppliedAction, applyCall, beginStep, finishStep, type StepReport }
 import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 
-// The step's two halves and the cache arithmetic live in `step.ts`; they are
-// re-exported here because this is where everything used to find them.
-export {
-	type AppliedAction,
-	applyCall,
-	type BegunStep,
-	beginStep,
-	cacheMarks,
-	commonPrefix,
-	finishStep,
-	type StepOutcome,
-	type StepReport,
-	splitForCache,
-} from "@umwelt/core/step.ts";
-
 function blocks(content: AssistantMessage["content"]): { text: string; thinking: string; calls: ToolCall[] } {
 	const parts = Array.isArray(content) ? content : [];
 	return {

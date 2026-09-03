@@ -48,8 +48,9 @@ import { basename, join } from "node:path";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
 import { type RunMeta, TRACE_META, TRACE_SCRIPT, TRACE_STEPS } from "@umwelt/core/record.ts";
+import { commonPrefix } from "@umwelt/core/step.ts";
 import { type Order, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
-import { commonPrefix, step } from "./loop.ts";
+import { step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
 
 /** How one replayed step compared with the one it was replaying. */

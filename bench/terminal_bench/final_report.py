@@ -28,8 +28,8 @@ HERE = Path(__file__).resolve().parent
 #: arm, because that is the comparison being asked for — but it is one trial per
 #: task against three, and every table that shows it says so.
 NOW = "viewport 现在"
-AGENTS: list[str] = ["viewport", "claude-code", "pi"]
-COLOUR = {"viewport": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
+AGENTS: list[str] = ["blit", "claude-code", "pi"]
+COLOUR = {"blit": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
 
 
 def esc(text: object) -> str:
@@ -50,7 +50,7 @@ def load(stamps: list[str], jobs_dir: Path) -> list[trials.Trial]:
             if "oracle" in job.name:
                 continue
             agent = job.name.split("-", 2)[-1]
-            if agent not in AGENTS:
+            if trials.canonical(agent) not in AGENTS:
                 continue
             for trial_dir in sorted(job.glob("*__*")):
                 trial = trials.read_trial(trial_dir, agent)
@@ -180,7 +180,7 @@ def arm_rows(specs: list[tuple[str, str, str]], jobs_dir: Path) -> list[tuple]:
     """
     rows = []
     for stamps, label, note in specs:
-        found = [t for t in load(stamps.split("+"), jobs_dir) if t.agent == "viewport"]
+        found = [t for t in load(stamps.split("+"), jobs_dir) if t.agent == "blit"]
         if found:
             rows.append((label, note, found))
     return rows
@@ -448,9 +448,9 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
                  for a in AGENTS}
         mark = ""
         others = max(rates["claude-code"], rates["pi"])
-        if rates["viewport"] < others:
+        if rates["blit"] < others:
             mark = ' style="background:color-mix(in srgb, var(--bad) 7%, transparent)"'
-        elif rates["viewport"] > others:
+        elif rates["blit"] > others:
             mark = ' style="background:color-mix(in srgb, var(--good) 7%, transparent)"'
         out.append(f"<tr{mark}><td>{esc(task)}</td>" + "".join(cells) + "".join(steps)
                    + "".join(costs) + "".join(hits) + "</tr>")
@@ -529,7 +529,7 @@ def section_tools(by: dict) -> str:
     tools: Counter = Counter()
     steps = calls = 0
     for key, group in by.items():
-        if key[0] != "viewport":
+        if key[0] != "blit":
             continue
         for t in group:
             tools.update(t.tools)
@@ -627,7 +627,7 @@ def main() -> None:
     if args.now:
         AGENTS.append(NOW)
         for trial in load([args.now], Path(args.jobs_dir)):
-            if trial.agent == "viewport":
+            if trial.agent == "blit":
                 trial.agent = NOW
                 found.append(trial)
     if not found:

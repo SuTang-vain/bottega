@@ -19,15 +19,9 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { keyVar } from "@umwelt/core/env.ts";
 import { allModels } from "../../src/models.ts";
-import {
-	APIS,
-	customProviders,
-	defaultMaxTokens,
-	keyVar,
-	providerId,
-	writeCustomProviders,
-} from "../../src/providers.ts";
+import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
 
 /**
  * The file keys are written to. `src/env.ts` reads it for the CLI too.

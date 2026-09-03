@@ -217,7 +217,7 @@ async function main(): Promise<void> {
 			attempts = attempt + 1;
 			const message = attempt === 0 ? firstMessage(stub, testModule) : retryMessage(note);
 			try {
-				if (harness === "blit" || harness === "viewport") {
+				if (harness === "blit") {
 					const run = await blitAttempt(`${task}-${attempt}`, sandbox, message, maxSteps, ws, model, provider);
 					ws = run.ws;
 					steps += run.steps;

@@ -42,8 +42,8 @@ for dir in "$here"/*/; do
 	result=$([ -z "$note" ] && echo PASS || echo FAIL)
 
 	# Everything the run reports about itself is on one line, printed last.
-	result_line="$(grep -o 'BLIT_RESULT .*' "$log" | tail -1)"
-	read -r used cost outcome <<<"$(printf '%s' "${result_line#BLIT_RESULT }" |
+	result_line="$(grep -o 'UMWELT_RESULT .*' "$log" | tail -1)"
+	read -r used cost outcome <<<"$(printf '%s' "${result_line#UMWELT_RESULT }" |
 		python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["steps"], round(d["cost_usd"],2), d["outcome"])' 2>/dev/null)"
 
 	# Navigation is everything that only changes what the agent is looking at.

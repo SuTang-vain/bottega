@@ -14,6 +14,13 @@
  * `finishStep` after the turn. What differs is who asks the model.
  *
  *     pi -e path/to/blit.ts
+ *
+ * Headless, it also honours the runtime contract a bench relies on: with
+ * `UMWELT_TRACE_DIR` set every step is traced, and with `UMWELT_RESULT_FILE`
+ * set the run's summary is written when the agent settles — the same files a
+ * `blit solve` leaves, so the same reader measures both.
+ *
+ *     UMWELT_RESULT_FILE=result.json pi -p -e path/to/blit.ts "the task" < /dev/null
  */
 
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
@@ -23,6 +30,7 @@ import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
 import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { type AppliedAction, applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
 import {
@@ -105,7 +113,7 @@ function spoken(args: Record<string, unknown>): string {
 }
 
 /** The arguments of a call on one line, for the row the TUI draws. */
-function summarize(args: Record<string, unknown>): string {
+function argsLine(args: Record<string, unknown>): string {
 	return Object.entries(args)
 		.map(([key, value]) => {
 			const text = typeof value === "string" ? value : JSON.stringify(value);
@@ -121,6 +129,9 @@ export default function (pi: ExtensionAPI) {
 	let begun: BegunStep | undefined;
 	let calls: { name: string; arguments: Record<string, unknown> }[] = [];
 	let actions: AppliedAction[] = [];
+	/** Whether the agent has posted to the person this run: `done` rather than `idle`. */
+	let spoke = false;
+	let traced = false;
 
 	function status(ctx: ExtensionContext): void {
 		if (!ws) return;
@@ -152,6 +163,7 @@ export default function (pi: ExtensionAPI) {
 				// nobody's message — so what the person should read is the post, shown
 				// in pi's transcript as a message of its own rather than as a tool row.
 				if (isSpeaking(applied) && !applied.note.includes("rejected")) {
+					spoke = true;
 					pi.sendMessage({ customType: "blit-chat", content: spoken(args), display: true });
 				}
 				return { content: [{ type: "text", text: applied.note }], details: {} };
@@ -160,7 +172,7 @@ export default function (pi: ExtensionAPI) {
 				const a = (args ?? {}) as Record<string, unknown>;
 				if (isSpeaking({ name: tool.name, arguments: a }))
 					return new Text(`${theme.fg("accent", "chat")} ${spoken(a)}`, 0, 0);
-				return new Text(`${theme.fg("accent", tool.name)} ${summarize(a)}`, 0, 0);
+				return new Text(`${theme.fg("accent", tool.name)} ${argsLine(a)}`, 0, 0);
 			},
 			renderResult(result, _options, theme) {
 				const first = result.content[0];
@@ -193,6 +205,24 @@ export default function (pi: ExtensionAPI) {
 		if (event.prompt.trim()) {
 			userSays(ws, event.prompt, ws.data.step);
 			ws.save();
+			// Stamp the recording with what this run is, once, before the first
+			// step — what `blit solve` does, so a trace from here replays the same.
+			if (!traced) {
+				traced = true;
+				const cfg = ws.data.config;
+				traceMeta({
+					task: event.prompt,
+					provider: cfg.provider,
+					model: cfg.model,
+					thinking: cfg.thinking ?? null,
+					apps: cfg.apps,
+					order: cfg.order,
+					contextBudget: cfg.contextBudget ?? null,
+					screenBudget: ws.data.viewport.budget,
+					instructions: cfg.instructions ?? null,
+					workdir: cfg.workdir,
+				});
+			}
 		}
 		return { systemPrompt: systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined) };
 	});
@@ -217,6 +247,15 @@ export default function (pi: ExtensionAPI) {
 		calls = [];
 		actions = [];
 		status(ctx);
+	});
+
+	// The run is over: leave the summary a bench reads, if one was asked for.
+	// `agent_end` may fire before a retry or a queued follow-up, and the file is
+	// rewritten each time, so what is left is the state at the last ending.
+	pi.on("agent_end", async () => {
+		if (!ws) return;
+		ws.save();
+		writeResult(summarize(ws, spoke ? "done" : "idle", ws.data.step));
 	});
 
 	pi.registerCommand("blit", {

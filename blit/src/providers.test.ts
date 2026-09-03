@@ -15,13 +15,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
+import { keyVar } from "@umwelt/core/env.ts";
 import { allModels, resolveTarget, screenBudget } from "./models.ts";
 import {
 	APIS,
 	type CustomProvider,
 	customProviders,
 	defaultMaxTokens,
-	keyVar,
 	providerId,
 	providersFile,
 	writeCustomProviders,

@@ -21,8 +21,9 @@ import { type AppCtx, DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
 import { conversation } from "@umwelt/core/conversation.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { traceMeta } from "@umwelt/core/record.ts";
+import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
+import type { StepReport } from "@umwelt/core/step.ts";
 import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -33,7 +34,7 @@ import {
 	WorkspaceError,
 } from "@umwelt/core/workspace.ts";
 import { refreshCatalog } from "./catalog.ts";
-import { runSession, type StepReport } from "./loop.ts";
+import { runSession } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, screenBudget } from "./models.ts";
 import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
@@ -311,33 +312,12 @@ const COMMANDS: Record<string, Command> = {
 			// One machine-readable line, always — a benchmark harness reads token
 			// counts and step counts off stdout, and a run that yielded no line at
 			// all (a crash, a silent exhaustion) is indistinguishable from a hang.
-			const usage = ws.totalUsage();
-			const peak = Math.max(0, ...ws.frames<{ promptTokens?: number }>().map((f) => f.promptTokens ?? 0));
-			const result = {
-				outcome,
-				steps,
-				input_tokens: usage ? usage.input + usage.cacheRead + usage.cacheWrite : 0,
-				output_tokens: usage?.output ?? 0,
-				cache_read: usage?.cacheRead ?? 0,
-				cache_write: usage?.cacheWrite ?? 0,
-				cost_usd: usage?.cost.total ?? 0,
-				peak_prompt_tokens: peak,
-			};
-			// The marker a benchmark run greps for to tell "the agent stopped"
-			// from "something stopped the agent". `trials.py` still knows the old
-			// spelling, because jobs recorded before the rename carry it.
-			console.log(`\nBLIT_RESULT ${JSON.stringify(result)}`);
-			// stdout reaches a harness through a terminal it captures by scrollback,
-			// which truncates on a long or timed-out run — so also persist the result
-			// to a file when asked, where it survives whatever the pane kept.
-			const resultFile = process.env.BLIT_RESULT_FILE;
-			if (resultFile) {
-				try {
-					writeFileSync(resultFile, JSON.stringify(result));
-				} catch {
-					// A convenience for analysis; never fail the run over it.
-				}
-			}
+			// The marker tells "the agent stopped" from "something stopped the
+			// agent"; `trials.py` still knows the older spellings, because jobs
+			// recorded before the renames carry them.
+			const result = summarize(ws, outcome, steps);
+			console.log(`\n${RESULT_MARKER} ${JSON.stringify(result)}`);
+			writeResult(result);
 		},
 	},
 

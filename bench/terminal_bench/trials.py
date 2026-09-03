@@ -138,7 +138,7 @@ class Trial:
 # ───────────────────── each harness's own bookkeeping ────────────────────
 
 
-def _viewport(trial_dir: Path) -> tuple[Counter, list[Step]]:
+def _umwelt(trial_dir: Path) -> tuple[Counter, list[Step]]:
     trace = trial_dir / "agent" / "trajectory" / "trace.jsonl"
     tokens, steps = Counter(), []
     if not trace.exists():
@@ -215,10 +215,15 @@ def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
     return tokens, steps
 
 
-# `blit` was called `viewport` until 2026-08-12. Both names read the same way,
-# because a rename must not make a night's measurements unreadable — every job
-# recorded before it carries the old one in its directory name.
-READERS = {"blit": _viewport, "viewport": _viewport, "claude-code": _claude_code, "pi": _pi}
+# Every umwelt runtime leaves the same trajectory, so one reader serves blit and
+# blit-inside-pi alike. `viewport` is what blit was called until 2026-08-12, and
+# every job recorded before that carries the old name in its directory.
+READERS = {"blit": _umwelt, "pi-blit": _umwelt, "viewport": _umwelt, "claude-code": _claude_code, "pi": _pi}
+
+
+def canonical(agent: str) -> str:
+    """The name a job's harness goes by now, whatever its directory says."""
+    return "blit" if agent == "viewport" else agent
 
 
 # ──────────────────────────────── reading ───────────────────────────────
@@ -229,7 +234,8 @@ READERS = {"blit": _viewport, "viewport": _viewport, "claude-code": _claude_code
 #: `blit` accepts both spellings: the CLI printed `VIEWPORT_RESULT` for the first
 #: day after the rename, so logs from either side of it must read the same.
 FINISHED = {
-    "blit": ("BLIT_RESULT", "VIEWPORT_RESULT"),
+    "blit": ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT"),
+    "pi-blit": ('"type":"agent_settled"',),
     "viewport": ("VIEWPORT_RESULT",),
     "claude-code": ("total_cost_usd",),
     "pi": ("usage",),
@@ -263,7 +269,7 @@ def read_trial(trial_dir: Path, agent: str) -> Trial | None:
         return None
 
     out = Trial(
-        agent=agent,
+        agent=canonical(agent),
         task=data.get("task_name", trial_dir.name.split("__")[0]),
         trial=trial_dir.name.split("__")[-1],
         path=trial_dir,
