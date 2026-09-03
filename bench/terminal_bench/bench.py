@@ -24,6 +24,7 @@ import path exactly as the old driver did.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -694,7 +695,26 @@ def write_csv(runs: list[AgentRun], path: Path) -> None:
 # ──────────────────────────────── main ──────────────────────────────────
 
 
+def drop_socks_proxy() -> None:
+    """Keep a SOCKS `all_proxy` from taking Harbor down before the first trial.
+
+    Harbor talks to its own services through httpx, and httpx honours
+    `all_proxy`. A `socks5://` value there needs the `socksio` package, which
+    Harbor does not ship; without it the client's constructor raises, and what
+    surfaces is the destructor's complaint about an attribute the constructor
+    never reached (`_refresh_token_timer`) — a message that says nothing about
+    proxies. The containers never use the host's proxy anyway, and `https_proxy`
+    is left alone for the git downloads, so dropping the SOCKS entry costs nothing.
+    """
+    for key in ("all_proxy", "ALL_PROXY"):
+        value = os.environ.get(key, "")
+        if value.startswith("socks") and importlib.util.find_spec("socksio") is None:
+            del os.environ[key]
+            print(f"  ({key}={value.split('://')[0]}://… dropped: Harbor's httpx cannot speak SOCKS)")
+
+
 def main() -> None:
+    drop_socks_proxy()
     ap = argparse.ArgumentParser(description="Compare harnesses on Terminal-Bench 2.0 (Harbor).")
     ap.add_argument(
         "-t",
