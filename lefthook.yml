@@ -1,0 +1,28 @@
+# Installed by `pnpm install` (lefthook's own postinstall). `lefthook install`
+# puts it back if git hooks were reset; LEFTHOOK=0 skips it for one command.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      glob: "*.{ts,js,mjs,cjs,json,css}"
+      run: pnpm exec biome check --no-errors-on-unmatched {staged_files}
+    - name: ruff
+      glob: "bench/terminal_bench/*.py"
+      run: >
+        if command -v ruff >/dev/null; then
+          ruff check {staged_files} && ruff format --check {staged_files};
+        else
+          echo "ruff is not installed (uv tool install ruff); skipping" >&2;
+        fi
+
+commit-msg:
+  jobs:
+    - name: commitlint
+      run: pnpm exec commitlint --edit {1}
+
+pre-push:
+  jobs:
+    - name: check
+      run: pnpm -r check
+    - name: test
+      run: pnpm -r test
