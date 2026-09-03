@@ -60,7 +60,7 @@
 /* `display: flex` on a container beats `hidden`'s user-agent rule, so every
    panel in this file would ignore the attribute the page hides it with. */
 [hidden] {
-	display: none;
+	display: none !important;
 }
 html,
 body {
