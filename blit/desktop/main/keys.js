@@ -17,9 +17,8 @@
  */
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { keyVar } from "@umwelt/core/env.ts";
+import { keyVar, legacyKeyVar, storeDir } from "@umwelt/core/env.ts";
 import { allModels } from "../../src/models.ts";
 import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
 
@@ -33,7 +32,7 @@ import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProvide
  * because a test asked it to.
  */
 export function keysFile() {
-	return join(process.env.BLIT_HOME ?? process.env.HOME ?? homedir(), ".blit", ".env");
+	return join(storeDir(), ".env");
 }
 
 /**
@@ -406,6 +405,11 @@ function readFile() {
  */
 export function loadKeys() {
 	for (const [key, value] of parse(readFile())) process.env[key] ??= value;
+	// A key file written before the store was renamed spells its keys BLIT_KEY_.
+	// The panel reads the current spelling, so give each old one a current name.
+	for (const [key, value] of Object.entries(process.env)) {
+		if (key.startsWith("BLIT_KEY_") && value) process.env[`UMWELT_KEY_${key.slice("BLIT_KEY_".length)}`] ??= value;
+	}
 }
 
 /** `sk-or-…4f2c`: enough to recognise which key it is, not enough to use it. */
@@ -605,7 +609,9 @@ export function removeProvider(id) {
 	if (!provider) throw new Error(`no custom provider '${id}'`);
 	writeCustomProviders(customProviders().filter((entry) => entry.id !== id));
 	write(keyVar(id), null);
+	write(legacyKeyVar(id), null);
 	delete process.env[keyVar(id)];
+	delete process.env[legacyKeyVar(id)];
 	return keyStatus();
 }
 

@@ -12,7 +12,7 @@
  * through the same key store.
  */
 
-import { keyVar } from "../../env.ts";
+import { keyedIds, keyOf, keyVar } from "../../env.ts";
 import type { Workspace } from "../../workspace.ts";
 
 /** An id from what a person typed, in the shape an account name must be. */
@@ -27,6 +27,11 @@ export function accountId(name: string): string {
 /** Where one account's secret lives. */
 export function tokenVar(name: string): string {
 	return keyVar(`slack-${accountId(name)}`);
+}
+
+/** The token itself, under either spelling of the variable. */
+export function tokenOf(name: string): string | undefined {
+	return keyOf(`slack-${accountId(name)}`);
 }
 
 /** The account this session speaks as for one app, if it named one. */
@@ -45,9 +50,5 @@ export function accountFor(at: Workspace, app: string): string {
  * not exist.
  */
 export function knownAccounts(): string[] {
-	const prefix = keyVar("slack-");
-	return Object.keys(process.env)
-		.filter((name) => name.startsWith(prefix) && process.env[name])
-		.map((name) => name.slice(prefix.length).toLowerCase().replace(/_/g, "-"))
-		.sort();
+	return keyedIds("slack-");
 }

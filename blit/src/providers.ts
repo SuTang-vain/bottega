@@ -22,7 +22,7 @@ import { type Api, createProvider, envApiKeyAuth, type Model, type MutableModels
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
-import { keyVar } from "@umwelt/core/env.ts";
+import { keyVar, legacyKeyVar } from "@umwelt/core/env.ts";
 
 /**
  * The protocols an endpoint can speak, and what a base URL for each looks like.
@@ -119,6 +119,9 @@ export function customProviders(): CustomProvider[] {
 				})),
 		}));
 	} catch {
+		// A file a person edits by hand will sometimes not parse. Nothing here
+		// can fix it, and a provider list that throws takes the model picker with
+		// it, so it degrades to none — and `blit models` says why, loudly.
 		return [];
 	}
 }
@@ -173,7 +176,7 @@ export function registerCustom(models: MutableModels): void {
 				id: provider.id,
 				name: provider.name,
 				baseUrl: provider.baseUrl,
-				auth: { apiKey: envApiKeyAuth(`${provider.name} API key`, [keyVar(provider.id)]) },
+				auth: { apiKey: envApiKeyAuth(`${provider.name} API key`, [keyVar(provider.id), legacyKeyVar(provider.id)]) },
 				models: provider.models.map((model) => toModel(provider, model)),
 				api:
 					provider.api === "anthropic-messages"

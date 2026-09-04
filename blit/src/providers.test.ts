@@ -90,7 +90,7 @@ describe("endpoints of your own", () => {
 		delete process.env[keyVar("my-proxy")];
 		assert.equal(await allModels().checkAuth("my-proxy"), undefined);
 		process.env[keyVar("my-proxy")] = "sk-whatever";
-		assert.equal((await allModels().checkAuth("my-proxy"))?.source, "BLIT_KEY_MY_PROXY");
+		assert.equal((await allModels().checkAuth("my-proxy"))?.source, "UMWELT_KEY_MY_PROXY");
 	});
 
 	test("a workspace can be pointed at one, and the screen is sized from it", () => {
@@ -114,7 +114,7 @@ describe("endpoints of your own", () => {
 
 	test("ids and reserves are derived, not invented", () => {
 		assert.equal(providerId("My Proxy!"), "my-proxy");
-		assert.equal(keyVar("my-proxy"), "BLIT_KEY_MY_PROXY");
+		assert.equal(keyVar("my-proxy"), "UMWELT_KEY_MY_PROXY");
 		// Room for a reply that scales with the window, and never all of a small one.
 		assert.equal(defaultMaxTokens(128_000), 16_000);
 		assert.equal(defaultMaxTokens(32_000), 4000);

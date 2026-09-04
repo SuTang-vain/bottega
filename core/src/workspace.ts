@@ -24,11 +24,9 @@ import {
 	statSync,
 	writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
-
-export const WORKSPACES_DIRNAME = ".blit";
+import { storeDir, storeHome } from "./env.ts";
 
 /**
  * How much *context* a run is meant to occupy, all in — a policy, not a limit.
@@ -337,11 +335,10 @@ export class Workspace {
 	 * you cannot write to.
 	 */
 	static projectDir(cwd: string = process.cwd()): string {
-		const home = Workspace.home();
 		const slug = resolve(cwd)
 			.replace(/^[/\\]/, "")
 			.replace(/[/\\:]/g, "-");
-		return join(home, ".blit", "projects", slug);
+		return join(storeDir(), "projects", slug);
 	}
 
 	/**
@@ -369,7 +366,7 @@ export class Workspace {
 	 * results are collected from.
 	 */
 	static home(): string {
-		return process.env.BLIT_HOME ?? process.env.HOME ?? tmpdir();
+		return storeHome();
 	}
 
 	/**
@@ -381,7 +378,7 @@ export class Workspace {
 	 * was rather than showing a mangled name.
 	 */
 	static projectRoots(): string[] {
-		const base = join(Workspace.home(), ".blit", "projects");
+		const base = join(storeDir(), "projects");
 		if (!existsSync(base)) return [];
 		const roots: string[] = [];
 		for (const slug of readdirSync(base)) {
@@ -415,14 +412,6 @@ export class Workspace {
 			String(now.getMinutes()).padStart(2, "0"),
 		].join("");
 		return `${stamp}-${randomBytes(2).toString("hex")}`;
-	}
-
-	/**
-	 * Where workspaces used to live. Still read, never written: a session someone
-	 * is in the middle of should not disappear because the storage moved.
-	 */
-	static baseDir(cwd: string = process.cwd()): string {
-		return Workspace.projectDir(cwd);
 	}
 
 	static create(name: string, config: WorkspaceConfig, cwd?: string): Workspace {

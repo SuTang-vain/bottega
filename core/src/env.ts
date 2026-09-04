@@ -6,7 +6,33 @@
  */
 
 import { existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+
+/**
+ * Where the world keeps what outlives a process: sessions, keys, provider
+ * definitions. Under the home, keyed by project, the way pi and Claude Code
+ * keep theirs — nothing to add to a `.gitignore`, nothing to leak in a commit.
+ *
+ * The directory is `~/.umwelt`. It used to be `~/.blit`, and a machine that
+ * already has one of those and not the other keeps using it: a store is a
+ * person's sessions and keys, and a rename must not lose either. `UMWELT_HOME`
+ * (or the older `BLIT_HOME`) moves the whole thing, which is how every test
+ * gets a home of its own.
+ */
+export const STORE_DIRNAME = ".umwelt";
+const LEGACY_STORE_DIRNAME = ".blit";
+
+export function storeHome(): string {
+	return process.env.UMWELT_HOME ?? process.env.BLIT_HOME ?? process.env.HOME ?? tmpdir();
+}
+
+export function storeDir(): string {
+	const home = storeHome();
+	const current = join(home, STORE_DIRNAME);
+	const legacy = join(home, LEGACY_STORE_DIRNAME);
+	return !existsSync(current) && existsSync(legacy) ? legacy : current;
+}
 
 /**
  * Older env var names this repo still has lying around.
@@ -58,16 +84,11 @@ export function loadEnv(start: string = process.cwd()): string | undefined {
 		dir = parent;
 	}
 	// A coding agent is run from whatever directory the work is in, and that
-	// directory has no reason to hold anyone's API key. `~/.blit/.env` is the one
-	// place a key can live that every project can see.
+	// directory has no reason to hold anyone's API key. The store's `.env` is the
+	// one place a key can live that every project can see.
 	if (!found) {
-		for (const dir of [".blit"]) {
-			const home = process.env.HOME ? join(process.env.HOME, dir, ".env") : "";
-			if (home && existsSync(home)) {
-				found = home;
-				break;
-			}
-		}
+		const home = join(storeDir(), ".env");
+		if (existsSync(home)) found = home;
 	}
 	if (found) {
 		for (const [key, value] of Object.entries(parseDotenv(readFileSync(found, "utf8")))) {
@@ -83,11 +104,40 @@ export function loadEnv(start: string = process.cwd()): string | undefined {
 }
 
 /**
- * The environment variable a custom provider's key is kept in.
+ * The environment variable a custom provider's or an account's key is kept in.
  *
  * Derived rather than chosen, so that nothing has to remember a second name, and
  * prefixed so it cannot collide with a variable pi already means something by.
+ * `keyVar` is the name to write and to tell a person; `keyOf` reads it, and the
+ * older `BLIT_KEY_` spelling behind it, so a key file written before the rename
+ * still opens the door.
  */
+export const KEY_PREFIX = "UMWELT_KEY_";
+const LEGACY_KEY_PREFIX = "BLIT_KEY_";
+
+function keySuffix(id: string): string {
+	return id.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
+}
+
 export function keyVar(id: string): string {
-	return `BLIT_KEY_${id.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
+	return `${KEY_PREFIX}${keySuffix(id)}`;
+}
+
+export function legacyKeyVar(id: string): string {
+	return `${LEGACY_KEY_PREFIX}${keySuffix(id)}`;
+}
+
+export function keyOf(id: string): string | undefined {
+	return process.env[keyVar(id)] || process.env[legacyKeyVar(id)] || undefined;
+}
+
+/** Ids whose key is set, by either spelling, for a prefix such as `slack-`. */
+export function keyedIds(prefix: string): string[] {
+	const ids = new Set<string>();
+	for (const head of [keyVar(prefix), legacyKeyVar(prefix)]) {
+		for (const name of Object.keys(process.env)) {
+			if (name.startsWith(head) && process.env[name]) ids.add(name.slice(head.length).toLowerCase().replace(/_/g, "-"));
+		}
+	}
+	return [...ids].sort();
 }

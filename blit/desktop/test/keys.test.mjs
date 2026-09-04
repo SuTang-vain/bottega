@@ -279,7 +279,7 @@ describe("endpoints of your own", () => {
 		const mine = of("my-proxy");
 		assert.equal(mine?.custom, true, "the endpoint is not reported as one of yours");
 		assert.equal(mine?.source, "file", `the endpoint's key came back as ${mine?.source}`);
-		assert.equal(mine?.env, "BLIT_KEY_MY_PROXY", `the key went to ${mine?.env}`);
+		assert.equal(mine?.env, "UMWELT_KEY_MY_PROXY", `the key went to ${mine?.env}`);
 		assert.equal(mine?.model, "gpt-4o", `it defaults to ${mine?.model}, not the first model named`);
 		const defined = customProviders().find((entry) => entry.id === "my-proxy");
 		assert.equal(defined?.baseUrl, "https://gateway.internal/v1", `the URL kept its slash: ${defined?.baseUrl}`);
@@ -314,9 +314,9 @@ describe("endpoints of your own", () => {
 		proxy();
 		removeProvider("my-proxy");
 		assert.ok(!customProviders().length, "the definition outlived its removal");
-		assert.equal(process.env.BLIT_KEY_MY_PROXY, undefined, "the endpoint's key is still in this process");
+		assert.equal(process.env.UMWELT_KEY_MY_PROXY, undefined, "the endpoint's key is still in this process");
 		assert.ok(
-			!readFileSync(keysFile(), "utf8").includes("BLIT_KEY_MY_PROXY"),
+			!readFileSync(keysFile(), "utf8").includes("UMWELT_KEY_MY_PROXY"),
 			"the endpoint's key is still in the store",
 		);
 		assert.ok(!of("my-proxy"), "a removed endpoint is still reported");
