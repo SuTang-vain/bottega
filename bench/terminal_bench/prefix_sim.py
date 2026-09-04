@@ -202,13 +202,13 @@ class LruWindows:
 
 
 POLICIES = {
-    "as-is (今天)": as_is,
-    "status 移到最后": status_last,
-    "volatile 全部靠后 + status 最后": volatile_last,
-    "…且 journal 排在 terminal 前": header_only_once,
-    "pane 即 window（就地切开）": panes_as_windows,
-    "只重排，不切开（LRU）": LruWindows(split=False),
-    "pane 即 window + LRU 重排": LruWindows(split=True),
+    "as-is (today)": as_is,
+    "status last": status_last,
+    "all volatile last + status last": volatile_last,
+    "…and journal before terminal": header_only_once,
+    "pane as window (split in place)": panes_as_windows,
+    "reorder only, no split (LRU)": LruWindows(split=False),
+    "pane as window + LRU reorder": LruWindows(split=True),
 }
 
 
@@ -261,13 +261,13 @@ def main() -> None:
                             break
                         at += len(part)
                     else:
-                        died_in[name]["(全同)"] += 1
+                        died_in[name]["(identical)"] += 1
                 previous = text
 
-    print(f"\n{len(runs)} 个运行，{len(shares['as-is (今天)'])} 对相邻屏幕\n")
-    print("| 绘制顺序 | 前缀占比中位数 | 均值 | 相对今天 |")
+    print(f"\n{len(runs)} runs, {len(shares['as-is (today)'])} adjacent screen pairs\n")
+    print("| paint order | median prefix share | mean | vs today |")
     print("|---|---|---|---|")
-    base = statistics.median(shares["as-is (今天)"])
+    base = statistics.median(shares["as-is (today)"])
     for name in POLICIES:
         med = statistics.median(shares[name])
         print(
@@ -275,8 +275,8 @@ def main() -> None:
             f"{'—' if name.startswith('as-is') else f'{med / max(1e-9, base):.2f}×'} |"
         )
 
-    print("\n前缀断在哪一段:\n")
-    print("| 绘制顺序 | " + " | ".join(sorted({k for d in died_in.values() for k in d})) + " |")
+    print("\nWhere the prefix breaks:\n")
+    print("| paint order | " + " | ".join(sorted({k for d in died_in.values() for k in d})) + " |")
     keys = sorted({k for d in died_in.values() for k in d})
     print("|---" * (len(keys) + 1) + "|")
     for name in POLICIES:

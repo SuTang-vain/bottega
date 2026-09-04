@@ -74,8 +74,8 @@ def main() -> None:
         tasks = [t for t in tasks if summarise(data[first][t])["steps"] >= args.min_steps]
 
     print(
-        f"\n| task | 步数 {first} | "
-        + " | ".join(f"命中 {l}" for l in labels)
+        f"\n| task | steps {first} | "
+        + " | ".join(f"hit {l}" for l in labels)
         + " | "
         + " | ".join(f"${l}" for l in labels)
         + " |"
@@ -93,7 +93,7 @@ def main() -> None:
         base = summarise(data[first][task])
         print(f"| {task} | {base['steps']:.0f} | " + " | ".join(cells) + " | " + " | ".join(costs) + " |")
 
-    print("\n| arm | 题 | trial | pass | 步/run | 命中 | 缓存写/run | $/run |")
+    print("\n| arm | tasks | trial | pass | steps/run | hit | cache write/run | $/run |")
     print("|---|---|---|---|---|---|---|---|")
     for label in labels:
         rows = [r for task in tasks for r in data[label].get(task, [])]
@@ -106,10 +106,10 @@ def main() -> None:
         )
 
     # Reuse accumulates with turns, so the effect must be read against run length.
-    print("\n按运行长度分组（以 " + first + " 的步数为准）:\n")
-    print("| 组 | 题数 | " + " | ".join(f"命中 {l}" for l in labels) + " |")
+    print("\nGrouped by run length (by " + first + "'s step count):\n")
+    print("| group | tasks | " + " | ".join(f"hit {l}" for l in labels) + " |")
     print("|---" * (2 + len(labels)) + "|")
-    for name, lo, hi in (("短（<10 步）", 0, 10), ("中（10–25）", 10, 25), ("长（≥25）", 25, 10**9)):
+    for name, lo, hi in (("short (<10 steps)", 0, 10), ("medium (10–25)", 10, 25), ("long (≥25)", 25, 10**9)):
         group = [t for t in tasks if lo <= summarise(data[first][t])["steps"] < hi]
         if not group:
             continue

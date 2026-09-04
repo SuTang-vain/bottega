@@ -174,7 +174,7 @@ def main() -> None:
     arms = sorted({r["arm"] for r in rows})
     tasks = sorted({r["task"] for r in rows})
 
-    print(f"\n## 1 · 每次 trial 的全部指标（{len(rows)} 个已完成）\n")
+    print(f"\n## 1 · Every metric per trial ({len(rows)} completed)\n")
     table(
         [
             "arm",
@@ -185,20 +185,20 @@ def main() -> None:
             "steps",
             "calls",
             "calls/step",
-            "多调用步",
+            "multi_call_steps",
             "in_tok",
             "out_tok",
             "cache_rd",
             "cache_wr",
-            "cache命中%",
+            "cache_hit%",
             "cost",
             "wall_s",
             "infer_s",
-            "非推理_s",
+            "non_infer_s",
             "s/step",
-            "首屏_tok",
-            "峰值ctx",
-            "峰值文件",
+            "first_ctx_tok",
+            "peak_ctx",
+            "peak_files",
             "notes",
         ],
         [
@@ -231,7 +231,7 @@ def main() -> None:
         ],
     )
 
-    print("## 2 · 工具调用明细\n")
+    print("## 2 · Tool calls in detail\n")
     used = [t for t in TOOL_ORDER if any(r["calls"].get(t) for r in rows)]
     used += sorted({t for r in rows for t in r["calls"]} - set(TOOL_ORDER))
     table(
@@ -244,9 +244,9 @@ def main() -> None:
         ],
     )
 
-    print("## 3 · 按 arm × task 聚合（均值 [最小–最大]）\n")
+    print("## 3 · Aggregated by arm × task (mean [min–max])\n")
     table(
-        ["task", "arm", "n", "pass", "steps", "in_tok", "out_tok", "cost", "wall_s", "峰值ctx"],
+        ["task", "arm", "n", "pass", "steps", "in_tok", "out_tok", "cost", "wall_s", "peak_ctx"],
         [
             [
                 task,
@@ -266,7 +266,7 @@ def main() -> None:
         ],
     )
 
-    print("## 4 · arm 总计\n")
+    print("## 4 · Arm totals\n")
     table(
         [
             "arm",
@@ -275,12 +275,12 @@ def main() -> None:
             "steps/run",
             "in_tok/run",
             "out_tok/run",
-            "cache命中%",
+            "cache_hit%",
             "cost/run",
             "wall/run",
             "infer/run",
             "calls/step",
-            "峰值ctx",
+            "peak_ctx",
             "notes/run",
             "close",
         ],
@@ -308,7 +308,7 @@ def main() -> None:
 
     if len(arms) == 2:
         a, b = arms
-        print(f"## 5 · 配对差值（{b} − {a}）\n")
+        print(f"## 5 · Paired differences ({b} − {a})\n")
         table(
             ["task", "Δ steps", "Δ steps %", "Δ in_tok", "Δ in_tok %", "Δ cost", "Δ wall_s", "Δ pass"],
             [
@@ -329,7 +329,7 @@ def main() -> None:
         )
 
     if args.notes:
-        print("## 6 · 写下的每一条 note\n")
+        print("## 6 · Every note written\n")
         for r in sorted(rows, key=lambda r: (r["task"], r["trial"])):
             for text in r["notes_text"]:
                 print(f"- `{r['task']}/{r['trial'][:5]}` {text}")

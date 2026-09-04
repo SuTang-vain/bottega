@@ -87,7 +87,7 @@ def num(x: float) -> str:
 
 def head(title: str) -> str:
     return f"""<!doctype html>
-<html lang="zh"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)}</title>
 <style>
@@ -195,19 +195,20 @@ def section_arms(rows: list[tuple]) -> str:
     Two of them are the whole suite and two are the six long tasks, and a number
     from one cannot be put beside a number from the other — reuse accumulates
     with turns, so a suite that mixes four-step tasks with forty-step ones reports
-    no change when a change helped every long run. The `题目` column is there so
+    no change when a change helped every long run. The `tasks` column is there so
     the reader can see which comparison is being invited.
     """
     if not rows:
         return ""
     out = [
-        "<h2>这一夜改了什么，各改动量到了什么</h2>",
-        "<p>每一行是一次真跑，不是估算。<b>不要跨行直接比分数</b>：上面两行是整套 23 题，"
-        "下面几行是最贵的 6 道长题——缓存复用随轮数累积，把四步的题和四十步的题混在一个平均里，"
-        "会让一个帮到了每一次长跑的改动报告为「没有变化」。</p>",
-        '<div class="wrap"><table><thead><tr><th>改动</th><th>题目</th><th class="n">trial</th>'
-        '<th class="n">pass@1</th><th class="n">缓存复用</th><th class="n">步数/次</th>'
-        '<th class="n">成本/次</th><th>它做了什么</th></tr></thead><tbody>',
+        "<h2>What changed over the night, and how far each change moved things</h2>",
+        "<p>Every row is a real run, not an estimate. <b>Do not compare scores across rows</b>: the top two rows "
+        "are the whole 23-task suite, the rows below are the six most expensive long tasks. Cache reuse accumulates "
+        "with turns, and averaging four-step tasks together with forty-step ones reports a change that helped "
+        'every long run as "no change".</p>',
+        '<div class="wrap"><table><thead><tr><th>change</th><th>tasks</th><th class="n">trial</th>'
+        '<th class="n">pass@1</th><th class="n">cache reuse</th><th class="n">steps/run</th>'
+        '<th class="n">cost/run</th><th>what it did</th></tr></thead><tbody>',
     ]
     for label, note, ts in rows:
         graded = [t for t in ts if t.graded]
@@ -245,10 +246,11 @@ def section_arm_tasks(rows: list[tuple]) -> str:
         return ""
     tasks = sorted({t.task for _, _, ts in rows for t in ts})
     out = [
-        "<h2>逐题 × 逐版本（blit 自己）</h2>",
-        "<p>每格三行：判定、步数、成本与缓存复用。空格表示这一版没有跑过这道题——"
-        "中间两版是只挑最贵的 6 道长题跑的，因为缓存复用随轮数累积，"
-        "把四步的题和四十步的题混在一个平均里会让一个帮到了每次长跑的改动读成「没有变化」。</p>",
+        "<h2>Task by task, version by version (blit only)</h2>",
+        "<p>Each cell is three lines: verdict, steps, cost with cache reuse. A blank means that version did not "
+        "run the task. The middle two versions ran only the six most expensive long tasks, because cache reuse "
+        "accumulates with turns, and averaging four-step tasks together with forty-step ones reads a change that "
+        'helped every long run as "no change".</p>',
         '<div class="wrap"><table><thead><tr><th>task</th>',
     ]
     for label, _, _ in rows:
@@ -276,7 +278,7 @@ def section_arm_tasks(rows: list[tuple]) -> str:
             hit = f"{100 * tok['cache_read'] / prompt:.0f}%" if prompt else "—"
             cells.append(
                 f'<td class="n"><span class="runs">{marks}</span><br>'
-                f'<span style="color:var(--ink-3)">{statistics.mean([t.n_steps for t in group]):.0f} 步</span><br>'
+                f'<span style="color:var(--ink-3)">{statistics.mean([t.n_steps for t in group]):.0f} steps</span><br>'
                 f"{money(statistics.mean([t.cost for t in group]))} · "
                 f'<span style="color:var(--ink-3)">{hit}</span></td>'
             )
@@ -321,31 +323,32 @@ def section_paired(rows: list[tuple]) -> str:
     # because a fix let it stop issuing a command that destroyed what another was
     # reading, and that alone drags a suite mean around.
     out = [
-        f"<h2>把第一版和最后一版摆在同样的 {len(common)} 道题上</h2>",
-        "<p>跨版本比总平均是不成立的：最后一版没跑到套件里最贵的几道题，"
-        "光这一点对均值的影响就大于任何被测出来的改动。只有配对能比。</p>",
+        f"<h2>First version against last, on the same {len(common)} tasks</h2>",
+        "<p>A suite mean across versions does not hold: the last version never ran the suite's most expensive "
+        "tasks, and that alone moves the mean by more than any change that was measured. Only pairs compare.</p>",
         '<div class="grid">',
         stat(
-            "每一步的成本",
+            "cost per step",
             f"{money(a[3])} → {money(b[3])}",
-            f"降 {100 * (1 - b[3] / max(1e-9, a[3])):.0f}% —— 这是这项工作真正在动的数",
+            f"down {100 * (1 - b[3] / max(1e-9, a[3])):.0f}% — the number this work actually moves",
             "vp",
         ),
-        stat("缓存复用", f"{100 * a[2]:.0f}% → {100 * b[2]:.0f}%", "同一批题、同一价卡"),
+        stat("cache reuse", f"{100 * a[2]:.0f}% → {100 * b[2]:.0f}%", "same tasks, same price card"),
         stat(
-            "成本/次",
+            "cost/run",
             f"{money(a[1])} → {money(b[1])}",
-            f"降 {100 * (1 - b[1] / max(1e-9, a[1])):.0f}%（含步数变化）",
+            f"down {100 * (1 - b[1] / max(1e-9, a[1])):.0f}% (includes the change in steps)",
         ),
-        stat("步数/次", f"{a[0]:.1f} → {b[0]:.1f}", "不是普遍下降，见下"),
+        stat("steps/run", f"{a[0]:.1f} → {b[0]:.1f}", "not a general drop; see below"),
         "</div>",
-        "<p><b>步数这一格不要当成果读。</b>逐题看是 4 道降、6 道升、11 道基本持平——"
-        "均值被 db-wal-recovery（34 → 11 步）和 chess-best-move（36 → 20 步）这几道"
-        "步数本来最高的题拉下来的，而 db-wal 的缩短是并行步修复的功劳，跟缓存无关。"
-        "把成本除以步数，剩下的才是这项工作买到的东西。</p>",
-        f'<p class="sub">{esc(first_label)} → {esc(last_label)}；'
-        f"{len(common)} 道题，{len([t for t in first if t.task in common])} 与 "
-        f"{len([t for t in last if t.task in common])} 个 trial。</p>",
+        "<p><b>Do not read the steps cell as a result.</b> Task by task it is 4 down, 6 up, 11 about level. "
+        "The mean is pulled down by db-wal-recovery (34 → 11 steps) and chess-best-move (36 → 20 steps), the "
+        "tasks whose step counts were highest to begin with, and db-wal's shortening is the parallel-step "
+        "fix's doing, nothing to do with the cache. Divide cost by steps and what is left is what this work "
+        "bought.</p>",
+        f'<p class="sub">{esc(first_label)} → {esc(last_label)}; '
+        f"{len(common)} tasks, {len([t for t in first if t.task in common])} and "
+        f"{len([t for t in last if t.task in common])} trials.</p>",
     ]
     return "\n".join(out)
 
@@ -359,49 +362,58 @@ def section_cache_chain() -> str:
     measurement. A report that lists only what worked would teach the reader the
     opposite of what the night taught.
     """
-    return """<h2>缓存这条推理链，包括错掉的两环</h2>
-<p>能拿到的每一个 API 上，KV 缓存复用都是<b>纯前缀</b>的：从第一个变掉的字节开始，
-后面全部作废。所以整件事只有一个问题——一屏之中，最前面有多少字节能原封不动地活到下一轮。</p>
+    return """<h2>The cache reasoning chain, including the two links that were wrong</h2>
+<p>On every API we can get, KV-cache reuse is <b>pure prefix</b>: from the first changed byte on, everything
+after it is lost. So the whole matter is one question: within a screen, how many bytes at the front survive
+untouched into the next turn.</p>
 
-<h3>单独做每一件事，都测出「没有变化」</h3>
-<div class="wrap"><table><thead><tr><th>改动</th><th>它确实做到了</th><th class="n">命中率</th></tr></thead><tbody>
-<tr><td>渲染去抖动</td><td>字节前缀 15% → 64%</td><td class="n">39% → 39%</td></tr>
-<tr><td>断点放在共享前缀处</td><td>四个断点全部用上</td><td class="n">38% → 38%</td></tr>
-<tr><td><b>断点不再移动</b></td><td>97% 的步骤会挪动 → 11%</td><td class="n"><b>31% → 58%</b></td></tr>
+<h3>Done on its own, each thing measured as "no change"</h3>
+<div class="wrap"><table><thead><tr><th>change</th><th>what it actually did</th><th class="n">hit rate</th></tr></thead><tbody>
+<tr><td>Render debouncing</td><td>byte prefix 15% → 64%</td><td class="n">39% → 39%</td></tr>
+<tr><td>Breakpoints at the shared prefix</td><td>all four breakpoints used</td><td class="n">38% → 38%</td></tr>
+<tr><td><b>Breakpoints stop moving</b></td><td>97% of steps moved one → 11%</td><td class="n"><b>31% → 58%</b></td></tr>
 </tbody></table></div>
-<p>一个稳定的前缀，如果上面没有断点，一分钱都不值；一个会移动的断点，同样一分钱都不值。
-两者合起来并且钉住，值长跑账单的三分之一。</p>
+<p>A stable prefix with no breakpoint on it is worth nothing; a breakpoint that moves is worth just as little.
+The two together, and pinned, are worth a third of a long run's bill.</p>
 
-<h3>然后发现，窗口本身就是错的单位</h3>
-<p>editor 内部装着若干文件并自己分配预算，terminal 内部装着每一条命令并自己折叠旧的。
-两个都是「窗口里的窗口管理器」，而外面那个看不见它们。一条新命令让占屏幕 55% 的 terminal 整块变脏，
-这是标准的 false sharing：失效的单位远大于变化的单位。</p>
-<p>更早的一次模拟给出 1.24×，于是这个想法被搁置了。<b>那次测的是提案的一半</b>——
-它把录下来的屏幕切开，却让每一片留在原地，而切开的价值恰恰在于切完之后可以<b>重排</b>。</p>
-<div class="wrap"><table><thead><tr><th>绘制顺序</th><th class="n">前缀中位数</th><th class="n">相对</th></tr></thead><tbody>
-<tr><td>今天</td><td class="n">13.4%</td><td class="n">—</td></tr>
-<tr><td>只切开，不重排</td><td class="n">16.6%</td><td class="n">1.24×</td></tr>
-<tr><td>只重排，不切开</td><td class="n">15.8%</td><td class="n">1.18×</td></tr>
-<tr><td><b>切开 + 最久未变者先画</b></td><td class="n"><b>54.8%</b></td><td class="n"><b>4.09×</b></td></tr>
+<h3>Then it turned out the window itself was the wrong unit</h3>
+<p>The editor holds several files and divides its budget among them; the terminal holds every command and
+folds the old ones itself. Both are "window managers inside a window", and the one outside cannot see them.
+One new command dirties the whole terminal, 55% of the screen: textbook false sharing, the unit of
+invalidation far larger than the unit of change.</p>
+<p>An earlier simulation gave 1.24×, and the idea was shelved. <b>That run measured half the proposal</b>:
+it cut the recorded screens apart but left every piece in place, and the point of cutting is that the pieces
+can then be <b>reordered</b>.</p>
+<div class="wrap"><table><thead><tr><th>paint order</th><th class="n">median prefix</th><th class="n">relative</th></tr></thead><tbody>
+<tr><td>today</td><td class="n">13.4%</td><td class="n">—</td></tr>
+<tr><td>cut, not reordered</td><td class="n">16.6%</td><td class="n">1.24×</td></tr>
+<tr><td>reordered, not cut</td><td class="n">15.8%</td><td class="n">1.18×</td></tr>
+<tr><td><b>cut + least recently changed painted first</b></td><td class="n"><b>54.8%</b></td><td class="n"><b>4.09×</b></td></tr>
 </tbody></table></div>
-<p>1209 个真实轮次，按每种策略重新拼一遍屏幕算出来的。两半单独都近乎无用，合起来 4×——
-这和上面那张表是同一个形状，也是这套系统里第二次「孤立地测一个因子」读出了「无效」。</p>
+<p>1209 real turns, each screen reassembled under every policy. Either half alone is close to useless;
+together they are 4×. That is the same shape as the table above, and the second time in this system that
+measuring one factor in isolation read as "no effect".</p>
 
-<div class="key"><p>所以没有 pane 了：一个文件一个窗口，一条命令一个窗口，一次搜索一个窗口。
-app 原来各自为政的三件事，现在窗口管理器替所有窗口做：<b>让位</b>（预算不够时缩成一行，
-而不是所有窗口一起缩到都读不了）、<b>不弹回</b>（让位之后一直保持，直到 agent 自己回来看它——
-否则邻居一关，它就把模型已经读过的字节重写一遍）、<b>退休</b>（第 40 条之前的命令窗口整个丢掉，
-只从最前面丢，前缀只付一次）。</p></div>
-<p>代价是每个窗口一条标题栏，而这条标题栏本身也是收益的一部分：
-<code>w7 terminal · $ pytest -q · exit 1</code> 在命令结束时写一次，之后再不改动；
-旧的单一 terminal 把<b>命令条数</b>放在标题栏里，每跑一条就变一次，
-而它身后的 scrollback 根本没变。窗口编号在打开时分配、永不复用，
-所以关掉 w7 不会让 w8 改名——一块会给自己重新编号的屏幕，从第一个挪动的窗口起就把自己作废了。</p>"""
+<div class="key"><p>So there are no panes any more: one window per file, one per command, one per search.
+The three things the apps used to do each for themselves, the window manager now does for every window:
+<b>yield</b> (shrink to one line when the budget runs short, instead of every window shrinking until none
+is readable), <b>no bounce-back</b> (once yielded, stay yielded until the agent comes back to look;
+otherwise a neighbour closing rewrites bytes the model has already read), <b>retire</b> (command windows
+older than the 40th are dropped whole, only from the front, so the prefix is paid for once).</p></div>
+<p>The price is a title bar per window, and that title bar is itself part of the gain:
+<code>w7 terminal · $ pytest -q · exit 1</code> is written once when the command ends and never changes;
+the old single terminal put the <b>command count</b> in its title bar, which changed on every command
+while the scrollback behind it had not changed at all. Window numbers are assigned on open and never
+reused, so closing w7 does not rename w8; a screen that renumbers itself invalidates itself from the
+first moved window on.</p>"""
 
 
 def section_headline(by: dict, holes: list[trials.Trial]) -> str:
-    out = ["<h2>成绩</h2>"]
-    out.append("<p>没有被评分器够到的 trial 不计入分母，而是补跑；补跑仍失败的在下一节单列。</p>")
+    out = ["<h2>Scores</h2>"]
+    out.append(
+        "<p>Trials the grader never reached are not in the denominator; they were re-run, and those still "
+        "failing after that are listed on their own in the next section.</p>"
+    )
     # The comparison that survives unequal grader failures. Dropping a trial from
     # one harness's denominator and not another's is exactly how a three-way
     # comparison moved four points today before anyone opened the verifier log —
@@ -429,38 +441,40 @@ def section_headline(by: dict, holes: list[trials.Trial]) -> str:
                 rates.append(sum(t.passed for t in ts) / len(ts))
         detail = f"{passed}/{len(group)} trials"
         if rates:
-            detail += f" · 共同题 {100 * statistics.mean(rates):.1f}%"
+            detail += f" · common tasks {100 * statistics.mean(rates):.1f}%"
         out.append(stat(agent, f"{pct(passed, len(group))}", detail, COLOUR[agent]))
     out.append("</div>")
     if everywhere:
         out.append(
-            f"<p>大字是各自被评上分的全部 trial 混在一起；第二行是把范围收窄到"
-            f"<b>每一家都拿到分数的 {len(everywhere)} 道题</b>，并且<b>每题只算一票</b>。"
-            f"两者该一起读，而且第二行才是能比的那个：前三列每题跑了三次、最后一列只跑了一次，"
-            f"混在一起的比率会按各自的题目分布加权，而不是按题目。</p>"
-            f'<p class="note"><b>最后一列是单次采样。</b>21 道题里翻一题就是 4.8 个点，'
-            f"所以它和前三列之间的几个点不构成差异。这一列能说的是「没有塌方」，"
-            f"成本那几行才是这次真正测出来的东西。</p>"
+            f"<p>The big number pools every trial each harness got a score on; the second line narrows to "
+            f"<b>the {len(everywhere)} tasks every harness scored on</b>, with <b>one vote per task</b>. "
+            f"Read them together, and the second line is the comparable one: the first three columns ran each "
+            f"task three times and the last ran it once, so the pooled rate is weighted by each column's own "
+            f"task mix rather than by task.</p>"
+            f'<p class="note"><b>The last column is a single sample.</b> Flipping one task in 21 is 4.8 points, '
+            f"so a few points between it and the first three columns is not a difference. What this column can "
+            f'say is "nothing collapsed"; the cost rows are what was actually measured this time.</p>'
         )
     return "\n".join(out)
 
 
 def section_matrix(by: dict, tasks: list[str]) -> str:
     out = [
-        "<h2>逐题</h2>",
-        "<p>每个格子是三次 pass@1。<span class='ok'>✓</span> 通过，"
-        "<span class='no'>✗</span> 失败，<span style='color:var(--ink-3)'>·</span> 没有第三次。"
-        "步数取中位数，成本和缓存取均值。绿底是 blit 赢过另外两家，红底是输给其中一家。</p>",
+        "<h2>Task by task</h2>",
+        "<p>Each cell is three pass@1 runs. <span class='ok'>✓</span> passed, "
+        "<span class='no'>✗</span> failed, <span style='color:var(--ink-3)'>·</span> no third run. "
+        "Steps are the median; cost and cache are means. A green row is blit beating both others, a red row "
+        "is blit losing to one of them.</p>",
         '<div class="wrap"><table><thead><tr><th>task</th>',
     ]
     for agent in AGENTS:
         out.append(f'<th><span class="dot {COLOUR[agent]}"></span> {esc(agent)}</th>')
     for agent in AGENTS:
-        out.append(f'<th class="n">{esc(agent)} 步</th>')
+        out.append(f'<th class="n">{esc(agent)} steps</th>')
     for agent in AGENTS:
         out.append(f'<th class="n">{esc(agent)} $</th>')
     for agent in AGENTS:
-        out.append(f'<th class="n">{esc(agent)} 缓存</th>')
+        out.append(f'<th class="n">{esc(agent)} cache</th>')
     out.append("</tr></thead><tbody>")
     for task in tasks:
         cells = []
@@ -505,18 +519,19 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
 
 def section_cost(by: dict) -> str:
     out = [
-        "<h2>成本与 token</h2>",
-        "<p>三家各自报的账互不可比：pi 用的价目表早于这个模型，报的约是实际的八分之一。"
-        "下表全部按同一张价卡从原始 token 重算——Opus 5：输入 $5/M，输出 $25/M，"
-        "缓存读 $0.5/M，<b>缓存写 $6.25/M</b>。</p>",
-        "<p><b>主指标是「每步输入成本」</b>，不是缓存命中率。后者把「写了一份永远读不到的缓存」"
-        "和「该付的 fresh」放进同一个分母：在一次让每步成本减半的改动里，它只从 64% 动到 66%。"
-        "「$/run」则混进了步数变化，而步数会因为与缓存无关的原因移动。</p>",
+        "<h2>Cost and tokens</h2>",
+        "<p>The three harnesses' own bills cannot be compared: pi's price list predates this model and reports "
+        "about an eighth of the real figure. The table below is recomputed from raw tokens on one price card. "
+        "Opus 5: input $5/M, output $25/M, cache read $0.5/M, <b>cache write $6.25/M</b>.</p>",
+        '<p><b>The headline metric is "input cost per step"</b>, not cache hit rate. The latter puts "wrote a '
+        'cache that is never read" and "fresh tokens that had to be paid for" in the same denominator: over a '
+        'change that halved the cost per step, it moved only from 64% to 66%. "$/run" mixes in the change in '
+        "steps, and steps move for reasons unrelated to the cache.</p>",
         '<div class="wrap"><table><thead><tr><th>harness</th>'
-        '<th class="n">步/run</th><th class="n">缓存读/步</th><th class="n">缓存写/步</th>'
-        '<th class="n">fresh/步</th><th>缓存命中</th>'
-        '<th class="n">输入 $/步</th><th class="n">真实 $/run</th>'
-        '<th class="n">自报 $/run</th></tr></thead><tbody>',
+        '<th class="n">steps/run</th><th class="n">cache read/step</th><th class="n">cache write/step</th>'
+        '<th class="n">fresh/step</th><th>cache hit</th>'
+        '<th class="n">input $/step</th><th class="n">real $/run</th>'
+        '<th class="n">reported $/run</th></tr></thead><tbody>',
     ]
     for agent in AGENTS:
         group = [t for key, ts in by.items() if key[0] == agent for t in ts]
@@ -550,24 +565,24 @@ def section_holes(all_trials: list[trials.Trial]) -> str:
     by_reason: Counter = Counter(t.why_ungraded for t in holes)
     by_agent: Counter = Counter(t.agent for t in holes)
     out = [
-        "<h2>测量完整性</h2>",
-        "<p class='lede'>今天有三类故障长得和「harness 做错了题」一模一样，"
-        "而且它们在三家之间分布不均，所以会直接歪曲对比。</p>",
+        "<h2>Measurement integrity</h2>",
+        "<p class='lede'>Three kinds of failure today looked exactly like \"the harness got the task wrong\", "
+        "and they were spread unevenly across the three harnesses, so they distort the comparison directly.</p>",
     ]
     out.append(
-        '<div class="card"><table><thead><tr><th>故障</th><th>伪装成</th><th>真相在哪里</th></tr></thead><tbody>'
-        "<tr><td>docker 地址池耗尽</td><td>claude-code 13 分钟交出 68 个零</td>"
-        "<td>harbor 的 stderr，被杀掉的运行留下 15 个僵尸网络占满 30 个 /24</td></tr>"
-        "<tr><td>评分器联网装环境失败</td><td>13 个 trial <code>reward: 0.0</code></td>"
-        "<td><code>verifier/test-stdout.txt</code>，pytest 从未运行</td></tr>"
-        "<tr><td>agent 没收到任务</td><td>pi 在一题上 0/3</td>"
-        "<td><code>n_input_tokens == 0</code>；instruction 以 <code>-</code> 开头被当成选项</td></tr>"
+        '<div class="card"><table><thead><tr><th>failure</th><th>looked like</th><th>where the truth was</th></tr></thead><tbody>'
+        "<tr><td>docker address pool exhausted</td><td>claude-code handing in 68 zeros in 13 minutes</td>"
+        "<td>harbor's stderr; killed runs left 15 zombie networks holding all 30 /24s</td></tr>"
+        "<tr><td>grader could not install its environment over the network</td><td>13 trials at <code>reward: 0.0</code></td>"
+        "<td><code>verifier/test-stdout.txt</code>: pytest never ran</td></tr>"
+        "<tr><td>agent never received the task</td><td>pi at 0/3 on one task</td>"
+        "<td><code>n_input_tokens == 0</code>; an instruction starting with <code>-</code> was taken as an option</td></tr>"
         "</tbody></table></div>"
     )
     if holes:
-        out.append(f"<h3>最终仍未评上分的 {len(holes)} 个 trial</h3>")
+        out.append(f"<h3>{len(holes)} trials still unscored at the end</h3>")
         out.append(
-            '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>原因</th></tr></thead><tbody>'
+            '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>reason</th></tr></thead><tbody>'
         )
         for t in sorted(holes, key=lambda t: (t.agent, t.task)):
             out.append(
@@ -575,9 +590,9 @@ def section_holes(all_trials: list[trials.Trial]) -> str:
                 f'<td class="un">{esc(t.why_ungraded)}</td></tr>'
             )
         out.append("</tbody></table></div>")
-        out.append(f"<p>按 harness：{esc(dict(by_agent))}；按原因：{esc(dict(by_reason))}。</p>")
+        out.append(f"<p>By harness: {esc(dict(by_agent))}; by reason: {esc(dict(by_reason))}.</p>")
     else:
-        out.append("<p>补跑之后，全部 trial 都被评分器够到了。</p>")
+        out.append("<p>After the re-runs, the grader reached every trial.</p>")
     return "\n".join(out)
 
 
@@ -594,10 +609,10 @@ def section_tools(by: dict) -> str:
     if not tools:
         return ""
     out = [
-        "<h2>blit 用了哪些工具</h2>",
-        f"<p>{num(steps)} 步里发出 {num(calls)} 次调用，平均每步 {calls / max(1, steps):.2f} 次。</p>",
-        '<div class="wrap"><table><thead><tr><th>tool</th><th class="n">次数</th>'
-        '<th class="n">占比</th><th></th></tr></thead><tbody>',
+        "<h2>Which tools blit used</h2>",
+        f"<p>{num(calls)} calls over {num(steps)} steps, {calls / max(1, steps):.2f} per step on average.</p>",
+        '<div class="wrap"><table><thead><tr><th>tool</th><th class="n">calls</th>'
+        '<th class="n">share</th><th></th></tr></thead><tbody>',
     ]
     top = tools.most_common()
     biggest = top[0][1] if top else 1
@@ -614,28 +629,28 @@ def section_tools(by: dict) -> str:
     ]
     if zero:
         out.append(
-            f"<p class='note'>一次都没被调用过：{' '.join(f'<code>{esc(t)}</code>' for t in zero)}。"
-            "工具存在不等于工具被用——这几个每回合都在 schema 里付 token。</p>"
+            f"<p class='note'>Never called once: {' '.join(f'<code>{esc(t)}</code>' for t in zero)}. "
+            "A tool existing is not a tool being used; these pay tokens in the schema every turn.</p>"
         )
     return "\n".join(out)
 
 
 def section_trials(all_trials: list[trials.Trial]) -> str:
     out = [
-        "<h2>附录：每一次 trial</h2>",
-        '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>结果</th>'
-        '<th class="n">步</th><th class="n">调用</th><th class="n">输入 tok</th>'
-        '<th class="n">输出 tok</th><th>缓存命中</th><th class="n">真实 $</th>'
-        '<th class="n">墙钟 s</th><th class="n">峰值 prompt</th></tr></thead><tbody>',
+        "<h2>Appendix: every trial</h2>",
+        '<div class="wrap"><table><thead><tr><th>harness</th><th>task</th><th>verdict</th>'
+        '<th class="n">steps</th><th class="n">calls</th><th class="n">input tok</th>'
+        '<th class="n">output tok</th><th>cache hit</th><th class="n">real $</th>'
+        '<th class="n">wall s</th><th class="n">peak prompt</th></tr></thead><tbody>',
     ]
     for t in sorted(all_trials, key=lambda t: (t.task, t.agent)):
         verdict = (
             '<span class="ok">pass</span>'
             if t.passed
-            else ('<span class="un">未评分</span>' if not t.graded else '<span class="no">fail</span>')
+            else ('<span class="un">unscored</span>' if not t.graded else '<span class="no">fail</span>')
         )
         if t.timed_out:
-            verdict += ' <span class="un">(超时)</span>'
+            verdict += ' <span class="un">(timed out)</span>'
         out.append(
             f'<tr><td><span class="dot {COLOUR.get(t.agent, "vp")}"></span> {esc(t.agent)}</td>'
             f"<td>{esc(t.task)}</td><td>{verdict}</td>"
@@ -654,17 +669,17 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
     total_cost = sum(t.cost for t in all_trials)
     total_steps = sum(t.n_steps for t in all_trials)
 
-    parts = [head("blit 基准终版 · Terminal-Bench 2.0")]
+    parts = [head("blit final benchmark · Terminal-Bench 2.0")]
     parts.append("<h1>blit / claude-code / pi</h1>")
     parts.append(
-        f'<p class="sub">Terminal-Bench 2.0 · {len(tasks)} 题 · 每题每家 3 次 pass@1 · '
-        f"openrouter/anthropic/claude-opus-5 · 生成于 {datetime.now():%Y-%m-%d %H:%M}</p>"
+        f'<p class="sub">Terminal-Bench 2.0 · {len(tasks)} tasks · 3 pass@1 per task per harness · '
+        f"openrouter/anthropic/claude-opus-5 · generated {datetime.now():%Y-%m-%d %H:%M}</p>"
     )
     parts.append(
-        f'<div class="grid">{stat("总 trial", num(len(all_trials)))}'
-        f"{stat('总步数', num(total_steps))}"
-        f"{stat('总花费（统一价卡）', money(total_cost))}"
-        f"{stat('题目', num(len(tasks)))}</div>"
+        f'<div class="grid">{stat("trials", num(len(all_trials)))}'
+        f"{stat('steps', num(total_steps))}"
+        f"{stat('total cost (one price card)', money(total_cost))}"
+        f"{stat('tasks', num(len(tasks)))}</div>"
     )
     parts.append(section_headline(by, [t for t in all_trials if not t.graded]))
     parts.append(section_matrix(by, tasks))
@@ -680,8 +695,8 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
         parts.append(notes)
     parts.append(section_trials(all_trials))
     parts.append(
-        "<footer>由 <code>final_report.py</code> 生成，数据全部经过 <code>trials.py</code>，"
-        "所以这一页和实时看板、CSV 不可能对同一次运行给出不同说法。</footer>"
+        "<footer>Generated by <code>final_report.py</code>; every number passed through <code>trials.py</code>, "
+        "so this page, the live dashboard and the CSV cannot disagree about the same run.</footer>"
     )
     parts.append("</main></body></html>")
     return "\n".join(parts)
