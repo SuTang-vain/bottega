@@ -6,6 +6,7 @@ out/
 
 # Python
 __pycache__/
+.ruff_cache/
 *.py[oc]
 .venv
 

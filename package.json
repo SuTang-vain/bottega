@@ -1,10 +1,28 @@
 {
 	"name": "umwelt",
-	"private": true,
 	"version": "0.1.0",
+	"private": true,
 	"description": "An agent harness where the context is a projection of app state, not a transcript",
+	"keywords": [
+		"agent",
+		"harness",
+		"llm",
+		"context",
+		"window-manager",
+		"electron",
+		"terminal-bench"
+	],
 	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git"
+	},
+	"homepage": "https://github.com/botiverse/umwelt#readme",
+	"bugs": {
+		"url": "https://github.com/botiverse/umwelt/issues"
+	},
+	"packageManager": "pnpm@11.17.0",
 	"engines": {
 		"node": ">=24"
 	},
@@ -16,7 +34,6 @@
 		"test": "pnpm -r test",
 		"commitlint": "commitlint --from HEAD~1"
 	},
-	"packageManager": "pnpm@11.17.0",
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.12",
 		"@commitlint/cli": "^21.2.2",

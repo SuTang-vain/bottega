@@ -3,14 +3,28 @@
 	"version": "0.1.0",
 	"private": true,
 	"description": "How the runtimes are measured: Terminal-Bench through Harbor, the polyglot A/B, and five hand-written tasks",
-	"type": "module",
+	"keywords": [
+		"benchmark",
+		"terminal-bench",
+		"harbor"
+	],
 	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git"
+	},
+	"homepage": "https://github.com/botiverse/umwelt#readme",
+	"bugs": {
+		"url": "https://github.com/botiverse/umwelt/issues"
+	},
+	"type": "module",
 	"engines": {
 		"node": ">=24"
 	},
 	"scripts": {
-		"check": "tsc --noEmit"
+		"check": "tsc --noEmit",
+		"test": "python3 -m unittest discover -s terminal_bench/tests -p 'test_*.py'"
 	},
 	"dependencies": {
 		"@earendil-works/pi-ai": "^0.84.4",
