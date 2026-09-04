@@ -50,6 +50,13 @@ Measured over the ten-task suite: median reusable prefix 13.4% → 54.8%.
 
 commitlint enforces the shape; the sentence is on you.
 
+## Versions
+
+The packages version together, as one repository, with a git tag `vX.Y.Z` on
+the commit and a `CHANGELOG.md` entry that says what changed for a person
+using it. Before 1.0 a minor bump may change any interface; the README says
+which are stable.
+
 ## Where things go
 
 | package | owns |
