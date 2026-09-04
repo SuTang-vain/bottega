@@ -78,7 +78,7 @@ export class Agent {
 				this.emit();
 			},
 			show: (doc) => {
-				this.doc = { kind: doc.kind, title: doc.title, body: strip(doc.body) };
+				this.doc = { kind: doc.kind, title: doc.title, body: doc.body };
 				this.emit();
 			},
 			busy: (what) => {
@@ -265,12 +265,6 @@ export class Agent {
 			this.notify(this.key);
 		}, 40);
 	}
-}
-
-/** Docs come from the same code that draws them for a terminal, so: no escapes. */
-function strip(text) {
-	// biome-ignore lint: the control character class is the point.
-	return text.replace(/\x1b\[[0-9;]*m/g, "");
 }
 
 /** The prompt that frame was looking at, rebuilt from the windows it stored. */

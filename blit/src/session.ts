@@ -15,12 +15,6 @@ import { renderWorkspace } from "@umwelt/core/render.ts";
 import { type WindowState, Workspace } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 
-const ansi = (code: string) => (text: string) => `\x1b[${code}m${text}\x1b[0m`;
-export const DIM = ansi("2");
-export const BOLD = ansi("1");
-export const CYAN = ansi("36");
-export const YELLOW = ansi("33");
-
 /** One line of the journal, as the app records it. */
 export interface Entry {
 	id: string;
@@ -101,7 +95,7 @@ export const COMMANDS: { name: string; description: string; run(session: Session
 			session.present({
 				kind: "screen",
 				title: "the screen the agent sees",
-				body: screenText(renderWorkspace(session.ws)),
+				body: renderWorkspace(session.ws),
 			}),
 	},
 	{
@@ -473,20 +467,6 @@ const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summar
  * without making it a different screen — title bars are where one window ends
  * and the next begins, and in one flat grey they are the hardest thing to find.
  */
-export function screenText(screen: string): string {
-	return screen
-		.split("\n")
-		.map((line) => {
-			if (line.startsWith("─── screen ·")) return DIM(line);
-			if (line.startsWith("─── ")) return BOLD(CYAN(line));
-			if (line.startsWith("WORKSPACE ·")) return DIM(line);
-			if (line.startsWith("⋮ ") || line.startsWith("(windows above")) return DIM(line);
-			if (line.startsWith("!") || line.startsWith("[error]")) return YELLOW(line);
-			return line;
-		})
-		.join("\n");
-}
-
 /**
  * The activity log, grouped by step.
  *
@@ -502,7 +482,7 @@ export function journalText(entries: Entry[]): string {
 	for (const entry of entries) {
 		if (entry.step !== step) {
 			step = entry.step;
-			out.push(`${out.length ? "\n" : ""}${DIM(`── step ${step} ${"─".repeat(48)}`)}`);
+			out.push(`${out.length ? "\n" : ""}── step ${step} ${"─".repeat(48)}`);
 		}
 		// `think` carries its whole content in the note and nothing in its
 		// arguments, so printing the two on separate lines left the tool sitting
@@ -511,8 +491,8 @@ export function journalText(entries: Entry[]): string {
 		const shown = callArgs(entry.args);
 		const note = entry.note.split("\n");
 		const head = shown || (note.shift() ?? "");
-		out.push(`  ${CYAN(entry.tool.padEnd(13))} ${head}`);
-		for (const line of note) out.push(DIM(`  ${" ".repeat(13)} ${line}`));
+		out.push(`  ${entry.tool.padEnd(13)} ${head}`);
+		for (const line of note) out.push(`  ${" ".repeat(13)} ${line}`);
 	}
 	return out.join("\n");
 }

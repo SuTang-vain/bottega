@@ -64,9 +64,6 @@ export const PAGE = 50;
  */
 const REACH = 500;
 
-/** The one conversation a solo service has. */
-const _SOLO = "self";
-
 /** A window is one of three things, and it says which in its own state. */
 type Kind = "list" | "channel" | "thread";
 
@@ -374,11 +371,6 @@ function messageAt(win: WindowState, n: string): string {
 }
 
 /* ── the app ──────────────────────────────────────────────────────────────── */
-
-const _SHARED = [
-	"post <channel> <text> — say something in a channel",
-	"find <query> — search what has been said; the matches open in a window of their own",
-];
 
 /** What the catalog lists under this app, which depends on whether it has channels. */
 function verbsFor(backend: Backend): string[] {
