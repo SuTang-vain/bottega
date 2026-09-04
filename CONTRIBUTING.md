@@ -70,8 +70,9 @@ A change that makes `core/` aware of a runtime is in the wrong place.
 
 ## Tests
 
-Assert on what the model would see — the rendered screen — and on files, not
-on internal state. Every test runs without a network or a key. The desktop's
+Assert on what the model would see — the rendered screen — and on files where
+those are what changed; on workspace state where that is. Every test runs
+without a network or a key. The desktop's
 tests exercise its main process without Electron.
 
 ## Numbers

@@ -51,8 +51,9 @@ was measured, and what was deliberately not done.
   name, the change is in the wrong place.
 - Biome formats and lints TypeScript, JavaScript, JSON and CSS; ruff does the
   bench's Python. Do not hand-format.
-- Tests assert on rendered output and on files, not on internal state, and
-  run offline: the `faux` provider replaces the model.
+- Tests assert on what the model would see — the rendered screen — and on
+  files where those are what changed, and on workspace state where that is;
+  they run offline, the `faux` provider standing in for the model.
 - Comments say why, in sentences. Delete a comment that only says what the
   code says.
 
