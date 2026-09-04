@@ -172,6 +172,8 @@ export async function runBaseline(
 	for (; steps < maxSteps; steps += 1) {
 		const context: Context = { systemPrompt: BASELINE_PROMPT, messages: history, tools: TOOLS };
 		const assistant: AssistantMessage = await retryAssistantCall(
+			// `Model<Api>` from the registry against the generic `completeSimple` wants
+			// to know the API at the type level; the registry only knows it at runtime.
 			() => models.completeSimple(model as never, context, { sessionId: "bench:baseline" }),
 			{ enabled: true, maxRetries: 3, baseDelayMs: 1000 },
 			undefined,

@@ -225,6 +225,7 @@ async function main(): Promise<void> {
 					peakInput = Math.max(peakInput, run.peakInput);
 					addUsage(usage, run.usage);
 				} else {
+					// See the same cast in baseline.ts: the API is known at runtime, not to the type.
 					const run = await runBaseline(models, resolved as never, sandbox, history, message, maxSteps);
 					steps += run.steps;
 					cost += run.cost;

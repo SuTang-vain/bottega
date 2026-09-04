@@ -111,6 +111,8 @@ const LIVE: Record<string, Live> = {
 						cacheRead: price(raw.pricing?.input_cache_read),
 						cacheWrite: price(raw.pricing?.input_cache_write),
 					},
+					// A Model built from what OpenRouter says about itself, which is less than
+					// the type asks for; what pi-ai actually reads is set above.
 				} as unknown as Model<Api>);
 			}
 			if (!models.length) throw new Error("the catalog was empty");

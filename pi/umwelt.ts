@@ -154,6 +154,8 @@ export default function (pi: ExtensionAPI) {
 			name: tool.name,
 			label: tool.name,
 			description: tool.description,
+			// The same TypeBox schema, typed by two packages that each vendor their
+			// own TypeBox; structurally identical, nominally strangers.
 			parameters: tool.parameters as never,
 			async execute(toolCallId, params) {
 				if (!ws) throw new Error("umwelt: no workspace open for this session");

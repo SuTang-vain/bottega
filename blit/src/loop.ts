@@ -179,6 +179,8 @@ export async function step(
 
 	const context: Context = {
 		systemPrompt: begun.systemPrompt,
+		// The blocks carry a `cacheControl` flag pi-ai's message type does not
+		// declare; the patched converter reads it and the unpatched one ignores it.
 		messages: [{ role: "user", content: begun.content as never, timestamp: Date.now() }],
 		tools,
 	};
