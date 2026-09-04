@@ -1,5 +1,7 @@
 # Installed by `pnpm install` (lefthook's own postinstall). `lefthook install`
 # puts it back if git hooks were reset; LEFTHOOK=0 skips it for one command.
+# The hooks run the same commands CI does: biome and ruff on what is staged,
+# commitlint on the message, typecheck + lint + tests before a push.
 pre-commit:
   parallel: true
   jobs:
@@ -7,12 +9,12 @@ pre-commit:
       glob: "*.{ts,js,mjs,cjs,json,css}"
       run: pnpm exec biome check --no-errors-on-unmatched {staged_files}
     - name: ruff
-      glob: "bench/terminal_bench/*.py"
+      glob: "bench/terminal_bench/**/*.py"
       run: >
         if command -v ruff >/dev/null; then
           ruff check {staged_files} && ruff format --check {staged_files};
         else
-          echo "ruff is not installed (uv tool install ruff); skipping" >&2;
+          echo "ruff is not installed (uv tool install ruff): python not checked here, CI will" >&2;
         fi
 
 commit-msg:
@@ -22,6 +24,8 @@ commit-msg:
 
 pre-push:
   jobs:
+    - name: lint
+      run: pnpm lint
     - name: check
       run: pnpm -r check
     - name: test

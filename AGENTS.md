@@ -8,7 +8,10 @@ the longer, human version; this file is the checklist.
 - Run `pnpm -r check`, `pnpm lint` and `pnpm -r test` from the repository root
   and do not commit while any of them is red. For Python under
   `bench/terminal_bench`, run `ruff check` and `ruff format`.
-- Never pass `--no-verify`. The hooks run exactly those checks.
+- Never pass `--no-verify`. The hooks run those same checks: biome and ruff on
+  what is staged, commitlint on the message, lint + typecheck + tests before a
+  push. Without ruff installed the pre-commit hook says so and leaves Python to
+  CI.
 - Stage named paths. Never `git add -A` in a directory whose `.gitignore` you
   have not read: this repository once staged 32,737 files of benchmark output
   that way.

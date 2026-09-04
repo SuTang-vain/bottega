@@ -5,6 +5,13 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   # The desktop's Electron is not exercised in CI; skip the 100 MB download.
   ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
@@ -13,12 +20,13 @@ jobs:
   check:
     name: lint, typecheck, test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
@@ -26,18 +34,26 @@ jobs:
       - run: pnpm -r test
 
   python:
-    name: ruff
+    name: ruff and the bench's tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
       - uses: astral-sh/setup-uv@v6
-      - run: uvx ruff check bench/terminal_bench
-      - run: uvx ruff format --check bench/terminal_bench
+      - run: uvx ruff@0.16.6 check bench/terminal_bench
+      - run: uvx ruff@0.16.6 format --check bench/terminal_bench
+      - run: python -m unittest discover -s bench/terminal_bench/tests -p 'test_*.py'
 
+  # Pull requests are squash-merged, so the title is what lands on main. Every
+  # commit in the range is checked too, so a rebase does not carry a bad one.
   commits:
     name: commit messages
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
         with:
@@ -45,7 +61,12 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v6
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
+      - name: the pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: printf '%s\n' "$TITLE" | pnpm exec commitlint
+      - name: every commit in the range
+        run: pnpm exec commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose
