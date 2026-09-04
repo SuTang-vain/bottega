@@ -32,7 +32,7 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"check": "tsc --noEmit && tsc --noEmit -p desktop",
+		"check": "tsc --noEmit && tsc --noEmit -p desktop && tsc --noEmit -p desktop/renderer",
 		"test": "node --test src/*.test.ts desktop/test/*.test.mjs",
 		"blit": "node src/cli.ts",
 		"start": "electron .",

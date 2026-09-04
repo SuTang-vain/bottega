@@ -9,14 +9,38 @@
 
 export const APPS = ["chat", "editor", "terminal", "files", "tasks", "notes", "journal"];
 
+/**
+ * An attribute value. `true` is the bare attribute; `false`, `null` and
+ * `undefined` leave it off, so a conditional prop needs no wrapping.
+ * @typedef {string | number | boolean | null | undefined} Attr
+ */
+/**
+ * `onclick`, `onkeydown`, … — each typed by the event it will be handed.
+ * @typedef {{ [K in keyof HTMLElementEventMap as `on${K}`]?: (event: HTMLElementEventMap[K]) => void }} Handlers
+ */
+/** @typedef {Handlers & { [attr: string]: Attr | ((event: never) => void) }} Props */
+/**
+ * What goes inside: nodes are appended, anything else is text, and the three
+ * falsy non-values are skipped so a conditional child needs no wrapping either.
+ * @typedef {Node | string | number | boolean | null | undefined} Child
+ */
+
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {Props} [props]
+ * @param {...(Child | Child[])} children
+ * @returns {HTMLElementTagNameMap[K]}
+ */
 export function h(tag, props = {}, ...children) {
 	const node = document.createElement(tag);
 	for (const [key, value] of Object.entries(props)) {
 		if (value === null || value === undefined || value === false) continue;
-		if (key === "class") node.className = value;
-		else if (key === "html") node.innerHTML = value;
-		else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
-		else node.setAttribute(key, value === true ? "" : String(value));
+		if (key === "class") node.className = String(value);
+		else if (key === "html") node.innerHTML = String(value);
+		else if (key.startsWith("on") && typeof value === "function") {
+			node.addEventListener(key.slice(2), /** @type {EventListener} */ (value));
+		} else node.setAttribute(key, value === true ? "" : String(value));
 	}
 	for (const child of children.flat()) {
 		if (child === null || child === undefined || child === false) continue;
@@ -25,7 +49,12 @@ export function h(tag, props = {}, ...children) {
 	return node;
 }
 
-/** Is buffer line `index` (0-based) in the slice that reached the model? */
+/**
+ * Is buffer line `index` (0-based) in the slice that reached the model?
+ * @param {BlitView} view
+ * @param {number} index
+ * @param {boolean} collapsed
+ */
 function inView(view, index, collapsed) {
 	if (collapsed) return false;
 	return index >= view.from - 1 && index < view.to;
@@ -39,9 +68,12 @@ function inView(view, index, collapsed) {
  * of which 40 are in the prompt is an agent working from a tenth of what it
  * thinks it opened, and no other agent GUI can show you that because no other
  * harness knows.
+ *
+ * @param {BlitWindow} win
  */
 function editorBody(win) {
-	const { regions } = win.data;
+	const { regions } = /** @type {BlitEditorData} */ (win.data);
+	/** @type {HTMLElement[]} */
 	const rows = [];
 	for (const region of regions) {
 		if (region.gap > 0) rows.push(h("div", { class: "gap" }, `⋯ ${region.gap} line(s) not shown ⋯`));
@@ -62,8 +94,9 @@ function editorBody(win) {
 	return h("div", { class: "code" }, rows);
 }
 
+/** @param {BlitWindow} win */
 function terminalBody(win) {
-	const { command, code, cwd, lines, dropped } = win.data;
+	const { command, code, cwd, lines, dropped } = /** @type {BlitTerminalData} */ (win.data);
 	// blit leads the buffer with the command when the title bar had to cut it
 	// short. The card has room for the whole of it up there, so drop the repeat —
 	// but keep the buffer index, which is what says whether a line is in context.
@@ -88,8 +121,9 @@ function terminalBody(win) {
 	);
 }
 
+/** @param {BlitWindow} win */
 function filesBody(win) {
-	const { entries, mode, dropped } = win.data;
+	const { entries, mode, dropped } = /** @type {BlitFilesData} */ (win.data);
 	const rows = entries.map((entry, i) => {
 		const at = dropped + i;
 		const cls = inView(win.view, at, win.collapsed) ? "row" : "row out";
@@ -111,10 +145,12 @@ function filesBody(win) {
 	return h("div", { class: "list" }, rows.length ? rows : h("div", { class: "stub" }, "nothing matched"));
 }
 
+/** @type {Record<string, string>} */
 const MARK = { todo: "☐", doing: "●", done: "☑", dropped: "⊗" };
 
+/** @param {BlitWindow} win */
 function tasksBody(win) {
-	const { projects } = win.data;
+	const { projects } = /** @type {BlitTasksData} */ (win.data);
 	if (!projects.length) return h("div", { class: "stub" }, "no plan yet");
 	return h(
 		"div",
@@ -148,8 +184,9 @@ function tasksBody(win) {
 	);
 }
 
+/** @param {BlitWindow} win */
 function notesBody(win) {
-	const { notes } = win.data;
+	const { notes } = /** @type {BlitNotesData} */ (win.data);
 	if (!notes.length) return h("div", { class: "stub" }, "nothing noted yet");
 	return h(
 		"div",
@@ -170,14 +207,17 @@ function notesBody(win) {
  *
  * The grouping is the point, and it is blit's own: everything in one step was
  * issued at once and could not inform anything else in it.
+ *
+ * @param {BlitWindow} win
  */
 function journalBody(win) {
-	const { entries } = win.data;
+	const { entries } = /** @type {BlitJournalData} */ (win.data);
 	if (!entries.length) return h("div", { class: "stub" }, "nothing done yet");
 	// The step number is a column of its own and the operations hang off it,
 	// indented — the shape blit's own `/journal` uses in the terminal. Everything
 	// in one step was issued at once and could not inform anything else in it,
 	// which is the fact this layout exists to make obvious.
+	/** @type {{ step: number, ops: BlitJournalEntry[] }[]} */
 	const steps = [];
 	for (const entry of entries) {
 		const last = steps[steps.length - 1];
@@ -211,7 +251,9 @@ function journalBody(win) {
 
 /** The stored arguments, for a person: `{"path":"a.py"}` is `a.py`. */
 export const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
+/** @param {string} raw */
 export function args(raw) {
+	/** @type {unknown} */
 	let parsed;
 	try {
 		parsed = JSON.parse(raw || "{}");
@@ -229,6 +271,13 @@ export function args(raw) {
 		.replace(/\n/g, " ⏎ ");
 }
 
+/**
+ * Keyed by app. Each body reads `win.data` as its own app's shape: the wire
+ * pairs `app` and `data` by convention rather than by a discriminant, and
+ * `structured()` below is the runtime check that the pairing held before any
+ * body is trusted with it.
+ * @type {Record<string, (win: BlitWindow) => HTMLElement>}
+ */
 const BODIES = {
 	editor: editorBody,
 	terminal: terminalBody,
@@ -238,33 +287,38 @@ const BODIES = {
 	journal: journalBody,
 	// The conversation is the left column. Drawing it twice would say the app has
 	// two conversations; it has one window, and this is what it costs.
-	chat: (win) => h("div", { class: "stub" }, `${win.data.turns.length} message(s) — on the left`),
+	chat: (win) => {
+		const { turns } = /** @type {BlitChatData} */ (win.data);
+		return h("div", { class: "stub" }, `${turns.length} message(s) — on the left`);
+	},
 };
 
+/** @param {BlitWindow} win */
 export function body(win) {
 	const render = BODIES[win.app];
 	if (render && structured(win)) return render(win);
-	const lines = win.data.lines ?? [];
+	const lines = "lines" in win.data ? win.data.lines : [];
 	return h("pre", { class: "plain" }, lines.join("\n"));
 }
 
+/** @param {BlitWindow} win */
 function structured(win) {
-	const data = win.data ?? {};
+	const data = win.data;
 	switch (win.app) {
 		case "editor":
-			return Array.isArray(data.regions);
+			return "regions" in data && Array.isArray(data.regions);
 		case "terminal":
 			return "command" in data && Array.isArray(data.lines);
 		case "files":
-			return Array.isArray(data.entries);
+			return "entries" in data && Array.isArray(data.entries);
 		case "tasks":
-			return Array.isArray(data.projects);
+			return "projects" in data && Array.isArray(data.projects);
 		case "notes":
-			return Array.isArray(data.notes);
+			return "notes" in data && Array.isArray(data.notes);
 		case "journal":
-			return Array.isArray(data.entries);
+			return "entries" in data && Array.isArray(data.entries);
 		case "chat":
-			return Array.isArray(data.turns);
+			return "turns" in data && Array.isArray(data.turns);
 		default:
 			return false;
 	}
