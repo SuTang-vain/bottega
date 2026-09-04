@@ -17,6 +17,11 @@ A window under pressure shows less of itself, then stands down to a line
 naming what is behind it; the state behind it is intact, and the agent can
 bring it back.
 
+> **This is an agent that runs shell commands and edits files on your
+> machine, as you, without asking.** Run it in a container or a disposable
+> checkout, give it a key with a spending limit, and read
+> [`SECURITY.md`](SECURITY.md) before pointing it at anything you care about.
+
 The repository holds the world as a package (`core/`); **blit**, the app — a
 desktop with its own loop inside (`blit/`); umwelt inside
 [pi](https://github.com/earendil-works/pi-mono), the first of the existing
