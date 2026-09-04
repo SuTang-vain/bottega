@@ -23,6 +23,7 @@
  */
 
 import type { Tool } from "@earendil-works/pi-ai";
+import { setMaxContentSource, setMinContentSource } from "../layout.ts";
 import type { Anchor, WindowState, Workspace } from "../workspace.ts";
 import { chat } from "./channels/chat-app.ts";
 import { slack } from "./channels/slack-app.ts";
@@ -195,6 +196,12 @@ const REGISTRY: Record<string, AppDef> = {
  * window its result belongs in, so an app that is not enabled is a capability
  * the agent silently does not have.
  */
+// The allocator decides who collapses, but the minimum belongs to the app, and
+// `layout` cannot import `apps` without a cycle. The registry closes the loop:
+// it is the one module that knows every app and what each says it needs.
+setMinContentSource((win) => getApp(win.app).defaults.minContent ?? 0);
+setMaxContentSource((win) => getApp(win.app).defaults.maxContent ?? 0);
+
 export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"];
 
 export const ALL_APPS = Object.keys(REGISTRY);

@@ -16,13 +16,6 @@
 import { createHash } from "node:crypto";
 import { getApp } from "./apps/index.ts";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
-import { setMaxContentSource, setMinContentSource } from "./workspace.ts";
-
-// The allocator decides who collapses, but the minimum belongs to the app, and
-// `workspace` cannot import `apps` without a cycle. This closes the loop from
-// the side that already knows both.
-setMinContentSource((win) => getApp(win.app).defaults.minContent ?? 0);
-setMaxContentSource((win) => getApp(win.app).defaults.maxContent ?? 0);
 
 /**
  * Cheap, provider-agnostic token estimate.
