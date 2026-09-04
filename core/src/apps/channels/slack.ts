@@ -30,7 +30,7 @@
  */
 
 import type { Workspace } from "../../workspace.ts";
-import { accountFor, tokenVar } from "./accounts.ts";
+import { accountFor, tokenOf, tokenVar } from "./accounts.ts";
 import { type Backend, BackendError, type Channel, type Message, run } from "./backend.ts";
 
 /**
@@ -68,7 +68,7 @@ export const PAGE = 50;
  */
 function token(at: Workspace): string {
 	const named = accountFor(at, "slack");
-	if (named) return process.env[tokenVar(named)] ?? "";
+	if (named) return tokenOf(named) ?? "";
 	return process.env.SLACK_BOT_TOKEN ?? process.env.SLACK_TOKEN ?? "";
 }
 
@@ -78,26 +78,50 @@ function wants(at: Workspace): string {
 	return named ? tokenVar(named) : "SLACK_BOT_TOKEN (or SLACK_TOKEN)";
 }
 
-function get(at: Workspace, method: string, params: Record<string, string>): string[] {
-	const query = new URLSearchParams(params).toString();
-	return ["curl", "-sS", "-H", `Authorization: Bearer ${token(at)}`, `${api()}/${method}?${query}`];
+/**
+ * One call: the argv to spawn, and what to feed it on stdin.
+ *
+ * The token goes on stdin, never on the command line. Anything in argv is
+ * readable by every process of the same user for as long as curl runs, and a
+ * bearer token is the whole permission model; `-H @-` has curl read the header
+ * from stdin instead, so the secret never leaves this process except down a pipe.
+ */
+interface Call {
+	argv: string[];
+	input: string;
 }
 
-function send(at: Workspace, method: string, body: Record<string, unknown>): string[] {
-	return [
-		"curl",
-		"-sS",
-		"-X",
-		"POST",
-		"-H",
-		`Authorization: Bearer ${token(at)}`,
-		"-H",
-		"Content-Type: application/json; charset=utf-8",
-		// One argument, whatever is in it. This is why the contract is argv.
-		"-d",
-		JSON.stringify(body),
-		`${api()}/${method}`,
-	];
+function call({ argv, input }: Call): Promise<string> {
+	return run(argv, undefined, input);
+}
+
+function authorization(at: Workspace): string {
+	return `Authorization: Bearer ${token(at)}`;
+}
+
+function get(at: Workspace, method: string, params: Record<string, string>): Call {
+	const query = new URLSearchParams(params).toString();
+	return { argv: ["curl", "-sS", "-H", "@-", `${api()}/${method}?${query}`], input: authorization(at) };
+}
+
+function send(at: Workspace, method: string, body: Record<string, unknown>): Call {
+	return {
+		argv: [
+			"curl",
+			"-sS",
+			"-X",
+			"POST",
+			"-H",
+			"@-",
+			"-H",
+			"Content-Type: application/json; charset=utf-8",
+			// One argument, whatever is in it. This is why the contract is argv.
+			"-d",
+			JSON.stringify(body),
+			`${api()}/${method}`,
+		],
+		input: authorization(at),
+	};
 }
 
 /**
@@ -227,7 +251,7 @@ export const slackBackend: Backend = {
 
 	async channels(at) {
 		return readChannels(
-			await run(
+			await call(
 				get(at, "conversations.list", {
 					limit: "200",
 					exclude_archived: "true",
@@ -239,14 +263,14 @@ export const slackBackend: Backend = {
 
 	async history(at, channel, limit) {
 		return readMessages(
-			await run(get(at, "conversations.history", { channel, limit: String(limit) })),
+			await call(get(at, "conversations.history", { channel, limit: String(limit) })),
 			"conversations.history",
 		);
 	},
 
 	async replies(at, channel, root, limit) {
 		return readMessages(
-			await run(get(at, "conversations.replies", { channel, ts: root, limit: String(limit) })),
+			await call(get(at, "conversations.replies", { channel, ts: root, limit: String(limit) })),
 			"conversations.replies",
 		);
 	},
@@ -256,17 +280,17 @@ export const slackBackend: Backend = {
 		// 200 beside it, so `body` throwing is the only thing between a message
 		// that never left and an agent that believes it has spoken.
 		body(
-			await run(send(at, "chat.postMessage", { channel, text, ...(thread ? { thread_ts: thread } : {}) })),
+			await call(send(at, "chat.postMessage", { channel, text, ...(thread ? { thread_ts: thread } : {}) })),
 			"chat.postMessage",
 		);
 	},
 
 	async join(at, channel) {
-		body(await run(send(at, "conversations.join", { channel })), "conversations.join");
+		body(await call(send(at, "conversations.join", { channel })), "conversations.join");
 	},
 
 	async users(at) {
-		const json = body(await run(get(at, "users.list", { limit: "500" })), "users.list");
+		const json = body(await call(get(at, "users.list", { limit: "500" })), "users.list");
 		const names: Record<string, string> = {};
 		for (const raw of json.members ?? []) {
 			const name = raw.profile?.display_name || raw.profile?.real_name || raw.real_name || raw.name;

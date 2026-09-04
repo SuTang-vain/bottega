@@ -93,8 +93,12 @@ const REPLIES = {
 };
 
 /** Stand in for the process: read the argv, answer the way Slack would. */
-function service(argv: string[]): Promise<string> {
+/** What each call fed curl on stdin — the header the argv deliberately lacks. */
+const inputs: (string | undefined)[] = [];
+
+function service(argv: string[], _seconds?: number, input?: string): Promise<string> {
 	calls.push(argv);
+	inputs.push(input);
 	const url = argv[argv.length - 1] as string;
 	if (url.includes("conversations.list")) return Promise.resolve(JSON.stringify(CHANNELS));
 	if (url.includes("users.list")) return Promise.resolve(JSON.stringify(USERS));
@@ -195,6 +199,7 @@ function idOf(ws: Workspace, title: string): string {
 
 beforeEach(() => {
 	calls = [];
+	inputs.length = 0;
 	resetService();
 	resetMembership();
 	setExec(service);
@@ -535,7 +540,7 @@ describe("which Slack this session is", () => {
 		// The identity is named but nothing was put under its name, so nothing is
 		// spawned and the agent is told the variable to set rather than "no token".
 		const note = await verb(ws, ctx, "list");
-		assert.match(note, /BLIT_KEY_SLACK_BOTIVERSE/, note);
+		assert.match(note, /UMWELT_KEY_SLACK_BOTIVERSE/, note);
 		assert.equal(calls.length, 0);
 
 		// Two sessions, two identities, one process — which is the case a variable
@@ -544,11 +549,12 @@ describe("which Slack this session is", () => {
 		try {
 			await verb(ws, ctx, "list");
 			const asked = calls.find((argv) => argv[argv.length - 1]?.includes("conversations.list")) as string[];
-			assert.equal(asked[asked.indexOf("-H") + 1], "Authorization: Bearer xoxb-second-workspace");
+			assert.equal(inputs[calls.indexOf(asked)], "Authorization: Bearer xoxb-second-workspace");
+			// The token is on stdin and nowhere on the command line.
+			assert.ok(!asked.some((arg) => arg.includes("xoxb-")), asked.join(" "));
 			const { ws: other, ctx: otherCtx } = await fixture();
 			await verb(other, otherCtx, "list");
-			const theirs = calls.at(-1) as string[];
-			assert.equal(theirs[theirs.indexOf("-H") + 1], "Authorization: Bearer xoxb-test");
+			assert.equal(inputs.at(-1), "Authorization: Bearer xoxb-test");
 		} finally {
 			delete process.env.BLIT_KEY_SLACK_BOTIVERSE;
 		}

@@ -143,7 +143,7 @@ export class BackendError extends Error {}
 /** How long any one call to the service may take before it is given up on. */
 const TIMEOUT = 30;
 
-export type Exec = (argv: string[], seconds?: number) => Promise<string>;
+export type Exec = (argv: string[], seconds?: number, input?: string) => Promise<string>;
 
 /**
  * Run one backend call.
@@ -159,14 +159,18 @@ export function setExec(fn: Exec | null): void {
 	exec = fn ?? spawnExec;
 }
 
-export function run(argv: string[], seconds = TIMEOUT): Promise<string> {
+export function run(argv: string[], seconds = TIMEOUT, input?: string): Promise<string> {
 	if (!argv.length) throw new BackendError("backend produced no command");
-	return exec(argv, seconds);
+	return exec(argv, seconds, input);
 }
 
-function spawnExec(argv: string[], seconds = TIMEOUT): Promise<string> {
+function spawnExec(argv: string[], seconds = TIMEOUT, input?: string): Promise<string> {
 	return new Promise((done, fail) => {
-		const child = spawn(argv[0] as string, argv.slice(1));
+		const child = spawn(argv[0] as string, argv.slice(1), { stdio: ["pipe", "pipe", "pipe"] });
+		// What the adapter would not put on the command line — a bearer token —
+		// goes down the pipe and the pipe is closed, so a program that reads
+		// stdin to the end gets the whole of it and nothing waits.
+		child.stdin.end(input ?? "");
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
 		let settled = false;

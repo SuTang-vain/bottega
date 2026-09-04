@@ -53,6 +53,8 @@ import { push, type WindowState } from "../workspace.ts";
 import { type AppDef, stateNumber, stateString } from "./index.ts";
 
 const PWD_MARKER = "__umwelt_pwd__";
+/** How much of one command's output is held before the oldest of it is let go. */
+const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const DEFAULT_TIMEOUT = 120;
 
 /** How much of a command fits in a title bar. */
@@ -75,7 +77,22 @@ function runBash(
 		// along with what it started. Killing only bash leaves the child holding
 		// this pipe open, and then `close` never fires.
 		const child = spawn("bash", ["-c", script], { cwd, detached: true });
+		// Kept in memory until the command ends, so a command that never stops
+		// printing must not be allowed to keep everything: past the ceiling the
+		// oldest chunks go, and the output says so. What the window shows is the
+		// tail anyway.
 		const chunks: Buffer[] = [];
+		let kept = 0;
+		let dropped = 0;
+		const keep = (chunk: Buffer) => {
+			chunks.push(chunk);
+			kept += chunk.length;
+			while (kept > MAX_OUTPUT_BYTES && chunks.length > 1) {
+				const gone = chunks.shift() as Buffer;
+				kept -= gone.length;
+				dropped += gone.length;
+			}
+		};
 		let timedOut = false;
 		let settled = false;
 
@@ -83,7 +100,7 @@ function runBash(
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
-			const raw = Buffer.concat(chunks).toString();
+			const raw = (dropped ? `[${dropped} earlier bytes dropped]\n` : "") + Buffer.concat(chunks).toString();
 			let output = raw;
 			let nextCwd = cwd;
 			// The marker only counts at the start of a line. `set -x` traces the
@@ -117,8 +134,8 @@ function runBash(
 			finish(124);
 		}, seconds * 1000);
 
-		child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
-		child.stderr.on("data", (chunk: Buffer) => chunks.push(chunk));
+		child.stdout.on("data", keep);
+		child.stderr.on("data", keep);
 		child.on("error", (error) => {
 			if (settled) return;
 			settled = true;
