@@ -85,7 +85,7 @@ pnpm install                 # at the workspace root
 pnpm --filter blit start     # or `npm start` inside blit/
 ```
 
-There is no build step anywhere: Electron 43
+There is no build step anywhere: Electron 44
 carries Node 24, which strips TypeScript types natively, so the main process
 imports blit's `.ts` sources directly and the renderer is plain ES modules.
 

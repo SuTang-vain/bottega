@@ -1,13 +1,10 @@
 /** A session with a person: lines in, steps run, whatever it said back out.
  *
- * Both front ends are the same conversation — one draws it as a terminal
- * application, the other as lines on a pipe — and they had drifted into two
- * copies of it, with seven commands on one side and two on the other. Which of
- * them was *the* session was decided by which file somebody last edited.
- *
- * So the loop lives here and the front ends became presenters: they are handed
- * what happened and decide how it looks. Nothing in this file draws anything,
- * and nothing in it knows whether there is a terminal.
+ * The loop lives here and the front end is a presenter: it is handed what
+ * happened and decides how it looks. Nothing in this file draws anything. The
+ * desktop's main process is the presenter today; the shape is kept so that a
+ * second one would be a second renderer of the same conversation, not a second
+ * copy of it.
  */
 
 import { newSession } from "@umwelt/core/actions.ts";

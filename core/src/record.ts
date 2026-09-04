@@ -11,17 +11,17 @@
  *   steps/NNNN.response.md the model's thinking, text and tool calls
  *   script.txt             one faux-provider turn per line — the replay script
  *
- * `meta.json` + `script.txt` are what make a recording re-runnable: `viewport
+ * `meta.json` + `script.txt` are what make a recording re-runnable: `blit
  * replay` rebuilds the workspace from the metadata and feeds the script back
  * through the offline provider, so a trajectory becomes a regression fixture
  * that needs no API key. See replay.ts.
  *
  * The diff between one `prompt.txt` and the next *is* the window-manager state
  * change, readable with any `diff`. Plain files are the source of truth; when
- * VIEWPORT_TRACE_GIT=1 a commit per step is layered on for free `git diff` /
+ * UMWELT_TRACE_GIT=1 a commit per step is layered on for free `git diff` /
  * `git log`, but nothing depends on git being present.
  *
- * Enabled by pointing VIEWPORT_TRACE_DIR at a directory — the benchmark points it
+ * Enabled by pointing UMWELT_TRACE_DIR at a directory — the benchmark points it
  * at /logs so the trajectory is copied out of the container. Unset, this is a
  * no-op, and it can never fail a run. (This is the recorder; the viewer that
  * turns a recording into an animated page lives in trace.ts.)

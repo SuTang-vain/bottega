@@ -21,7 +21,7 @@ project="$(cd "$here/../.." && pwd)"
 electron="$project/node_modules/electron/dist/Electron.app"
 target="$here/Blit.app"
 
-[ -d "$electron" ] || { echo "electron is not installed — run: npm install" >&2; exit 1; }
+[ -d "$electron" ] || { echo "electron is not installed — run: pnpm install" >&2; exit 1; }
 [ -f "$here/icon.icns" ] || { echo "icon.icns missing — run: bash build/make-icns.sh" >&2; exit 1; }
 
 rm -rf "$target"
@@ -48,7 +48,7 @@ set_key() { /usr/libexec/PlistBuddy -c "Set :$1 $2" "$plist" 2>/dev/null || /usr
 set_key CFBundleName Blit
 set_key CFBundleDisplayName Blit
 set_key CFBundleExecutable Blit
-set_key CFBundleIdentifier works.earendil.blit.desktop
+set_key CFBundleIdentifier io.github.botiverse.umwelt.blit
 set_key CFBundleIconFile icon
 set_key CFBundleShortVersionString 0.1.0
 mv "$target/Contents/MacOS/Electron" "$target/Contents/MacOS/Blit"

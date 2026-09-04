@@ -605,7 +605,7 @@ Code and pi can be run beside this one on the same model
 | --- | --- | --- | --- |
 | claude-code | 51/69 | $87.17 | 96% |
 | pi | 48/69 | **$4.79** | 59% |
-| blit | 46/69 | $101.63 | 38% |
+| blit | 46/69 | $104.99 | 38% |
 
 Correctness is within a few trials of both. Cost was not: the screen is a third
 of the size of a transcript and still cost more, because a small prompt that

@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-/** blit — an agent whose context is a screen of windows, redrawn each turn.
+/** blit, headless — the half of the app that a bench or a script drives.
  *
- *     blit new <ws> --provider anthropic --model claude-sonnet-4-5
- *     blit say <ws> "find out why the build is slow"
- *     blit run <ws> --steps 20
+ *     blit solve --provider openrouter --model anthropic/claude-sonnet-4.5 \
+ *       --workdir . -- "make the failing test pass"
  *
- * Everything else is instrumentation: `render` prints the exact prompt the model
- * will get, `budget` prices every window, `trace` replays the run, and
- * `open`/`wm`/`focus` let a human drive the workspace by hand.
+ * `solve` creates a workspace, posts the task and steps until the agent stops
+ * calling things. Everything else is instrumentation: `render` prints the exact
+ * prompt the model will get, `budget` prices every window, `trace`, `replay`
+ * and `watch` read what a run left behind, and `wm` lets a person drive the
+ * workspace by hand. The person's front end is the desktop.
  */
 
 import { spawnSync } from "node:child_process";
@@ -147,29 +148,6 @@ function budgetLine(ws: Workspace): string {
 
 function ctxOf(ws: Workspace): AppCtx {
 	return { workdir: ws.data.config.workdir };
-}
-
-function _printStep(report: StepReport, verbose: boolean): void {
-	console.log(`── step ${report.step} ── prompt ~${report.promptTokens} tok`);
-	if (verbose && report.thinking) console.log(`thinking: ${report.thinking}`);
-	if (report.text.trim()) console.log(report.text.trim());
-	for (const action of report.actions) {
-		console.log(`  · ${action.name} ${JSON.stringify(action.arguments)}`);
-		console.log(`    → ${action.note}`);
-	}
-	console.log(
-		`  prefix reused from last turn: ~${report.reusablePrefixTokens} tok ` +
-			`(${(report.reusablePrefixShare * 100).toFixed(0)}% of the screen)` +
-			(report.damaged.length ? ` · repainted: ${report.damaged.join(", ")}` : ""),
-	);
-	if (report.usage) {
-		const { input, output, cacheRead, cacheWrite, cost } = report.usage;
-		console.log(
-			`  usage: in=${input + cacheRead + cacheWrite} out=${output} (cache r=${cacheRead} w=${cacheWrite}) ` +
-				`$${cost.total.toFixed(5)}`,
-		);
-	}
-	if (report.idle) console.log("  status: idle — the step called nothing, which ends the turn");
 }
 
 // -- commands -----------------------------------------------------------------
@@ -512,7 +490,9 @@ const COMMANDS: Record<string, Command> = {
 				mkdirSync(out, { recursive: true });
 				const rows: IndexRow[] = [];
 				for (const found of findRuns(resolve(target))) {
-					const agent = ["viewport", "claude-code", "pi", "codex"].find((a) => found.job.endsWith(a)) ?? "viewport";
+					const agent =
+						["blit", "pi-umwelt", "claude-code", "pi", "codex", "viewport"].find((a) => found.job.endsWith(a)) ??
+						"blit";
 					const run = readRun(found.dir, { agent, job: found.job, trial: found.trial });
 					if (!run.steps.length) continue;
 					const name = `${found.job}__${found.trial}.html`;
@@ -740,7 +720,7 @@ const GROUPS: [string, string[]][] = [
 
 function help(): void {
 	console.log("blit — an agent whose context is a screen of windows, not a message list\n");
-	console.log("  npm start                  the desktop: talk to an agent about a project");
+	console.log("  pnpm --filter blit start   the desktop: talk to an agent about a project");
 	console.log("  blit <command>             the headless half, for the bench and for scripts");
 	const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
 	for (const [group, names] of GROUPS) {
@@ -751,22 +731,6 @@ function help(): void {
 		}
 	}
 	console.log("\nrun `blit <command> --help` for usage");
-}
-
-/** Fail with a usage message from an expression position. */
-function _die(message: string): never {
-	throw new UsageError(message);
-}
-
-/** Re-derive the screen budget from a context size, on a session already made. */
-function _setContext(ws: Workspace, contextBudget: number): void {
-	const config = ws.data.config;
-	const overhead =
-		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
-		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	config.contextBudget = contextBudget;
-	ws.data.viewport.budget = screenBudget(config, overhead);
-	ws.save();
 }
 
 async function main(): Promise<void> {

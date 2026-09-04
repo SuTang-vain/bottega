@@ -229,10 +229,9 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	// directories can be compared with any `diff -r` and not just through this
 	// report. Restored afterwards: a replay run inside a recorded run must not
 	// hijack the outer recording.
-	const outerTrace = process.env.VIEWPORT_TRACE_DIR;
-	const outerGit = process.env.VIEWPORT_TRACE_GIT;
-	process.env.VIEWPORT_TRACE_DIR = out;
-	delete process.env.VIEWPORT_TRACE_GIT;
+	const outer = { UMWELT_TRACE_DIR: process.env.UMWELT_TRACE_DIR, UMWELT_TRACE_GIT: process.env.UMWELT_TRACE_GIT };
+	process.env.UMWELT_TRACE_DIR = out;
+	delete process.env.UMWELT_TRACE_GIT;
 	try {
 		for (let i = 0; i < limit; i += 1) {
 			const report = await step(ws);
@@ -269,9 +268,10 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 			}
 		}
 	} finally {
-		if (outerTrace === undefined) delete process.env.VIEWPORT_TRACE_DIR;
-		else process.env.VIEWPORT_TRACE_DIR = outerTrace;
-		if (outerGit !== undefined) process.env.VIEWPORT_TRACE_GIT = outerGit;
+		for (const [name, value] of Object.entries(outer)) {
+			if (value === undefined) delete process.env[name];
+			else process.env[name] = value;
+		}
 	}
 
 	return { dir, out, workdir, meta, steps, firstDivergence, outcome };

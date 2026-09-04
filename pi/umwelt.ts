@@ -71,14 +71,18 @@ function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
 /** One workspace per pi session, in the shared store for this project. */
 async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 	const name = `pi-${ctx.sessionManager.getSessionId()}`;
-	try {
+	// Open what exists; create only what does not. A workspace that exists and
+	// fails to open is a person's session with something wrong in it, and the
+	// error is the right answer — not a fresh workspace quietly put in its place.
+	if (Workspace.sessions(ctx.cwd).some((session) => session.id === name)) {
 		const ws = Workspace.open(name, ctx.cwd);
 		// The model may have changed since the session was last open; the screen
 		// budget follows it.
 		ws.data.config.model = ctx.model?.id ?? ws.data.config.model;
 		ws.data.viewport.budget = screenBudget(ctx, ws.data.config);
 		return ws;
-	} catch {
+	}
+	{
 		const config: WorkspaceConfig = {
 			provider: PROVIDER,
 			model: ctx.model?.id ?? null,
