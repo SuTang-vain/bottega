@@ -7,7 +7,7 @@
 # `check.sh <sandbox> <log>` decides pass/fail: the point of the whole exercise
 # is that success is judged by the world, not by what the agent says it did.
 
-set -u
+set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 cli="$repo/blit/src/cli.ts"
@@ -42,8 +42,9 @@ for dir in "$here"/*/; do
 	result=$([ -z "$note" ] && echo PASS || echo FAIL)
 
 	# Everything the run reports about itself is on one line, printed last.
-	result_line="$(grep -o 'UMWELT_RESULT .*' "$log" | tail -1)"
-	read -r used cost outcome <<<"$(printf '%s' "${result_line#UMWELT_RESULT }" |
+	# The marker has had three spellings; a log from any of them reads the same.
+	result_line="$(grep -oE '(UMWELT|BLIT|VIEWPORT)_RESULT .*' "$log" | tail -1)"
+	read -r used cost outcome <<<"$(printf '%s' "${result_line#*_RESULT }" |
 		python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["steps"], round(d["cost_usd"],2), d["outcome"])' 2>/dev/null)"
 
 	# Navigation is everything that only changes what the agent is looking at.

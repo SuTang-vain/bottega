@@ -5,3 +5,6 @@ terminal_bench/.cache/
 terminal_bench/jobs/
 terminal_bench/watch/
 tasks/.runs/
+
+# Rendered from jobs/ by report.py and final_report.py; the CSVs are the record.
+terminal_bench/results/*.html

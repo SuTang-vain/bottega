@@ -1,6 +1,5 @@
 * text=auto eol=lf
 # Generated reports: kept as a record, not read as source.
-bench/terminal_bench/results/*.html linguist-generated -diff
 bench/terminal_bench/results/*.json linguist-generated -diff
 *.icns binary
 *.png binary

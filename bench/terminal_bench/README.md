@@ -40,7 +40,9 @@ agents and pi. If this host reaches the model through a proxy, run with
 `NODE_USE_ENV_PROXY=1`, because Node's `fetch` ignores `http_proxy` otherwise;
 a SOCKS `all_proxy` is dropped for the run, because Harbor's HTTP client cannot
 speak it and fails before the first trial if it tries.
-What a run produces — the CSVs and the HTML reports — lives in `results/`.
+The CSVs a run produces live in `results/` and are the record; the HTML reports
+are generated from `jobs/` by `report.py` and `final_report.py` and are not
+tracked.
 
 ## Running it
 
@@ -48,11 +50,11 @@ What a run produces — the CSVs and the HTML reports — lives in `results/`.
 uv tool install harbor
 
 # once: the tasks, read locally for screening
-mkdir -p ~/.cache/harbor-datasets && cd ~/.cache/harbor-datasets
-harbor datasets download terminal-bench@2.0
+mkdir -p ~/.cache/harbor-datasets && (cd ~/.cache/harbor-datasets && harbor datasets download terminal-bench@2.0)
 
-# once: the node runtimes the offline install needs (both architectures),
-# and the comparison agents (claude-code, and pi for the pi-umwelt runtime)
+# once, from the repository root: the node runtimes the offline install needs
+# (both architectures), and the comparison agents (claude-code, and pi for the
+# pi-umwelt runtime)
 bench/terminal_bench/fetch-node.sh
 bench/terminal_bench/fetch-agents.sh
 ```
