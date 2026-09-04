@@ -24,7 +24,6 @@ import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
-import type { StepReport } from "@umwelt/core/step.ts";
 import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,

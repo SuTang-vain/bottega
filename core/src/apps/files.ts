@@ -119,7 +119,7 @@ function walkFiles(path: string, onFile: (p: string) => boolean): void {
 	visit(path);
 }
 
-export interface GrepOptions {
+interface GrepOptions {
 	/** Lines of context on each side of a match, as `grep -C`. */
 	context?: number;
 	/** Only search files whose path matches this glob, as `grep --include`. */

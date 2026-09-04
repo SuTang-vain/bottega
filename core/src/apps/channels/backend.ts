@@ -131,7 +131,7 @@ export interface Backend {
 }
 
 /** The layout facts an app of this kind may override. */
-export interface AppDefaults {
+interface AppDefaults {
 	budget: number;
 	locked: boolean;
 	minContent: number;

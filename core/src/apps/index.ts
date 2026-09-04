@@ -34,7 +34,7 @@ import { notes_app } from "./notes.ts";
 import { tasks } from "./tasks.ts";
 import { terminal } from "./terminal.ts";
 
-export class AppError extends Error {}
+class AppError extends Error {}
 
 export interface AppCtx {
 	workdir: string;
@@ -204,7 +204,7 @@ setMaxContentSource((win) => getApp(win.app).defaults.maxContent ?? 0);
 
 export const DEFAULT_APPS = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"];
 
-export const ALL_APPS = Object.keys(REGISTRY);
+const ALL_APPS = Object.keys(REGISTRY);
 
 export function getApp(name: string): AppDef {
 	const app = REGISTRY[name];

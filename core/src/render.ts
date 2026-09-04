@@ -60,7 +60,7 @@ export interface Slice {
 }
 
 /** Fixed lines an app draws under the title bar; they spend the budget too. */
-export function chromeOf(win: WindowState): string[] {
+function chromeOf(win: WindowState): string[] {
 	return getApp(win.app).chrome?.(win) ?? [];
 }
 
@@ -212,7 +212,7 @@ export function paintOrder(ws: Workspace, windows: WindowState[], order: Order):
  * rate is a fact about how the session is being run — handed one task, or talked
  * to — and the session is the only thing that knows which.
  */
-export function paintsLast(ws: Workspace, win: WindowState): boolean {
+function paintsLast(ws: Workspace, win: WindowState): boolean {
 	const flag = getApp(win.app).defaults.volatile;
 	return flag === "interactive" ? ws.data.interactive === true : flag === true;
 }
@@ -281,7 +281,7 @@ function idleSteps(ws: Workspace): number {
 /** How many recent actions to look back over for a stall. */
 const STALL_WINDOW = 20;
 /** Identical repeats that earn a warning in the render… */
-export const STALL_WARN = 3;
+const STALL_WARN = 3;
 /** …and the count at which the loop gives up rather than run to the step cap. */
 export const STALL_STOP = 6;
 

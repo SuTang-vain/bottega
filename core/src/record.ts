@@ -38,7 +38,7 @@ export const TRACE_META = "meta.json";
 export const TRACE_STEPS = "steps";
 export const TRACE_JSONL = "trace.jsonl";
 export const TRACE_SCRIPT = "script.txt";
-export const TRACE_FRAMES = "frames.jsonl";
+const TRACE_FRAMES = "frames.jsonl";
 
 /** What a run was, recorded once at its start so a recording is self-describing. */
 export interface RunMeta {

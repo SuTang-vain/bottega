@@ -33,7 +33,7 @@ const ONE = "user";
  * itself and greeted the same greeting six times, because its own replies read
  * like somebody else's. The label follows the voice the whole screen speaks in.
  */
-export function asMessages(turns: Turn[]): Message[] {
+function asMessages(turns: Turn[]): Message[] {
 	return turns.map((turn) => ({
 		ts: turn.id,
 		who: turn.who === "agent" ? "you" : "user",

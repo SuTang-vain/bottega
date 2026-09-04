@@ -1,9 +1,0 @@
-<h2>cache 优化：三轮，只有第三轮有效</h2>
-<p class="lede">在基线里最贵的 6 道长题上对比（每次 $1.40–$6.20）。步数几乎不变，所以成本下降不是「跑得更短」，是同样的工作量更便宜。</p>
-<div class="wrap"><table><thead><tr><th>版本</th><th class="n">trial</th><th class="n">pass</th><th class="n">步/run</th><th>缓存命中</th><th class="n">缓存写/run</th><th class="n">$/run</th></tr></thead><tbody>
-<tr><td>基线</td><td class="n">18</td><td class="n">8/18</td><td class="n">30.7</td><td><div class="bar"><span style="width:31%;background:var(--vp)"></span></div><span class="d">31%</span></td><td class="n">472,738</td><td class="n">$3.54</td></tr>
-<tr><td>① 渲染去抖</td><td class="n">18</td><td class="n">13/18</td><td class="n">34.8</td><td><div class="bar"><span style="width:32%;background:var(--vp)"></span></div><span class="d">32%</span></td><td class="n">513,616</td><td class="n">$3.82</td></tr>
-<tr><td>② 断点（移动）</td><td class="n">18</td><td class="n">15/18</td><td class="n">29.9</td><td><div class="bar"><span style="width:29%;background:var(--vp)"></span></div><span class="d">29%</span></td><td class="n">519,456</td><td class="n">$3.80</td></tr>
-<tr><td>③ 断点（粘性）</td><td class="n">12</td><td class="n">9/12</td><td class="n">29.9</td><td><div class="bar"><span style="width:58%;background:var(--vp)"></span></div><span class="d">58%</span></td><td class="n">275,101</td><td class="n">$2.31</td></tr>
-</tbody></table></div>
-<div class="key"><p><b>三个改动单独测都是零。</b>没有断点的稳定前缀不值钱；每步都移动的断点也不值钱；两者合起来并且钉住不动，在长运行上值三分之一的账单。</p></div>

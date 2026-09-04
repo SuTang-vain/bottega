@@ -593,7 +593,7 @@ const NAVIGATION = new Set([
 	"journal_expand",
 ]);
 
-export function isConsequential(name: string): boolean {
+function isConsequential(name: string): boolean {
 	return !NAVIGATION.has(name);
 }
 
