@@ -24,7 +24,7 @@ export interface TraceMeta {
 }
 
 /** Embed JSON in a <script> without letting the payload close the tag. */
-function embed(value: unknown): string {
+export function embed(value: unknown): string {
 	return JSON.stringify(value)
 		.replace(/</g, "\\u003c")
 		.replace(/\u2028/g, "\\u2028")
@@ -321,11 +321,11 @@ export function renderTraceHtml(meta: TraceMeta, frames: Frame[]): string {
 	return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>viewport · ${meta.name} · trajectory</title>
+<title>blit · ${meta.name} · trajectory</title>
 <style>${STYLE}</style>
 </head><body>
 <header>
-  <h1>viewport · ${meta.name}</h1>
+  <h1>blit · ${meta.name}</h1>
   <span class="meta"><code>${meta.config.provider}/${meta.config.model ?? "-"}</code></span>
   <span class="meta">${frames.length} frame(s) · ${last?.step ?? 0} step(s)</span>
   <span class="meta">peak screen ~${peak} tok${cost ? ` · $${cost.toFixed(4)}` : ""}</span>

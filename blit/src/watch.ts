@@ -179,7 +179,7 @@ export function readRun(dir: string, label: { agent?: string; job?: string; tria
 	return {
 		dir,
 		task: String(meta.task ?? basename(dir)),
-		agent: label.agent ?? "viewport",
+		agent: label.agent ?? "blit",
 		job: label.job ?? "",
 		trial: label.trial ?? basename(dir),
 		steps,

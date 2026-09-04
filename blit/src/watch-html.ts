@@ -5,6 +5,7 @@
  * the page only has to keep up with what a person wants to look at.
  */
 
+import { embed } from "./trace.ts";
 import type { WatchRun } from "./watch.ts";
 
 const PALETTE = `
@@ -110,11 +111,11 @@ const hue = a => APPS[a] ? "var(--" + a + ")" : "var(--ink3)";
 
 function draw() {
   const s = RUN.steps[i], dmg = new Set(s.damaged || []);
-  $("#stepno").textContent = "步 " + s.step + " / " + RUN.steps.length;
+  $("#stepno").textContent = "step " + s.step + " / " + RUN.steps.length;
   $("#slider").value = i;
   $("#stat").textContent = s.screenTokens.toLocaleString() + " / " + s.screenBudget.toLocaleString()
-    + " tok（" + (100 * s.screenTokens / Math.max(s.screenBudget,1)).toFixed(1) + "%）"
-    + " · 前缀复用 " + Math.round(100 * s.prefixShare) + "%"
+    + " tok (" + (100 * s.screenTokens / Math.max(s.screenBudget,1)).toFixed(1) + "%)"
+    + " · prefix reuse " + Math.round(100 * s.prefixShare) + "%"
     + (s.cost ? " · $" + s.cost.toFixed(3) : "")
     + (s.ms ? " · " + (s.ms/1000).toFixed(1) + "s" : "");
 
@@ -136,7 +137,7 @@ function draw() {
       el("div", { class: "name" }, el("i", { class: "dot", style: "background:" + hue(w.app) }), w.id, " ", w.app),
       el("div", { class: "hold" }, w.holding || "—"),
       el("div", { class: "nums" }, w.cost.toLocaleString() + " tok"
-        + (w.budget ? " · " + Math.round(100 * w.cost / w.budget) + "% 用满" : "")));
+        + (w.budget ? " · " + Math.round(100 * w.cost / w.budget) + "% used" : "")));
     node.onclick = () => { sel = sel === w.id ? null : w.id; draw(); };
     return node;
   };
@@ -151,22 +152,22 @@ function draw() {
   const freeShare = 1 - spent / Math.max(1, s.screenBudget);
   if (freeShare > 0.02)
     strip.append(el("div", { class: "free", style: "height:" + Math.max(20, Math.round(Math.min(120, freeShare * 260))) + "px" },
-      "空闲预算 " + Math.round(100 * freeShare) + "%（" + (s.screenBudget - spent).toLocaleString() + " tok）"));
+      "free budget " + Math.round(100 * freeShare) + "% (" + (s.screenBudget - spent).toLocaleString() + " tok)"));
 
   const acts = $("#actions"); acts.textContent = "";
   for (const a of s.actions) acts.append(el("div", { class: "act" }, el("b", {}, a.name), el("span", {}, a.note)));
-  if (!s.actions.length) acts.append(el("div", { class: "act" }, el("span", {}, "（没有动作）")));
+  if (!s.actions.length) acts.append(el("div", { class: "act" }, el("span", {}, "(no actions)")));
 
   const chosen = sel && s.windows.find(w => w.id === sel);
-  $("#winhead").textContent = chosen ? chosen.id + " " + chosen.app + " — " + (chosen.holding || "") : "窗口内容（点上面的窗口）";
-  $("#wintext").textContent = chosen ? chosen.lines.join("\n") : "（未选中）";
-  $("#think").textContent = s.thinking || "（无）";
-  $("#say").textContent = s.text || "（无）";
+  $("#winhead").textContent = chosen ? chosen.id + " " + chosen.app + " — " + (chosen.holding || "") : "window contents (click a window above)";
+  $("#wintext").textContent = chosen ? chosen.lines.join("\n") : "(nothing selected)";
+  $("#think").textContent = s.thinking || "(none)";
+  $("#say").textContent = s.text || "(none)";
 }
 const go = n => { i = Math.max(0, Math.min(RUN.steps.length - 1, n)); draw(); };
-function play(){ if (timer) { clearInterval(timer); timer = null; $("#play").textContent = "▶ 播放"; return; }
-  $("#play").textContent = "⏸ 暂停";
-  timer = setInterval(() => { if (i >= RUN.steps.length - 1) { clearInterval(timer); timer=null; $("#play").textContent="▶ 播放"; } else go(i + 1); }, 850); }
+function play(){ if (timer) { clearInterval(timer); timer = null; $("#play").textContent = "▶ play"; return; }
+  $("#play").textContent = "⏸ pause";
+  timer = setInterval(() => { if (i >= RUN.steps.length - 1) { clearInterval(timer); timer=null; $("#play").textContent="▶ play"; } else go(i + 1); }, 850); }
 addEventListener("keydown", e => {
   if (e.key === "ArrowRight" || e.key === "j") go(i + 1);
   if (e.key === "ArrowLeft"  || e.key === "k") go(i - 1);
@@ -180,16 +181,16 @@ const escapeHtml = (s: string): string =>
 export function renderRunHtml(run: WatchRun, backHref?: string): string {
 	const title = run.task.length > 90 ? `${run.task.slice(0, 90)}…` : run.task;
 	return `<!doctype html>
-<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${escapeHtml(run.trial)} · 窗口回放</title><style>${RUN_STYLE}</style></head><body><div class="wrap">
-${backHref ? `<p class="meta"><a href="${escapeHtml(backHref)}">← 全部轨迹</a></p>` : ""}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${escapeHtml(run.trial)} · window replay</title><style>${RUN_STYLE}</style></head><body><div class="wrap">
+${backHref ? `<p class="meta"><a href="${escapeHtml(backHref)}">← all runs</a></p>` : ""}
 <h1>${escapeHtml(run.trial)}</h1>
-<p class="meta">${escapeHtml(title)}<br>${run.steps.length} 步 · $${run.totalCost.toFixed(2)}${
+<p class="meta">${escapeHtml(title)}<br>${run.steps.length} steps · $${run.totalCost.toFixed(2)}${
 		run.job ? ` · ${escapeHtml(run.job)}` : ""
 	}</p>
 
 <div class="bar"><div class="controls">
-  <button id="prev">←</button><button id="play">▶ 播放</button><button id="next">→</button>
+  <button id="prev">←</button><button id="play">▶ play</button><button id="next">→</button>
   <span class="stepno" id="stepno"></span>
   <input type="range" id="slider" min="0" max="${Math.max(0, run.steps.length - 1)}" value="0">
   <span class="stat" id="stat"></span>
@@ -200,20 +201,20 @@ ${backHref ? `<p class="meta"><a href="${escapeHtml(backHref)}">← 全部轨迹
   ${["chat", "files", "editor", "terminal", "tasks", "journal"]
 		.map((a) => `<span class="key"><i class="chip" style="background:var(--${a})"></i>${a}</span>`)
 		.join("")}
-  <span class="key"><i class="chip" style="background:var(--bad);border-radius:50%"></i>本步重绘</span>
-  <span class="key">条高 = 该窗口占用的 token · 自上而下即 prompt 的实际顺序 · 点窗口看内容</span>
+  <span class="key"><i class="chip" style="background:var(--bad);border-radius:50%"></i>repainted this step</span>
+  <span class="key">bar height = tokens the window spends · top to bottom is the prompt's real order · click a window to read it</span>
 </div>
 
 <div class="cols">
-  <div class="panel pad"><h3>这一步做了什么</h3><div id="actions"></div></div>
-  <div class="panel pad"><h3 id="winhead">窗口内容</h3><pre id="wintext"></pre></div>
+  <div class="panel pad"><h3>what this step did</h3><div id="actions"></div></div>
+  <div class="panel pad"><h3 id="winhead">window contents</h3><pre id="wintext"></pre></div>
 </div>
 <div class="cols">
-  <div class="panel pad"><h3>思考</h3><pre id="think"></pre></div>
-  <div class="panel pad"><h3>说了什么</h3><pre id="say"></pre></div>
+  <div class="panel pad"><h3>thinking</h3><pre id="think"></pre></div>
+  <div class="panel pad"><h3>what it said</h3><pre id="say"></pre></div>
 </div>
 </div>
-<script>const RUN = ${JSON.stringify({ ...run, peakScreen: Math.max(1, ...run.steps.map((s) => s.windows.reduce((n, w) => n + w.cost, 0))) })};</script>
+<script>const RUN = ${embed({ ...run, peakScreen: Math.max(1, ...run.steps.map((s) => s.windows.reduce((n, w) => n + w.cost, 0))) })};</script>
 <script>${RUN_SCRIPT}
 document.getElementById("prev").onclick = () => go(i - 1);
 document.getElementById("next").onclick = () => go(i + 1);
@@ -237,13 +238,14 @@ export interface IndexRow {
 }
 
 export function renderIndexHtml(rows: IndexRow[]): string {
-	const json = JSON.stringify(rows);
+	// Task titles and notes are model-written text; embed() keeps a `</script>` in one from ending the page early.
+	const json = embed(rows);
 	return `<!doctype html>
-<html lang="zh"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>全部轨迹</title><style>${INDEX_STYLE}</style></head><body><div class="wrap">
-<h1>全部轨迹</h1>
-<p class="meta">${rows.length} 条记录 · 点任意一行回放它的窗口管理器</p>
-<div class="filter"><input type="search" id="q" placeholder="按任务、harness 或 job 过滤…"></div>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>all runs</title><style>${INDEX_STYLE}</style></head><body><div class="wrap">
+<h1>all runs</h1>
+<p class="meta">${rows.length} runs · click a row to replay its window manager</p>
+<div class="filter"><input type="search" id="q" placeholder="filter by task, harness or job…"></div>
 <div class="panel scroll"><table id="t"></table></div>
 </div>
 <script>const ROWS = ${json};</script>
@@ -251,11 +253,12 @@ export function renderIndexHtml(rows: IndexRow[]): string {
 const el = (t,a={},...k)=>{const n=document.createElement(t);
   for(const [x,v] of Object.entries(a)) x==="class"?n.className=v:x==="style"?n.style.cssText=v:n.setAttribute(x,v);
   for(const c of k.flat()) n.append(c?.nodeType?c:document.createTextNode(c??"")); return n;};
-const hue = a => ({viewport:"--chat","claude-code":"--files",pi:"--editor"})[a] || "--ink3";
+// "viewport" was blit's name until 2026-08-12; jobs recorded under it keep blit's colour.
+const hue = a => ({blit:"--chat","pi-umwelt":"--terminal","claude-code":"--files",pi:"--editor",viewport:"--chat"})[a] || "--ink3";
 function draw(q=""){
   const t=document.getElementById("t"); t.textContent="";
-  t.append(el("thead",{},el("tr",{},el("th",{},"任务"),el("th",{},"harness"),el("th",{},"结果"),
-    el("th",{},"步数"),el("th",{},"峰值 tok"),el("th",{},"成本"),el("th",{},"job"))));
+  t.append(el("thead",{},el("tr",{},el("th",{},"task"),el("th",{},"harness"),el("th",{},"verdict"),
+    el("th",{},"steps"),el("th",{},"peak tok"),el("th",{},"cost"),el("th",{},"job"))));
   const tb=el("tbody");
   const rows = ROWS.filter(r => !q || (r.task+" "+r.agent+" "+r.job+" "+r.trial).toLowerCase().includes(q));
   for(const r of rows){
@@ -272,7 +275,7 @@ function draw(q=""){
     tb.append(tr);
   }
   t.append(tb);
-  if(!rows.length) t.append(el("tbody",{},el("tr",{},el("td",{colspan:"7"},"没有匹配的轨迹"))));
+  if(!rows.length) t.append(el("tbody",{},el("tr",{},el("td",{colspan:"7"},"no matching runs"))));
 }
 document.getElementById("q").oninput = e => draw(e.target.value.toLowerCase());
 draw();
