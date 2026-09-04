@@ -1,0 +1,70 @@
+"""The trial reader's judgement calls, which decide whether a measurement counts.
+
+`agent_finished` tells a run that stopped from a run that was stopped, per
+harness, from the log each leaves behind; `canonical` maps the name a job
+directory carries to the harness it measured. Both are cheap to get wrong in
+a way no report would notice — a renamed marker turns every trial into "cut
+off", and the numbers quietly shrink.
+"""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import trials  # noqa: E402
+
+
+def trial_with_log(root: Path, name: str, text: str) -> Path:
+    trial = root / "task__abc"
+    (trial / "agent").mkdir(parents=True)
+    (trial / "agent" / name).write_text(text)
+    return trial
+
+
+class Canonical(unittest.TestCase):
+    def test_the_old_name_reads_as_blit(self):
+        self.assertEqual(trials.canonical("viewport"), "blit")
+
+    def test_current_names_are_themselves(self):
+        for name in ("blit", "pi-umwelt", "claude-code", "pi", "codex"):
+            self.assertEqual(trials.canonical(name), name)
+
+
+class Finished(unittest.TestCase):
+    def test_blit_finished_when_it_printed_its_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = trial_with_log(Path(tmp), "blit.log", 'step 3\nUMWELT_RESULT {"outcome":"done"}\n')
+            self.assertTrue(trials.agent_finished(trial, "blit"))
+
+    def test_blit_still_reads_the_older_markers(self):
+        for marker in ("BLIT_RESULT", "VIEWPORT_RESULT"):
+            with tempfile.TemporaryDirectory() as tmp:
+                trial = trial_with_log(Path(tmp), "blit.log", f"{marker} {{}}\n")
+                self.assertTrue(trials.agent_finished(trial, "blit"), marker)
+
+    def test_a_killed_blit_run_did_not_finish(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = trial_with_log(Path(tmp), "blit.log", "step 1\nstep 2\n")
+            self.assertFalse(trials.agent_finished(trial, "blit"))
+
+    def test_pi_umwelt_finished_when_pi_settled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = trial_with_log(
+                Path(tmp), "pi-umwelt.log", '{"type":"turn_end"}\n{"type":"agent_settled"}\n'
+            )
+            self.assertTrue(trials.agent_finished(trial, "pi-umwelt"))
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = trial_with_log(Path(tmp), "pi-umwelt.log", '{"type":"turn_end"}\n')
+            self.assertFalse(trials.agent_finished(trial, "pi-umwelt"))
+
+    def test_an_unknown_harness_is_assumed_to_have_finished(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            trial = trial_with_log(Path(tmp), "x.log", "")
+            self.assertTrue(trials.agent_finished(trial, "something-else"))
+
+
+if __name__ == "__main__":
+    unittest.main()
