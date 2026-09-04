@@ -18,6 +18,12 @@ const md = new Marked({ gfm: true, breaks: true });
 
 md.use({
 	renderer: {
+		// Raw HTML in the model's text is shown as text, not run as markup. The
+		// page this lands in is the app itself, and the text is the model's — or
+		// whatever a file it read chose to say.
+		html({ text }) {
+			return escapeHtml(text);
+		},
 		code({ text, lang }) {
 			const language = (lang ?? "").split(/\s+/)[0];
 			const known = language && hljs.getLanguage(language);

@@ -12,7 +12,7 @@
  */
 
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
@@ -43,6 +43,22 @@ const here = dirname(fileURLToPath(import.meta.url));
 app.setName("Blit");
 const renderer = join(here, "..", "renderer");
 
+/**
+ * The one page allowed to call into the main process. Every handler below is
+ * registered through this, so a frame that is not our renderer — should one
+ * ever be loaded — is refused before any argument is looked at.
+ */
+const PAGE = pathToFileURL(join(renderer, "index.html")).href;
+
+/** @type {typeof ipcMain.handle} */
+function handle(channel, listener) {
+	ipcMain.handle(channel, (event, ...args) => {
+		if (event.senderFrame?.url !== PAGE)
+			throw new Error(`${channel}: refused for ${event.senderFrame?.url ?? "an unknown frame"}`);
+		return listener(event, ...args);
+	});
+}
+
 /** key -> Agent, for every chat that has been opened this run. */
 const agents = new Map();
 /** The one being drawn. */
@@ -70,9 +86,13 @@ function createWindow() {
 			preload: join(here, "preload.cjs"),
 			contextIsolation: true,
 			nodeIntegration: false,
-			sandbox: false,
+			sandbox: true,
 		},
 	});
+	// The page is this app's and only this app's. Nothing it shows may take the
+	// window somewhere else or open another, however a link or a script tries.
+	win.webContents.on("will-navigate", (event) => event.preventDefault());
+	win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
 	win.loadFile(join(renderer, "index.html"));
 	if (process.argv.includes("--dev")) win.webContents.openDevTools({ mode: "detach" });
 }
@@ -111,9 +131,9 @@ function changed(key) {
 	else if (win && !win.isDestroyed()) win.webContents.send("blit:working", working());
 }
 
-ipcMain.handle("blit:chats", () => ({ projects: projects(), working: working(), active, keyed: anyKey() }));
+handle("blit:chats", () => ({ projects: projects(), working: working(), active, keyed: anyKey() }));
 
-ipcMain.handle("blit:catalog", () => catalog());
+handle("blit:catalog", () => catalog());
 
 /**
  * The keys, and the two things that can be done to one.
@@ -125,8 +145,8 @@ ipcMain.handle("blit:catalog", () => catalog());
  * Both writes answer with the whole status, so the panel redraws from what is
  * true rather than from what it just asked for.
  */
-ipcMain.handle("blit:keys", () => keyStatus());
-ipcMain.handle("blit:setKey", (_event, { provider, key, service }) => {
+handle("blit:keys", () => keyStatus());
+handle("blit:setKey", (_event, { provider, key, service }) => {
 	try {
 		return { ok: true, keys: setKey(provider, key, service) };
 	} catch (error) {
@@ -140,7 +160,7 @@ ipcMain.handle("blit:setKey", (_event, { provider, key, service }) => {
  * redraws from what is true, and carry a failure back as a sentence rather than
  * as a rejected promise the page has to catch.
  */
-ipcMain.handle("blit:addProvider", (_event, spec) => {
+handle("blit:addProvider", (_event, spec) => {
 	try {
 		return { ok: true, keys: addProvider(spec) };
 	} catch (error) {
@@ -148,14 +168,14 @@ ipcMain.handle("blit:addProvider", (_event, spec) => {
 	}
 });
 /** Which of a brand's endpoints a key is for. Remembered, because pi cannot tell. */
-ipcMain.handle("blit:setService", (_event, { provider, service }) => {
+handle("blit:setService", (_event, { provider, service }) => {
 	try {
 		return { ok: true, keys: setService(provider, service) };
 	} catch (error) {
 		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
 	}
 });
-ipcMain.handle("blit:removeProvider", (_event, provider) => {
+handle("blit:removeProvider", (_event, provider) => {
 	try {
 		return { ok: true, keys: removeProvider(provider) };
 	} catch (error) {
@@ -163,10 +183,8 @@ ipcMain.handle("blit:removeProvider", (_event, provider) => {
 	}
 });
 /** The protocols an endpoint can speak, as the form has to spell them. */
-ipcMain.handle("blit:apis", () =>
-	Object.entries(APIS).map(([id, shape]) => ({ id, label: shape.label, hint: shape.hint })),
-);
-ipcMain.handle("blit:probeModels", async (_event, spec) => {
+handle("blit:apis", () => Object.entries(APIS).map(([id, shape]) => ({ id, label: shape.label, hint: shape.hint })));
+handle("blit:probeModels", async (_event, spec) => {
 	try {
 		return { ok: true, models: await probeModels(spec) };
 	} catch (error) {
@@ -179,17 +197,17 @@ ipcMain.handle("blit:probeModels", async (_event, spec) => {
 // Beside the model keys rather than under them: a Slack workspace is not a
 // provider, but it is a credential this machine holds and a name a new chat can
 // be pointed at, so it belongs in the same panel and the same file.
-ipcMain.handle("blit:slackAccounts", () => slackAccounts());
-ipcMain.handle("blit:addSlackAccount", async (_event, token) => {
+handle("blit:slackAccounts", () => slackAccounts());
+handle("blit:addSlackAccount", async (_event, token) => {
 	try {
 		return { ok: true, ...(await addSlackAccount(token)) };
 	} catch (error) {
 		return { ok: false, error: error instanceof Error ? error.message : String(error) };
 	}
 });
-ipcMain.handle("blit:removeSlackAccount", (_event, name) => ({ ok: true, accounts: removeSlackAccount(name) }));
+handle("blit:removeSlackAccount", (_event, name) => ({ ok: true, accounts: removeSlackAccount(name) }));
 
-ipcMain.handle("blit:removeKey", (_event, provider) => {
+handle("blit:removeKey", (_event, provider) => {
 	try {
 		return { ok: true, keys: removeKey(provider) };
 	} catch (error) {
@@ -206,7 +224,7 @@ ipcMain.handle("blit:removeKey", (_event, provider) => {
  * is asked at all because deleting a chat takes its whole workspace with it —
  * the windows, the notes, the plan, the journal — and there is no undo.
  */
-ipcMain.handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
+handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 	const key = Agent.keyFor(workdir, session);
 	const chose = await new Promise((resolve) => {
 		const menu = Menu.buildFromTemplate([{ label: "Delete Chat…", click: () => resolve("delete") }]);
@@ -237,15 +255,15 @@ ipcMain.handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 	return { deleted: true };
 });
 
-ipcMain.handle("blit:configure", (_event, patch) => current()?.configure(patch) ?? { ok: false });
+handle("blit:configure", (_event, patch) => current()?.configure(patch) ?? { ok: false });
 
-ipcMain.handle("blit:pickFolder", async () => {
+handle("blit:pickFolder", async () => {
 	const picked = await dialog.showOpenDialog(theWindow(), { properties: ["openDirectory", "createDirectory"] });
 	if (picked.canceled || !picked.filePaths[0]) return null;
 	return { workdir: picked.filePaths[0], sessions: sessionsIn(picked.filePaths[0]) };
 });
 
-ipcMain.handle("blit:open", async (_event, what) => {
+handle("blit:open", async (_event, what) => {
 	try {
 		const existing = what.session ? agents.get(Agent.keyFor(what.workdir, what.session)) : null;
 		if (existing) {
@@ -266,7 +284,7 @@ ipcMain.handle("blit:open", async (_event, what) => {
 
 const current = () => (active ? agents.get(active) : null);
 
-ipcMain.handle("blit:send", (_event, text) => {
+handle("blit:send", (_event, text) => {
 	const agent = current();
 	if (!agent) return { ok: false };
 	// A doc on screen is dismissed by the next thing said, the way a pager is.
@@ -277,12 +295,12 @@ ipcMain.handle("blit:send", (_event, text) => {
 
 // Links in a reply open in the browser. Never in this window: there is nothing
 // to navigate back to, and a page loaded over the app is the app gone.
-ipcMain.handle("blit:openExternal", (_event, url) => {
+handle("blit:openExternal", (_event, url) => {
 	if (/^https?:\/\//.test(String(url))) shell.openExternal(String(url));
 });
 
-ipcMain.handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
-ipcMain.handle("blit:inspect", (_event, step) => current()?.inspect(step) ?? null);
+handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
+handle("blit:inspect", (_event, step) => current()?.inspect(step) ?? null);
 
 app.whenReady().then(async () => {
 	// Keys, before anything asks what this app can talk to.
