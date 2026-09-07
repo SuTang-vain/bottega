@@ -441,6 +441,8 @@ interface BlitBridge {
 	send(text: string): Promise<{ ok: boolean }>;
 	openExternal(url: string): Promise<void>;
 	interrupt(): Promise<{ ok: boolean }>;
+	/** The person acts on an app: the same actions the agent has, done by them. */
+	act(name: string, args?: Record<string, unknown>): Promise<{ ok: boolean }>;
 
 	/** One step as the API saw it. `step` omitted or null is the live workspace. */
 	inspect(step?: number | null): Promise<BlitInspect | null>;

@@ -355,6 +355,7 @@ handle("blit:openExternal", (_event, url) => {
 	if (/^https?:\/\//.test(String(url))) shell.openExternal(String(url));
 });
 
+handle("blit:act", (_event, { name, args }) => current()?.act(name, args ?? {}) ?? { ok: false });
 handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
 handle("blit:inspect", (_event, step) => current()?.inspect(step) ?? null);
 

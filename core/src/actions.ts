@@ -13,7 +13,7 @@
 
 import { basename } from "node:path";
 import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
-import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./app.ts";
+import { type ActCtx, type Actor, type AppCtx, enabledApps, getApp, type RunCtx } from "./app.ts";
 import { slice } from "./render.ts";
 import { memoryApp } from "./roles.ts";
 import type { Store } from "./store.ts";
@@ -402,6 +402,24 @@ function scrollWindow(win: WindowState, by: number | undefined, to: string | und
 }
 
 /** Apply one action to the workspace. Errors come back as notes, never throw. */
+/**
+ * The person acts on the world: the same actions the agent has, done by them.
+ *
+ * A person marking a task done, or closing a window, is not a message to the
+ * agent — it is the world changing, and the agent finds out the way it finds
+ * out about everything, by looking. So the action goes through the same door
+ * as the agent's, attributed to the person, and is written into the journal
+ * as theirs. What the runtime does next — wake the agent, or not — is the
+ * runtime's call.
+ */
+export async function personActs(ws: Workspace, call: ToolCall, ctx: AppCtx): Promise<ActionResult> {
+	const result = await applyAction(ws, call, { ...ctx, actor: "user" });
+	recordStep(ws, ws.data.step, "", [
+		{ name: call.name, arguments: call.arguments as Record<string, unknown>, note: result.note, actor: "user" },
+	]);
+	return result;
+}
+
 export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): Promise<ActionResult> {
 	const args = call.arguments as Record<string, unknown>;
 	const apps = ws.data.config.apps;
@@ -643,12 +661,15 @@ export function recordStep(
 	ws: Workspace,
 	step: number,
 	text: string,
-	actions: { name: string; arguments?: Record<string, unknown>; note: string }[],
+	actions: { name: string; arguments?: Record<string, unknown>; note: string; actor?: Actor }[],
 ): void {
 	if (!text.trim() && !actions.length) return;
 	// The world's own memory of what happened, kept short: it exists to see a
 	// stall, not to be a record. The journal app keeps the record.
 	for (const action of actions) {
+		// The stall check asks whether the *agent* keeps doing the same thing; what
+		// the person did is not the agent's repetition.
+		if (action.actor === "user") continue;
 		ws.data.recent.push({ step, tool: action.name, args: JSON.stringify(action.arguments ?? {}), note: action.note });
 	}
 	if (ws.data.recent.length > RECENT_KEPT) ws.data.recent.splice(0, ws.data.recent.length - RECENT_KEPT);

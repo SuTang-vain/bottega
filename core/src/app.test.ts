@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace, setApps, toolsFor } from "./actions.ts";
+import { applyAction, bootstrapWorkspace, personActs, setApps, toolsFor } from "./actions.ts";
 import { type AppCtx, type AppDef, getApp, knownApps, registerApps } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
@@ -79,6 +79,22 @@ describe("the app registry", () => {
 		);
 		assert.match(done.note, /now 4/);
 		assert.match(renderWorkspace(ws), /count: 4/);
+	});
+});
+
+describe("the person acting", () => {
+	test("a person's action goes through the same door, attributed to them, and is not the agent's repetition", async () => {
+		registerApps(counter);
+		const { ws, ctx } = await workspace(["counter"]);
+		const done = await personActs(
+			ws,
+			{ type: "toolCall", id: "u1", name: "app", arguments: { app: "counter", input: "add 2" } },
+			ctx,
+		);
+		assert.match(done.note, /now 2/);
+		assert.equal(ws.windows[0]?.state.n, 2, "the world did not change");
+		assert.equal(ws.data.recent.length, 0, "a person's action was counted as the agent repeating itself");
+		assert.equal(ws.data.lastChangeStep, ws.data.step, "the change was not noticed as one");
 	});
 });
 

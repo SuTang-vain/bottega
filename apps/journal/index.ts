@@ -68,6 +68,8 @@ interface Entry {
 	tool: string;
 	args: string;
 	note: string;
+	/** Set when the person did it, not the agent. */
+	actor?: "user";
 }
 
 function entries(win: WindowState): Entry[] {
@@ -158,7 +160,9 @@ function redraw(win: WindowState, follow = false): void {
 	const open = new Set(expanded(win));
 	const lines: string[] = [];
 	for (const entry of rows) {
-		const call = entry.tool === "think" ? `think ${elide(entry.note, 72)}` : callForm(entry.tool, entry.args);
+		const who = entry.actor === "user" ? "[user] " : "";
+		const call =
+			entry.tool === "think" ? `think ${elide(entry.note, 72)}` : `${who}${callForm(entry.tool, entry.args)}`;
 		const result = entry.tool === "think" ? "" : ` → ${elide(entry.note, 44)}`;
 		lines.push(`${entry.id.padEnd(7)} ${call}${result}`);
 		if (!open.has(entry.id)) continue;
@@ -187,21 +191,24 @@ export function appendEntries(
 	win: WindowState,
 	step: number,
 	text: string,
-	actions: { name: string; arguments?: Record<string, unknown>; note: string }[],
+	actions: { name: string; arguments?: Record<string, unknown>; note: string; actor?: "agent" | "user" }[],
 ): void {
 	const all = entries(win);
 	let n = 0;
+	let u = 0;
 	if (text.trim()) {
 		all.push({ id: `s${step}.0`, step, tool: "think", args: "", note: text.trim().split("\n")[0] ?? "" });
 	}
 	for (const action of actions) {
+		const user = action.actor === "user";
 		all.push({
-			id: `s${step}.${++n}`,
+			id: user ? `s${step}.u${++u}` : `s${step}.${++n}`,
 			step,
 			tool: action.name,
 			args: JSON.stringify(action.arguments ?? {}),
 			// The window id prefix is noise in a log that is already per-window.
 			note: action.note.replace(/^w\d+: /, ""),
+			...(user ? { actor: "user" as const } : {}),
 		});
 	}
 	redraw(win, true);

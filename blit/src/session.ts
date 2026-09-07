@@ -7,7 +7,8 @@
  * copy of it.
  */
 
-import { newSession } from "@umwelt/core/actions.ts";
+import type { ToolCall } from "@earendil-works/pi-ai";
+import { newSession, personActs } from "@umwelt/core/actions.ts";
 import { getApp, type Turn } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { conversationApp, isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
@@ -145,6 +146,13 @@ export class Session {
 	private readonly options: SessionOptions;
 	/** Lines typed but not yet handed to the agent. */
 	private readonly queue: string[] = [];
+	/**
+	 * What the person did to the world, waiting to be applied: between steps
+	 * while the agent is working, at once when it is not. A change under a
+	 * running step would be a screen that disagrees with the state it was drawn
+	 * from.
+	 */
+	private readonly acts: ToolCall[] = [];
 	private wake: (() => void) | undefined;
 	private running = false;
 	private quit = false;
@@ -198,6 +206,29 @@ export class Session {
 	submit(line: string): void {
 		this.queue.push(line);
 		this.wake?.();
+	}
+
+	/**
+	 * The person acts on an app — marks a task done, closes a window. Applied at
+	 * the next safe moment, and the agent is woken to look, the way a message
+	 * wakes it: the world changed, and it should see.
+	 */
+	act(call: ToolCall): void {
+		this.acts.push(call);
+		this.wake?.();
+	}
+
+	/** Apply what the person did, and say so where they can see it. */
+	private async perform(): Promise<boolean> {
+		let any = false;
+		for (const call of this.acts.splice(0)) {
+			const result = await personActs(this.ws, call, { workdir: this.ws.data.config.workdir });
+			this.ws.save();
+			this.view.note(`(you · ${call.name} → ${result.note.replace(/^w\d+: /, "")})`);
+			any = true;
+		}
+		if (any) this.drain();
+		return any;
 	}
 
 	/** Stop the model call in flight. Waiting for the turn to end is not a stop. */
@@ -353,7 +384,7 @@ export class Session {
 		if (this.options.opening) this.submit(this.options.opening);
 
 		for (;;) {
-			if (!this.queue.length) {
+			if (!this.queue.length && !this.acts.length) {
 				if (this.quit) break;
 				await new Promise<void>((resolve) => {
 					this.wake = resolve;
@@ -361,9 +392,12 @@ export class Session {
 				this.wake = undefined;
 				continue;
 			}
-			const line = this.queue.shift() as string;
-			if (await this.handle(line)) continue;
-			this.say(line);
+			const acted = await this.perform();
+			const line = this.queue.shift();
+			if (line !== undefined) {
+				if (await this.handle(line)) continue;
+				this.say(line);
+			} else if (!acted) continue;
 			if (this.running) continue;
 
 			this.running = true;
@@ -373,6 +407,7 @@ export class Session {
 			let taken = 0;
 			try {
 				for (; taken < this.options.maxSteps; taken += 1) {
+					await this.perform();
 					for (const queued of this.queue.splice(0)) {
 						if (!(await this.handle(queued))) this.say(queued);
 					}

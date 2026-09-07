@@ -145,6 +145,17 @@ export class Agent {
 	 * drawn from them each turn, so a new budget is a different projection of the
 	 * same state and a new model simply answers the next one.
 	 */
+	/**
+	 * The person acts on an app from the page. The session applies it when it
+	 * is safe and wakes the agent to look.
+	 * @param {string} name
+	 * @param {Record<string, unknown>} args
+	 */
+	act(name, args) {
+		this.session.act({ type: "toolCall", id: `u${Date.now()}`, name, arguments: args });
+		return { ok: true };
+	}
+
 	async configure(patch) {
 		const ws = this.session.ws;
 		const config = ws.data.config;

@@ -29,8 +29,13 @@ import type { Anchor, WindowState, Workspace } from "./workspace.ts";
 
 class AppError extends Error {}
 
+/** Who is acting on the world: the agent, or the person it works for. */
+export type Actor = "agent" | "user";
+
 export interface AppCtx {
 	workdir: string;
+	/** Who is acting. Absent, the agent: a person's action says so. */
+	actor?: Actor;
 }
 
 /**
@@ -91,6 +96,8 @@ export interface StepAction {
 	name: string;
 	arguments?: Record<string, unknown>;
 	note: string;
+	/** Absent, the agent's. A person's action is recorded as theirs. */
+	actor?: Actor;
 }
 
 /** One thing said in the conversation with the person, by either side. */
