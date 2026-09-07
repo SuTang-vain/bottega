@@ -27,7 +27,6 @@
 		"@umwelt/app-files": "workspace:*",
 		"@umwelt/app-journal": "workspace:*",
 		"@umwelt/app-notes": "workspace:*",
-		"@umwelt/app-slack": "workspace:*",
 		"@umwelt/app-tasks": "workspace:*",
 		"@umwelt/app-terminal": "workspace:*",
 		"@umwelt/channels": "workspace:*",

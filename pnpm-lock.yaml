@@ -129,6 +129,9 @@ importers:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
+      '@umwelt/apps':
+        specifier: workspace:*
+        version: link:../standard
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -150,9 +153,6 @@ importers:
       '@umwelt/app-notes':
         specifier: workspace:*
         version: link:../notes
-      '@umwelt/app-slack':
-        specifier: workspace:*
-        version: link:../slack
       '@umwelt/app-tasks':
         specifier: workspace:*
         version: link:../tasks
@@ -232,6 +232,9 @@ importers:
       '@earendil-works/pi-ai':
         specifier: ^0.84.3
         version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/app-slack':
+        specifier: workspace:*
+        version: link:../apps/slack
       '@umwelt/apps':
         specifier: workspace:*
         version: link:../apps/standard

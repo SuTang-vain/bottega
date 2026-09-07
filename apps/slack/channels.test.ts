@@ -18,14 +18,17 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
+import { installStandardApps } from "@umwelt/apps/index.ts";
 import { setExec } from "@umwelt/channels/backend.ts";
 import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
 import type { AppCtx } from "@umwelt/core/app.ts";
+import { registerApps } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
-import { installStandardApps } from "./index.ts";
+import { slack } from "./index.ts";
 
 installStandardApps();
+registerApps(slack);
 
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 process.env.SLACK_BOT_TOKEN = "xoxb-test";

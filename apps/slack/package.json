@@ -18,13 +18,15 @@
 		"node": ">=24"
 	},
 	"scripts": {
-		"check": "tsc --noEmit"
+		"check": "tsc --noEmit",
+		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*"
 	},
 	"devDependencies": {
+		"@umwelt/apps": "workspace:*",
 		"@types/node": "^26.4.1",
 		"typescript": "^7.0.2"
 	}
