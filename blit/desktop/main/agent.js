@@ -9,10 +9,10 @@
  */
 
 import { resolve } from "node:path";
-import { conversation } from "@umwelt/core/conversation.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
+import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { Session } from "../../src/session.ts";
 import { snapshot, windowFromFrame } from "./snapshot.js";
@@ -109,18 +109,13 @@ export class Agent {
 	/**
 	 * How many turns have been said.
 	 *
-	 * This used to count an array inside the chat window's own state, and went
-	 * the long way round on purpose: reaching it through the app's accessor meant
-	 * importing `apps/chat.ts`, which imports `apps/index.ts`, which imports it
-	 * back — so entering blit's module graph from that side initialised the app
-	 * registry with a `chat` that did not exist yet.
-	 *
-	 * The conversation is no longer app state. It is a log beside the session, and
-	 * `conversation.ts` imports nothing but a type, so the accessor is now the
-	 * short way round as well as the right one.
+	 * Asked of whichever app holds the conversation, through core. This used to
+	 * count an array inside the chat window's own state, and later read the log
+	 * directly; both meant the desktop knew which app the person talks through,
+	 * which is the one thing about the conversation it has no business knowing.
 	 */
 	saidCount() {
-		return conversation(this.session.ws).length;
+		return transcript(this.session.ws).length;
 	}
 
 	static keyFor(workdir, id) {

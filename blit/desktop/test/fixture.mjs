@@ -13,8 +13,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { userSays } from "@umwelt/core/apps/channels/local.ts";
 import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
+import { personSays } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { step } from "../../src/loop.ts";
 
@@ -170,7 +170,7 @@ const TURNS = [
 
 for (const turn of TURNS) ws.pushScript(`json: ${JSON.stringify(turn)}`);
 
-userSays(ws, "basket.py does not follow SPEC.md — find every disagreement and fix it.", 0);
+personSays(ws, "basket.py does not follow SPEC.md — find every disagreement and fix it.", 0);
 ws.save();
 
 for (let i = 0; i < TURNS.length; i += 1) {

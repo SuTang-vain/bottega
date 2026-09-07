@@ -30,8 +30,8 @@
  */
 
 import type { Workspace } from "../../workspace.ts";
-import { accountFor, tokenOf, tokenVar } from "./accounts.ts";
-import { type Backend, BackendError, type Channel, type Message, run } from "./backend.ts";
+import { accountFor, tokenOf, tokenVar } from "../channels/accounts.ts";
+import { type Backend, BackendError, type Channel, type Message, run } from "../channels/backend.ts";
 
 /**
  * Where the calls go.

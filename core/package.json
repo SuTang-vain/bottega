@@ -28,7 +28,7 @@
 	},
 	"scripts": {
 		"check": "tsc --noEmit",
-		"test": "node --test src/*.test.ts"
+		"test": "node --test 'src/**/*.test.ts'"
 	},
 	"dependencies": {
 		"@earendil-works/pi-ai": "^0.84.3"

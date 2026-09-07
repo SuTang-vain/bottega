@@ -262,6 +262,7 @@ export const journal: AppDef = {
 	// window like that in the middle of the screen throws away everything behind
 	// it, every turn. The notes and the plan claim only the first half.
 	defaults: { budget: 450, anchor: "bottom", locked: true, volatile: true, maxContent: 12_000 },
+	openAtStart: "",
 	tools: TOOLS,
 
 	open(_arg, win) {

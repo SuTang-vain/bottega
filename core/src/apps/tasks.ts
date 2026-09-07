@@ -137,6 +137,7 @@ export const tasks: AppDef = {
 	},
 	summary: "your plan: projects and tasks, each with how it will be verified done; cannot be closed",
 	defaults: { budget: 500, anchor: "top", locked: true, volatile: true },
+	openAtStart: "",
 	tools: TOOLS,
 
 	open(_arg, win) {

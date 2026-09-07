@@ -244,6 +244,7 @@ export const files: AppDef = {
 	name: "files",
 	summary: "listings and search results; `ls`, `glob` and `grep` each open a window of their own",
 	defaults: { budget: 300, anchor: "top" },
+	openAtStart: "",
 
 	tools: [
 		{

@@ -35,18 +35,8 @@
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Workspace } from "./workspace.ts";
-
-/** One message. Both faces read these; neither reads the rendering. */
-export interface Turn {
-	/** `m3`. Stable, so a front end can ask for what came after what it has. */
-	id: string;
-	step: number;
-	who: "user" | "agent";
-	text: string;
-	/** Seconds since the epoch. Recorded, not rendered — the screen has no room. */
-	at?: number;
-}
+import type { Workspace } from "../../workspace.ts";
+import type { Turn } from "../index.ts";
 
 function pathOf(ws: Workspace): string {
 	return join(ws.root, "conversation.jsonl");

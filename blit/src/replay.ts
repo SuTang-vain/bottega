@@ -46,8 +46,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
 import { type RunMeta, TRACE_META, TRACE_SCRIPT, TRACE_STEPS } from "@umwelt/core/record.ts";
+import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
 import { commonPrefix } from "@umwelt/core/step.ts";
 import { type Order, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
@@ -200,16 +200,12 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	};
 	const ws = await bootstrapWorkspace("replay", config, { budget: meta.screenBudget, cwd: home });
 
-	// The task reaches the agent exactly as `solve` posts it — through the app,
-	// not into the buffer — because the first recorded screen contains that chat
-	// window and must match it byte for byte. When this said `push` and `solve`
-	// said `userSays`, the two produced the same text right up until the window
-	// re-rendered, and then step 1 diverged.
-	const chat = ws.windows.find((win) => win.app === "chat");
-	if (chat) {
-		userSays(ws, meta.task, 0);
-		chat.scroll = 0;
-	}
+	// The task reaches the agent exactly as `solve` posts it — through the
+	// conversation, not into a buffer — because the first recorded screen
+	// contains that chat window and must match it byte for byte. When this said
+	// `push` and `solve` said `personSays`, the two produced the same text right
+	// up until the window re-rendered, and then step 1 diverged.
+	personSays(ws, meta.task, 0);
 	ws.save();
 	// Translate the recorded working directory into this replay's on the way in,
 	// so a command the agent wrote as an absolute path still points at the files.
@@ -257,7 +253,7 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 				actions: report.actions.map((action) => action.name),
 			};
 			steps.push(result);
-			spoke ||= report.actions.some(isSpeaking);
+			spoke ||= report.actions.some((action) => isSpeaking(ws.data.config.apps, action));
 			if (!result.identical && !result.unchecked && firstDivergence === null) firstDivergence = result.step;
 			options.onStep?.(result);
 			// A turn ends one way: a step that calls nothing. Whether that is an

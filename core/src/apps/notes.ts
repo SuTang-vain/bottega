@@ -91,6 +91,12 @@ export const notes_app: AppDef = {
 	// 1,134 recorded turns, painting it last is worth +5 points of prefix reuse
 	// together with `tasks`.
 	defaults: { budget: 400, anchor: "top", locked: true, volatile: true },
+	openAtStart: "",
+	guidance: `What you *learned* is not on disk. Pass a \`note\` to \`close\` and it is kept
+after the window is gone — \`close(target=db.py, note="the schema is in
+migrations/, not models.py")\`. That is the last moment you can write it down,
+because afterwards you are no longer looking at it and have no other memory of
+it. \`note_add\` does the same thing when you are not closing anything.`,
 	tools: TOOLS,
 
 	open(_arg, win) {
@@ -103,6 +109,11 @@ export const notes_app: AppDef = {
 	status(win) {
 		const n = notes(win).length;
 		return n ? `${n} note${n > 1 ? "s" : ""}` : "empty";
+	},
+
+	// Where `close(note=…)` lands: the same as `note_add`, because it is.
+	keep(text, source, ctx) {
+		return notes_app.run?.("note_add", { text, source }, ctx) ?? "";
 	},
 
 	run(name, args, ctx) {

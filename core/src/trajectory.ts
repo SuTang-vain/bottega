@@ -9,9 +9,7 @@
  * point is to see windows leave and re-enter the context.
  */
 
-import { localBackend } from "./apps/channels/local.ts";
 import { getApp } from "./apps/index.ts";
-import { conversation } from "./conversation.ts";
 import { composited, estimateTokens, paintOrder, slice } from "./render.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -127,19 +125,10 @@ export function captureFrame(
 			changedAt: win.changedAt,
 			holding: status,
 			collapsed: Boolean(win.collapsed),
-			// The conversation goes back in, for this window only.
-			//
-			// It left window state so that `workspace.json` — rewritten whole on
-			// every save — would stop carrying it. A frame is the opposite kind of
-			// file: an append-only archive whose job is that a recorded step can be
-			// reconstructed exactly, and one that cannot show what was said is a
-			// recording of a conversation with the conversation missing. It is also
-			// not what makes these files big; the buffers are, and an editor holding
-			// a whole file dwarfs anything anybody typed.
-			state:
-				win.app === localBackend.name
-					? { ...structuredClone(win.state), turns: conversation(ws) }
-					: structuredClone(win.state),
+			// As the app records it — the chat window puts the conversation back in,
+			// because a recording that cannot show what was said is a recording of a
+			// conversation with the conversation missing.
+			state: getApp(win.app).record?.(win, ws) ?? structuredClone(win.state),
 			buffer: [...win.lines],
 		};
 	});

@@ -19,10 +19,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, openWindow, recordStep } from "./actions.ts";
-import { userSays } from "./apps/channels/local.ts";
+import { conversation } from "./apps/chat/log.ts";
 import type { AppCtx } from "./apps/index.ts";
-import { conversation } from "./conversation.ts";
 import { estimateTokens, renderWorkspace } from "./render.ts";
+import { personSays } from "./roles.ts";
 import { Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const FILES: Record<string, string> = {
@@ -946,7 +946,7 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
-		userSays(ws, "align the parser with the spec", 0);
+		personSays(ws, "align the parser with the spec", 0);
 		// Notes written early and left alone, then a file opened long after.
 		await act(ws, ctx, "note_add", { text: "the schema lives in db.py" });
 		for (let step = 1; step <= 5; step += 1) recordStep(ws, step, "", []);
@@ -977,7 +977,7 @@ describe("window controls", () => {
 		const { ws, ctx } = await fixture();
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat, "no chat window");
-		userSays(ws, "port the parser, keep the CLI flags identical", 0);
+		personSays(ws, "port the parser, keep the CLI flags identical", 0);
 
 		const note = await act(ws, ctx, "close", { target: "chat" });
 		assert.match(note, /cannot be closed/);

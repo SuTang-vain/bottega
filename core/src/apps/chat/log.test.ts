@@ -12,11 +12,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { userSays } from "./apps/channels/local.ts";
-import { append, conversation } from "./conversation.ts";
-import { renderWorkspace } from "./render.ts";
-import { Workspace, type WorkspaceConfig } from "./workspace.ts";
+import { applyAction, bootstrapWorkspace } from "../../actions.ts";
+import { renderWorkspace } from "../../render.ts";
+import { personSays } from "../../roles.ts";
+import { Workspace, type WorkspaceConfig } from "../../workspace.ts";
+import { append, conversation } from "./log.ts";
 
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 const roots: string[] = [];
@@ -46,7 +46,7 @@ after(() => {
 describe("the conversation store", () => {
 	test("a message costs one appended line and rewrites nothing before it", async () => {
 		const ws = await fixture();
-		userSays(ws, "first", 1);
+		personSays(ws, "first", 1);
 		const afterOne = readFileSync(logOf(ws), "utf8");
 		append(ws, "agent", "second", 1);
 		const afterTwo = readFileSync(logOf(ws), "utf8");
@@ -57,7 +57,7 @@ describe("the conversation store", () => {
 
 	test("ids keep counting across a reopen, because they count the log", async () => {
 		const ws = await fixture();
-		userSays(ws, "one", 1);
+		personSays(ws, "one", 1);
 		append(ws, "agent", "two", 1);
 		ws.save();
 		const again = Workspace.open(ws.name, join(ws.data.config.workdir, ".."));
@@ -77,7 +77,7 @@ describe("the conversation store", () => {
 
 	test("a torn last line loses itself and nothing else", async () => {
 		const ws = await fixture();
-		userSays(ws, "survives", 1);
+		personSays(ws, "survives", 1);
 		// A process killed mid-append. The bytes before it are still a record.
 		writeFileSync(logOf(ws), `${readFileSync(logOf(ws), "utf8")}{"id":"m2","who":"ag`);
 		assert.deepEqual(
@@ -94,7 +94,7 @@ describe("the conversation store", () => {
 			{ type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: "post on it" } },
 			ctx,
 		);
-		userSays(ws, "and you?", 1);
+		personSays(ws, "and you?", 1);
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /you: on it/);
 		assert.match(screen, /user: and you\?/);
@@ -108,7 +108,7 @@ describe("the conversation store", () => {
 			append(ws, n % 2 ? "agent" : "user", `turn-${String(n).padStart(3, "0")} ${long}`, n);
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
-		userSays(ws, "the latest thing anyone said", 61);
+		personSays(ws, "the latest thing anyone said", 61);
 		ws.save();
 
 		const saved = readFileSync(ws.dataPath, "utf8");

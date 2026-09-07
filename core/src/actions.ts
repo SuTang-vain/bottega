@@ -15,6 +15,7 @@ import { basename } from "node:path";
 import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
 import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./apps/index.ts";
 import { slice } from "./render.ts";
+import { memoryApp } from "./roles.ts";
 import { type Anchor, push, type WindowState, Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
@@ -31,7 +32,7 @@ export function wmTools(apps: string[] = []): Tool[] {
 	// `close` only offers to keep a note when there is somewhere to keep it. The
 	// prompt never advertises a capability the workspace does not have, and a
 	// parameter that silently does nothing is the worst kind of advertisement.
-	const canKeep = apps.includes("notes");
+	const canKeep = memoryApp(apps) !== undefined;
 	return [
 		{
 			name: "resize",
@@ -184,20 +185,17 @@ export async function bootstrapWorkspace(
 	const ws = Workspace.create(name, config, options.cwd);
 	if (options.budget !== undefined) ws.data.viewport.budget = options.budget;
 
-	// A workspace with no windows cannot be talked to. Open the chat the user
-	// speaks through, and a files window on the workdir as the way in.
-	//
-	// Then every locked app, because that is what locked means: a singleton the
-	// screen always carries. Naming them here instead would mean a new locked app
-	// is added in two files, and the one in this file is the one that gets
-	// forgotten — the agent's own memory would exist, be reachable by tool, and
-	// simply never be on screen unless something happened to open it.
+	// A workspace with no windows cannot be talked to. Each app says whether it
+	// starts open — the conversation does, a listing of the workdir does, so does
+	// every singleton the screen always carries. Naming them here instead meant
+	// a new one was added in two files, and this was the file that got forgotten:
+	// the agent's own memory existed, was reachable by tool, and was never on
+	// screen unless something happened to open it.
 	if (!options.bare) {
 		const ctx: AppCtx = { workdir: config.workdir };
-		if (config.apps.includes("chat")) await openWindow(ws, "chat", "user", ctx);
-		if (config.apps.includes("files")) await openWindow(ws, "files", "", ctx);
 		for (const name of config.apps) {
-			if (getApp(name).defaults.locked) await openWindow(ws, name, "", ctx);
+			const arg = getApp(name).openAtStart;
+			if (arg !== undefined) await openWindow(ws, name, arg, ctx);
 		}
 	}
 	ws.save();
@@ -348,10 +346,11 @@ function resolve(
 }
 
 async function keepNote(ws: Workspace, ctx: AppCtx, text: string, source: string): Promise<string> {
-	if (!ws.data.config.apps.includes("notes")) return "";
-	const win = await addressee(ws, "notes", ctx);
+	const app = memoryApp(ws.data.config.apps);
+	if (!app?.keep) return "";
+	const win = await addressee(ws, app.name, ctx);
 	const runCtx: RunCtx = { ws, win, env: ctx, openWindow: (app, arg, size) => openWindow(ws, app, arg, ctx, size) };
-	const note = await getApp("notes").run?.("note_add", { text, source }, runCtx);
+	const note = await app.keep(text, source, runCtx);
 	return note ? `; ${note}` : "";
 }
 

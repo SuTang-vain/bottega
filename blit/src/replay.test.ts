@@ -15,8 +15,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { userSays } from "@umwelt/core/apps/channels/local.ts";
 import { TRACE_META, TRACE_SCRIPT, traceMeta } from "@umwelt/core/record.ts";
+import { personSays } from "@umwelt/core/roles.ts";
 import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { replayTrace } from "./replay.ts";
@@ -80,7 +80,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 	// Through the app: a line pushed into the buffer is wiped the moment the
 	// window renders, because the buffer is a rendering of the conversation and
 	// not the conversation itself.
-	userSays(ws, TASK, 0);
+	personSays(ws, TASK, 0);
 	chat.scroll = 0;
 	ws.save();
 

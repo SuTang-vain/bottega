@@ -5,6 +5,7 @@
  */
 
 import { enabledApps } from "./apps/index.ts";
+import { conversationApp } from "./roles.ts";
 
 function appCatalog(apps: string[]): string {
 	return enabledApps(apps)
@@ -24,19 +25,16 @@ function appCatalog(apps: string[]): string {
 }
 
 export function systemPrompt(apps: string[], extra?: string): string {
-	// How speaking is spelled, which is now the app's business rather than a fixed
-	// tool name: the conversation with the person is one chat service among
-	// however many this session has, and it is reached the way the others are.
-	const speak = apps.includes("chat") ? '`app(chat, "post …")`' : "the chat app";
-	// Said only where it is true: without the notes app there is nowhere to keep a
-	// finding, and `close` does not offer to.
-	const keeping = apps.includes("notes")
-		? `What you *learned* is not on disk. Pass a \`note\` to \`close\` and it is kept
-after the window is gone — \`close(target=db.py, note="the schema is in
-migrations/, not models.py")\`. That is the last moment you can write it down,
-because afterwards you are no longer looking at it and have no other memory of
-it. \`note_add\` does the same thing when you are not closing anything.`
-		: "";
+	// How speaking is spelled is the business of whichever app holds the
+	// conversation: it is one chat service among however many this session has,
+	// and it is reached the way the others are.
+	const speak = conversationApp(apps)?.conversation?.speak ?? "the chat app";
+	// What an app has to say for itself, said only while the app is there: without
+	// the notes app there is nowhere to keep a finding, and `close` does not offer to.
+	const keeping = enabledApps(apps)
+		.map((app) => app.guidance ?? "")
+		.filter(Boolean)
+		.join("\n\n");
 	const base = `You talk with a person and do tasks for them, through an operating system rather
 than a chat: text you write outside a tool call is not a message to anyone — it
 is dropped when the turn ends. ${speak} is how you speak.
@@ -192,7 +190,7 @@ ${appCatalog(apps)}
   sign of success (one HTTP 200, one passing case) when the requirement was
   stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.
-- **The user cannot see anything but what you ${apps.includes("chat") ? "post to them" : "say"}.** Not your actions, not your
+- **The user cannot see anything but what you say to them.** Not your actions, not your
   edits, not the text or reasoning you write outside a tool call — those have no
   window, so for anyone but you they did not happen. A run that fixes the bug
   and never says so is a run that, from the other side, did nothing.

@@ -16,10 +16,10 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
-import { openWindow } from "@umwelt/core/actions.ts";
-import { userSays } from "@umwelt/core/apps/channels/local.ts";
+import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
-import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { personSays } from "@umwelt/core/roles.ts";
+import type { Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "blit/loop.ts";
 import { allModels } from "blit/models.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
@@ -119,22 +119,14 @@ async function blitAttempt(
 			const store = join(HERE, ".data", ".blit");
 			mkdirSync(store, { recursive: true });
 			rmSync(join(store, name), { recursive: true, force: true });
-			const created = Workspace.create(name, config, join(HERE, ".data"));
-			const ctx = { workdir: sandbox };
-			await openWindow(created, "chat", "user", ctx);
-			await openWindow(created, "files", "", ctx);
-			await openWindow(created, "journal", "", ctx);
-			return created;
+			return bootstrapWorkspace(name, config, { cwd: join(HERE, ".data") });
 		})());
 
-	const chat = ws.windows.find((win) => win.app === "chat");
-	if (!chat) throw new Error("no chat window");
-	// Through the app. A line pushed into the buffer is wiped the moment the
-	// window renders, because the buffer is a rendering of the conversation and
-	// not the conversation itself — so this benchmark was handing the agent an
-	// empty chat window and asking why it did nothing.
-	userSays(ws, message, 0);
-	chat.scroll = 0;
+	// Through the conversation. A line pushed into the buffer is wiped the
+	// moment the window renders, because the buffer is a rendering of the
+	// conversation and not the conversation itself — so this benchmark was
+	// handing the agent an empty chat window and asking why it did nothing.
+	personSays(ws, message, 0);
 	ws.save();
 
 	let steps = 0;

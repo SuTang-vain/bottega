@@ -6,7 +6,7 @@
  * file with one word changed.
  */
 
-import { channelsApp } from "./index.ts";
-import { slackBackend } from "./slack.ts";
+import { channelsApp } from "../channels/index.ts";
+import { slackBackend } from "./api.ts";
 
 export const slack = channelsApp(slackBackend);

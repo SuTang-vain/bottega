@@ -27,11 +27,11 @@ import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
 import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
+import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
 import { type AppliedAction, applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -168,7 +168,7 @@ export default function (pi: ExtensionAPI) {
 				// Speaking is an action in the chat app, and the model's loose text is
 				// nobody's message — so what the person should read is the post, shown
 				// in pi's transcript as a message of its own rather than as a tool row.
-				if (isSpeaking(applied) && !applied.note.includes("rejected")) {
+				if (isSpeaking(apps, applied) && !applied.note.includes("rejected")) {
 					spoke = true;
 					pi.sendMessage({ customType: "umwelt-chat", content: spoken(args), display: true });
 				}
@@ -176,7 +176,7 @@ export default function (pi: ExtensionAPI) {
 			},
 			renderCall(args, theme) {
 				const a = (args ?? {}) as Record<string, unknown>;
-				if (isSpeaking({ name: tool.name, arguments: a }))
+				if (isSpeaking(apps, { name: tool.name, arguments: a }))
 					return new Text(`${theme.fg("accent", "chat")} ${spoken(a)}`, 0, 0);
 				return new Text(`${theme.fg("accent", tool.name)} ${argsLine(a)}`, 0, 0);
 			},
@@ -209,7 +209,7 @@ export default function (pi: ExtensionAPI) {
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (!ws) ws = await openWorkspace(ctx);
 		if (event.prompt.trim()) {
-			userSays(ws, event.prompt, ws.data.step);
+			personSays(ws, event.prompt, ws.data.step);
 			ws.save();
 			// Stamp the recording with what this run is, once, before the first
 			// step — what `blit solve` does, so a trace from here replays the same.

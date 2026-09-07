@@ -11,9 +11,9 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
+import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
 import { offered } from "./keys.js";
@@ -188,7 +188,7 @@ export function sessionsIn(workdir) {
 				// every chat in the rail was titled "New chat" — including the ones with
 				// a first message showing in the header two inches above.
 				opening =
-					conversation(ws)
+					transcript(ws)
 						.find((turn) => turn.who === "user")
 						?.text.replace(/\s+/g, " ")
 						.slice(0, 90) ?? "";

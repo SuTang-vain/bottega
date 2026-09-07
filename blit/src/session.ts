@@ -8,11 +8,10 @@
  */
 
 import { newSession } from "@umwelt/core/actions.ts";
-import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
-import { getApp } from "@umwelt/core/apps/index.ts";
-import { conversation, type Turn } from "@umwelt/core/conversation.ts";
+import { getApp, type Turn } from "@umwelt/core/apps/index.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
-import { type WindowState, Workspace } from "@umwelt/core/workspace.ts";
+import { conversationApp, isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 
 /** One line of the journal, as the app records it. */
@@ -22,6 +21,15 @@ export interface Entry {
 	tool: string;
 	args: string;
 	note: string;
+}
+
+/** An entry as the action it records, for asking the conversation whether it was speech. */
+function asAction(entry: Entry): { name: string; arguments?: Record<string, unknown> } {
+	try {
+		return { name: entry.tool, arguments: JSON.parse(entry.args || "{}") };
+	} catch {
+		return { name: entry.tool };
+	}
 }
 
 /**
@@ -133,7 +141,6 @@ export const REPLAYED = 8;
 
 export class Session {
 	ws: Workspace;
-	private chat: WindowState;
 	private readonly view: Presenter;
 	private readonly options: SessionOptions;
 	/** Lines typed but not yet handed to the agent. */
@@ -150,7 +157,7 @@ export class Session {
 		this.ws = ws;
 		this.view = view;
 		this.options = options;
-		this.chat = Session.attach(ws);
+		Session.attach(ws);
 	}
 
 	/**
@@ -162,19 +169,14 @@ export class Session {
 	 * painted last. `blit render` on the saved session then shows what the agent
 	 * actually saw, instead of what a batch run would have.
 	 */
-	private static attach(ws: Workspace): WindowState {
+	private static attach(ws: Workspace): void {
 		ws.data.interactive = true;
 		// Saved now rather than at the first message: a session somebody opened and
 		// then closed without typing is still a session with a person in it, and
 		// `blit render` on it should show the screen that person would have seen.
 		ws.save();
-		return Session.chatWindow(ws);
-	}
-
-	private static chatWindow(ws: Workspace): WindowState {
-		const win = ws.windows.find((window) => window.app === "chat");
-		if (!win) throw new Error("this workspace has no chat window — create it with `chat` in --apps");
-		return win;
+		if (!conversationApp(ws.data.config.apps))
+			throw new Error("this workspace has no conversation — put an app that holds one in --apps, such as `chat`");
 	}
 
 	/** Everything the agent has done, as the journal projects it. */
@@ -247,7 +249,7 @@ export class Session {
 	async startFresh(): Promise<void> {
 		const fresh = await newSession(this.ws);
 		this.ws = fresh;
-		this.chat = Session.attach(fresh);
+		Session.attach(fresh);
 		this.lastTurn = "";
 		this.shownEntries = 0;
 		this.view.reset?.(fresh);
@@ -267,7 +269,7 @@ export class Session {
 
 	/** Post a line into the chat window the agent reads. */
 	private say(text: string): void {
-		userSays(this.ws, text, this.ws.data.step);
+		personSays(this.ws, text, this.ws.data.step);
 		this.ws.save();
 		this.drain();
 	}
@@ -303,7 +305,7 @@ export class Session {
 	 * because there is nothing to disagree with.
 	 */
 	private drain(): void {
-		const turns = conversation(this.ws);
+		const turns = transcript(this.ws);
 		const from = this.lastTurn ? turns.findIndex((turn) => turn.id === this.lastTurn) + 1 : 0;
 		for (const turn of turns.slice(from)) this.view.turn(turn);
 		this.lastTurn = turns[turns.length - 1]?.id ?? this.lastTurn;
@@ -313,7 +315,7 @@ export class Session {
 			// Speaking is already in the conversation; saying it twice reads as the
 			// agent repeating itself.
 			for (const entry of done.slice(this.shownEntries)) {
-				if (!isSpeaking(entry)) this.view.action(entry);
+				if (!isSpeaking(this.ws.data.config.apps, asAction(entry))) this.view.action(entry);
 			}
 		}
 		this.shownEntries = done.length;
@@ -330,7 +332,7 @@ export class Session {
 
 	/** Put back what a resumed session was in the middle of. */
 	replay(): void {
-		const history = this.options.resumed ? conversation(this.ws) : [];
+		const history = this.options.resumed ? transcript(this.ws) : [];
 		if (!history.length) return;
 		const recent = history.slice(-REPLAYED);
 		if (recent.length < history.length) this.view.note(`⋯ ${history.length - recent.length} earlier message(s)`);
@@ -367,7 +369,7 @@ export class Session {
 			this.running = true;
 			// "Did it say anything" is a question about the conversation, so ask the
 			// conversation rather than counting callbacks.
-			const before = conversation(this.ws).length;
+			const before = transcript(this.ws).length;
 			let taken = 0;
 			try {
 				for (; taken < this.options.maxSteps; taken += 1) {
@@ -418,7 +420,7 @@ export class Session {
 			// rather than letting the prompt come back in silence. Before the status
 			// goes idle, because they are the last thing the turn produced and a front
 			// end that takes "idle" as "the turn is over" would print them after it.
-			const spoke = conversation(this.ws).length > before;
+			const spoke = transcript(this.ws).length > before;
 			if (!this.quit) {
 				if (!spoke && taken >= this.options.maxSteps) {
 					this.view.note(

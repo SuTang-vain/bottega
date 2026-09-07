@@ -21,8 +21,8 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import { toolsFor } from "@umwelt/core/actions.ts";
-import { isSpeaking } from "@umwelt/core/apps/channels/local.ts";
 import { STALL_STOP, stall } from "@umwelt/core/render.ts";
+import { isSpeaking } from "@umwelt/core/roles.ts";
 import { type AppliedAction, applyCall, beginStep, finishStep, type StepReport } from "@umwelt/core/step.ts";
 import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
@@ -76,7 +76,7 @@ export async function runSession(
 		}
 		steps = report.step;
 		options.onStep?.(report);
-		spoke ||= report.actions.some(isSpeaking);
+		spoke ||= report.actions.some((action) => isSpeaking(ws.data.config.apps, action));
 		// One ending, two kinds of it, and the difference is worth keeping for a
 		// benchmark: an agent that reported before it stopped finished, and an
 		// agent that stopped without ever saying anything produced an empty turn.

@@ -26,12 +26,12 @@ import { isAbsolute, resolve } from "node:path";
 import type { Tool } from "@earendil-works/pi-ai";
 import { setMaxContentSource, setMinContentSource } from "../layout.ts";
 import type { Anchor, WindowState, Workspace } from "../workspace.ts";
-import { chat } from "./channels/chat-app.ts";
-import { slack } from "./channels/slack-app.ts";
+import { chat } from "./chat/index.ts";
 import { editor } from "./editor.ts";
 import { files } from "./files.ts";
 import { journal } from "./journal.ts";
 import { notes_app } from "./notes.ts";
+import { slack } from "./slack/index.ts";
 import { tasks } from "./tasks.ts";
 import { terminal } from "./terminal.ts";
 
@@ -82,6 +82,38 @@ export interface StepAction {
 	name: string;
 	arguments?: Record<string, unknown>;
 	note: string;
+}
+
+/** One thing said in the conversation with the person, by either side. */
+export interface Turn {
+	/** `m12`: the twelfth turn. Stable, so a reply can name it. */
+	id: string;
+	/** The step it was said at; 0 before the run began. */
+	step: number;
+	who: "user" | "agent";
+	text: string;
+	/** Unix seconds, when known. */
+	at?: number;
+}
+
+/**
+ * The conversation with the person, as the app holding it exposes it.
+ *
+ * Core does not know which app the person talks through — a local log, a
+ * direct message on some service, something not written yet — only that one
+ * enabled app holds the conversation, and that it can do three things: put the
+ * person's words where the agent will read them, say whether an action was
+ * the agent speaking, and hand over the transcript to whatever shows it.
+ */
+export interface Conversation {
+	/** How speaking is spelled, for the prompt: `` `app(chat, "post …")` ``. */
+	speak: string;
+	/** The person said something: keep it, and show it where the agent reads. */
+	hear(ws: Workspace, text: string, step: number): void;
+	/** Whether an action is the agent speaking to the person. */
+	said(action: Pick<StepAction, "name" | "arguments">): boolean;
+	/** Everything said so far. */
+	turns(ws: Workspace): Turn[];
 }
 
 /** What an app tool gets: the workspace, its own window, and the environment. */
@@ -225,6 +257,28 @@ export interface AppDef {
 	 * a screen is. Without it a front end draws the window's lines as text.
 	 */
 	snapshot?(win: WindowState, view: SnapshotView, ws?: Workspace): unknown;
+
+	/**
+	 * A window's state as a recording keeps it, when that is more than
+	 * `state` — the chat window carries the conversation, which lives in a log
+	 * rather than in the window. Absent, the state is recorded as it is.
+	 */
+	record?(win: WindowState, ws: Workspace): Record<string, unknown>;
+	/**
+	 * The window every run opens at the start, as the argument to `open`.
+	 * Absent, the app opens nothing until the agent does.
+	 */
+	openAtStart?: string;
+	/** A paragraph the system prompt carries while this app is enabled. */
+	guidance?: string;
+	/** Set on the app the person and the agent talk through. See `Conversation`. */
+	conversation?: Conversation;
+	/**
+	 * Set on the app that keeps findings: `close(note=…)` lands here, and core
+	 * offers that parameter only when some enabled app can take it. Returns
+	 * what to tell the agent, as `run` would.
+	 */
+	keep?(text: string, source: string, ctx: RunCtx): Promise<string> | string;
 	/**
 	 * `verb <args> — what it does` lines, listed under the app in the catalog.
 	 *

@@ -14,8 +14,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import type { Turn } from "@umwelt/core/conversation.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
+import type { Turn } from "@umwelt/core/apps/index.ts";
+import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { COMMANDS, type Doc, type Doing, type Entry, type Presenter, Session } from "./session.ts";
@@ -179,7 +179,7 @@ describe("session", () => {
 		// The line is in the window the agent reads, not in a copy beside it.
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
-		assert.equal(conversation(ws).length, 2);
+		assert.equal(transcript(ws).length, 2);
 		// Verbose shows what it did, minus the reply, which is already above.
 		assert.ok(view.actions.some((entry) => entry.tool === "read"));
 		assert.ok(!view.actions.some((entry) => entry.tool === "app" && /post/.test(entry.args ?? "")));
@@ -244,7 +244,7 @@ describe("session", () => {
 		await session.run();
 
 		assert.notEqual(session.ws.name, ws.name, "the session should have been replaced");
-		assert.equal(conversation(session.ws).length, 0);
+		assert.equal(transcript(session.ws).length, 0);
 		const here = Workspace.sessions(ws.data.config.workdir).map((found) => found.id);
 		assert.ok(here.includes(ws.name), "the old session must still be listed");
 		assert.ok(here.includes(session.ws.name));

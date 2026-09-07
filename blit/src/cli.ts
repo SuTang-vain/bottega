@@ -17,13 +17,12 @@ import { join, resolve } from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
 import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { accountId } from "@umwelt/core/apps/channels/accounts.ts";
-import { userSays } from "@umwelt/core/apps/channels/local.ts";
 import { type AppCtx, DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
+import { personSays, transcript } from "@umwelt/core/roles.ts";
 import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -233,14 +232,11 @@ const COMMANDS: Record<string, Command> = {
 			// the harness's own state among its files wherever it is run.
 			const ws = await createWorkspace(Workspace.newSessionId(), values);
 
-			const chat = ws.windows.find((win) => win.app === "chat");
-			if (!chat) throw new UsageError("this workspace has no chat window");
-			// Through the store. Pushing a `user: …` line into the buffer was how this
-			// worked when the buffer was the conversation; now the buffer is a
-			// rendering of it, so a line written straight into it survives exactly
-			// until the agent says something and the window is drawn again.
-			userSays(ws, task, 0);
-			chat.scroll = 0;
+			// Through the conversation, not into a buffer. A `user: …` line pushed
+			// into the chat window was how this worked when the buffer was the
+			// conversation; now the buffer is a rendering of it, so a line written
+			// straight into it survives exactly until the window is drawn again.
+			personSays(ws, task, 0);
 			ws.save();
 
 			// Stamp the recording with what this run is, before the first step, so
@@ -266,9 +262,9 @@ const COMMANDS: Record<string, Command> = {
 			// the same log the interactive front end reads. There is no channel from
 			// the app to a front end, because there is nothing a channel could carry
 			// that the log does not already hold.
-			let lastTurn = conversation(ws).at(-1)?.id ?? "";
+			let lastTurn = transcript(ws).at(-1)?.id ?? "";
 			const drain = (): void => {
-				const turns = conversation(ws);
+				const turns = transcript(ws);
 				const from = lastTurn ? turns.findIndex((turn) => turn.id === lastTurn) + 1 : 0;
 				for (const turn of turns.slice(from)) {
 					if (turn.who === "agent") console.log(`\n${turn.text}\n`);
@@ -312,7 +308,7 @@ const COMMANDS: Record<string, Command> = {
 				if (everywhere) console.log(`\n${root}`);
 				for (const session of sessions) {
 					const ws = Workspace.open(session.id, root);
-					const said = conversation(ws).find((turn) => turn.who === "user")?.text;
+					const said = transcript(ws).find((turn) => turn.who === "user")?.text;
 					const when = new Date(session.at).toLocaleString();
 					console.log(
 						`  ${session.id.padEnd(14)} ${String(ws.data.step).padStart(3)} steps  ${when}` +
