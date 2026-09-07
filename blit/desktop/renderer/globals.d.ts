@@ -402,6 +402,7 @@ interface BlitBridge {
 	): Promise<{ ok: true; models: string[] } | { ok: false; error: string }>;
 	/** Change the open chat's model, context size or reasoning effort. */
 	configure(patch: BlitConfigPatch): Promise<{ ok: boolean }>;
+	setDefaults(patch: BlitDefaultsPatch): Promise<BlitDefaultsPatch>;
 	pickFolder(): Promise<{ workdir: string; sessions: BlitChatSummary[] } | null>;
 	/** Show a chat, or start a new one in a folder. */
 	open(what: BlitOpenRequest): Promise<{ ok: true; key: string } | { ok: false; error: string }>;

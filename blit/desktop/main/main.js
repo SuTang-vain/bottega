@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { APIS } from "../../src/providers.ts";
+import { updateSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 import { Agent } from "./agent.js";
 import {
@@ -254,6 +255,15 @@ handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 	}
 	return { deleted: true };
 });
+
+/** What a new chat starts with. Answers with the settings as written. */
+handle(
+	"blit:setDefaults",
+	(_event, patch) =>
+		updateSettings((settings) => {
+			settings.defaults = { ...settings.defaults, ...patch };
+		}).defaults,
+);
 
 handle("blit:configure", (_event, patch) => current()?.configure(patch) ?? { ok: false });
 

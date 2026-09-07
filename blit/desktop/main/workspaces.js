@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { getApp, registerApps } from "@umwelt/core/app.ts";
+import { getApp, knownApps, registerApps } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
@@ -162,7 +162,24 @@ export async function catalog() {
 	const wants = offered()
 		.filter((provider) => !usable.has(provider.provider))
 		.map((provider) => ({ id: provider.id, name: provider.name }));
-	return { providers: list, wants, suggested: defaultTarget(), context: DEFAULT_CONTEXT, thinking: THINKING };
+	const defaults = readSettings().defaults;
+	return {
+		providers: list,
+		wants,
+		suggested: defaultTarget(),
+		context: defaults.context ?? DEFAULT_CONTEXT,
+		thinking: THINKING,
+		defaults: {
+			thinking: defaults.thinking ?? DEFAULT_THINKING,
+			apps: defaults.apps ?? [...DEFAULT_APPS],
+		},
+		// Every app this build knows, as the sheet offers them. The conversation
+		// cannot be dropped: a session nobody can talk to is not a session.
+		apps: knownApps().map((name) => {
+			const app = getApp(name);
+			return { id: name, summary: app.summary, required: Boolean(app.conversation), account: name === "slack" };
+		}),
+	};
 }
 
 /**

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace, toolsFor } from "./actions.ts";
+import { applyAction, bootstrapWorkspace, setApps, toolsFor } from "./actions.ts";
 import { type AppCtx, type AppDef, getApp, knownApps, registerApps } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
@@ -79,5 +79,27 @@ describe("the app registry", () => {
 		);
 		assert.match(done.note, /now 4/);
 		assert.match(renderWorkspace(ws), /count: 4/);
+	});
+});
+
+describe("changing a workspace's apps", () => {
+	test("an app that leaves takes its windows, and one that arrives opens its first", async () => {
+		registerApps(counter, { ...counter, name: "other", openAtStart: undefined });
+		const { ws, ctx } = await workspace(["counter", "other"]);
+		assert.deepEqual(
+			ws.windows.map((win) => win.app),
+			["counter"],
+		);
+		await setApps(ws, ["other"], ctx);
+		assert.deepEqual(ws.data.config.apps, ["other"]);
+		assert.equal(ws.windows.length, 0, "the counter's window outlived the counter");
+		await setApps(ws, ["other", "counter"], ctx);
+		assert.deepEqual(
+			ws.windows.map((win) => win.app),
+			["counter"],
+			"the counter came back without its window",
+		);
+		await assert.rejects(setApps(ws, ["nothing"], ctx), /unknown app/);
+		assert.deepEqual(ws.data.config.apps, ["other", "counter"], "a failed change still changed something");
 	});
 });

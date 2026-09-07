@@ -9,6 +9,7 @@
  */
 
 import { resolve } from "node:path";
+import { setApps } from "@umwelt/core/actions.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
@@ -144,14 +145,34 @@ export class Agent {
 	 * drawn from them each turn, so a new budget is a different projection of the
 	 * same state and a new model simply answers the next one.
 	 */
-	configure(patch) {
-		const config = this.session.ws.data.config;
+	async configure(patch) {
+		const ws = this.session.ws;
+		const config = ws.data.config;
 		if (patch.provider) config.provider = patch.provider;
 		if ("model" in patch) config.model = patch.model || null;
 		if ("thinking" in patch) config.thinking = patch.thinking && patch.thinking !== "off" ? patch.thinking : null;
 		if (patch.contextBudget) config.contextBudget = patch.contextBudget;
-		this.session.ws.data.viewport.budget = screenFor(config);
-		this.session.ws.save();
+		if ("instructions" in patch) config.instructions = patch.instructions?.trim() || null;
+		const ctx = { workdir: config.workdir };
+		// An account is what an app's windows are views of, so changing one closes
+		// them: a channel list fetched as one workspace is not a list of another.
+		for (const [app, account] of Object.entries(patch.accounts ?? {})) {
+			if ((config.accounts?.[app] ?? "") === (account ?? "")) continue;
+			const accounts = { ...(config.accounts ?? {}) };
+			if (account) accounts[app] = account;
+			else delete accounts[app];
+			config.accounts = accounts;
+			for (const win of [...ws.windows]) if (win.app === app) ws.remove(win.id);
+		}
+		if (patch.apps) {
+			try {
+				await setApps(ws, patch.apps, ctx);
+			} catch (error) {
+				return { ok: false, error: error instanceof Error ? error.message : String(error) };
+			}
+		}
+		ws.data.viewport.budget = screenFor(config);
+		ws.save();
 		this.emit();
 		return { ok: true };
 	}

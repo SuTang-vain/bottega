@@ -42,6 +42,7 @@ contextBridge.exposeInMainWorld("blit", {
 	probeModels: (spec) => ipcRenderer.invoke("blit:probeModels", spec),
 	/** Change the open chat's model, context size or reasoning effort. */
 	configure: (patch) => ipcRenderer.invoke("blit:configure", patch),
+	setDefaults: (patch) => ipcRenderer.invoke("blit:setDefaults", patch),
 	pickFolder: () => ipcRenderer.invoke("blit:pickFolder"),
 	/** Show a chat: `{ workdir, session }`, or `{ workdir }` to start a new one. */
 	open: (what) => ipcRenderer.invoke("blit:open", what),

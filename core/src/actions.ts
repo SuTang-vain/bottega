@@ -214,6 +214,29 @@ export async function bootstrapWorkspace(
  * What carries is what the session is *about*: the working directory, the model,
  * the context budget. What does not is everything the last one accumulated.
  */
+/**
+ * Change which apps a workspace has, while it is running.
+ *
+ * An app that leaves takes its windows with it: they were views of a
+ * capability the agent no longer has, and a window nothing can act on is a
+ * window standing for a lie. An app that arrives opens what it opens at the
+ * start of a run, so the agent finds out about it the way it finds out about
+ * everything — by seeing it. The tools follow on the next step, because the
+ * loop asks for them from the config every time.
+ */
+export async function setApps(ws: Workspace, apps: string[], ctx: AppCtx): Promise<void> {
+	const next = [...new Set(apps)];
+	for (const name of next) getApp(name); // fail before anything is closed
+	const gone = new Set(ws.data.config.apps.filter((name) => !next.includes(name)));
+	for (const win of [...ws.windows]) if (gone.has(win.app)) ws.remove(win.id);
+	const added = next.filter((name) => !ws.data.config.apps.includes(name));
+	ws.data.config.apps = next;
+	for (const name of added) {
+		const arg = getApp(name).openAtStart;
+		if (arg !== undefined) await openWindow(ws, name, arg, ctx);
+	}
+}
+
 export async function newSession(from: Workspace): Promise<Workspace> {
 	const config = { ...from.data.config };
 	const budget = from.data.viewport.budget;
