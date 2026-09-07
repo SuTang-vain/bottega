@@ -9,6 +9,8 @@ export interface Item {
 	id: string;
 	text: string;
 	status: Status;
+	/** The concrete check that decides it is really done. Kept on screen until it is. */
+	acceptance: string;
 	/** How it came out, for a done item; why, for a dropped one. */
 	note: string;
 	/** Who touched it last. */

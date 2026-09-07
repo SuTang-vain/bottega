@@ -2,7 +2,7 @@
 	"name": "@umwelt/app-tasks",
 	"version": "0.1.0",
 	"private": true,
-	"description": "The tasks app: the agent's plan, as a checklist",
+	"description": "The tasks app: the plan, kept with the project, that the person and the agent both act on",
 	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"repository": {
@@ -21,16 +21,16 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@earendil-works/pi-ai": "^0.84.3",
 		"@umwelt/core": "workspace:*",
+		"@umwelt/tracker": "workspace:*",
 		"@umwelt/view": "workspace:*"
-	},
-	"devDependencies": {
-		"@types/node": "^26.4.1",
-		"typescript": "^7.0.2",
-		"@types/react": "^19.2.18"
 	},
 	"peerDependencies": {
 		"react": "^19"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"@types/react": "^19.2.18",
+		"typescript": "^7.0.2"
 	}
 }

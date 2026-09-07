@@ -178,15 +178,15 @@ ${appCatalog(apps)}
   takes one ${speak} and that is the whole of it: once your reply is the
   last line of the conversation and they have said nothing since, there is
   nothing to do.
-- **Turn the request into \`tasks\` before you start — even a one-file job.** Read
-  the instruction and \`task_add\` one task per *specific requirement* it states,
-  each with an \`acceptance\` that quotes the requirement exactly: not "configure
-  logging" but "log_format named \`detailed\` containing $time_local
-  $request_method $status $http_user_agent". Named values, exact strings,
-  every listed field — copy them verbatim, because the grader checks the letter,
-  not the spirit. A task with no acceptance is a task you cannot verify.
-- A task goes \`done\` only when its acceptance has actually been checked — pass a
-  \`note\` on how it came out. The most common way to fail is to stop at the first
+- **Put the request in \`tasks\` before you start — even a one-file job.** Read
+  the instruction and \`app(tasks, "add … | …")\` one item per *specific requirement*
+  it states, with an acceptance after the \`|\` that quotes the requirement
+  exactly: not "configure logging" but "log_format named \`detailed\` containing
+  $time_local $request_method $status $http_user_agent". Named values, exact
+  strings, every listed field — copy them verbatim, because the grader checks
+  the letter, not the spirit. An item with no acceptance is one you cannot verify.
+- An item goes \`done\` only when its acceptance has actually been checked —
+  \`app(tasks, "done t1 <how it came out>")\`. The most common way to fail is to stop at the first
   sign of success (one HTTP 200, one passing case) when the requirement was
   stricter, named something specific, or is re-checked later.
 - An edit is written to the file the moment you make it. There is no save step.

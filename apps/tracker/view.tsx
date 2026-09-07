@@ -11,20 +11,22 @@ const is = (data: unknown): data is TrackerData =>
 	typeof data === "object" && data !== null && Array.isArray((data as TrackerData).items);
 
 function Window({ data }: { data: TrackerData }) {
-	if (!data.items.length) return <div className="stub">Nothing on the board</div>;
+	if (!data.items.length) return <div className="stub">No plan yet</div>;
 	return (
 		<div className="tasks">
-			<div className="project">
-				{data.items.map((item) => (
-					<div className={`task ${item.status}`} key={item.id}>
-						<span className="mark">{MARK[item.status]}</span>
-						<span className="what">
-							<span className="text">{item.text}</span>
-							{item.note ? <span className="outcome">{item.note}</span> : null}
-						</span>
-					</div>
-				))}
-			</div>
+			{data.items.map((item) => (
+				<div className={`task ${item.status}`} key={item.id}>
+					<span className="mark">{MARK[item.status]}</span>
+					<span className="what">
+						<span className="text">{item.text}</span>
+						{(item.status === "done" || item.status === "dropped") && item.note ? (
+							<span className="outcome">{item.note}</span>
+						) : item.acceptance ? (
+							<span className="acceptance">{item.acceptance}</span>
+						) : null}
+					</span>
+				</div>
+			))}
 		</div>
 	);
 }

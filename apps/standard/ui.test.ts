@@ -417,41 +417,41 @@ describe("grep", () => {
 	});
 });
 
-describe("tasks", () => {
-	test("task_add creates project and task; task_update moves it through states", async () => {
+describe("tasks, as the plan", () => {
+	const plan = (input: string) => ({ app: "tasks", input });
+	test("an item carries its check until it is done, then how it came out", async () => {
 		const { ws, ctx } = await fixture();
 		const t = windowOf(ws, "tasks");
-		await act(ws, ctx, "task_add", { project: "fix", text: "kill hooks", acceptance: "none respawn after 60s" });
+		await act(ws, ctx, "app", plan("add kill hooks | none respawn after 60s"));
 		const w = block(renderWorkspace(ws), t);
-		assert.match(w, /fix/);
 		assert.match(w, /t1 ☐ kill hooks/);
-		assert.match(w, /none respawn after 60s/, "acceptance stays on screen");
+		assert.match(w, /⊙ none respawn after 60s/, "acceptance stays on screen");
 
-		await act(ws, ctx, "task_update", { task: "t1", status: "doing" });
+		await act(ws, ctx, "app", plan("start t1"));
 		assert.match(block(renderWorkspace(ws), t), /t1 ● kill hooks/);
 
-		await act(ws, ctx, "task_update", { task: "t1", status: "done", note: "re-checked, clean" });
+		await act(ws, ctx, "app", plan("done t1 re-checked, clean"));
 		const done = block(renderWorkspace(ws), t);
 		assert.match(done, /t1 ☑ kill hooks/);
 		assert.match(done, /✓ re-checked, clean/, "the how-verified note replaces the acceptance once done");
 	});
 
-	test("only one task is doing at a time", async () => {
+	test("only one item is being done at a time", async () => {
 		const { ws, ctx } = await fixture();
 		const t = windowOf(ws, "tasks");
-		await act(ws, ctx, "task_add", { project: "p", text: "one" });
-		await act(ws, ctx, "task_add", { project: "p", text: "two" });
-		await act(ws, ctx, "task_update", { task: "t1", status: "doing" });
-		await act(ws, ctx, "task_update", { task: "t2", status: "doing" });
+		await act(ws, ctx, "app", plan("add one"));
+		await act(ws, ctx, "app", plan("add two"));
+		await act(ws, ctx, "app", plan("start t1"));
+		await act(ws, ctx, "app", plan("start t2"));
 		const w = block(renderWorkspace(ws), t);
 		assert.match(w, /t2 ● two/);
 		assert.match(w, /t1 ☐ one/, "starting t2 returns t1 to todo");
 	});
 
-	test("updating an unknown task fails visibly", async () => {
+	test("an unknown item fails visibly", async () => {
 		const { ws, ctx } = await fixture();
-		const note = await act(ws, ctx, "task_update", { task: "t9", status: "done" });
-		assert.match(note, /no task .t9./);
+		const note = await act(ws, ctx, "app", plan("done t9 whatever"));
+		assert.match(note, /no item 't9'/);
 	});
 });
 

@@ -8,7 +8,6 @@
  * registers `@umwelt/app-slack` beside this set.
  */
 
-import { board } from "@umwelt/app-board/index.ts";
 import { chat } from "@umwelt/app-chat/index.ts";
 import { editor } from "@umwelt/app-editor/index.ts";
 import { files } from "@umwelt/app-files/index.ts";
@@ -19,13 +18,9 @@ import { terminal } from "@umwelt/app-terminal/index.ts";
 import { type AppDef, registerApps } from "@umwelt/core/app.ts";
 
 /** Every standard app, in catalog order. */
-export const STANDARD_APPS: AppDef[] = [chat, files, editor, terminal, notes, tasks, journal, board];
+export const STANDARD_APPS: AppDef[] = [chat, files, editor, terminal, notes, tasks, journal];
 
-/**
- * The apps a new workspace enables unless told otherwise. The board is not
- * among them: it is for a person working with the agent, and a run nobody is
- * watching — a benchmark — has nobody to share it with.
- */
+/** The apps a new workspace enables unless told otherwise: all of the standard set. */
 export const DEFAULT_APPS: string[] = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"];
 
 /** Register the standard set with core. Idempotent. */

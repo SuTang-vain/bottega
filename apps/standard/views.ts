@@ -1,6 +1,5 @@
 /** The standard apps' views, as a set a front end installs beside the apps. */
 
-import { view as board } from "@umwelt/app-board/view.tsx";
 import { view as chat } from "@umwelt/app-chat/view.tsx";
 import { view as editor } from "@umwelt/app-editor/view.tsx";
 import { view as files } from "@umwelt/app-files/view.tsx";
@@ -17,7 +16,6 @@ export const STANDARD_VIEWS: Record<string, AppView<any>> = {
 	editor,
 	terminal,
 	notes,
-	tasks,
 	journal,
-	board,
+	tasks,
 };

@@ -61,8 +61,8 @@ describe("what the page is handed", () => {
 		await call("grep", { pattern: "add", path: dir });
 		await call("sh", { command: "echo hello && echo world" });
 		await call("note_add", { text: "add() lives in solver.py", source: "solver.py" });
-		await call("task_add", { project: "floats", text: "make add() handle floats", acceptance: "pytest passes" });
-		await call("task_update", { task: "t1", status: "doing" });
+		await call("app", { app: "tasks", input: "add make add() handle floats | pytest passes" });
+		await call("app", { app: "tasks", input: "start t1" });
 
 		state = snapshot(ws, { busy: null, feed: [], doc: null });
 	});
@@ -82,7 +82,7 @@ describe("what the page is handed", () => {
 
 	test("the tasks window keeps its plan", () => {
 		const tasks = state.windows.find((win) => win.app === "tasks");
-		assert.ok(tasks?.data.projects.length, "tasks lost its plan");
+		assert.ok(tasks?.data.items.length, "tasks lost its plan");
 	});
 
 	test("every window on screen has a place in the paint order", () => {

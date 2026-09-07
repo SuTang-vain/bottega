@@ -37,16 +37,16 @@ export interface Backend {
 	/** The line for the model's app catalog. */
 	summary: string;
 	list(ws: Workspace): Promise<Item[]>;
-	add(ws: Workspace, text: string, by: Who): Promise<Item>;
+	add(ws: Workspace, item: { text: string; acceptance: string }, by: Who): Promise<Item>;
 	update(ws: Workspace, id: string, patch: Partial<Pick<Item, "text" | "status" | "note">>, by: Who): Promise<Item>;
 	remove(ws: Workspace, id: string, by: Who): Promise<void>;
 }
 
 const VERBS = [
 	"list — the whole board, fresh from where it lives",
-	'add <text> — a new item, e.g. `add "write the migration"`',
-	"start <id> — take an item on; it becomes what you are doing",
-	"done <id> [note] — finish an item, saying how it came out",
+	"add <text> | <acceptance> — a new item, with the concrete check that will decide it is done, e.g. `add write the migration | alembic upgrade head exits 0`",
+	"start <id> — take an item on; it becomes the one you are doing, and the one you were doing goes back to todo",
+	"done <id> <how it came out> — finish an item, once its acceptance has actually been checked",
 	"drop <id> [why] — abandon an item",
 	"reopen <id> — back to todo",
 	"edit <id> <text> — reword an item",
@@ -61,13 +61,17 @@ function items(win: WindowState): Item[] {
 function redraw(win: WindowState, list: Item[]): void {
 	win.state.items = list;
 	if (!list.length) {
-		replaceBuffer(win, "(nothing on the board — `add <text>` puts something on it; the person can too)");
+		replaceBuffer(
+			win,
+			"(nothing planned — `add <text> | <how it will be checked>` puts an item on the list; the person can too)",
+		);
 		win.scroll = 0;
 		return;
 	}
 	const lines = list.map((item) => {
 		let line = `${item.id} ${MARK[item.status]} ${item.text}`;
 		if ((item.status === "done" || item.status === "dropped") && item.note) line += `   ✓ ${item.note}`;
+		else if (item.acceptance) line += `   ⊙ ${item.acceptance}`;
 		if (item.by === "user") line += "   [user]";
 		return line;
 	});
@@ -137,14 +141,15 @@ export function trackerApp(backend: Backend): AppDef {
 				case "list":
 				case "refresh": {
 					const list = await refresh(backend, ctx);
-					return `${list.length} item(s) on the ${noun}`;
+					return `${list.length} item(s) in ${noun}`;
 				}
 				case "add": {
-					const what = unquote(rest);
-					if (!what) throw new Error("add takes what to put on the board");
-					const item = await backend.add(ctx.ws, what, by);
+					const [text = "", acceptance = ""] = rest.split(/\s+\|\s+/, 2).map(unquote);
+					if (!text.trim())
+						throw new Error("add takes what to put on the list, and after a `|` how it will be checked");
+					const item = await backend.add(ctx.ws, { text: text.trim(), acceptance: acceptance.trim() }, by);
 					await refresh(backend, ctx);
-					return say(item, `added: ${item.text}`);
+					return say(item, `added: ${item.text}${item.acceptance ? ` (check: ${item.acceptance})` : ""}`);
 				}
 				case "start":
 				case "done":
@@ -154,6 +159,13 @@ export function trackerApp(backend: Backend): AppDef {
 					if (!id) throw new Error(`${verb} takes an item id, e.g. \`${verb} t3\``);
 					const status: Status =
 						verb === "start" ? "doing" : verb === "done" ? "done" : verb === "drop" ? "dropped" : "todo";
+					// One thing is being done at a time: starting another puts the last one back.
+					if (status === "doing") {
+						for (const other of await backend.list(ctx.ws)) {
+							if (other.status === "doing" && other.id !== id)
+								await backend.update(ctx.ws, other.id, { status: "todo" }, by);
+						}
+					}
 					const item = await backend.update(ctx.ws, id, { status, ...(note ? { note: unquote(note) } : {}) }, by);
 					await refresh(backend, ctx);
 					return say(item, `${status}${item.note && status !== "todo" ? ` — ${item.note}` : ""}`);

@@ -115,18 +115,17 @@ const TURNS = [
 	{
 		calls: [
 			{
-				name: "task_add",
+				name: "app",
 				arguments: {
-					project: "spec agreement",
-					text: "line_total must multiply, not add",
-					acceptance: "the checks in test_basket.py pass when run directly",
+					app: "tasks",
+					input: "add line_total must multiply, not add | the checks in test_basket.py pass when run directly",
 				},
 			},
 			{
 				name: "note_add",
 				arguments: { text: "SPEC says a line total is quantity × price", source: "SPEC.md" },
 			},
-			{ name: "task_update", arguments: { task: "t1", status: "doing" } },
+			{ name: "app", arguments: { app: "tasks", input: "start t1" } },
 		],
 	},
 	{
@@ -153,7 +152,7 @@ const TURNS = [
 	},
 	{
 		calls: [
-			{ name: "task_update", arguments: { task: "t1", status: "done", note: "both checks pass" } },
+			{ name: "app", arguments: { app: "tasks", input: "done t1 both checks pass" } },
 			{
 				name: "app",
 				arguments: {
