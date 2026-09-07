@@ -4,7 +4,7 @@ import { memo, useState } from "react";
 import { appLabel, useShelf } from "../state.ts";
 import { Lock } from "../ui/glyphs.tsx";
 import { tokens } from "./format.ts";
-import { Body } from "./windows.tsx";
+import { viewFor } from "./views.ts";
 
 /** What would change a card's body. A live tick redraws only the cards whose signature moved. */
 function signature(win: BlitWindow): string {
@@ -17,6 +17,17 @@ function edgeText(win: BlitWindow): string | null {
 	const shown = Math.max(0, win.view.to - win.view.from + 1);
 	if (shown >= win.view.total) return null;
 	return `${shown} of ${win.view.total} line(s) in the prompt · lines ${win.view.from}–${win.view.to}`;
+}
+
+/** The window's contents as its app draws them, or its lines when the app projects nothing this page can draw. */
+function Body({ win }: { win: BlitWindow }) {
+	const view = viewFor(win.app, win.data);
+	if (view) return <view.Window win={win} data={win.data} />;
+	const lines =
+		typeof win.data === "object" && win.data !== null && "lines" in win.data
+			? (win.data as { lines: string[] }).lines
+			: [];
+	return <pre className="plain">{lines.join("\n")}</pre>;
 }
 
 const CardBody = memo(

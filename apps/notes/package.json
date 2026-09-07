@@ -22,10 +22,15 @@
 	},
 	"dependencies": {
 		"@earendil-works/pi-ai": "^0.84.3",
-		"@umwelt/core": "workspace:*"
+		"@umwelt/core": "workspace:*",
+		"@umwelt/view": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",
-		"typescript": "^7.0.2"
+		"typescript": "^7.0.2",
+		"@types/react": "^19.2.18"
+	},
+	"peerDependencies": {
+		"react": "^19"
 	}
 }

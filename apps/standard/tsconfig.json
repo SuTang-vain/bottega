@@ -1,4 +1,10 @@
 {
 	"extends": "../../tsconfig.base.json",
-	"include": ["*.ts"]
+	"compilerOptions": {
+		"lib": ["es2024", "dom"],
+		"jsx": "react-jsx",
+		"module": "esnext",
+		"moduleResolution": "bundler"
+	},
+	"include": ["*.ts", "*.tsx"]
 }

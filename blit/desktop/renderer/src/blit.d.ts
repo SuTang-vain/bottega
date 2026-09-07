@@ -15,6 +15,7 @@
 /* -- one window, as `windowState()` sends it --------------------------------- */
 
 /** The slice of a window's buffer that reached the model this turn. */
+/** The slice of a window's lines that reached the model, and what it cost. */
 interface BlitView {
 	/** 1-based inclusive line numbers into the window's flat buffer. */
 	from: number;
@@ -24,127 +25,20 @@ interface BlitView {
 	cost: number;
 }
 
-interface BlitEditorRegion {
-	/** Lines between this region and the one before it, not shown. */
-	gap: number;
-	from: number;
-	to: number;
-	/** Where this region's first line sits in the window's flat buffer. */
-	bufferFrom: number;
-	lines: string[];
-	/** Lines of this region dropped to fit the transfer limit. */
-	clipped: number;
-}
+/** A window's snapshot: the app's own shape, which its view knows; `{ lines }` when it has none. */
+type BlitWindowData = unknown;
 
-interface BlitEditorData {
-	path: string;
-	relative: string;
-	total: number;
-	regions: BlitEditorRegion[];
-	view: BlitView;
-}
-
-interface BlitTerminalData {
-	command: string;
-	cwd: string;
-	code: number | null;
-	lines: string[];
-	/** Lines dropped from the head to fit the transfer limit. */
-	dropped: number;
-	total: number;
-}
-
-/** `name  size` for a listing; `path:line: text` for a search. */
-interface BlitFilesEntry {
-	name: string;
-	meta?: string;
-	line?: number;
-	text?: string;
-}
-
-interface BlitFilesData {
-	mode: "list" | "match";
-	query: string;
-	cwd: string;
-	root: string;
-	entries: BlitFilesEntry[];
-	dropped: number;
-}
-
-interface BlitTask {
-	id: string;
-	text: string;
-	acceptance: string;
-	status: string;
-	note: string;
-}
-
-interface BlitTasksData {
-	projects: { name: string; tasks: BlitTask[] }[];
-}
-
-interface BlitNote {
-	id: string;
-	text: string;
-	/** Where it came from, when the agent bothered to say. */
-	source: string;
-}
-
-interface BlitNotesData {
-	notes: BlitNote[];
-}
-
-interface BlitJournalEntry {
-	id: string;
-	step: number;
-	tool: string;
-	/** The call's arguments, as the JSON string the log holds. */
-	args: string;
-	note: string;
-}
-
-interface BlitJournalData {
-	entries: BlitJournalEntry[];
-	dropped: number;
-}
-
-/** One message, from `conversation.jsonl`; the agent's half arrives rendered. */
+/** One thing said in the conversation, as the chat app's snapshot carries it and the page draws it. */
 interface BlitTurn {
 	id: string;
 	step: number;
 	who: "user" | "agent";
 	text: string;
 	at?: number;
+	/** The agent's markdown, rendered by the main process. */
 	html?: string;
 }
 
-interface BlitChatData {
-	turns: BlitTurn[];
-}
-
-/** An app with no structured extract, or a frame recorded before state was kept. */
-interface BlitLinesData {
-	lines: string[];
-}
-
-/** The data each app's body draws from, keyed by the app that produces it. */
-interface BlitAppData {
-	chat: BlitChatData;
-	editor: BlitEditorData;
-	terminal: BlitTerminalData;
-	files: BlitFilesData;
-	tasks: BlitTasksData;
-	notes: BlitNotesData;
-	journal: BlitJournalData;
-}
-
-type BlitWindowData = BlitAppData[keyof BlitAppData] | BlitLinesData;
-
-/**
- * One window. `app` says which member of `BlitWindowData` `data` is, but the
- * wire carries that pairing as a convention rather than a discriminant, so the
- * page checks the shape before it reads it (`structured()` in apps.js).
- */
 interface BlitWindow {
 	id: string;
 	app: string;

@@ -17,7 +17,8 @@ export function when(at: number): string {
 /** The conversation, as the chat window projects it. */
 export function turnsOf(windows: BlitWindow[] | null | undefined): BlitTurn[] | null {
 	const chat = windows?.find((win) => win.app === "chat");
-	return chat && "turns" in chat.data ? chat.data.turns : null;
+	const data = chat?.data;
+	return typeof data === "object" && data !== null && "turns" in data ? (data as { turns: BlitTurn[] }).turns : null;
 }
 
 /** The turns a person had seen by the time step `step` was taken. */
