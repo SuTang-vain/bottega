@@ -40,6 +40,22 @@ export function useWorking(): string[] {
 	return useSyncExternalStore(subscribe, () => workingKeys);
 }
 
+/* -- the menu bar ---------------------------------------------------------- */
+
+const commandListeners = new Set<(command: string) => void>();
+window.blit.onCommand((command) => {
+	for (const fn of commandListeners) fn(command);
+});
+/** Run something when the menu bar asks for it. */
+export function useCommand(handle: (command: string) => void): void {
+	useEffect(() => {
+		commandListeners.add(handle);
+		return () => {
+			commandListeners.delete(handle);
+		};
+	}, [handle]);
+}
+
 /* -- the rail -------------------------------------------------------------- */
 
 let chats: BlitChats | null = null;

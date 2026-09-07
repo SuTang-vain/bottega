@@ -397,6 +397,8 @@ interface BlitBridge {
 	onState(fn: (state: BlitState | null) => void): void;
 	/** Which chats are working, for the rail. */
 	onWorking(fn: (keys: string[]) => void): void;
+	/** What the menu bar asked for: `settings`, `toggle-rail`, `inspect`. */
+	onCommand(fn: (command: string) => void): void;
 
 	/** Every chat on disk, plus which are working and which is on screen. */
 	chats(): Promise<BlitChats>;

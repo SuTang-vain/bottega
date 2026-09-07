@@ -65,6 +65,52 @@ const agents = new Map();
 /** The one being drawn. */
 /** @type {string | null} */
 let active = null;
+/**
+ * The menu bar. Mostly the standard roles, so copy, paste, undo and the window
+ * menu behave as they do in every other app; what is blit's own is where a
+ * person on a Mac looks for it — Settings under the app's name, with ⌘,.
+ * The page does the work: the menu only tells it what was asked for.
+ */
+function applicationMenu() {
+	/** @param {string} command */
+	const tell = (command) => () => {
+		const target = win ?? BrowserWindow.getAllWindows()[0];
+		if (target && !target.isDestroyed()) target.webContents.send("blit:command", command);
+	};
+	/** @type {import("electron").MenuItemConstructorOptions[]} */
+	const dev = app.isPackaged ? [] : [{ type: "separator" }, { role: "reload" }, { role: "toggleDevTools" }];
+	return Menu.buildFromTemplate([
+		{
+			label: app.name,
+			submenu: [
+				{ role: "about" },
+				{ type: "separator" },
+				{ label: "Settings…", accelerator: "CmdOrCtrl+,", click: tell("settings") },
+				{ type: "separator" },
+				{ role: "services" },
+				{ type: "separator" },
+				{ role: "hide" },
+				{ role: "hideOthers" },
+				{ role: "unhide" },
+				{ type: "separator" },
+				{ role: "quit" },
+			],
+		},
+		{ role: "editMenu" },
+		{
+			label: "View",
+			submenu: [
+				{ label: "Toggle Chat List", accelerator: "CmdOrCtrl+\\", click: tell("toggle-rail") },
+				{ label: "As the Model Saw It", accelerator: "CmdOrCtrl+I", click: tell("inspect") },
+				{ type: "separator" },
+				{ role: "togglefullscreen" },
+				...dev,
+			],
+		},
+		{ role: "windowMenu" },
+	]);
+}
+
 /** @type {import("electron").BrowserWindow | null} */
 let win = null;
 
@@ -336,6 +382,7 @@ app.whenReady().then(async () => {
 		const icon = nativeImage.createFromPath(join(here, "..", "build", "icon.png"));
 		if (!icon.isEmpty()) app.dock.setIcon(icon);
 	}
+	Menu.setApplicationMenu(applicationMenu());
 	createWindow();
 	if (!app.isPackaged) {
 		const { watchSources } = await import("./dev.js");

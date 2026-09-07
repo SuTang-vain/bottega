@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatSheet, type Target } from "../sheets/ChatSheet.tsx";
 import { useKeys } from "../sheets/keys.ts";
 import { Settings, type SettingsRequest } from "../sheets/Settings.tsx";
-import { refreshChats, useBlitState, useStored } from "../state.ts";
+import { refreshChats, useBlitState, useCommand, useStored } from "../state.ts";
 import { Button } from "../ui/Button.tsx";
 import { Composer, Turns } from "./Chat.tsx";
 import { Doc, inspectRoles, inspectTitle } from "./Doc.tsx";
@@ -167,20 +167,20 @@ export function App() {
 		void window.blit.send(text);
 	}, []);
 
-	// The keyboard: ⌘\ folds the rail, ⌘, opens the settings, Esc closes what is
-	// up — or stops the agent, as it does in the terminal front end.
+	// The menu bar: its items are the page's, and it only says which was chosen.
+	useCommand(
+		useCallback(
+			(command: string) => {
+				if (command === "settings") setSettings((was) => (was ? null : { section: "providers" }));
+				else if (command === "toggle-rail") toggleRail();
+				else if (command === "inspect") void openInspect();
+			},
+			[toggleRail, openInspect],
+		),
+	);
+	// Esc closes what is up — or stops the agent, as it does in the terminal front end.
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
-			if ((event.metaKey || event.ctrlKey) && (event.key === "\\" || event.code === "Backslash")) {
-				event.preventDefault();
-				toggleRail();
-				return;
-			}
-			if ((event.metaKey || event.ctrlKey) && event.key === ",") {
-				event.preventDefault();
-				setSettings((was) => (was ? null : { section: "providers" }));
-				return;
-			}
 			if (event.key !== "Escape") return;
 			if (settings || sheet) return; // the dialogs close themselves
 			if (inspecting) return setInspecting(null);
@@ -189,7 +189,7 @@ export function App() {
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [toggleRail, settings, sheet, inspecting, doc, state?.busy]);
+	}, [settings, sheet, inspecting, doc, state?.busy]);
 
 	const frame = viewing != null && replay?.windows ? replay : null;
 	const windows = frame?.windows ?? state?.windows ?? [];

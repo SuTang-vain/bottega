@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld("blit", {
 	onWorking: (fn) => {
 		ipcRenderer.on("blit:working", (_event, keys) => fn(keys));
 	},
+	onCommand: (fn) => {
+		ipcRenderer.on("blit:command", (_event, command) => fn(command));
+	},
 
 	/** Every chat on disk, plus which are working and which is on screen. */
 	chats: () => ipcRenderer.invoke("blit:chats"),
