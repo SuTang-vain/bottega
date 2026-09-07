@@ -1,14 +1,8 @@
 /** A tracker's window on the agent's screen, drawn for a person to read. */
 
 import type { AppView } from "@umwelt/view/index.ts";
-import { type Item, MARK } from "./model.ts";
-
-export interface TrackerData {
-	items: Item[];
-}
-
-const is = (data: unknown): data is TrackerData =>
-	typeof data === "object" && data !== null && Array.isArray((data as TrackerData).items);
+import { isTrackerData as is, MARK, type TrackerData } from "./model.ts";
+import "./view.css";
 
 function Window({ data }: { data: TrackerData }) {
 	if (!data.items.length) return <div className="stub">No plan yet</div>;

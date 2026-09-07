@@ -1,15 +1,8 @@
 /** The terminal's window, for a person: the command, its exit code, its output. */
 
 import type { AppView, WindowView } from "@umwelt/view/index.ts";
-
-export interface TerminalData {
-	command: string;
-	cwd: string;
-	code: number | null;
-	lines: string[];
-	dropped: number;
-	total: number;
-}
+import "./view.css";
+import { isTerminalData, type TerminalData } from "./shape.ts";
 
 function inView(view: WindowView, index: number, collapsed: boolean): boolean {
 	if (collapsed) return false;
@@ -17,8 +10,7 @@ function inView(view: WindowView, index: number, collapsed: boolean): boolean {
 }
 
 export const view: AppView<TerminalData> = {
-	is: (data): data is TerminalData =>
-		typeof data === "object" && data !== null && "command" in data && Array.isArray((data as TerminalData).lines),
+	is: isTerminalData,
 	Window({ win, data }) {
 		const { command, code, cwd, lines, dropped } = data;
 		const from = lines[0] === `$ ${command}` ? 1 : 0;

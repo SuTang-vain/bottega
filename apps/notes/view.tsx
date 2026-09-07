@@ -1,20 +1,11 @@
 /** The agent's notes, for a person to read. */
 
 import type { AppView } from "@umwelt/view/index.ts";
-
-export interface Note {
-	id: string;
-	text: string;
-	source: string;
-}
-
-export interface NotesData {
-	notes: Note[];
-}
+import "./view.css";
+import { isNotesData, type NotesData } from "./shape.ts";
 
 export const view: AppView<NotesData> = {
-	is: (data): data is NotesData =>
-		typeof data === "object" && data !== null && Array.isArray((data as NotesData).notes),
+	is: isNotesData,
 	Window({ data }) {
 		if (!data.notes.length) return <div className="stub">Nothing noted yet</div>;
 		return (

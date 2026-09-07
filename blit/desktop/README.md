@@ -101,6 +101,15 @@ The same sheet opens from the status bar on a chat that already exists, and
 everything on it can change under a running agent: an app that leaves takes its
 windows, one that arrives opens its first.
 
+**Two screens.** The stage is the person's screen beside the agent's. The
+person's holds the conversation and the panels of the apps that give them a
+hand — the plan, which both sides work — and what a person does there goes
+through the same door the agent's actions go through, attributed to them. The
+agent's screen holds the steps, the context meter and the windows as the model
+sees them. Nothing on either is drawn by this app: each app ships a `view.tsx`
+with a `Window` for the agent's screen and, when it has a person-side, a
+`Panel` for the person's, on the `@umwelt/view` contract, with its own CSS.
+
 **Settings** (the gear in the rail, or ⌘,) is everything about this machine:
 the providers and their keys, the accounts the apps speak through, what a new
 chat starts with, and which apps it gets. Keys land in `~/.blit/.env`, the rest
@@ -208,10 +217,11 @@ main/snapshot.js   workspace -> the structure the page draws
 main/markdown.js   what the agent said, as HTML (GFM, highlighted)
 main/preload.cjs   contextBridge — the renderer's only door to Node
 renderer/          index.html, style.css; src/ is bundled by esbuild into dist/
-renderer/src/app/  the page: the frame, the rail, the conversation, the screen and its cards, the pager
+renderer/src/app/  the page: the frame, the rail, the two screens and the cards, the pager
 renderer/src/sheets/  the chat sheet and the settings page, with their providers and accounts panes
 renderer/src/ui/   the components everything is made of: Button, Field, Select, Checkbox, Dialog, List, Nav, ModelPicker
 renderer/src/state.ts  what the page knows and how it learns it: the live state, the rail, the catalog
+(each app's `view.tsx`, in its own package, draws its window and its panel; the page only looks them up)
 test/snapshot.mjs      the wire format, without a window or a model
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it

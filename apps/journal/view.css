@@ -1,0 +1,44 @@
+/* The journal window: steps, and the actions under each. */
+
+.journal {
+	padding: 6px 0 8px;
+	font: 12px / 1.6 var(--mono);
+}
+.step-group {
+	display: grid;
+	grid-template-columns: 3.2em 1fr;
+	align-items: baseline;
+	padding: 0 11px;
+}
+.step-group + .step-group {
+	margin-top: 4px;
+}
+.step-group .no {
+	color: var(--ink3);
+	text-align: right;
+	padding-right: 11px;
+	font-variant-numeric: tabular-nums;
+}
+.step-group .ops {
+	min-width: 0;
+}
+.op {
+	display: flex;
+	align-items: baseline;
+	gap: 9px;
+}
+.op .tool {
+	flex: none;
+	min-width: 5.5em;
+	color: var(--ink2);
+}
+.op .what {
+	color: var(--ink3);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.op.by-user .tool {
+	color: var(--accent);
+}

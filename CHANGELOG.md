@@ -24,7 +24,9 @@ using umwelt; the commit log says why.
 - **Two screens.** The desktop's stage is the person's screen — the
   conversation and the panels of the apps that give them a hand — beside the
   agent's, which holds the steps, the meter and the windows as the model sees
-  them. Each app draws its own window (`view.tsx`, on `@umwelt/view`).
+  them. Each app draws its own window and, when it has a person-side, its own
+  panel (`view.tsx` and `view.css`, on `@umwelt/view`); the conversation is
+  the chat app's panel, and the desktop draws no app itself.
 - **Apps have names for people.** An app declares a `label` (Editor, Slack) and
   an `about` beside the summary it gives the model; the desktop uses those
   everywhere it names an app, and its text is in one style: sentence case,

@@ -1,0 +1,240 @@
+/* The conversation: what was said, what the agent is doing now, and the composer. */
+
+.turns {
+	flex: 1;
+	overflow: auto;
+	padding: 18px max(16px, calc((100% - 780px) / 2)) 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+/* Sit the conversation on the composer, the way a chat does, without the
+   `justify-content: flex-end` that clips the top of an overflowing column. */
+.turns::before {
+	content: "";
+	margin-top: auto;
+}
+/* Both sides are bubbles. It is a conversation between two parties, not a
+   document one of them is writing at the other. */
+.turn {
+	max-width: 88%;
+	padding: 8px 12px;
+	border: 1px solid var(--line);
+	border-radius: 13px;
+	overflow-wrap: anywhere;
+}
+.turn.user {
+	align-self: flex-end;
+	background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+	border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+	border-bottom-right-radius: 4px;
+	white-space: pre-wrap;
+}
+.turn.agent {
+	align-self: flex-start;
+	background: var(--panel);
+	border-bottom-left-radius: 4px;
+	color: var(--ink);
+}
+.turn.agent p {
+	margin: 0 0 8px;
+}
+.turn.agent p:last-child {
+	margin: 0;
+}
+.turn.agent ul,
+.turn.agent ol {
+	margin: 0 0 8px;
+	padding-left: 20px;
+}
+.turn.agent code {
+	font: 12px / 1.4 var(--mono);
+	background: var(--sunk);
+	border-radius: 4px;
+	padding: 1px 4px;
+}
+.turn.agent pre {
+	margin: 0 0 8px;
+	padding: 8px 10px;
+	background: var(--sunk);
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	overflow-x: auto;
+}
+.turn.agent pre code {
+	background: none;
+	padding: 0;
+}
+/* A table is wider than a bubble more often than not, so it scrolls inside one
+   rather than stretching it — the same trick GitHub uses. */
+.turn.agent table {
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	margin: 0 0 8px;
+	overflow-x: auto;
+	border-collapse: collapse;
+	font-size: 12.5px;
+}
+/* The bubble breaks long words anywhere so a URL cannot widen it; a table is the
+   one place that is wrong, since it scrolls instead — `index.html` was coming
+   out as `index.ht` / `ml`. */
+.turn.agent table {
+	overflow-wrap: normal;
+	word-break: normal;
+}
+.turn.agent th,
+.turn.agent td {
+	padding: 3px 12px 3px 0;
+	white-space: nowrap;
+	text-align: left;
+	vertical-align: top;
+	border-bottom: 1px solid var(--line);
+}
+/* marked writes the column's alignment as an attribute, and a blanket rule above
+   would quietly beat it. */
+.turn.agent th[align="center"],
+.turn.agent td[align="center"] {
+	text-align: center;
+}
+.turn.agent th[align="right"],
+.turn.agent td[align="right"] {
+	text-align: right;
+}
+/* A task list is a list of checkboxes, not of bullets with checkboxes. */
+.turn.agent li:has(input[type="checkbox"]) {
+	list-style: none;
+}
+.turn.agent li input[type="checkbox"] {
+	margin: 0 6px 0 -19px;
+	vertical-align: -1px;
+}
+.turn.agent del {
+	color: var(--ink3);
+}
+.turn.agent th {
+	font-weight: 600;
+	color: var(--ink2);
+	white-space: nowrap;
+}
+.turn.agent tbody tr:last-child td {
+	border-bottom: none;
+}
+.turn.agent hr {
+	margin: 10px 0;
+	border: none;
+	border-top: 1px solid var(--line);
+}
+.turn.agent blockquote {
+	margin: 0 0 8px;
+	padding-left: 10px;
+	border-left: 2px solid var(--line);
+	color: var(--ink2);
+}
+.turn.agent a {
+	color: var(--accent);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+	cursor: pointer;
+}
+/* The harness's own asides are not one of the two parties, so they are not a
+   bubble: no border, no side, the width of the column. */
+.turn.note {
+	align-self: stretch;
+	max-width: 100%;
+	padding: 0 2px;
+	border: none;
+	color: var(--ink3);
+	font-size: 12.5px;
+	font-style: italic;
+	white-space: pre-wrap;
+}
+
+/* The line above the composer. Named for what it says rather than for a state,
+   because `busy` is also what a working chat is called in the rail — and one
+   stylesheet with two meanings for a word gave a working row an extra ten
+   pixels of padding and pushed its title out of line with every other row. */
+.doing {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	/* Same gutter as a chat row, for the same reason. */
+	padding: 7px 16px 7px 30px;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 18px;
+	color: var(--ink3);
+	border-top: 1px solid var(--line);
+	background: var(--bg);
+}
+/* Baseline-anchored, for the same reason as the rail's dot. */
+.doing .pulse {
+	position: absolute;
+	left: 16px;
+	top: 50%;
+	margin-top: -3px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--focus);
+	animation: pulse 1.1s ease-in-out infinite;
+}
+@keyframes pulse {
+	0%,
+	100% {
+		opacity: 0.25;
+	}
+	50% {
+		opacity: 1;
+	}
+}
+/* The command can be long; the row must not grow because of it. */
+.doing .act {
+	display: flex;
+	gap: 9px;
+	min-width: 0;
+	overflow: hidden;
+}
+.doing .act .dim {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.doing .tool {
+	flex: none;
+	color: var(--ink2);
+}
+.doing .stop {
+	margin-left: auto;
+	flex: none;
+}
+
+.composer {
+	display: flex;
+	gap: 8px;
+	align-items: flex-end;
+	padding: 10px max(12px, calc((100% - 780px) / 2)) 12px;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+.composer textarea {
+	flex: 1;
+	resize: none;
+	font: inherit;
+	color: var(--ink);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	padding: 8px 10px;
+	max-height: 180px;
+	outline: none;
+}
+.composer textarea:focus {
+	border-color: var(--accent);
+}
+/* An icon like every other icon: the circle it used to be drawn inside made it
+   a third kind of button, sitting between the ghost icons and the worded ones. */
+.composer .send {
+	margin-bottom: 4px;
+}

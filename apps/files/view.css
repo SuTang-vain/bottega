@@ -1,0 +1,37 @@
+/* The files app's window: a listing, or matches. */
+
+.list {
+	font: 12px / 1.6 var(--mono);
+	padding: 5px 0;
+}
+.list .row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 0 11px;
+}
+.list .row .name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.list .row:hover {
+	background: var(--sunk);
+}
+.list .row .meta {
+	margin-left: auto;
+	flex: none;
+	color: var(--ink3);
+}
+.list .row .hit {
+	min-width: 0;
+	color: var(--ink2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.list .row .where {
+	color: var(--files);
+	flex: none;
+}

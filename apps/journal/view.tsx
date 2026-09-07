@@ -1,20 +1,8 @@
 /** The journal, for a person: every action, grouped by the step it was taken in. */
 
 import type { AppView } from "@umwelt/view/index.ts";
-
-export interface JournalEntry {
-	id: string;
-	step: number;
-	tool: string;
-	args: string;
-	note: string;
-	actor?: "user";
-}
-
-export interface JournalData {
-	entries: JournalEntry[];
-	dropped: number;
-}
+import "./view.css";
+import { isJournalData, type JournalData, type JournalEntry } from "./shape.ts";
 
 const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
 
@@ -38,8 +26,7 @@ export function args(raw: string): string {
 }
 
 export const view: AppView<JournalData> = {
-	is: (data): data is JournalData =>
-		typeof data === "object" && data !== null && !("mode" in data) && Array.isArray((data as JournalData).entries),
+	is: isJournalData,
 	Window({ data }) {
 		if (!data.entries.length) return <div className="stub">Nothing done yet</div>;
 		const steps: { step: number; ops: JournalEntry[] }[] = [];

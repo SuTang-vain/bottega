@@ -6,10 +6,11 @@
  * to be reachable.
  */
 
-import type { Item } from "@umwelt/tracker/model.ts";
-import { type TrackerData, view as tracker } from "@umwelt/tracker/view.tsx";
+import type { Item, TrackerData } from "@umwelt/tracker/model.ts";
+import { view as tracker } from "@umwelt/tracker/view.tsx";
 import type { AppView } from "@umwelt/view/index.ts";
 import { useEffect, useRef, useState } from "react";
+import "./view.css";
 
 /** One item the person can work: tick it, reword it, take it off. */
 function Row({ item, frozen, act, app }: { item: Item; frozen: boolean; act: (input: string) => void; app: string }) {

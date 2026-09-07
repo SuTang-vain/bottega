@@ -112,6 +112,10 @@ export const chat = {
 	// is the log, as turns. A window with no workspace behind it — a replayed
 	// frame — shows what the model was shown: the buffer.
 	snapshot(win, _view, ws) {
+		// A recorded frame carries the conversation as it stood, put there by
+		// `record`; the live window reads the log. Neither is the buffer, which
+		// is what a window with no workspace and no recording falls back to.
+		if (Array.isArray(win.state.turns)) return { turns: win.state.turns as Turn[] };
 		if (!ws) return { lines: tailOf(win.lines).lines };
 		return { turns: conversation(ws) };
 	},

@@ -20,9 +20,3 @@ export function turnsOf(windows: BlitWindow[] | null | undefined): BlitTurn[] | 
 	const data = chat?.data;
 	return typeof data === "object" && data !== null && "turns" in data ? (data as { turns: BlitTurn[] }).turns : null;
 }
-
-/** The turns a person had seen by the time step `step` was taken. */
-export function turnsAt(turns: BlitTurn[], step: number): BlitTurn[] {
-	const at = step - 1;
-	return turns.filter((turn) => turn.step < at || (turn.step === at && turn.who === "user"));
-}

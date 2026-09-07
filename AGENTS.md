@@ -46,7 +46,12 @@ was measured, and what was deliberately not done.
   build step, `erasableSyntaxOnly`. The one exception is the desktop's page,
   React and TSX under `blit/desktop/renderer/src/`, which esbuild bundles into
   `renderer/dist/` (`pnpm --filter blit build:renderer`; `start`, `dev` and
-  `app` run it first). Its components sit on Base UI and the page's own CSS. Packages import each other by name
+  `app` run it first). Its components sit on Base UI and the page's own CSS.
+  The page draws no app: each app ships `view.tsx` (a `Window` for the agent's
+  screen, a `Panel` for the person's) and `view.css` on the `@umwelt/view`
+  contract, with its data shape in a plain `shape.ts` the tests can load; the
+  page looks views up by app id. A change that teaches `blit/desktop` an app's
+  name is in the wrong place. Packages import each other by name
   (`@umwelt/core/workspace.ts`, `blit/loop.ts`), never by relative path across
   package boundaries.
 - `core/` must not know how a model is reached, and must not import from

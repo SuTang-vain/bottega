@@ -6,20 +6,21 @@
  * dialog is up, how wide the columns are.
  */
 
+import type { Host } from "@umwelt/view/index.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatSheet, type Target } from "../sheets/ChatSheet.tsx";
 import { useKeys } from "../sheets/keys.ts";
 import { Settings, type SettingsRequest } from "../sheets/Settings.tsx";
-import { appLabel, refreshChats, useBlitState, useCommand, useShelf, useStored } from "../state.ts";
+import { appLabel, refreshChats, useBlitState, useChats, useCommand, useShelf, useStored } from "../state.ts";
 import { Button } from "../ui/Button.tsx";
-import { Composer, Turns } from "./Chat.tsx";
 import { Doc, inspectRoles, inspectTitle } from "./Doc.tsx";
 import { FrameStrip } from "./FrameStrip.tsx";
-import { turnsAt, turnsOf } from "./format.ts";
+import { turnsOf } from "./format.ts";
 import { Meter } from "./Meter.tsx";
 import { Rail } from "./Rail.tsx";
 import { Screen } from "./Screen.tsx";
 import { Status } from "./Status.tsx";
+import { saying } from "./saying.ts";
 import { Toolbar } from "./Toolbar.tsx";
 import { viewFor } from "./views.ts";
 
@@ -99,6 +100,7 @@ function typing(target: EventTarget | null): boolean {
 export function App() {
 	const state = useBlitState();
 	const shelf = useShelf();
+	const chats = useChats();
 	const { layout, toggleRail, drag } = useLayout();
 	const keys = useKeys();
 
@@ -219,10 +221,19 @@ export function App() {
 	const windows = frame?.windows ?? state?.windows ?? [];
 	const shown = frame?.screenView ?? state?.screen ?? { budget: 0, used: 0 };
 	const liveTurns = turnsOf(state?.windows) ?? [];
-	const turns = turnsOf(frame?.windows) ?? (viewing != null ? turnsAt(liveTurns, viewing) : liveTurns);
 	const opening = liveTurns.find((turn) => turn.who === "user");
 	const steps = state?.steps ?? replay?.steps ?? [];
 	const active = state ? state.key : null;
+	/** What the runtime lends the panels: speaking, the busy line, its asides, the way out to a browser. */
+	const host: Host = {
+		say: send,
+		busy: state?.busy ? saying(state.busy) : null,
+		notes: (state?.feed ?? [])
+			.filter((item): item is Extract<BlitFeedItem, { kind: "note" }> => item.kind === "note")
+			.map((item) => ({ id: item.id, text: item.note, after: item.after })),
+		interrupt: () => void window.blit.interrupt(),
+		openExternal: (url) => void window.blit.openExternal(url),
+	};
 
 	/** Leave the sheet for the settings, and come back to it afterwards. */
 	const sheetToSettings = (focus?: string) => {
@@ -278,26 +289,25 @@ export function App() {
 								    what the model is looking at, drawn for a person to read. */}
 								<section className="human">
 									<div className="screen-head">Your screen</div>
-									<aside className="chat">
-										<Turns turns={turns} feed={state.feed} viewing={viewing} busy={state.busy} />
-										<Composer onSend={send} />
-									</aside>
 									{windows.map((win) => {
 										const view = viewFor(win.app, win.data);
 										if (!view?.Panel) return null;
 										return (
-											<section className="panel" key={win.id} id={`panel-${win.id}`}>
-												<header>
-													<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
-														{appLabel(shelf, win.app)}
-													</span>
-													{win.title !== appLabel(shelf, win.app) ? <span className="title">{win.title}</span> : null}
-												</header>
+											<section className={`panel${view.fills ? " fills" : ""}`} key={win.id} id={`panel-${win.id}`}>
+												{view.fills ? null : (
+													<header>
+														<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
+															{appLabel(shelf, win.app)}
+														</span>
+														{win.title !== appLabel(shelf, win.app) ? <span className="title">{win.title}</span> : null}
+													</header>
+												)}
 												<div className="panel-body">
 													<view.Panel
 														win={win}
 														data={win.data}
 														frozen={viewing != null}
+														host={host}
 														act={async (name, args) => {
 															await window.blit.act(name, args ?? {});
 														}}
@@ -309,8 +319,7 @@ export function App() {
 								</section>
 								<section className="agent">
 									<div className="screen-head">
-										The agent's screen
-										<span className="dim">{viewing != null ? `· step ${viewing}` : "· now"}</span>
+										The agent's screen <span className="dim">{viewing != null ? `· step ${viewing}` : "· now"}</span>
 									</div>
 									<FrameStrip steps={steps} selected={viewing} onSelect={(step) => void selectFrame(step)} />
 									<Meter
@@ -335,7 +344,7 @@ export function App() {
 									<h1>blit</h1>
 									<p>An agent whose context is a screen of windows. This is that screen.</p>
 									<p className="dim">Pick a chat on the left, or open a folder to start one.</p>
-									{keys.keyed ? null : (
+									{!chats || chats.keyed ? null : (
 										<p className="no-keys">
 											Nothing can answer yet.{" "}
 											<Button kind="ghost" onClick={() => setSettings({ section: "providers" })}>

@@ -1,0 +1,42 @@
+/* The terminal's window: the command line, its exit, its output. */
+
+.term .cmd {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 6px 11px;
+	font-family: var(--mono);
+	font-size: 12px;
+	line-height: 1.5;
+	background: var(--sunk);
+	border-bottom: 1px solid var(--line);
+}
+.term .cmd .sigil {
+	flex: none;
+	color: var(--terminal);
+}
+.term .cmd .line {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.term .cmd .code-ok,
+.term .cmd .code-bad {
+	margin-left: auto;
+	flex: none;
+	white-space: nowrap;
+}
+.term .cmd .code-ok {
+	color: var(--good);
+}
+.term .cmd .code-bad {
+	color: var(--bad);
+}
+.term pre {
+	margin: 0;
+	padding: 8px 11px;
+	font: 12px / 1.5 var(--mono);
+	white-space: pre;
+	overflow-x: auto;
+}

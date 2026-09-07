@@ -1,23 +1,8 @@
 /** The editor's window, for a person: the file's regions, numbered, the lines the model saw in full. */
 
 import type { AppView, WindowView } from "@umwelt/view/index.ts";
-
-export interface Region {
-	gap: number;
-	from: number;
-	to: number;
-	bufferFrom: number;
-	lines: string[];
-	clipped: number;
-}
-
-export interface EditorData {
-	path: string;
-	relative: string;
-	total: number;
-	regions: Region[];
-	view: WindowView;
-}
+import "./view.css";
+import { type EditorData, isEditorData } from "./shape.ts";
 
 /** Is buffer line `index` (0-based) in the slice that reached the model? */
 function inView(view: WindowView, index: number, collapsed: boolean): boolean {
@@ -26,8 +11,7 @@ function inView(view: WindowView, index: number, collapsed: boolean): boolean {
 }
 
 export const view: AppView<EditorData> = {
-	is: (data): data is EditorData =>
-		typeof data === "object" && data !== null && Array.isArray((data as EditorData).regions),
+	is: isEditorData,
 	Window({ win, data }) {
 		const rows: React.ReactNode[] = [];
 		for (const region of data.regions) {

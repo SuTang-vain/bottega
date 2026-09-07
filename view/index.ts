@@ -35,8 +35,27 @@ export interface WindowFace {
 	view: WindowView;
 }
 
-/** The person acts on an app: an action by name, as the agent would call it. Answers with the note. */
+/** The person acts on an app: an action by name, as the agent would call it. */
 export type Act = (name: string, args?: Record<string, unknown>) => Promise<void>;
+
+/**
+ * What the runtime lends a panel beyond its own window: the things only the
+ * runtime knows or can do. Speaking is here rather than in `act` because it is
+ * the conversation role — the runtime may treat a leading `/` as its own
+ * command — and what the agent is doing right now is the runtime's to say.
+ */
+export interface Host {
+	/** Speak to the conversation as the person. */
+	say(text: string): void;
+	/** What the agent is doing now, in the runtime's words, or nothing. */
+	busy: { verb: string; detail: string } | null;
+	/** The runtime's asides — "the agent stopped without saying anything" — each placed after the n-th turn. */
+	notes: { id: string; text: string; after: number }[];
+	/** Stop the agent's current turn. */
+	interrupt(): void;
+	/** Open a link outside the app. */
+	openExternal(url: string): void;
+}
 
 export interface WindowProps<Data> {
 	win: WindowFace;
@@ -45,6 +64,7 @@ export interface WindowProps<Data> {
 
 export interface PanelProps<Data> extends WindowProps<Data> {
 	act: Act;
+	host: Host;
 	/** A past frame is being looked at: nothing here can be changed. */
 	frozen: boolean;
 }
@@ -56,4 +76,6 @@ export interface AppView<Data = unknown> {
 	Window: ComponentType<WindowProps<Data>>;
 	/** The window on the person's screen, with their hands on it. Absent, the app has no person-side. */
 	Panel?: ComponentType<PanelProps<Data>>;
+	/** The panel takes the room the others leave, and needs no title of its own: the conversation does. */
+	fills?: boolean;
 }

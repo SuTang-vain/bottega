@@ -1,22 +1,8 @@
 /** The files app's window, for a person: a listing, or the lines a search matched. */
 
 import type { AppView, WindowView } from "@umwelt/view/index.ts";
-
-export interface FilesEntry {
-	name: string;
-	meta?: string;
-	line?: number;
-	text?: string;
-}
-
-export interface FilesData {
-	mode: "list" | "match";
-	query: string;
-	cwd: string;
-	root: string;
-	entries: FilesEntry[];
-	dropped: number;
-}
+import "./view.css";
+import { type FilesData, isFilesData } from "./shape.ts";
 
 function inView(view: WindowView, index: number, collapsed: boolean): boolean {
 	if (collapsed) return false;
@@ -24,8 +10,7 @@ function inView(view: WindowView, index: number, collapsed: boolean): boolean {
 }
 
 export const view: AppView<FilesData> = {
-	is: (data): data is FilesData =>
-		typeof data === "object" && data !== null && "mode" in data && Array.isArray((data as FilesData).entries),
+	is: isFilesData,
 	Window({ win, data }) {
 		const { entries, mode, dropped } = data;
 		return (

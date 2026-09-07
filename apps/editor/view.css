@@ -1,0 +1,30 @@
+/* The editor's window: numbered lines, the ones the model saw in full. */
+
+.code {
+	font: 12px / 1.5 var(--mono);
+	padding: 6px 0;
+}
+.code .row {
+	display: flex;
+	gap: 10px;
+	padding: 0 11px;
+	white-space: pre;
+}
+.code .n {
+	color: var(--ink3);
+	text-align: right;
+	min-width: 3.2em;
+	flex: none;
+	user-select: none;
+}
+.code .gap {
+	color: var(--ink3);
+	padding: 3px 11px;
+	font-style: italic;
+	background: var(--sunk);
+	border-top: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
+	margin: 4px 0;
+}
+
+/* terminal */
