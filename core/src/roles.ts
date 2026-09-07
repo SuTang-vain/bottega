@@ -8,7 +8,7 @@
  * exactly what an app is not supposed to be.
  */
 
-import { type AppDef, getApp, type StepAction, type Turn } from "./apps/index.ts";
+import { type AppDef, getApp, type StepAction, type Turn } from "./app.ts";
 import type { Workspace } from "./workspace.ts";
 
 /** The enabled app that holds the conversation with the person, if any. */

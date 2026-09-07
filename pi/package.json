@@ -28,6 +28,7 @@
 		"test": "node --test *.test.ts"
 	},
 	"dependencies": {
+		"@umwelt/apps": "workspace:*",
 		"@umwelt/core": "workspace:*"
 	},
 	"devDependencies": {

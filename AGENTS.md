@@ -49,6 +49,11 @@ was measured, and what was deliberately not done.
 - `core/` must not know how a model is reached, and must not import from
   `blit/`, `pi/` or `bench/`. If a change needs core to learn a runtime's
   name, the change is in the wrong place.
+- `core/` ships no apps. It defines the contract in `core/src/app.ts`, and a
+  runtime registers what it wants — the standard set from `@umwelt/apps`, or
+  its own. An app under `apps/` imports nothing of core but
+  `@umwelt/core/app.ts` and nothing of another app; Biome enforces both. What
+  two apps share goes in a library (`@umwelt/channels`) or into the contract.
 - Biome formats and lints TypeScript, JavaScript, JSON and CSS; ruff does the
   bench's Python. Do not hand-format.
 - Tests assert on what the model would see — the rendered screen — and on

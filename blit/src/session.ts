@@ -8,7 +8,7 @@
  */
 
 import { newSession } from "@umwelt/core/actions.ts";
-import { getApp, type Turn } from "@umwelt/core/apps/index.ts";
+import { getApp, type Turn } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { conversationApp, isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";

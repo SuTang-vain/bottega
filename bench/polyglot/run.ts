@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+
 /** Run the polyglot exercises through one harness and score them.
  *
  *     node bench/polyglot/run.ts --harness blit --model anthropic/claude-opus-5
@@ -16,6 +17,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
+import { installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { personSays } from "@umwelt/core/roles.ts";
@@ -23,6 +25,8 @@ import type { Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "blit/loop.ts";
 import { allModels } from "blit/models.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
+
+installStandardApps();
 
 const HERE = dirname(new URL(import.meta.url).pathname);
 const EXERCISES = join(HERE, ".data", "python", "exercises", "practice");

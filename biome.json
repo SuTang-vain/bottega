@@ -41,5 +41,41 @@
 				"noImportantStyles": "off"
 			}
 		}
-	}
+	},
+	"overrides": [
+		{
+			"includes": ["apps/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["@umwelt/core/*", "!@umwelt/core/app.ts"],
+										"message": "An app reaches core only through @umwelt/core/app.ts. Everything it may use is exported there."
+									},
+									{
+										"group": ["@umwelt/app-*", "@umwelt/apps"],
+										"message": "An app does not import another app. Shared code goes in @umwelt/channels or core's app contract."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["apps/standard/**", "apps/*/*.test.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": "off"
+					}
+				}
+			}
+		}
+	]
 }

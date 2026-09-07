@@ -13,7 +13,7 @@
  * answer to it — a transcript is either in the context or it is not.
  */
 
-import { getApp } from "@umwelt/core/apps/index.ts";
+import { getApp } from "@umwelt/core/app.ts";
 import { composited, paintOrder, slice } from "@umwelt/core/render.ts";
 import { render } from "./markdown.js";
 

@@ -3,6 +3,18 @@
 The packages version together. Each entry says what changed for a person
 using umwelt; the commit log says why.
 
+## Unreleased
+
+- **apps** — every app is a package of its own under `apps/`
+  (`@umwelt/app-editor`, `@umwelt/app-chat`, …), built on the contract in
+  `@umwelt/core/app.ts` and on nothing else of core. `@umwelt/apps` is the
+  standard set; a runtime installs it, or registers its own. Core ships no
+  apps and names none: it finds the conversation and the memory by role.
+  Each app projects its window for a person as well as for the model, so
+  the desktop draws what the app says rather than reading its state.
+- **core** — the `syscall` vocabulary is gone: the agent's actions are the
+  window controls and whatever the enabled apps contribute.
+
 ## 0.1.0 — 2026-09-04
 
 The first tagged state, and the first one meant for other people's machines.

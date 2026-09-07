@@ -1,5 +1,6 @@
 packages:
   - core
+  - apps/*
   - blit
   - pi
   - bench

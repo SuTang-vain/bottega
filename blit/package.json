@@ -43,6 +43,8 @@
 		"app": "bash desktop/build/make-app.sh"
 	},
 	"dependencies": {
+		"@umwelt/apps": "workspace:*",
+		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*",
 		"@earendil-works/pi-ai": "^0.84.3",
 		"highlight.js": "^11.12.0",

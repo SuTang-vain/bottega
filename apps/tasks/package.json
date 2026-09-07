@@ -1,0 +1,31 @@
+{
+	"name": "@umwelt/app-tasks",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The tasks app: the agent's plan, as a checklist",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "apps/tasks"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@earendil-works/pi-ai": "^0.84.3",
+		"@umwelt/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2"
+	}
+}

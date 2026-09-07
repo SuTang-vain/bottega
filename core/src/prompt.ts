@@ -4,7 +4,7 @@
  * prompt never advertises a capability the agent does not have.
  */
 
-import { enabledApps } from "./apps/index.ts";
+import { enabledApps } from "./app.ts";
 import { conversationApp } from "./roles.ts";
 
 function appCatalog(apps: string[]): string {

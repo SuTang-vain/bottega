@@ -269,7 +269,7 @@ export interface WorkspaceData {
 	 *
 	 * Not a preference: it changes how often the conversation window changes, from
 	 * twice in a whole run to twice every few steps, and that decides where the
-	 * window should be painted. See `volatile` in `apps/index.ts`.
+	 * window should be painted. See `volatile` in `app.ts`.
 	 */
 	interactive?: boolean;
 	/** The last few actions, newest last — the world's own record, read for stall detection. */

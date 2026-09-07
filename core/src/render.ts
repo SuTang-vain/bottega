@@ -14,7 +14,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { getApp } from "./apps/index.ts";
+import { getApp } from "./app.ts";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 
 /**

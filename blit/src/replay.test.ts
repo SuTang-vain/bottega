@@ -14,12 +14,15 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
+import { installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { TRACE_META, TRACE_SCRIPT, traceMeta } from "@umwelt/core/record.ts";
 import { personSays } from "@umwelt/core/roles.ts";
 import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { replayTrace } from "./replay.ts";
+
+installStandardApps();
 
 const TASK = "fix the line total";
 const APPS = ["chat", "files", "editor", "terminal", "tasks", "journal"];

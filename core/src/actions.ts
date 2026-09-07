@@ -13,7 +13,7 @@
 
 import { basename } from "node:path";
 import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
-import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./apps/index.ts";
+import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./app.ts";
 import { slice } from "./render.ts";
 import { memoryApp } from "./roles.ts";
 import { type Anchor, push, type WindowState, Workspace, type WorkspaceConfig } from "./workspace.ts";

@@ -367,7 +367,7 @@ wrappers disagree about argv, flags and output. What none of them disagree about
 is `conversations.list`, `conversations.history`, `chat.postMessage` and
 `conversations.replies` underneath. The parsers are written against the stable
 half; retargeting at a wrapper you already have is four argv builders in
-`core/src/apps/slack/api.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
+`apps/slack/api.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
 at call time and never written into the workspace.
 
 Scopes: `channels:read` `channels:history` `chat:write` `users:read`

@@ -15,11 +15,14 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { toolsFor, wmTools } from "@umwelt/core/actions.ts";
-import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
+import { getApp } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { screenBudget, screenBudgetFor } from "./models.ts";
+
+installStandardApps();
 
 /**
  * What the harness may spend before the agent has seen anything.

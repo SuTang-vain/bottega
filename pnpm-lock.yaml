@@ -24,11 +24,195 @@ importers:
         specifier: ^2.1.12
         version: 2.1.12
 
+  apps/channels:
+    dependencies:
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/chat:
+    dependencies:
+      '@umwelt/channels':
+        specifier: workspace:*
+        version: link:../channels
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/editor:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/files:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/journal:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/notes:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/slack:
+    dependencies:
+      '@umwelt/channels':
+        specifier: workspace:*
+        version: link:../channels
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/standard:
+    dependencies:
+      '@umwelt/app-chat':
+        specifier: workspace:*
+        version: link:../chat
+      '@umwelt/app-editor':
+        specifier: workspace:*
+        version: link:../editor
+      '@umwelt/app-files':
+        specifier: workspace:*
+        version: link:../files
+      '@umwelt/app-journal':
+        specifier: workspace:*
+        version: link:../journal
+      '@umwelt/app-notes':
+        specifier: workspace:*
+        version: link:../notes
+      '@umwelt/app-slack':
+        specifier: workspace:*
+        version: link:../slack
+      '@umwelt/app-tasks':
+        specifier: workspace:*
+        version: link:../tasks
+      '@umwelt/app-terminal':
+        specifier: workspace:*
+        version: link:../terminal
+      '@umwelt/channels':
+        specifier: workspace:*
+        version: link:../channels
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/tasks:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  apps/terminal:
+    dependencies:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   bench:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.4
         version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/apps':
+        specifier: workspace:*
+        version: link:../apps/standard
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
@@ -48,6 +232,12 @@ importers:
       '@earendil-works/pi-ai':
         specifier: ^0.84.3
         version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
+      '@umwelt/apps':
+        specifier: workspace:*
+        version: link:../apps/standard
+      '@umwelt/channels':
+        specifier: workspace:*
+        version: link:../apps/channels
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
@@ -83,6 +273,9 @@ importers:
 
   pi:
     dependencies:
+      '@umwelt/apps':
+        specifier: workspace:*
+        version: link:../apps/standard
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
@@ -537,6 +730,7 @@ packages:
   '@smithy/node-http-handler@4.12.0':
     resolution: {integrity: sha512-0mq1pHadfyXCYCqm2cNpbjNIT+fbaUpNxewZb/YNr2L0IrEVMOb8gM/Fl4K6XvHCW3uSNDFwPl/+iKm0bx9jYg==}
     engines: {node: '>=18.0.0'}
+    deprecated: Depreacted due to a memory leak issue https://github.com/smithy-lang/smithy-typescript/issues/2258
 
   '@smithy/node-http-handler@4.7.3':
     resolution: {integrity: sha512-/jPhevcTFPMVl6KNjbaI47iOg1zxC7IsnX4PQDGVZKMFceOXtB8IEYaB7a9VvkP/3oC60WzTeKocvSI7vLT0vA==}

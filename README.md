@@ -22,8 +22,9 @@ bring it back.
 > checkout, give it a key with a spending limit, and read
 > [`SECURITY.md`](SECURITY.md) before pointing it at anything you care about.
 
-The repository holds the world as a package (`core/`); **blit**, the app — a
-desktop with its own loop inside (`blit/`); umwelt inside
+The repository holds the world as a package (`core/`); the apps, one package
+each (`apps/`); **blit**, the app — a desktop with its own loop inside
+(`blit/`); umwelt inside
 [pi](https://github.com/earendil-works/pi-mono), the first of the existing
 harnesses it runs in (`pi/`); and the benchmarks that put them next to Claude
 Code, Codex and pi on Terminal-Bench 2.0 (`bench/`).
@@ -55,8 +56,9 @@ tokens, and that screen is the entire prompt. Three things follow:
   down at that moment, because afterwards it is no longer looking at it.
 
 And one architectural consequence: the thing that projects the world is a
-separate concern from the thing that thinks. `core/` owns the apps, their
-state and the render, and knows nothing about models. A runtime plugs in
+separate concern from the thing that thinks. `core/` defines what an app
+is and owns the render, and knows nothing about models or about any particular
+app; each app is a package of its own with its own state. A runtime plugs in
 underneath — its own loop, or somebody else's — and decides how a turn is
 taken.
 
@@ -64,7 +66,8 @@ taken.
 
 | package | what it is |
 | --- | --- |
-| [`core/`](core/) | The world. A workspace of windows; the apps that own them (files, editor, terminal, notes, tasks, journal, chat), each with its own actions; the render that turns them into one screen against a budget, painting the least recently changed first so the prompt's prefix stays the same bytes; the window controls; and the two halves of a step around the model call that is *not* here. |
+| [`core/`](core/) | The world. A workspace of windows; the contract an app meets to own one, and a registry a runtime fills; the render that turns them into one screen against a budget, painting the least recently changed first so the prompt's prefix stays the same bytes; the window controls; and the two halves of a step around the model call that is *not* here. |
+| [`apps/`](apps/) | The apps, one package each: files, editor, terminal, notes, tasks, journal, chat and Slack, and the channels library chat and Slack are built from. Each owns its window's state and its actions, projects the window for the model and for a person, and reaches core only through the contract. `@umwelt/apps` is the standard set a runtime installs. |
 | [`blit/`](blit/) | The app. An Electron desktop with its own loop inside — render, one single-shot completion, apply the actions — that draws the agent's screen for a person: one card per window, as the app that owns it, in the order the model reads them. Plus a headless command line for benchmarks and scripts. |
 | [`pi/`](pi/) | umwelt inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
 | [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code, Codex and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |

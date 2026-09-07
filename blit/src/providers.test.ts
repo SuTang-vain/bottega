@@ -14,7 +14,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { keyVar } from "@umwelt/core/env.ts";
 import { allModels, resolveTarget, screenBudget } from "./models.ts";
 import {
@@ -26,6 +26,8 @@ import {
 	providersFile,
 	writeCustomProviders,
 } from "./providers.ts";
+
+installStandardApps();
 
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-providers-"));
 

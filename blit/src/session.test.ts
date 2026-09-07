@@ -13,12 +13,15 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
+import { installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import type { Turn } from "@umwelt/core/apps/index.ts";
+import type { Turn } from "@umwelt/core/app.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { COMMANDS, type Doc, type Doing, type Entry, type Presenter, Session } from "./session.ts";
+
+installStandardApps();
 
 const roots: string[] = [];
 process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));

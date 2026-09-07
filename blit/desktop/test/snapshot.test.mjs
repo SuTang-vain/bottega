@@ -13,11 +13,13 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { captureFrame } from "@umwelt/core/trajectory.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { snapshot, windowFromFrame } from "../main/snapshot.js";
+
+installStandardApps();
 
 const dir = mkdtempSync(join(tmpdir(), "blit-desktop-"));
 // The store goes with it. Without this every run of the tests leaves a project

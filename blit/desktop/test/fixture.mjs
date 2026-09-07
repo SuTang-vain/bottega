@@ -12,11 +12,13 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { personSays } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { step } from "../../src/loop.ts";
+
+installStandardApps();
 
 const args = process.argv.slice(2);
 const budgetAt = args.indexOf("--budget");

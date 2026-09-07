@@ -1,0 +1,40 @@
+{
+	"name": "@umwelt/apps",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The standard apps, as a set a runtime installs",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "apps/standard"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "node --test '*.test.ts'"
+	},
+	"dependencies": {
+		"@umwelt/app-chat": "workspace:*",
+		"@umwelt/app-editor": "workspace:*",
+		"@umwelt/app-files": "workspace:*",
+		"@umwelt/app-journal": "workspace:*",
+		"@umwelt/app-notes": "workspace:*",
+		"@umwelt/app-slack": "workspace:*",
+		"@umwelt/app-tasks": "workspace:*",
+		"@umwelt/app-terminal": "workspace:*",
+		"@umwelt/channels": "workspace:*",
+		"@umwelt/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2"
+	}
+}

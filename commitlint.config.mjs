@@ -13,7 +13,7 @@ export default {
 			"always",
 			["feat", "fix", "refactor", "perf", "style", "docs", "test", "build", "ci", "chore", "revert"],
 		],
-		"scope-enum": [2, "always", ["core", "blit", "desktop", "pi", "bench", "docs", "ci", "deps"]],
+		"scope-enum": [2, "always", ["core", "apps", "blit", "desktop", "pi", "bench", "docs", "ci", "deps"]],
 		// The description is a sentence, and a sentence is allowed its clauses.
 		"header-max-length": [2, "always", 100],
 		"body-max-line-length": [2, "always", 100],

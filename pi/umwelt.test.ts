@@ -14,9 +14,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { toolsFor } from "@umwelt/core/actions.ts";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import extension from "./umwelt.ts";
+
+installStandardApps();
 
 process.env.UMWELT_HOME = mkdtempSync(join(tmpdir(), "umwelt-home-"));
 

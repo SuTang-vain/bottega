@@ -15,9 +15,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
+import { accountId } from "@umwelt/channels/accounts.ts";
 import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { accountId } from "@umwelt/core/apps/channels/accounts.ts";
-import { type AppCtx, DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
+import { type AppCtx, getApp } from "@umwelt/core/app.ts";
 import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
@@ -39,6 +40,8 @@ import { replayTrace } from "./replay.ts";
 import { renderTraceHtml } from "./trace.ts";
 import { findRuns, readRun } from "./watch.ts";
 import { type IndexRow, renderIndexHtml, renderRunHtml } from "./watch-html.ts";
+
+installStandardApps();
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const ORDERS = ["stable", "spatial"] as const;

@@ -26,8 +26,8 @@
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { DEFAULT_APPS } from "@umwelt/core/apps/index.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
@@ -41,6 +41,8 @@ import {
 	Workspace,
 	type WorkspaceConfig,
 } from "@umwelt/core/workspace.ts";
+
+installStandardApps();
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";

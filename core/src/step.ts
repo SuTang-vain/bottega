@@ -15,7 +15,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
 import { applyAction, recordStep, type toolsFor } from "./actions.ts";
-import type { AppCtx } from "./apps/index.ts";
+import type { AppCtx } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { traceStep } from "./record.ts";
 import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
