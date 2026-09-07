@@ -24,7 +24,7 @@ using umwelt; the commit log says why.
   sits at the foot of the rail.
 - **The desktop has a settings page** (the gear, or ⌘,): providers and keys,
   accounts, what a new chat starts with, which apps it gets. The chat sheet
-  asks for the apps, the accounts and the instructions too, on a new chat and
+  asks for the apps and the accounts too, on a new chat and
   on a running one, where changing them takes effect on the next screen.
 - **blit has a settings file.** `~/.blit/settings.json` holds what is not a
   secret: the endpoints you added (was `providers.json`), which of a brand's

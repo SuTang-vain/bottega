@@ -96,8 +96,7 @@ one build step in the repository.
 The rail lists every chat blit has, grouped by the directory it is about; `＋`
 starts one, and `Open a folder…` adds a directory blit has not been run in
 before. Either way a sheet asks what the chat is about — the model, how hard it
-thinks, how much screen it gets, which apps it has and as whom, anything it
-should be told every turn — starting from what **Settings › New chats** says.
+thinks, how much screen it gets, which apps it has and as whom — starting from what **Settings › New chats** says.
 The same sheet opens from the status bar on a chat that already exists, and
 everything on it can change under a running agent: an app that leaves takes its
 windows, one that arrives opens its first.

@@ -15,7 +15,7 @@ import { SIZES, short, useShelf } from "../state.ts";
 import { Button } from "../ui/Button.tsx";
 import { Chip } from "../ui/Checkbox.tsx";
 import { Modal } from "../ui/Dialog.tsx";
-import { Field, Fields, Textarea } from "../ui/Field.tsx";
+import { Field, Fields } from "../ui/Field.tsx";
 import { ModelPicker, type Picked } from "../ui/ModelPicker.tsx";
 import { Select } from "../ui/Select.tsx";
 import type { Saved } from "./keys.ts";
@@ -44,7 +44,6 @@ export function ChatSheet({
 	const [thinking, setThinking] = useState("medium");
 	const [apps, setApps] = useState<Set<string>>(new Set());
 	const [accounts, setAccounts] = useState<Record<string, string>>({});
-	const [instructions, setInstructions] = useState("");
 	const [slack, setSlack] = useState<BlitSlackAccount[]>([]);
 	const [error, setError] = useState("");
 	const editing = target && "session" in target ? target.session : null;
@@ -61,7 +60,6 @@ export function ChatSheet({
 					thinking: editing.thinking ?? "off",
 					apps: editing.apps,
 					accounts: editing.accounts,
-					instructions: editing.instructions,
 				}
 			: {
 					provider: shelf.suggested?.provider ?? first?.id,
@@ -70,7 +68,6 @@ export function ChatSheet({
 					thinking: shelf.defaults.thinking,
 					apps: shelf.defaults.apps,
 					accounts: {},
-					instructions: "",
 				};
 		const provider = prefer?.provider ?? base.provider;
 		const model = prefer
@@ -81,7 +78,6 @@ export function ChatSheet({
 		setThinking(base.thinking);
 		setApps(new Set(base.apps));
 		setAccounts({ ...base.accounts });
-		setInstructions(base.instructions ?? "");
 		setError("");
 		void window.blit.slackAccounts().then(setSlack);
 	}, [target, shelf, prefer, editing]);
@@ -102,7 +98,6 @@ export function ChatSheet({
 			thinking,
 			apps: [...apps],
 			accounts,
-			instructions,
 		};
 		if ("workdir" in target) {
 			onStart(target.workdir, choice);
@@ -211,15 +206,6 @@ export function ChatSheet({
 							/>
 						</Field>
 					))}
-				<Field label="Instructions" htmlFor="setup-instructions">
-					<Textarea
-						id="setup-instructions"
-						rows={2}
-						value={instructions}
-						placeholder="anything the agent should be told every turn"
-						onChange={(event) => setInstructions(event.target.value)}
-					/>
-				</Field>
 			</Fields>
 		</Modal>
 	);
