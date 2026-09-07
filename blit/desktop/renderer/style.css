@@ -17,16 +17,20 @@
 	--ink: #0b0b0b;
 	--ink2: #52514e;
 	--ink3: #87857e;
-	--chat: #2a78d6;
-	--files: #eda100;
-	--editor: #1baf7a;
-	--terminal: #4a3aa7;
-	--tasks: #e87ba4;
-	--notes: #b06bd6;
-	--journal: #87857e;
-	--good: #0ca30c;
-	--bad: #d03b3b;
-	--focus: #eb6834;
+	/* The apps, told apart by shade rather than by hue: the whole page is ink,
+	   paper, grey and brown, and a colour that shouts would be the only one. */
+	--chat: #5b4a3e;
+	--files: #a5876a;
+	--editor: #33322f;
+	--terminal: #78695d;
+	--tasks: #9d8676;
+	--notes: #bea58b;
+	--journal: #a19e95;
+	--good: #55524c;
+	--bad: #9c4e3e;
+	--focus: #7f6552;
+	/* What the page uses to say "this one": a ring, a fill, a tint. */
+	--accent: #6d5747;
 	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 	/* Drawn once, used by every field that opens something. `%23` is `#`: a data
 	   URI cannot carry a raw one, and this grey is `--ink3` in both themes. */
@@ -42,15 +46,17 @@
 		--ink: #fff;
 		--ink2: #c3c2b7;
 		--ink3: #8f8d84;
-		--chat: #3987e5;
-		--files: #c98500;
-		--editor: #199e70;
-		--terminal: #9085e9;
-		--tasks: #d55181;
-		--notes: #b98ae8;
+		--chat: #cbb39e;
+		--files: #d5b48d;
+		--editor: #ebe8e1;
+		--terminal: #b5a99d;
+		--tasks: #c9b3a1;
+		--notes: #dfc7ad;
 		--journal: #8f8d84;
-		--good: #3cc13c;
-		--bad: #e26565;
+		--good: #bab6ad;
+		--bad: #d68b79;
+		--focus: #b99b81;
+		--accent: #cfb7a0;
 	}
 }
 
@@ -205,7 +211,7 @@ textarea,
 }
 .grip:hover,
 .grip.dragging {
-	background: color-mix(in srgb, var(--chat) 35%, transparent);
+	background: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .rail-grip {
 	left: var(--rail);
@@ -552,8 +558,8 @@ body.empty .status {
 }
 .turn.user {
 	align-self: flex-end;
-	background: color-mix(in srgb, var(--chat) 14%, var(--panel));
-	border-color: color-mix(in srgb, var(--chat) 26%, var(--line));
+	background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+	border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
 	border-bottom-right-radius: 4px;
 	white-space: pre-wrap;
 }
@@ -659,7 +665,7 @@ body.empty .status {
 	color: var(--ink2);
 }
 .turn.agent a {
-	color: var(--chat);
+	color: var(--accent);
 	text-decoration: underline;
 	text-underline-offset: 2px;
 	cursor: pointer;
@@ -758,7 +764,7 @@ body.empty .status {
 	outline: none;
 }
 .composer textarea:focus {
-	border-color: var(--chat);
+	border-color: var(--accent);
 }
 /* An icon like every other icon: the circle it used to be drawn inside made it
    a third kind of button, sitting between the ghost icons and the worded ones. */
@@ -1190,7 +1196,7 @@ body.empty .status {
 	grid-area: frames;
 }
 body.scrubbing .frames {
-	background: color-mix(in srgb, var(--chat) 14%, var(--sunk));
+	background: color-mix(in srgb, var(--accent) 14%, var(--sunk));
 }
 .doc-step {
 	flex: 1 0 28px;
@@ -1212,8 +1218,8 @@ body.scrubbing .frames {
 	color: var(--ink);
 }
 .doc-step.on {
-	background: var(--chat);
-	color: #fff;
+	background: var(--accent);
+	color: var(--bg);
 }
 .doc-step.live {
 	max-width: 56px;
@@ -1414,7 +1420,7 @@ body.scrubbing .frames {
 .control:focus,
 .control:focus-visible,
 .control[data-popup-open] {
-	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
+	outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
 	outline-offset: -1px;
 }
 .control::placeholder {
@@ -1533,7 +1539,7 @@ textarea.control {
 .popup-check {
 	grid-column: 1;
 	display: flex;
-	color: var(--chat);
+	color: var(--accent);
 }
 .popup-check svg {
 	width: 13px;
@@ -1586,15 +1592,15 @@ textarea.control {
 	cursor: inherit;
 }
 .check-box[data-checked] {
-	background: var(--chat);
-	border-color: var(--chat);
+	background: var(--accent);
+	border-color: var(--accent);
 }
 .check-box[data-disabled] {
 	opacity: 0.55;
 }
 .check-mark {
 	display: flex;
-	color: #fff;
+	color: var(--bg);
 }
 .check-mark svg {
 	width: 11px;
@@ -1627,8 +1633,8 @@ textarea.control {
 }
 .chip-box.on {
 	color: var(--ink);
-	background: color-mix(in srgb, var(--chat) 10%, var(--panel));
-	border-color: color-mix(in srgb, var(--chat) 40%, var(--line));
+	background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+	border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
 }
 .chip-box.fixed {
 	cursor: default;
@@ -1880,4 +1886,59 @@ textarea.control {
 	justify-content: center;
 	gap: 6px;
 	color: var(--ink2);
+}
+
+/* -- code, highlighted in the page's own shades ------------------------------ */
+
+/* highlight.js marks the tokens; these say how they look. Weight and shade
+   instead of hue, so a code block is still ink on paper. */
+.hljs {
+	color: var(--ink);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-type,
+.hljs-literal {
+	color: var(--ink);
+	font-weight: 600;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-title.class_,
+.hljs-name,
+.hljs-section {
+	color: var(--chat);
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-attr,
+.hljs-attribute,
+.hljs-symbol,
+.hljs-bullet {
+	color: var(--terminal);
+}
+.hljs-number,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params {
+	color: var(--ink2);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+	color: var(--ink3);
+	font-style: italic;
+}
+.hljs-deletion {
+	background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+.hljs-addition {
+	background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+.hljs-emphasis {
+	font-style: italic;
+}
+.hljs-strong {
+	font-weight: 600;
 }

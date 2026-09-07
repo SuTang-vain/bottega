@@ -14,6 +14,9 @@ using umwelt; the commit log says why.
   the desktop draws what the app says rather than reading its state.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
+- **The desktop is ink, paper, grey and brown.** The apps are told apart by
+  shade rather than by hue, the accent is a brown, code is highlighted by
+  weight and shade, and the icon follows.
 - **The desktop's page is React and TypeScript**, on Base UI's headless
   dialogs, selects, combobox and tabs, with the same look as before; esbuild
   bundles it, the repository's one build step. Every dialog has a Cancel
