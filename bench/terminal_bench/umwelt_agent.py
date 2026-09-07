@@ -52,11 +52,12 @@ from harbor.models.agent.context import AgentContext
 # blit depends on core/ through a pnpm workspace link, and every package under
 # either one's node_modules is a symlink into the workspace's `.pnpm` store, so
 # a tarball of blit alone is a tarball of dangling links. The container gets
-# the same shape as the checkout: /opt/umwelt/{blit,core,node_modules/.pnpm}.
+# the same shape as the checkout: /opt/umwelt/{apps,blit,core,pi,node_modules/.pnpm}.
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = WORKSPACE_ROOT / "blit"
 CACHE = Path(__file__).resolve().parent / ".cache"
 INCLUDE = (
+    "apps",
     "blit/src",
     "blit/package.json",
     "blit/node_modules",
