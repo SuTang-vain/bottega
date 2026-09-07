@@ -114,7 +114,7 @@ A key issued by one is rejected by the other, so the panel asks **which** when t
 key is typed and says which afterwards. Moonshot is the case that forces this:
 pi resolves `moonshotai` and `moonshotai-cn` from the *same* `MOONSHOT_API_KEY`,
 so one key configures both endpoints as far as pi can tell and exactly one of
-them will answer — the choice is remembered in `BLIT_SERVICE_MOONSHOT` and the
+them will answer — the choice is remembered in `~/.blit/settings.json` and the
 endpoint you did not pick is kept out of the model list, because offering it is
 offering a 401 with nothing on screen to explain it. Where the two services have
 their own variables, the key names itself and nothing is asked.
@@ -127,7 +127,7 @@ the network. Name it, say which of the three protocols it speaks
 and the models it serves — `Fetch` asks the endpoint itself, where it implements
 `/models` — and from then on it is a provider like any other, in the picker here
 and under `--provider` in the CLI. The definitions live in
-`~/.blit/providers.json`; the context window is asked for because the screen is
+`~/.blit/settings.json`; the context window is asked for because the screen is
 sized from it and nothing on the wire says what it is.
 
 Both dialogs are decided in the footer — what else you could do on the left, what
@@ -276,7 +276,7 @@ what a person would click, so what it photographs is what ships.
 - **A custom endpoint's models share one context window and one reasoning flag**,
   because that is one question to answer rather than one per model. An endpoint
   serving two families wants two entries, or a hand-edit of
-  `~/.blit/providers.json`.
+  `~/.blit/settings.json`.
 - **`maxSteps` is fixed at 30** and there is no model, context or `--apps`
   picker; a session created here takes blit's defaults.
 - **`/screen`, `/journal` and the other commands** are still in `Session`'s

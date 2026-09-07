@@ -23,9 +23,9 @@ import {
 	customProviders,
 	defaultMaxTokens,
 	providerId,
-	providersFile,
 	writeCustomProviders,
 } from "./providers.ts";
+import { settingsFile } from "./settings.ts";
 
 installStandardApps();
 
@@ -61,8 +61,8 @@ describe("endpoints of your own", () => {
 		assert.deepEqual(customProviders(), []);
 		// A file that is not JSON is a file somebody edited by hand and got wrong.
 		// It must not be the reason the app cannot start.
-		mkdirSync(dirname(providersFile()), { recursive: true });
-		writeFileSync(providersFile(), "{ not json");
+		mkdirSync(dirname(settingsFile()), { recursive: true });
+		writeFileSync(settingsFile(), "{ not json");
 		assert.deepEqual(customProviders(), []);
 	});
 

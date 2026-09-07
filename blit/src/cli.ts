@@ -37,6 +37,7 @@ import { refreshCatalog } from "./catalog.ts";
 import { runSession } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, screenBudget } from "./models.ts";
 import { replayTrace } from "./replay.ts";
+import { readSettings } from "./settings.ts";
 import { blitStore } from "./store.ts";
 import { renderTraceHtml } from "./trace.ts";
 import { findRuns, readRun } from "./watch.ts";
@@ -164,7 +165,7 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
 	const instructionsFile = str(values, "instructions-file");
 	const thinking = choice(values, "thinking", THINKING_LEVELS, "off");
-	const apps = (str(values, "apps") ?? DEFAULT_APPS.join(","))
+	const apps = (str(values, "apps") ?? (readSettings().defaults.apps ?? DEFAULT_APPS).join(","))
 		.split(",")
 		.map((a) => a.trim())
 		.filter(Boolean);

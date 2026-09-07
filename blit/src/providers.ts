@@ -1,28 +1,9 @@
-/** Endpoints that are not in pi's catalog: your own proxy, a gateway, a vLLM box.
- *
- * pi ships thirty-eight providers and every one of them is a *service* — a name,
- * a URL and a price list somebody maintains. What it cannot ship is the endpoint
- * on your own network, and there is nothing exotic about that endpoint: it
- * speaks one of three wire protocols pi already implements, and the only things
- * pi does not know are where it is and what it is called.
- *
- * So this is a small file: read those facts from `~/.blit/providers.json`, and
- * hand each one to `createProvider` with the API implementation it names. From
- * there it is a provider like any other — it appears in `blit models`, it can be
- * a workspace's `provider`, and its key is resolved the way every other key is.
- *
- * The key lives in `~/.blit/.env` like the rest, under a variable derived from
- * the id, because a second place to keep a secret is a second place to leak one.
- */
-
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { type Api, createProvider, envApiKeyAuth, type Model, type MutableModels } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { keyVar } from "@umwelt/core/store.ts";
-import { blitHome } from "./store.ts";
+import { type Endpoint, readSettings, updateSettings } from "./settings.ts";
 
 /**
  * The protocols an endpoint can speak, and what a base URL for each looks like.
@@ -73,11 +54,6 @@ export interface CustomProvider {
 	models: CustomModel[];
 }
 
-/** Where the definitions live: in the store, beside the keys. */
-export function providersFile(): string {
-	return join(blitHome(), "providers.json");
-}
-
 /** An id from a name: what a person typed, in the shape a provider id must be. */
 export function providerId(name: string): string {
 	return name
@@ -87,27 +63,11 @@ export function providerId(name: string): string {
 		.replace(/^-|-$/g, "");
 }
 
-function isCustom(value: unknown): value is CustomProvider {
-	const entry = value as Partial<CustomProvider> | null;
-	return Boolean(
-		entry &&
-			typeof entry.id === "string" &&
-			typeof entry.name === "string" &&
-			typeof entry.baseUrl === "string" &&
-			typeof entry.api === "string" &&
-			entry.api in APIS &&
-			Array.isArray(entry.models),
-	);
-}
-
-/** What is defined, or nothing. A broken file must not take the app down with it. */
+/** The endpoints in the settings that speak a protocol this build has, as providers. */
 export function customProviders(): CustomProvider[] {
-	const file = providersFile();
-	if (!existsSync(file)) return [];
-	try {
-		const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
-		const list = Array.isArray(parsed) ? parsed : [];
-		return list.filter(isCustom).map((entry) => ({
+	return readSettings()
+		.endpoints.filter((entry): entry is Endpoint & { api: CustomApi } => entry.api in APIS)
+		.map((entry) => ({
 			...entry,
 			models: entry.models
 				.filter((model): model is CustomModel => Boolean(model && typeof model.id === "string"))
@@ -118,18 +78,12 @@ export function customProviders(): CustomProvider[] {
 					reasoning: Boolean(model.reasoning),
 				})),
 		}));
-	} catch {
-		// A file a person edits by hand will sometimes not parse. Nothing here
-		// can fix it, and a provider list that throws takes the model picker with
-		// it, so it degrades to none — and `blit models` says why, loudly.
-		return [];
-	}
 }
 
 export function writeCustomProviders(list: CustomProvider[]): void {
-	const file = providersFile();
-	mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-	writeFileSync(file, `${JSON.stringify(list, null, "\t")}\n`);
+	updateSettings((settings) => {
+		settings.endpoints = list;
+	});
 }
 
 /**

@@ -10,12 +10,13 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { allModels } from "../../src/models.ts";
 import { customProviders } from "../../src/providers.ts";
+import { readSettings } from "../../src/settings.ts";
 import {
 	addProvider,
 	anyKey,
@@ -222,9 +223,10 @@ describe("which of a brand's endpoints a key is for", () => {
 		setService("moonshot", "moonshotai-cn");
 		assert.equal(moonshot()?.service, "moonshotai-cn", `the choice did not stick: ${moonshot()?.service}`);
 		assert.equal(moonshot()?.ambiguous, false, "a chosen service is still ambiguous");
+		assert.equal(readSettings().services.moonshot, "moonshotai-cn", "the choice was not written down");
 		assert.ok(
-			readFileSync(keysFile(), "utf8").includes("BLIT_SERVICE_MOONSHOT=moonshotai-cn"),
-			"the choice was not written down",
+			!(existsSync(keysFile()) && readFileSync(keysFile(), "utf8").includes("moonshotai-cn")),
+			"a preference landed in the key file",
 		);
 		// And the endpoint it is not is the one the picker must not offer.
 		assert.ok(
@@ -256,7 +258,7 @@ describe("which of a brand's endpoints a key is for", () => {
 		process.env.MOONSHOT_API_KEY = "sk-moon-abcdefgh1234";
 		setService("moonshot", "moonshotai-cn");
 		removeKey("moonshot");
-		assert.ok(!readFileSync(keysFile(), "utf8").includes("BLIT_SERVICE_MOONSHOT"), "the choice outlived the key");
+		assert.equal(readSettings().services.moonshot, undefined, "the choice outlived the key");
 	});
 });
 

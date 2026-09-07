@@ -112,7 +112,7 @@ see [the catalog is not a build artifact](#the-catalog-is-not-a-build-artifact).
 API keys are read from the environment or from `~/.blit/.env`.
 
 An endpoint pi has no entry for — your own proxy, a gateway, a box on the
-network — goes in `~/.blit/providers.json`, and is then a provider like any
+network — goes in `~/.blit/settings.json` under `endpoints`, and is then a provider like any
 other: `blit models` lists it, `--provider` takes it, and its key is read from
 `UMWELT_KEY_<NAME>`:
 
@@ -811,7 +811,7 @@ src/
   loop.ts       # the step: core's beginStep -> one inference -> apply -> core's finishStep
   session.ts    # one live conversation as an event stream, which the desktop presents
   models.ts     # pi model resolution + the offline `faux` provider
-  providers.ts  # endpoints of your own: ~/.blit/providers.json -> pi providers
+  providers.ts  # endpoints of your own: settings.json endpoints -> pi providers
   catalog.ts    # the model list, asked of the services rather than read from a build
   replay.ts     # run a recorded trajectory back through the loop
   trace.ts      # frames -> a self-contained animated HTML window manager

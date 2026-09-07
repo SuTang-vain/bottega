@@ -18,6 +18,7 @@ import { estimateTokens } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
+import { readSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 import { offered } from "./keys.js";
 
@@ -71,6 +72,12 @@ export function screenFor(config) {
 
 /** A fresh session in `workdir`, with whatever was picked for it. */
 export async function createWorkspace(workdir, choice = {}) {
+	const defaults = readSettings().defaults;
+	const thinking = choice.thinking ?? defaults.thinking ?? DEFAULT_THINKING;
+	const apps =
+		choice.apps ??
+		(choice.slack ? [...(defaults.apps ?? DEFAULT_APPS), "slack"] : [...(defaults.apps ?? DEFAULT_APPS)]);
+	const accounts = { ...(choice.accounts ?? {}), ...(choice.slack ? { slack: choice.slack } : {}) };
 	const target = choice.provider ? { provider: choice.provider, model: choice.model } : defaultTarget();
 	if (!target) {
 		throw new Error("no API key yet — add one from the key panel, or export a provider's variable");
@@ -81,17 +88,17 @@ export async function createWorkspace(workdir, choice = {}) {
 		provider: target.provider,
 		model: target.model ?? null,
 		baseUrl: null,
-		thinking: (choice.thinking ?? DEFAULT_THINKING) !== "off" ? (choice.thinking ?? DEFAULT_THINKING) : null,
+		thinking: thinking !== "off" ? thinking : null,
 		workdir,
 		// A chat service is opt-in and per session: choosing an account is what
 		// enables the app, because an app with no account behind it is a capability
 		// the agent would find out it does not have by using it.
-		apps: choice.slack ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS],
-		...(choice.slack ? { accounts: { slack: choice.slack } } : {}),
+		apps: [...new Set(apps)],
+		...(Object.keys(accounts).length ? { accounts } : {}),
 		order: "stable",
 		retries: 3,
-		contextBudget: choice.contextBudget ?? DEFAULT_CONTEXT,
-		instructions: null,
+		contextBudget: choice.contextBudget ?? defaults.context ?? DEFAULT_CONTEXT,
+		instructions: choice.instructions?.trim() || null,
 	};
 	for (const app of config.apps) getApp(app);
 	return bootstrapWorkspace(Workspace.newSessionId(), config, {

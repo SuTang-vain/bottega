@@ -21,6 +21,7 @@ import { dirname } from "node:path";
 import { keyVar } from "@umwelt/core/store.ts";
 import { allModels } from "../../src/models.ts";
 import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
+import { readSettings, updateSettings } from "../../src/settings.ts";
 import { keysFile, loadKeys } from "../../src/store.ts";
 
 /**
@@ -248,8 +249,6 @@ export const PROVIDERS = [
 ];
 
 /** Where a brand's chosen service is remembered. Only needed when two share a key. */
-const choiceVar = (brand) => `BLIT_SERVICE_${brand.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}`;
-
 /**
  * Which of a brand's services this key is for.
  *
@@ -266,7 +265,7 @@ const choiceVar = (brand) => `BLIT_SERVICE_${brand.toUpperCase().replace(/[^A-Z0
  * is an unexplainable 401.
  */
 export function serviceOf(brand) {
-	const chosen = process.env[choiceVar(brand.id)];
+	const chosen = readSettings().services[brand.id];
 	const picked = brand.services.find((service) => service.id === chosen);
 	if (picked) return { service: picked, ambiguous: false };
 	const live = brand.services.filter((service) => process.env[service.env]);
@@ -282,8 +281,9 @@ export function setService(brandId, serviceId) {
 	if (!brand.services.some((service) => service.id === serviceId)) {
 		throw new Error(`'${brandId}' has no service '${serviceId}'`);
 	}
-	write(choiceVar(brandId), serviceId);
-	process.env[choiceVar(brandId)] = serviceId;
+	updateSettings((settings) => {
+		settings.services[brandId] = serviceId;
+	});
 	return keyStatus();
 }
 
@@ -531,8 +531,9 @@ export function removeKey(id) {
 	// The service it was for goes with it: a remembered choice about a key that is
 	// gone is a fact about nothing, and it would outlive the next key.
 	if (PROVIDERS.some((brand) => brand.id === id)) {
-		write(choiceVar(id), null);
-		delete process.env[choiceVar(id)];
+		updateSettings((settings) => {
+			delete settings.services[id];
+		});
 	}
 	return keyStatus();
 }

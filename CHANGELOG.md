@@ -14,6 +14,11 @@ using umwelt; the commit log says why.
   the desktop draws what the app says rather than reading its state.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
+- **blit has a settings file.** `~/.blit/settings.json` holds what is not a
+  secret: the endpoints you added (was `providers.json`), which of a brand's
+  services a shared key is for (was `BLIT_SERVICE_*` in the key file), and
+  what a new session starts with — provider, model, reasoning effort, context
+  budget, apps. The key file holds keys and nothing else.
 - **The store belongs to the runtime.** Core owns no directory and reads no
   environment: a runtime hands each workspace a `Store` (its root, and how to
   answer for a secret). blit's is `~/.blit` — `BLIT_HOME` now names that
