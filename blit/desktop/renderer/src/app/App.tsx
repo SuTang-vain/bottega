@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatSheet, type Target } from "../sheets/ChatSheet.tsx";
 import { useKeys } from "../sheets/keys.ts";
 import { Settings, type SettingsRequest } from "../sheets/Settings.tsx";
-import { refreshChats, useBlitState, useCommand, useStored } from "../state.ts";
+import { appLabel, refreshChats, useBlitState, useCommand, useShelf, useStored } from "../state.ts";
 import { Button } from "../ui/Button.tsx";
 import { Composer, Turns } from "./Chat.tsx";
 import { Doc, inspectRoles, inspectTitle } from "./Doc.tsx";
@@ -21,6 +21,7 @@ import { Rail } from "./Rail.tsx";
 import { Screen } from "./Screen.tsx";
 import { Status } from "./Status.tsx";
 import { Toolbar } from "./Toolbar.tsx";
+import { viewFor } from "./views.ts";
 
 /**
  * The chat list folds; the conversation and the screen do not. Those two are
@@ -97,6 +98,7 @@ function typing(target: EventTarget | null): boolean {
 
 export function App() {
 	const state = useBlitState();
+	const shelf = useShelf();
 	const { layout, toggleRail, drag } = useLayout();
 	const keys = useKeys();
 
@@ -268,26 +270,58 @@ export function App() {
 						onToggleRail={toggleRail}
 						onInspect={() => void openInspect()}
 					/>
-					{state ? <FrameStrip steps={steps} selected={viewing} onSelect={(step) => void selectFrame(step)} /> : null}
-					{state ? (
-						<Meter
-							windows={windows}
-							screen={shown}
-							onPick={(id) =>
-								document.getElementById(`win-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
-							}
-						/>
-					) : (
-						<div className="meter" />
-					)}
 					<main className="stage">
 						{state ? (
 							<>
-								<aside className="chat">
-									<Turns turns={turns} feed={state.feed} viewing={viewing} busy={state.busy} />
-									<Composer onSend={send} />
-								</aside>
-								<Screen windows={windows} step={viewing ?? state.session.step} />
+								{/* Two screens on one world. The person's: the conversation, and
+								    the windows of the apps that give them a hand in it. The agent's:
+								    what the model is looking at, drawn for a person to read. */}
+								<section className="human">
+									<div className="screen-head">Your screen</div>
+									<aside className="chat">
+										<Turns turns={turns} feed={state.feed} viewing={viewing} busy={state.busy} />
+										<Composer onSend={send} />
+									</aside>
+									{windows.map((win) => {
+										const view = viewFor(win.app, win.data);
+										if (!view?.Panel) return null;
+										return (
+											<section className="panel" key={win.id} id={`panel-${win.id}`}>
+												<header>
+													<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
+														{appLabel(shelf, win.app)}
+													</span>
+													<span className="title">{win.title}</span>
+												</header>
+												<div className="panel-body">
+													<view.Panel
+														win={win}
+														data={win.data}
+														frozen={viewing != null}
+														act={async (name, args) => {
+															await window.blit.act(name, args ?? {});
+														}}
+													/>
+												</div>
+											</section>
+										);
+									})}
+								</section>
+								<section className="agent">
+									<div className="screen-head">
+										The agent's screen
+										<span className="dim">{viewing != null ? `· step ${viewing}` : "· now"}</span>
+									</div>
+									<FrameStrip steps={steps} selected={viewing} onSelect={(step) => void selectFrame(step)} />
+									<Meter
+										windows={windows}
+										screen={shown}
+										onPick={(id) =>
+											document.getElementById(`win-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })
+										}
+									/>
+									<Screen windows={windows} step={viewing ?? state.session.step} />
+								</section>
 								<div
 									className="grip"
 									id="grip-chat"

@@ -193,10 +193,70 @@ textarea,
 	grid-row: 1;
 	grid-column: 2;
 	display: grid;
-	grid-template-rows: 46px auto auto 1fr;
-	grid-template-areas: "bar" "frames" "meter" "stage";
+	grid-template-rows: 46px 1fr;
+	grid-template-areas: "bar" "stage";
 	min-width: 0;
 	min-height: 0;
+}
+
+/* Two screens on one world, side by side: the person's and the agent's. Each
+   is a column with a caption saying whose it is, and each scrolls on its own. */
+.human,
+.agent {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	min-width: 0;
+	background: var(--bg);
+}
+.human {
+	border-right: 1px solid var(--line);
+}
+.screen-head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 14px;
+	border-bottom: 1px solid var(--line);
+	font: 11px / 1 var(--mono);
+	color: var(--ink3);
+	background: var(--sunk);
+	user-select: none;
+}
+.human .chat {
+	flex: 1;
+	border-right: 0;
+}
+/* An app's window on the person's screen: the same card as on the agent's,
+   with the person's hands on it. It takes what it needs and no more; the
+   conversation takes the rest. */
+.panel {
+	flex: none;
+	max-height: 45%;
+	display: flex;
+	flex-direction: column;
+	border-top: 1px solid var(--line);
+	background: var(--panel);
+}
+.panel > header {
+	flex: none;
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	padding: 7px 14px;
+	font-size: 12px;
+	color: var(--ink2);
+}
+.panel > header .app {
+	font-family: var(--mono);
+	font-size: 11px;
+	font-weight: 600;
+}
+.panel-body {
+	min-height: 0;
+	overflow: auto;
 }
 
 /* Drag to resize. A hairline you can actually hit: the border is the column's,
@@ -480,7 +540,6 @@ body.empty .status {
    without this the stage slides up into the row it left and ends up 88px tall.
    The same trap as the rail, in the other axis. */
 .meter {
-	grid-area: meter;
 	display: flex;
 	gap: 2px;
 	height: 22px;
@@ -776,6 +835,7 @@ body.empty .status {
 /* -- the screen: one window, one card ------------------------------------- */
 
 .screen {
+	flex: 1;
 	overflow: auto;
 	padding: 16px 18px 60px;
 	display: flex;
@@ -1191,9 +1251,6 @@ body.empty .status {
 	overflow-x: auto;
 	border-bottom: 1px solid var(--line);
 	background: var(--sunk);
-}
-.frames {
-	grid-area: frames;
 }
 body.scrubbing .frames {
 	background: color-mix(in srgb, var(--accent) 14%, var(--sunk));
