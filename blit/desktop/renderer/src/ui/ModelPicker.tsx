@@ -44,7 +44,7 @@ export function ModelPicker({
 			items: provider.models.map((model) => ({ key: `${provider.id}::${model.id}`, provider, model })),
 		}));
 		if (shelf?.wants.length) {
-			list.push({ label: "needs a key", items: shelf.wants.map((want) => ({ key: `want::${want.id}`, want })) });
+			list.push({ label: "Needs a key", items: shelf.wants.map((want) => ({ key: `want::${want.id}`, want })) });
 		}
 		return list;
 	}, [shelf]);
@@ -98,8 +98,8 @@ export function ModelPicker({
 												<span className="popup-text">{"model" in item ? item.model.id : item.want.name}</span>
 												<span className="popup-meta">
 													{"model" in item
-														? `${item.model.context ? short(item.model.context) : "unknown context"}${item.model.reasoning ? " · reasoning" : ""}`
-														: "add a key…"}
+														? `${item.model.context ? short(item.model.context) : "Unknown context"}${item.model.reasoning ? " · reasoning" : ""}`
+														: "Add a key…"}
 												</span>
 											</Combobox.Item>
 										)}

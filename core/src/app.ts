@@ -139,8 +139,12 @@ export interface RunCtx {
 
 export interface AppDef {
 	name: string;
-	/** One line for the system prompt's app catalog. */
+	/** One line for the system prompt's app catalog: what the app is, said to the model. */
 	summary: string;
+	/** The app's name for a person: `Editor`, `Slack`. Absent, the id with its first letter up. */
+	label?: string;
+	/** What the app is, said to a person choosing whether a chat has it. */
+	about?: string;
 	/**
 	 * How this window behaves in the layout.
 	 *

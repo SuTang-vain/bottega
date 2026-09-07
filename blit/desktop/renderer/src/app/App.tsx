@@ -86,6 +86,15 @@ function useLayout() {
 	return { layout, toggleRail: () => setLayout({ ...layout, noRail: !layout.noRail }), drag };
 }
 
+/** Whether a key press belongs to something a person is typing into. */
+function typing(target: EventTarget | null): boolean {
+	return (
+		target instanceof HTMLInputElement ||
+		target instanceof HTMLTextAreaElement ||
+		(target instanceof HTMLElement && target.isContentEditable)
+	);
+}
+
 export function App() {
 	const state = useBlitState();
 	const { layout, toggleRail, drag } = useLayout();
@@ -178,9 +187,22 @@ export function App() {
 			[toggleRail, openInspect],
 		),
 	);
-	// Esc closes what is up — or stops the agent, as it does in the terminal front end.
+	// Esc closes what is up — or stops the agent, as it does in the terminal front
+	// end. ← and → walk the steps, when nothing that takes typing has the focus.
 	useEffect(() => {
 		const onKey = (event: KeyboardEvent) => {
+			if (settings || sheet) return; // the dialogs take the keyboard
+			if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && !typing(event.target)) {
+				const list = state?.steps ?? replay?.steps ?? [];
+				if (!list.length) return;
+				event.preventDefault();
+				// `null` is "now", one past the last step.
+				const at = viewing == null ? list.length : list.indexOf(viewing);
+				const next = event.key === "ArrowLeft" ? Math.max(0, at - 1) : Math.min(list.length, at + 1);
+				const step = next >= list.length ? null : (list[next] ?? null);
+				if (step !== viewing) void selectFrame(step);
+				return;
+			}
 			if (event.key !== "Escape") return;
 			if (settings || sheet) return; // the dialogs close themselves
 			if (inspecting) return setInspecting(null);
@@ -189,7 +211,7 @@ export function App() {
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [settings, sheet, inspecting, doc, state?.busy]);
+	}, [settings, sheet, inspecting, doc, state, replay, viewing, selectFrame]);
 
 	const frame = viewing != null && replay?.windows ? replay : null;
 	const windows = frame?.windows ?? state?.windows ?? [];
@@ -266,7 +288,12 @@ export function App() {
 									<Composer onSend={send} />
 								</aside>
 								<Screen windows={windows} step={viewing ?? state.session.step} />
-								<div className="grip" title="drag to resize" onPointerDown={drag("conversation", 300, 1200)} />
+								<div
+									className="grip"
+									id="grip-chat"
+									title="Drag to resize"
+									onPointerDown={drag("conversation", 300, 1200)}
+								/>
 							</>
 						) : (
 							<div className="nothing">
@@ -302,7 +329,7 @@ export function App() {
 				) : (
 					<footer className="status" />
 				)}
-				<div className="grip rail-grip" title="drag to resize" onPointerDown={drag("rail", 168, 420)} />
+				<div className="grip rail-grip" id="grip-rail" title="Drag to resize" onPointerDown={drag("rail", 168, 420)} />
 			</div>
 
 			{inspecting ? (

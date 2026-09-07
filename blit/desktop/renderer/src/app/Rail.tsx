@@ -41,7 +41,7 @@ export function Rail({
 							<span className="where" title={project.workdir}>
 								{shortPath(project.workdir)}
 							</span>
-							<IconButton className="plus" title="new chat here" onClick={() => onNew(project.workdir)}>
+							<IconButton className="plus" title="New chat here" onClick={() => onNew(project.workdir)}>
 								<Plus />
 							</IconButton>
 						</div>
@@ -75,7 +75,7 @@ export function Rail({
 				))}
 			</div>
 			<div className="rail-foot">
-				<IconButton title="settings (⌘,)" onClick={onSettings}>
+				<IconButton title="Settings (⌘,)" onClick={onSettings}>
 					<Gear />
 				</IconButton>
 			</div>

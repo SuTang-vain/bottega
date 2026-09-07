@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { SIZES, short, useShelf } from "../state.ts";
+import { EFFORT, SIZES, short, useShelf } from "../state.ts";
 import { Button } from "../ui/Button.tsx";
 import { Chip } from "../ui/Checkbox.tsx";
 import { Modal } from "../ui/Dialog.tsx";
@@ -105,7 +105,7 @@ export function ChatSheet({
 		}
 		const result = await window.blit.configure(choice);
 		if (!result.ok) {
-			setError(result.error ?? "that could not be applied");
+			setError(result.error ?? "That could not be applied.");
 			return;
 		}
 		onClose();
@@ -128,7 +128,7 @@ export function ChatSheet({
 				error ? (
 					<span className="error">{error}</span>
 				) : model && !model.reasoning ? (
-					"this model has no reasoning setting"
+					"This model has no reasoning setting."
 				) : null
 			}
 			end={
@@ -165,7 +165,7 @@ export function ChatSheet({
 						id="setup-thinking"
 						value={thinking}
 						onChange={setThinking}
-						items={(shelf?.thinking ?? []).map((level) => ({ value: level, label: level }))}
+						items={(shelf?.thinking ?? []).map((level) => ({ value: level, label: EFFORT[level] ?? level }))}
 					/>
 				</Field>
 				<Field label="Apps">
@@ -173,8 +173,8 @@ export function ChatSheet({
 						{shelf?.apps.map((app) => (
 							<Chip
 								key={app.id}
-								label={app.id}
-								title={app.summary}
+								label={app.label}
+								title={app.about}
 								checked={app.required || apps.has(app.id)}
 								disabled={app.required}
 								onChange={(on) => {
@@ -190,7 +190,7 @@ export function ChatSheet({
 				{shelf?.apps
 					.filter((app) => app.account && apps.has(app.id))
 					.map((app) => (
-						<Field label={`${app.id} as`} key={app.id}>
+						<Field label={`${app.label} account`} key={app.id}>
 							<Select
 								value={accounts[app.id] ?? ""}
 								onChange={(value) => {
@@ -200,7 +200,7 @@ export function ChatSheet({
 									setAccounts(next);
 								}}
 								items={[
-									{ value: "", label: slack.length ? "none" : "none — add one in Settings › Accounts" },
+									{ value: "", label: slack.length ? "None" : "None — add one in Settings › Accounts" },
 									...slack.map((account) => ({ value: account.id, label: account.id })),
 								]}
 							/>

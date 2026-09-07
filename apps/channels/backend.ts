@@ -82,6 +82,10 @@ export interface Message {
 export interface Backend {
 	/** The app's name, which is the service's: `app(slack, "open #eng")`. */
 	name: string;
+	/** The service's name for a person: `Slack`. */
+	label?: string;
+	/** What the service is, said to a person choosing whether a chat has it. */
+	about?: string;
 	/**
 	 * One clause for the app catalog, saying what this service's channels *are*.
 	 *

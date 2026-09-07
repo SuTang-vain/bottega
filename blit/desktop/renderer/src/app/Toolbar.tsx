@@ -18,7 +18,7 @@ export function Toolbar({
 }) {
 	return (
 		<header className="bar">
-			<IconButton className={noRail ? "off" : ""} title="hide the chat list (⌘\\)" onClick={onToggleRail}>
+			<IconButton className={noRail ? "off" : ""} title="Hide the chat list (⌘\\)" onClick={onToggleRail}>
 				<RailToggle />
 			</IconButton>
 			<div className="ident">
@@ -27,7 +27,7 @@ export function Toolbar({
 				</span>
 			</div>
 			<div className="bar-right">
-				<IconButton title="as the model saw it" onClick={onInspect}>
+				<IconButton title="As the model saw it" onClick={onInspect}>
 					<Inspect />
 				</IconButton>
 			</div>

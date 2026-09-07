@@ -119,6 +119,8 @@ const TOOLS: Tool[] = [
 
 export const tasks: AppDef = {
 	name: "tasks",
+	label: "Tasks",
+	about: "The agent's plan, as a checklist.",
 
 	snapshot(win) {
 		const projects = Array.isArray(win.state.projects) ? (win.state.projects as Record<string, unknown>[]) : [];

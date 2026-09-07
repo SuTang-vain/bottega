@@ -249,6 +249,8 @@ export function globFiles(win: WindowState, glob: string, path: string, root: st
 
 export const files: AppDef = {
 	name: "files",
+	label: "Files",
+	about: "Listings and search results from the working directory.",
 	summary: "listings and search results; `ls`, `glob` and `grep` each open a window of their own",
 	defaults: { budget: 300, anchor: "top" },
 	openAtStart: "",

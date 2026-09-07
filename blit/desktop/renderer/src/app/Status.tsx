@@ -36,7 +36,7 @@ export function Status({
 			<span className="path" title={session.workdir}>
 				{session.workdir.replace(/^\/Users\/[^/]+/, "~")}
 			</span>
-			<button type="button" className="chip" title="this chat's settings" onClick={onConfigure}>
+			<button type="button" className="chip" title="This chat's settings" onClick={onConfigure}>
 				{what}
 				<Chevron />
 			</button>

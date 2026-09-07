@@ -298,6 +298,8 @@ function nearestHint(body: string, wanted: string): string {
 
 export const editor: AppDef = {
 	name: "editor",
+	label: "Editor",
+	about: "The files the agent reads and changes, one window each.",
 	summary: "one window per file you have read or changed; the OS opens them, you never do",
 	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
 

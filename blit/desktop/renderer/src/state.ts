@@ -118,6 +118,22 @@ export function useShelf(): BlitCatalog | null {
 
 /* -- small shared things --------------------------------------------------- */
 
+/** An app's name for a person, from the catalog, or the id with its first letter up. */
+export function appLabel(shelf: BlitCatalog | null, id: string): string {
+	return shelf?.apps.find((app) => app.id === id)?.label ?? id.charAt(0).toUpperCase() + id.slice(1);
+}
+
+/** A reasoning effort as the page says it. */
+export const EFFORT: Record<string, string> = {
+	off: "Off",
+	minimal: "Minimal",
+	low: "Low",
+	medium: "Medium",
+	high: "High",
+	xhigh: "Extra high",
+	max: "Max",
+};
+
 /** `64k`, `1M`: a token count as a person reads it. */
 export const short = (n: number) =>
 	n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : `${Math.round(n / 1000)}k`;

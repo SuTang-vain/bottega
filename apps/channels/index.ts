@@ -428,6 +428,8 @@ async function target(
 export function channelsApp(backend: Backend): AppDef {
 	return {
 		name: backend.name,
+		label: backend.label,
+		about: backend.about,
 		// The second half is about *channels*, so a service that has none does not get
 		// it. It read "one window lists them, one per channel you open" above a chat
 		// with exactly one conversation in it, which is the catalog describing a

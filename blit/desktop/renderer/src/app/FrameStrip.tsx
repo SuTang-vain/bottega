@@ -26,7 +26,7 @@ export function FrameStrip({
 					type="button"
 					key={n}
 					className={selected === n ? "doc-step on" : "doc-step"}
-					title={`step ${n}`}
+					title={`Step ${n}`}
 					onClick={() => onSelect(n)}
 				>
 					{n}
@@ -35,7 +35,7 @@ export function FrameStrip({
 			<button
 				type="button"
 				className={selected == null ? "doc-step on live" : "doc-step live"}
-				title="the live screen"
+				title="The live screen"
 				onClick={() => onSelect(null)}
 			>
 				now

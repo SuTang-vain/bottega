@@ -242,6 +242,8 @@ function readMessages(stdout: string, what: string): Message[] {
 
 export const slackBackend: Backend = {
 	name: "slack",
+	label: "Slack",
+	about: "The channels and threads of a Slack workspace, as an account of its own.",
 	description: "the team's chat: public and private channels, and the threads under them",
 
 	check(at) {

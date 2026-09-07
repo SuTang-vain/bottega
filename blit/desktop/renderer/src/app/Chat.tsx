@@ -134,7 +134,7 @@ function Busy({ busy }: { busy: BlitDoing }) {
 				{detail ? <span className="dim">{detail}</span> : null}
 			</span>
 			<Button kind="ghost" className="stop" onClick={() => void window.blit.interrupt()}>
-				stop
+				Stop
 			</Button>
 		</div>
 	);
@@ -175,7 +175,7 @@ export function Composer({ onSend }: { onSend: (text: string) => void }) {
 					}
 				}}
 			/>
-			<IconButton className="send" title="send  ⏎" type="submit">
+			<IconButton className="send" title="Send  ⏎" type="submit">
 				<Send />
 			</IconButton>
 		</form>

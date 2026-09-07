@@ -19,13 +19,13 @@ export function Accounts({ keys }: { keys: Keys }) {
 	const [note, setNote] = useState("");
 	return (
 		<>
-			<ListHeading>slack workspaces</ListHeading>
+			<ListHeading>Slack workspaces</ListHeading>
 			{keys.accounts.map((account) => (
 				<Row
 					key={account.id}
 					name={account.id}
 					dim
-					what={<span title={account.env}>{`bot token · ${account.env}`}</span>}
+					what={<span title={account.env}>{`Bot token · ${account.env}`}</span>}
 					actions={
 						<Button
 							kind={dropping === account.id ? "danger" : "ghost"}
@@ -42,24 +42,24 @@ export function Accounts({ keys }: { keys: Keys }) {
 				/>
 			))}
 			<Row
-				name="add one"
+				name="Add one"
 				what={
 					<TextInput
 						mono
 						type="password"
 						value={token}
-						placeholder="xoxb-… — paste a bot token and press Enter; the workspace names itself"
+						placeholder="Paste a bot token (xoxb-…) and press Enter — the workspace names itself"
 						onChange={(event) => setToken(event.target.value)}
 						onKeyDown={async (event) => {
 							if (event.key !== "Enter" || !token.trim()) return;
-							setNote("checking…");
+							setNote("Checking…");
 							const result = await keys.addAccount(token.trim());
-							setNote(result.ok ? `added ${result.team} as ${result.id}` : result.error);
+							setNote(result.ok ? `Added ${result.team} as ${result.id}` : result.error);
 							if (result.ok) setToken("");
 						}}
 					/>
 				}
-				actions={note ? <span className={note.startsWith("added") ? "dim" : "error"}>{note}</span> : null}
+				actions={note ? <span className={note.startsWith("Added") ? "dim" : "error"}>{note}</span> : null}
 			/>
 		</>
 	);

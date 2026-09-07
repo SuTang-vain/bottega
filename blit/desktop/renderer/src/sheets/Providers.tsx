@@ -62,8 +62,8 @@ function KeyRow({
 		</Button>
 	);
 	const said = entry.custom
-		? `${entry.source ? `${entry.hint} · ` : "no key · "}${entry.api ?? ""} · ${entry.baseUrl ?? ""}`
-		: entry.hint || "no key";
+		? `${entry.source ? `${entry.hint} · ` : "No key · "}${entry.api ?? ""} · ${entry.baseUrl ?? ""}`
+		: entry.hint || "No key";
 	if (typing) {
 		const save = async () => {
 			if (await keys.setKey(entry, value, service)) onDone();
@@ -109,7 +109,7 @@ function KeyRow({
 			<Row
 				name={entry.name}
 				dim
-				what={`${entry.hint} · from ${entry.env} in the environment`}
+				what={`${entry.hint} · from ${entry.env}, in the environment`}
 				actions={entry.custom ? removal : null}
 			/>
 		);
@@ -208,13 +208,13 @@ function EndpointForm({ keys, onDone }: { keys: Keys; onDone: () => void }) {
 	};
 	return (
 		<>
-			<ListHeading>an endpoint of your own</ListHeading>
+			<ListHeading>An endpoint of your own</ListHeading>
 			<Fields>
 				<Field label="Name" htmlFor="endpoint-name">
 					<TextInput
 						id="endpoint-name"
 						value={name}
-						placeholder="my proxy"
+						placeholder="My proxy"
 						autoFocus
 						onChange={(event) => setName(event.target.value)}
 					/>
@@ -242,11 +242,11 @@ function EndpointForm({ keys, onDone }: { keys: Keys; onDone: () => void }) {
 						mono
 						type="password"
 						value={key}
-						placeholder="the endpoint's API key"
+						placeholder="The endpoint's API key"
 						onChange={(event) => setKey(event.target.value)}
 					/>
 				</Field>
-				<Field label="Models" htmlFor="endpoint-models" hint="one model id per line">
+				<Field label="Models" htmlFor="endpoint-models" hint="One model ID per line">
 					<Textarea
 						id="endpoint-models"
 						mono
@@ -267,7 +267,7 @@ function EndpointForm({ keys, onDone }: { keys: Keys; onDone: () => void }) {
 					/>
 				</Field>
 				<Field label="Reasoning">
-					<Checkbox label="these models think" checked={reasoning} onChange={setReasoning} />
+					<Checkbox label="These models reason" checked={reasoning} onChange={setReasoning} />
 				</Field>
 				{note ? <p className={note.startsWith("found") ? "dim" : "error"}>{note}</p> : null}
 				<FormActions>
@@ -314,7 +314,7 @@ export function Providers({ keys, focus, onFocused }: { keys: Keys; focus: strin
 					onDone={done}
 				/>
 			))}
-			<ListHeading>your endpoints</ListHeading>
+			<ListHeading>Your endpoints</ListHeading>
 			{custom.map((entry) => (
 				<KeyRow
 					key={entry.id}

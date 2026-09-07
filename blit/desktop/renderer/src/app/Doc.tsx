@@ -41,13 +41,13 @@ function byHeading(text: string): Part[] {
 /** One step as the API saw it: the prompt that went in, and what came back. */
 export function inspectRoles(view: BlitInspect): Role[] {
 	const roles: Role[] = [
-		{ name: "system prompt", parts: byHeading(view.system) },
-		{ name: "input", body: view.screen },
+		{ name: "System prompt", parts: byHeading(view.system) },
+		{ name: "Input", body: view.screen },
 	];
 	const out = view.output;
 	if (out) {
 		roles.push({
-			name: "output",
+			name: "Output",
 			break: true,
 			parts: [
 				{ title: "# thinking", body: out.thinking || "(none)", open: true, wrap: true },
@@ -62,15 +62,15 @@ export function inspectRoles(view: BlitInspect): Role[] {
 				},
 			],
 		});
-	} else roles.push({ name: "output", body: "(no output yet)", break: true });
+	} else roles.push({ name: "Output", body: "(no output yet)", break: true });
 	return roles;
 }
 
 export function inspectTitle(view: BlitInspect): string {
-	if (view.live) return "as the model saw it · now";
+	if (view.live) return "As the model saw it · now";
 	if (view.pending && view.step === view.steps.at(-1))
-		return `as the model saw it · step ${view.step} (this step still writing)`;
-	return `as the model saw it · step ${view.step}`;
+		return `As the model saw it · step ${view.step} (this step still writing)`;
+	return `As the model saw it · step ${view.step}`;
 }
 
 function Fold({ part }: { part: Part }) {
@@ -104,7 +104,7 @@ export function Doc({
 			<div className="doc-inner">
 				<header>
 					<span>{title}</span>
-					<IconButton title="close" onClick={onClose}>
+					<IconButton title="Close" onClick={onClose}>
 						<Close />
 					</IconButton>
 				</header>

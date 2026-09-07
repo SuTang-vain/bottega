@@ -31,7 +31,7 @@ function Editor({ win, data }: { win: BlitWindow; data: BlitEditorData }) {
 		if (region.clipped)
 			rows.push(<div className="gap" key={`clip-${region.to}`}>{`⋯ ${region.clipped} more line(s) ⋯`}</div>);
 	}
-	return <div className="code">{rows.length ? rows : <div className="stub">nothing open</div>}</div>;
+	return <div className="code">{rows.length ? rows : <div className="stub">Nothing open</div>}</div>;
 }
 
 function Terminal({ win, data }: { win: BlitWindow; data: BlitTerminalData }) {
@@ -56,10 +56,10 @@ function Terminal({ win, data }: { win: BlitWindow; data: BlitTerminalData }) {
 			) : (
 				<div className="cmd">
 					<span className="sigil">·</span>
-					<span>{cwd || "no command yet"}</span>
+					<span>{cwd || "No command yet"}</span>
 				</div>
 			)}
-			<pre>{out.length ? out : "(no output)"}</pre>
+			<pre>{out.length ? out : "(No output)"}</pre>
 		</div>
 	);
 }
@@ -85,7 +85,7 @@ function Files({ win, data }: { win: BlitWindow; data: BlitFilesData }) {
 					);
 				})
 			) : (
-				<div className="stub">nothing matched</div>
+				<div className="stub">Nothing matched</div>
 			)}
 		</div>
 	);
@@ -94,7 +94,7 @@ function Files({ win, data }: { win: BlitWindow; data: BlitFilesData }) {
 const MARK: Record<string, string> = { todo: "☐", doing: "●", done: "☑", dropped: "⊗" };
 
 function Tasks({ data }: { data: BlitTasksData }) {
-	if (!data.projects.length) return <div className="stub">no plan yet</div>;
+	if (!data.projects.length) return <div className="stub">No plan yet</div>;
 	return (
 		<div className="tasks">
 			{data.projects.map((project, p) => (
@@ -117,7 +117,7 @@ function Tasks({ data }: { data: BlitTasksData }) {
 }
 
 function Notes({ data }: { data: BlitNotesData }) {
-	if (!data.notes.length) return <div className="stub">nothing noted yet</div>;
+	if (!data.notes.length) return <div className="stub">Nothing noted yet</div>;
 	return (
 		<div className="notes">
 			{data.notes.map((note) => (
@@ -155,7 +155,7 @@ export function args(raw: string): string {
 }
 
 function Journal({ data }: { data: BlitJournalData }) {
-	if (!data.entries.length) return <div className="stub">nothing done yet</div>;
+	if (!data.entries.length) return <div className="stub">Nothing done yet</div>;
 	const steps: { step: number; ops: BlitJournalEntry[] }[] = [];
 	for (const entry of data.entries) {
 		const last = steps[steps.length - 1];
@@ -205,7 +205,7 @@ export function Body({ win }: { win: BlitWindow }) {
 			break;
 		case "chat":
 			if ("turns" in data && Array.isArray(data.turns))
-				return <div className="stub">{`${data.turns.length} message(s) — on the left`}</div>;
+				return <div className="stub">{`${data.turns.length} message(s), on the left`}</div>;
 			break;
 	}
 	const lines = "lines" in data ? data.lines : [];

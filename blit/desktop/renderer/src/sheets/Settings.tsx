@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { dropShelf, loadShelf, SIZES, short, useShelf } from "../state.ts";
+import { dropShelf, EFFORT, loadShelf, SIZES, short, useShelf } from "../state.ts";
 import { Button } from "../ui/Button.tsx";
 import { Checkbox } from "../ui/Checkbox.tsx";
 import { Modal } from "../ui/Dialog.tsx";
@@ -78,13 +78,13 @@ function NewChats({ shelf }: { shelf: BlitCatalog | null }) {
 			<Field
 				label="Reasoning"
 				htmlFor="settings-thinking"
-				hint={model && !model.reasoning ? "this model has no reasoning setting" : undefined}
+				hint={model && !model.reasoning ? "This model has no reasoning setting." : undefined}
 			>
 				<Select
 					id="settings-thinking"
 					value={shelf?.defaults.thinking ?? null}
 					onChange={(thinking) => void saveDefaults({ thinking })}
-					items={(shelf?.thinking ?? []).map((level) => ({ value: level, label: level }))}
+					items={(shelf?.thinking ?? []).map((level) => ({ value: level, label: EFFORT[level] ?? level }))}
 				/>
 			</Field>
 		</Fields>
@@ -99,15 +99,15 @@ function Apps({ shelf }: { shelf: BlitCatalog | null }) {
 			{shelf.apps.map((app) => (
 				<Row
 					key={app.id}
-					name={app.id}
+					name={app.label}
 					dim
-					what={app.summary}
+					what={app.about}
 					actions={
 						<Checkbox
 							label=""
 							checked={app.required || on.has(app.id)}
 							disabled={app.required}
-							title={app.required ? "every chat has one" : "on for new chats"}
+							title={app.required ? "Every chat has one" : "On for new chats"}
 							onChange={(checked) => {
 								if (checked) on.add(app.id);
 								else on.delete(app.id);

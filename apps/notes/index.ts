@@ -79,6 +79,8 @@ const TOOLS: Tool[] = [
 
 export const notes_app: AppDef = {
 	name: "notes",
+	label: "Notes",
+	about: "What the agent has learned, kept for the whole session.",
 
 	snapshot(win) {
 		return { notes: Array.isArray(win.state.notes) ? win.state.notes : [] };

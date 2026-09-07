@@ -231,6 +231,8 @@ const TOOLS: Tool[] = [
 
 export const journal: AppDef = {
 	name: "journal",
+	label: "Journal",
+	about: "Everything the agent has done, one line per action.",
 
 	snapshot(win) {
 		const all = entries(win);

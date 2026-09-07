@@ -177,7 +177,13 @@ export async function catalog() {
 		// cannot be dropped: a session nobody can talk to is not a session.
 		apps: knownApps().map((name) => {
 			const app = getApp(name);
-			return { id: name, summary: app.summary, required: Boolean(app.conversation), account: name === "slack" };
+			return {
+				id: name,
+				label: app.label ?? name.charAt(0).toUpperCase() + name.slice(1),
+				about: app.about ?? app.summary,
+				required: Boolean(app.conversation),
+				account: name === "slack",
+			};
 		}),
 	};
 }

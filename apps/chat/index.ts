@@ -53,6 +53,8 @@ function asMessages(turns: Turn[]): Message[] {
 
 const localBackend: Backend = {
 	name: NAME,
+	label: "Chat",
+	about: "Your conversation with the agent.",
 	description: "your conversation with the user — the `you:` lines are what you have already said",
 	solo: true,
 	// The conversation's layout was argued out long before this app existed and

@@ -1,6 +1,7 @@
 /** The screen: one window, one card, in the order the model reads them. */
 
 import { memo, useState } from "react";
+import { appLabel, useShelf } from "../state.ts";
 import { Lock } from "../ui/glyphs.tsx";
 import { tokens } from "./format.ts";
 import { Body } from "./windows.tsx";
@@ -11,8 +12,8 @@ function signature(win: BlitWindow): string {
 }
 
 function edgeText(win: BlitWindow): string | null {
-	if (!win.onScreen) return "in the workspace, not in this turn's prompt";
-	if (win.collapsed) return `stood down to one line — ${win.view.total} line(s) behind it`;
+	if (!win.onScreen) return "In the workspace, not in this turn's prompt";
+	if (win.collapsed) return `Stood down to one line — ${win.view.total} line(s) behind it`;
 	const shown = Math.max(0, win.view.to - win.view.from + 1);
 	if (shown >= win.view.total) return null;
 	return `${shown} of ${win.view.total} line(s) in the prompt · lines ${win.view.from}–${win.view.to}`;
@@ -31,6 +32,7 @@ const CardBody = memo(
 
 function Card({ win, step }: { win: BlitWindow; step: number }) {
 	const [shut, setShut] = useState(false);
+	const shelf = useShelf();
 	const edge = edgeText(win);
 	const classes = [
 		"win",
@@ -48,17 +50,17 @@ function Card({ win, step }: { win: BlitWindow; step: number }) {
 			style={{ "--app": `var(--${win.app}, var(--ink3))` } as React.CSSProperties}
 		>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: folding a card is a mouse convenience in a pane you watch */}
-			<header title="click to fold" onClick={() => setShut((was) => !was)}>
-				<span className="app">{win.app}</span>
+			<header title="Click to fold" onClick={() => setShut((was) => !was)}>
+				<span className="app">{appLabel(shelf, win.app)}</span>
 				<span className="title">{win.title}</span>
 				<span className="holding">{win.title === win.status ? "" : win.status}</span>
-				<span className="lock" title="locked — the agent cannot close this one">
+				<span className="lock" title="Locked — the agent cannot close this one">
 					<Lock />
 				</span>
 				<span className="cost">
 					{win.onScreen
 						? `~${tokens(win.view.cost)}${win.fixed ? ` / ${tokens(win.fixed)} pinned` : ` / ${tokens(win.budget)}`} tok`
-						: "off screen"}
+						: "Off screen"}
 				</span>
 			</header>
 			<CardBody win={win} />

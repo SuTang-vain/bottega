@@ -49,7 +49,7 @@ export function Modal({
 				>
 					<header>
 						<Base.Title className="dialog-title">{title}</Base.Title>
-						<IconButton title="close" onClick={onClose}>
+						<IconButton title="Close" onClick={onClose}>
 							<Close />
 						</IconButton>
 					</header>

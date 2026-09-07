@@ -296,7 +296,10 @@ interface BlitCatalog {
 }
 interface BlitAppChoice {
 	id: string;
-	summary: string;
+	/** The app's name for a person: `Editor`, `Slack`. */
+	label: string;
+	/** What it is, said to a person. */
+	about: string;
 	/** Cannot be turned off: the conversation lives in it. */
 	required: boolean;
 	/** Takes an account, chosen per chat. */

@@ -14,6 +14,10 @@ using umwelt; the commit log says why.
   the desktop draws what the app says rather than reading its state.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
+- **Apps have names for people.** An app declares a `label` (Editor, Slack) and
+  an `about` beside the summary it gives the model; the desktop uses those
+  everywhere it names an app, and its text is in one style: sentence case,
+  app names in title case, readouts in monospace.
 - **The desktop's chrome is ink, paper, grey and brown.** The accent is a
   brown and code is highlighted by weight and shade; the apps keep their
   hues, because a window coloured by its app is the mechanism made visible.

@@ -26,7 +26,7 @@ export function Meter({
 						onClick={() => onPick(win.id)}
 					/>
 				))}
-			{free > 0 ? <div className="free" title={`${tokens(free)} tok unspent`} /> : null}
+			{free > 0 ? <div className="free" title={`${tokens(free)} tokens unspent`} /> : null}
 		</div>
 	);
 }

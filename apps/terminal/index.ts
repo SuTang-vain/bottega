@@ -167,6 +167,8 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 
 export const terminal: AppDef = {
 	name: "terminal",
+	label: "Terminal",
+	about: "The commands the agent runs, one window each.",
 	summary: "command output; `sh` runs here and each command gets a window of its own",
 	// Not `volatile`. That flag exists for a window that changes by its nature
 	// rather than by circumstance, and a command's window is written once and then

@@ -814,7 +814,6 @@ body.empty .status {
 	font-size: 11px;
 	font-weight: 600;
 	color: var(--app);
-	text-transform: lowercase;
 	flex: none;
 }
 .win > header .title {
@@ -1769,10 +1768,9 @@ textarea.control {
 	margin-left: -8px;
 }
 .list-heading {
-	padding: 14px 20px 4px;
-	font: 11px / 1.4 var(--mono);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
+	padding: 16px 20px 4px;
+	font-size: 12px;
+	font-weight: 600;
 	color: var(--ink3);
 }
 .mono {
