@@ -1,6 +1,6 @@
 /** The wire format, without a window or a model.
  *
- * Builds a workspace, drives real syscalls into it — a read, a listing, a
+ * Builds a workspace, drives real actions into it — a read, a listing, a
  * command, a note, a task — and checks what the page would be handed. Every bug
  * this app has had so far was in that translation, and none of them needed
  * Electron to find.

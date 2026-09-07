@@ -64,7 +64,7 @@ taken.
 
 | package | what it is |
 | --- | --- |
-| [`core/`](core/) | The world. A workspace of windows; the apps that own them (files, editor, terminal, notes, tasks, journal, chat); the render that turns them into one screen against a budget, painting the least recently changed first so the prompt's prefix stays the same bytes; the syscalls and window controls; and the two halves of a step around the model call that is *not* here. |
+| [`core/`](core/) | The world. A workspace of windows; the apps that own them (files, editor, terminal, notes, tasks, journal, chat), each with its own actions; the render that turns them into one screen against a budget, painting the least recently changed first so the prompt's prefix stays the same bytes; the window controls; and the two halves of a step around the model call that is *not* here. |
 | [`blit/`](blit/) | The app. An Electron desktop with its own loop inside — render, one single-shot completion, apply the actions — that draws the agent's screen for a person: one card per window, as the app that owns it, in the order the model reads them. Plus a headless command line for benchmarks and scripts. |
 | [`pi/`](pi/) | umwelt inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
 | [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code, Codex and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |
@@ -150,9 +150,10 @@ python bench.py -t fix-git --agents blit,pi-umwelt,claude-code --trials 1
    tools. Nothing else. Text it writes outside a tool call is dropped: the
    only way to speak is to post into the chat window, because saying
    something is an action in an app like everything else.
-3. **Apply.** Each call is a syscall or a window control. `read` puts the file
-   in the editor, `sh` gives the command a window of its own, `grep` a window
-   of matches. The screen is redrawn. A turn with no calls is the end of the
+3. **Apply.** Each call is an app's action or a window control. `read` is
+   the editor's and puts the file in an editor window; `sh` is the terminal's
+   and gives the command a window of its own; `grep` is the files app's and
+   opens a window of matches. The screen is redrawn. A turn with no calls is the end of the
    turn, and the only end there is.
 
 The agent's memory — notes, plan, journal — is locked into the screen. What it

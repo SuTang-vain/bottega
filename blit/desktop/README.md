@@ -207,7 +207,7 @@ build/make-app.sh      Blit.app — a Dock icon pointed at this working tree
 ```
 
 **The agent runs in the main process**, because blit *is* a Node program: the
-workspace is a directory, the syscalls are `node:fs` and `node:child_process`.
+workspace is a directory, the actions are `node:fs` and `node:child_process`.
 Electron's main process is Node, so nothing is shimmed and nothing is proxied
 over a socket. The renderer gets none of it — `contextIsolation` on,
 `nodeIntegration` off, and a CSP of `default-src 'none'`.
@@ -242,7 +242,7 @@ depends on the order things arrive in.
 ## Tests
 
 ```sh
-npm test                    # in blit/: its suite, then the wire format — real syscalls in, checked payload out
+npm test                    # in blit/: its suite, then the wire format — real actions in, checked payload out
 npm run demo -- /tmp/basket # a scripted chat, offline, with every app populated
 npm run shot -- /tmp/basket <session> --dark --out shot.png
 ```

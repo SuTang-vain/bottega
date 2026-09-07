@@ -1,7 +1,7 @@
 /** The window, and the verbs the page is allowed.
  *
  * The agent lives here, in the main process, because blit *is* a Node program —
- * the workspace is a directory, the syscalls are `node:fs` and `node:child_process`,
+ * the workspace is a directory, the actions are `node:fs` and `node:child_process`,
  * and Electron's main process is Node. Nothing is shimmed, nothing is proxied
  * over a socket, and the page is given none of it.
  *

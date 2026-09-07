@@ -7,8 +7,8 @@ editor, terminal, notes, tasks, journal, chat — and holds a view of state the
 app does not own: a file on disk, a command's output, a channel on a chat
 service. The render turns the visible windows into one screen of text against
 a token budget, painting the least recently changed first so that as much of
-the screen as possible is the same bytes as last time. The syscalls and window
-controls are the actions a model can take; `applyCall` applies one to the
+the screen as possible is the same bytes as last time. Each app's actions and the window
+controls are what a model can do; `applyCall` applies one to the
 workspace, and `beginStep` / `finishStep` are the two halves of a step around
 the model call that is *not* here.
 

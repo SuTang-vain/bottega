@@ -35,7 +35,7 @@ considered and abandoned*, which is worth more than the row disappearing. So
 tasks have no delete, only a status that means one.
 
 **Files are deleted through the shell**, as they are in every agent the model has
-been trained on. A `delete` syscall would be a new spelling for something it
+been trained on. A `delete` action would be a new spelling for something it
 already knows how to do.
 
 **Notes cannot be closed.** This is the one blank that took an argument to get

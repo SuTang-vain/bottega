@@ -148,7 +148,7 @@ export interface Progress {
  * What the stream has got to, named as early as the provider names it.
  *
  * A tool call is *mostly* the wait for the model to write it: the arguments of
- * an `sh` or a `write` are the bulk of a step's latency, and the syscall at the
+ * an `sh` or a `write` are the bulk of a step's latency, and the action at the
  * end takes milliseconds. So the moment the partial message says which tool this
  * is, that is what the step is doing — reporting a character count until the
  * call lands describes the typing rather than the work.

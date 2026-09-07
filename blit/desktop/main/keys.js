@@ -497,7 +497,7 @@ function write(variable, value) {
 	writeFileSync(file, next, { mode: 0o600 });
 	// `writeFileSync`'s mode applies only when it creates the file, and this one
 	// usually exists already. A file of API keys the rest of the machine can read
-	// is worth one syscall to prevent.
+	// is worth one action to prevent.
 	try {
 		chmodSync(file, 0o600);
 	} catch {

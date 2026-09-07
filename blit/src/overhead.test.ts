@@ -19,7 +19,6 @@ import { toolsFor, wmTools } from "@umwelt/core/actions.ts";
 import { DEFAULT_APPS, getApp } from "@umwelt/core/apps/index.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
-import { SYSCALLS } from "@umwelt/core/syscalls.ts";
 import { screenBudget, screenBudgetFor } from "./models.ts";
 
 /**
@@ -39,7 +38,6 @@ function schemaTokens(tools: readonly unknown[]): number {
 function breakdown(apps: string[]): string {
 	const rows: [string, number][] = [
 		["system prompt", estimateTokens(systemPrompt(apps))],
-		["syscalls", schemaTokens(SYSCALLS)],
 		["window controls", schemaTokens(wmTools(apps))],
 	];
 	for (const name of apps) {

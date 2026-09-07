@@ -42,7 +42,7 @@ claude-opus-5, 30-step cap, two attempts, tests on the host:
 | --- | --- | --- | --- | --- | --- |
 | baseline (message list) | 10/10 | 10/10 | 44 | $0.79 | 19.0k |
 | blit | 9/10 | **10/10** | 76 | $1.44 | **6.9k** |
-| blit, before the syscall rework | 9/10 | 9/10 | — | $2.46 | 11.0k |
+| blit, before actions named their object | 9/10 | 9/10 | — | $2.46 | 11.0k |
 
 Correctness is now equal. Cost fell 41% and the peak prompt 37%, both from one
 change: the agent stopped navigating, and the OS started deciding what to render.

@@ -49,6 +49,7 @@
 
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
+import { Type } from "@earendil-works/pi-ai";
 import { push, type WindowState } from "../workspace.ts";
 import { type AppDef, stateNumber, stateString } from "./index.ts";
 
@@ -172,6 +173,37 @@ export const terminal: AppDef = {
 	// rather than by circumstance, and a command's window is written once and then
 	// never again — which is the point of there being one per command.
 	defaults: { budget: 600, anchor: "bottom", minContent: 300 },
+
+	tools: [
+		{
+			name: "sh",
+			description:
+				"Run a bash command. Its output goes to the terminal window, which keeps its own working directory " +
+				"between commands. Long output is not lost — it scrolls. Several commands in one step are issued at " +
+				"once and cannot inform each other, so a command that might change what another is reading belongs in " +
+				"a step of its own.",
+			parameters: Type.Object({
+				command: Type.String({ description: "The command." }),
+				timeout_seconds: Type.Optional(Type.Number({ description: "Kill it after this long (default 120)." })),
+			}),
+		},
+	],
+
+	// A window each, and never an existing one: a command's output is written
+	// once and then finished with, so the only way it can dirty a screen is by
+	// sharing a window with the next command. And a working directory each:
+	// there is no session behind these windows carrying a current directory from
+	// one to the next — that directory was state the agent could not see, and
+	// both failures this design produced came from it. `cd build && make` is one
+	// command; `cd build` alone is a command that changes nothing.
+	async act(name, args, ctx) {
+		if (name !== "sh") throw new Error(`terminal has no action '${name}'`);
+		const win = await ctx.open(ctx.workdir);
+		const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
+		const note = await runCommand(win, String(args.command ?? ""), seconds);
+		ctx.focus(win);
+		return note;
+	},
 
 	collapsed(win) {
 		const command = stateString(win, "command");

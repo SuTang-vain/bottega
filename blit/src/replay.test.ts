@@ -31,7 +31,7 @@ const TURNS = [
 	'action: sh {"command": "grep -c return data.py"}',
 	'action: app {"app": "chat", "input": "post multiplied instead of added"}',
 	// A turn ends with a step that calls nothing. Speaking is not that step —
-	// saying something and carrying on is the point of it being a syscall.
+	// saying something and carrying on is the point of it being an action.
 	"text: nothing left to do",
 ];
 

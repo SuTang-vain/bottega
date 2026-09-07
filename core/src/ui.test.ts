@@ -136,7 +136,7 @@ after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-describe("syscalls create the window their result belongs in", () => {
+describe("actions create the window their result belongs in", () => {
 	test("read opens an editor on the file, with no window to open first", async () => {
 		const { ws, ctx } = await fixture();
 		assert.equal(ws.windows.filter((w) => w.app === "editor").length, 0);
@@ -340,7 +340,7 @@ describe("editing", () => {
 
 	test("edit changes the file and leaves the window on the region it changed", async () => {
 		const { ws, ctx, workdir } = await fixture();
-		// Nothing is read first: the syscall does not need a window to exist.
+		// Nothing is read first: the action does not need a window to exist.
 		const note = await act(ws, ctx, "edit", { path: "data.py", old: "return q + p", new: "return q * p" });
 
 		assert.match(note, /edited data\.py at line 7/);
@@ -473,7 +473,7 @@ describe("chat", () => {
 		assert.equal(
 			Object.hasOwn(result, "finished"),
 			false,
-			"speaking is a syscall, not a hang-up: nothing about it ends the turn",
+			"speaking is an action, not a hang-up: nothing about it ends the turn",
 		);
 		// The window *is* the conversation — there is no side channel to a front
 		// end, so what the user was told and what the agent sees cannot disagree.

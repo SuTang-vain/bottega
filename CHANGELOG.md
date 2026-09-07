@@ -10,7 +10,7 @@ The first tagged state, and the first one meant for other people's machines.
 - **core** — the world as a package: a workspace of windows, the apps that own
   them (files, editor, terminal, notes, tasks, journal, chat and Slack), the
   render that projects them into one screen against a token budget, the
-  syscalls and window controls, and the two halves of a step around the
+  window controls, and the two halves of a step around the
   model call. Imported as `@umwelt/core/*.ts`.
 - **blit** — the app: an Electron desktop with its own loop inside, and the
   headless `blit solve` the benchmarks drive. Renders sandboxed; refuses

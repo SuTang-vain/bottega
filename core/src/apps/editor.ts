@@ -29,9 +29,10 @@
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, relative } from "node:path";
+import { Type } from "@earendil-works/pi-ai";
 import { takeWithin } from "../render.ts";
 import type { WindowState } from "../workspace.ts";
-import { type AppDef, appState, stateString } from "./index.ts";
+import { type AppDef, appState, resolvePath, stateString } from "./index.ts";
 
 /** Lines of context shown around the region an operation touched. */
 const AROUND = 6;
@@ -308,6 +309,85 @@ export const editor: AppDef = {
 	name: "editor",
 	summary: "one window per file you have read or changed; the OS opens them, you never do",
 	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
+
+	tools: [
+		{
+			name: "read",
+			description:
+				"Read a file, or part of one. It appears in the editor window and stays there. Reading a second part of " +
+				"the same file keeps both — the editor shows each region, with the skipped lines marked — so you never " +
+				"lose the first part by looking at the second, and never need to re-read what is already on screen.",
+			parameters: Type.Object({
+				path: Type.String({ description: "Path, absolute or relative to the working directory." }),
+				offset: Type.Optional(
+					Type.Number({ description: "First line to read (1-based). Omit to read the whole file." }),
+				),
+				limit: Type.Optional(Type.Number({ description: "How many lines to read from `offset`." })),
+			}),
+		},
+		{
+			name: "write",
+			description: "Write a file, creating or replacing it. The result appears in the editor window.",
+			parameters: Type.Object({
+				path: Type.String({ description: "Path, absolute or relative to the working directory." }),
+				content: Type.String({ description: "The complete file content." }),
+			}),
+		},
+		{
+			name: "edit",
+			description:
+				"Change part of a file, either by exact snippet (`old`) or by line range (`offset`/`limit`) — the line " +
+				"numbers are the ones shown in the editor. The window is left showing the region that changed, so no " +
+				"separate read is needed to confirm it. Costs the lines you are changing, where `write` costs the whole " +
+				"file, so it is the cheaper way to make a small change to a large one.",
+			parameters: Type.Object({
+				path: Type.String({ description: "Path, absolute or relative to the working directory." }),
+				new: Type.String({ description: "Replacement text." }),
+				old: Type.Optional(Type.String({ description: "Exact text to replace; must occur once unless `all` is set." })),
+				offset: Type.Optional(Type.Number({ description: "First line to replace (1-based), instead of `old`." })),
+				limit: Type.Optional(Type.Number({ description: "How many lines from `offset` to replace. Default 1." })),
+				all: Type.Optional(Type.Boolean({ description: "With `old`: replace every occurrence." })),
+			}),
+		},
+	],
+
+	// Every action lands in the window showing that file, opened if there is
+	// none: nobody opens an editor, they read a file and there is one.
+	async act(name, args, ctx) {
+		const target = resolvePath(ctx, String(args.path));
+		const win = await ctx.windowFor((w) => pathOf(w) === target, target);
+		let note: string;
+		switch (name) {
+			case "read": {
+				const offset = typeof args.offset === "number" ? args.offset : undefined;
+				const limit = typeof args.limit === "number" ? args.limit : undefined;
+				note = showFile(win, target, offset, limit);
+				break;
+			}
+			case "write":
+				note = writeFile(win, target, String(args.content ?? ""));
+				break;
+			case "edit": {
+				const replacement = String(args.new ?? "");
+				const byLine = typeof args.offset === "number";
+				if (byLine && args.old) throw new Error("edit takes either `old` or `offset`/`limit`, not both");
+				note = byLine
+					? replaceLines(
+							win,
+							target,
+							args.offset as number,
+							typeof args.limit === "number" ? args.limit : 1,
+							replacement,
+						)
+					: editFile(win, target, String(args.old ?? ""), replacement, args.all === true);
+				break;
+			}
+			default:
+				throw new Error(`editor has no action '${name}'`);
+		}
+		ctx.focus(win);
+		return note;
+	},
 
 	open(arg, win, ctx) {
 		// Where paths are shown from, so a title can be `src/utils.py` rather than

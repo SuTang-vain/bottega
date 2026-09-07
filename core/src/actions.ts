@@ -1,7 +1,6 @@
-/** The agent's action set: syscalls, a few window controls, and the apps that
- * still own tools of their own.
+/** The agent's action set: what each app can do, and a few window controls.
  *
- * The syscalls are as direct as any conventional agent's tools. An earlier
+ * An app's actions are as direct as any conventional agent's tools. An earlier
  * version made the *action surface* the difference between this harness and a
  * message list — no tool named its object, everything had to be navigated to —
  * and it measured badly: twice the steps for the same work. Cost control belongs
@@ -14,10 +13,9 @@
 
 import { basename } from "node:path";
 import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
-import { type AppCtx, enabledApps, getApp, type RunCtx } from "./apps/index.ts";
+import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./apps/index.ts";
 import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
-import { isSyscall, runSyscall, SYSCALLS } from "./syscalls.ts";
 import { type Anchor, push, type WindowState, Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
@@ -141,9 +139,9 @@ const APP_TOOL: Tool = {
 	}),
 };
 
-/** The complete tool set: syscalls, window controls, and app-owned tools. */
+/** The complete tool set: window controls, and what each enabled app can do. */
 export function toolsFor(apps: string[]): Tool[] {
-	const tools: Tool[] = [...SYSCALLS, ...wmTools(apps)];
+	const tools: Tool[] = [...wmTools(apps)];
 	// Only where something answers it. The prompt never advertises a capability
 	// the workspace does not have, and a tool with no app behind it is the worst
 	// kind of advertisement.
@@ -268,7 +266,7 @@ export async function openWindow(
 /**
  * Which window an app tool addresses, opening one if the app has none.
  *
- * Every syscall already opens the window its result belongs in — `read` on a
+ * Every action already opens the window its result belongs in — `read` on a
  * file the agent has never touched does not fail for want of an editor. An app
  * tool is the same kind of act, so it gets the same rule: writing a note opens
  * the notes window. Failing with "no notes window is open" would be asking the
@@ -381,21 +379,27 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 	const args = call.arguments as Record<string, unknown>;
 	const apps = ws.data.config.apps;
 	try {
-		// A syscall does the work and leaves the result in a window.
-		if (isSyscall(call.name)) {
-			try {
-				const result = await runSyscall(ws, call.name, args, ctx, (app, arg) => openWindow(ws, app, arg, ctx));
-				return { note: result.note };
-			} catch (error) {
-				const message = error instanceof Error ? error.message : String(error);
-				return { note: `${call.name} failed: ${message}` };
-			}
-		}
-
 		const owner = ownerOf(apps, call.name);
 		if (owner) {
-			const win = await addressee(ws, owner, ctx);
 			const def = getApp(owner);
+			// An action that picks its own window does the work and leaves the
+			// result there; the note says what happened, the screen shows it.
+			if (def.act) {
+				try {
+					const actCtx: ActCtx = {
+						...ctx,
+						windowFor: async (match, arg) =>
+							ws.windows.find((win) => win.app === owner && match(win)) ?? (await openWindow(ws, owner, arg, ctx)),
+						open: (arg) => openWindow(ws, owner, arg, ctx),
+						focus: (win) => ws.focus(win.id),
+					};
+					return { note: await def.act(call.name, args, actCtx) };
+				} catch (error) {
+					const message = error instanceof Error ? error.message : String(error);
+					return { note: `${call.name} failed: ${message}` };
+				}
+			}
+			const win = await addressee(ws, owner, ctx);
 			const runCtx: RunCtx = {
 				ws,
 				win,
@@ -576,7 +580,7 @@ export async function applyAction(ws: Workspace, call: ToolCall, ctx: AppCtx): P
 /**
  * Actions that only change what the agent is looking at.
  *
- * A minority now that syscalls do the work directly, but the distinction still
+ * A minority now that actions do the work directly, but the distinction still
  * matters: the idle warning measures how long since something *happened*, not
  * how long since something was looked at.
  */

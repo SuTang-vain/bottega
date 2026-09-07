@@ -22,6 +22,7 @@
  * shipped separately should not.
  */
 
+import { isAbsolute, resolve } from "node:path";
 import type { Tool } from "@earendil-works/pi-ai";
 import { setMaxContentSource, setMinContentSource } from "../layout.ts";
 import type { Anchor, WindowState, Workspace } from "../workspace.ts";
@@ -38,6 +39,25 @@ class AppError extends Error {}
 
 export interface AppCtx {
 	workdir: string;
+}
+
+/**
+ * What an action that chooses its own window is given: the environment, and
+ * the ways to reach a window of its app. `read` lands in the editor for that
+ * file, `grep` in a window holding that question, `sh` in a fresh terminal —
+ * the app decides, and the agent never names a window to work in.
+ */
+export interface ActCtx extends AppCtx {
+	/** The window of this app matching `match`, or a new one opened with `arg`. */
+	windowFor(match: (win: WindowState) => boolean, arg?: string): Promise<WindowState>;
+	/** A new window of this app, always. */
+	open(arg?: string): Promise<WindowState>;
+	focus(win: WindowState): void;
+}
+
+/** A path as the agent wrote it, resolved against the working directory. */
+export function resolvePath(ctx: AppCtx, path: string): string {
+	return isAbsolute(path) ? path : resolve(ctx.workdir, path);
 }
 
 /** What an app tool gets: the workspace, its own window, and the environment. */
@@ -163,6 +183,12 @@ export interface AppDef {
 	tools?: Tool[];
 	run?(name: string, args: Record<string, unknown>, ctx: RunCtx): Promise<string> | string;
 	/**
+	 * Tools whose result lands in a window the action chooses, rather than in
+	 * the app's front door: the editor for *that* file, a terminal of its own for
+	 * *this* command. An app has `act` or `run`, by which kind its tools are.
+	 */
+	act?(name: string, args: Record<string, unknown>, ctx: ActCtx): Promise<string> | string;
+	/**
 	 * `verb <args> — what it does` lines, listed under the app in the catalog.
 	 *
 	 * An app with these is driven by the one `app` action rather than by tools of
@@ -192,7 +218,7 @@ const REGISTRY: Record<string, AppDef> = {
 };
 
 /**
- * The apps a workspace may open. All of them, normally: a syscall opens whatever
+ * The apps a workspace may open. All of them, normally: an action opens whatever
  * window its result belongs in, so an app that is not enabled is a capability
  * the agent silently does not have.
  */

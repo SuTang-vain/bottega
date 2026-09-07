@@ -61,7 +61,7 @@ which are stable.
 
 | package | owns |
 | --- | --- |
-| `core/` | the world: windows, apps, the render, the syscalls, a step's two halves. Knows no model. |
+| `core/` | the world: windows, apps and their actions, the render, a step's two halves. Knows no model. |
 | `blit/` | the app: an Electron desktop with its own loop inside, and the headless CLI |
 | `pi/` | umwelt inside pi |
 | `bench/` | how the runtimes are measured |

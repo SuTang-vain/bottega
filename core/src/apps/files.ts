@@ -19,9 +19,10 @@
 
 import { existsSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { Type } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
 import { human, relativeTo } from "./editor.ts";
-import { type AppDef, stateString } from "./index.ts";
+import { type AppDef, resolvePath, stateString } from "./index.ts";
 
 function label(root: string, path: string): string {
 	const rel = relativeTo(root, path);
@@ -243,6 +244,88 @@ export const files: AppDef = {
 	name: "files",
 	summary: "listings and search results; `ls`, `glob` and `grep` each open a window of their own",
 	defaults: { budget: 300, anchor: "top" },
+
+	tools: [
+		{
+			name: "ls",
+			description: "List a directory in the files window.",
+			parameters: Type.Object({
+				path: Type.Optional(Type.String({ description: "Directory; defaults to the working directory." })),
+			}),
+		},
+		{
+			name: "grep",
+			description:
+				"Search files for a regular expression, recursively from a path. Results appear in the files window as " +
+				"`file:line: text` and stay there, so you can scan them and `read` what matters. Use `context` to see " +
+				"the surrounding lines instead of spending a read on them. `ls` returns the window to a listing.",
+			parameters: Type.Object({
+				pattern: Type.String({ description: "Regular expression to match against each line." }),
+				path: Type.Optional(
+					Type.String({ description: "File or directory to search; defaults to the working directory." }),
+				),
+				include: Type.Optional(Type.String({ description: "Only search paths matching this glob, e.g. '*.py'." })),
+				context: Type.Optional(Type.Number({ description: "Lines of context on each side of a match, like grep -C." })),
+				mode: Type.Optional(
+					Type.Union([Type.Literal("lines"), Type.Literal("files"), Type.Literal("count")], {
+						description: "'lines' (default), 'files' for names only, 'count' for per-file totals.",
+					}),
+				),
+			}),
+		},
+		{
+			name: "glob",
+			description:
+				"Find files by path pattern — `**/*.test.ts`, `src/**`, `*.py`. The names appear in the files window. " +
+				"Use this to locate a file; use `grep` to search inside them.",
+			parameters: Type.Object({
+				pattern: Type.String({ description: "Glob pattern matched against paths relative to the working directory." }),
+				path: Type.Optional(
+					Type.String({ description: "Directory to search under; defaults to the working directory." }),
+				),
+			}),
+		},
+	],
+
+	// One window per question. The query itself is the identity — not the path,
+	// and not the app — because two greps over the same directory are two
+	// different questions with two different answers, and the second must not
+	// destroy the first. Asking the same one again refreshes the window that
+	// already holds the answer, so a listing repeated to check on it does not
+	// stack up copies.
+	async act(name, args, ctx) {
+		const where = args.path ? resolvePath(ctx, String(args.path)) : ctx.workdir;
+		const ask = (query: string) => ctx.windowFor((win) => stateString(win, "query") === query, ctx.workdir);
+		let win: WindowState;
+		let note: string;
+		switch (name) {
+			case "ls":
+				win = await ask(`ls ${where}`);
+				note = showDir(win, where, ctx.workdir);
+				break;
+			case "grep": {
+				const mode = args.mode === "files" || args.mode === "count" ? args.mode : undefined;
+				const flags = [args.include ? `--include ${args.include}` : "", args.context ? `-C${args.context}` : ""]
+					.filter(Boolean)
+					.join(" ");
+				win = await ask(`grep ${String(args.pattern ?? "")} ${where} ${flags} ${mode ?? "lines"}`);
+				note = grepFiles(win, String(args.pattern ?? ""), where, ctx.workdir, {
+					...(typeof args.context === "number" ? { context: args.context } : {}),
+					...(args.include ? { include: String(args.include) } : {}),
+					...(mode ? { mode } : {}),
+				});
+				break;
+			}
+			case "glob":
+				win = await ask(`glob ${String(args.pattern ?? "")} ${where}`);
+				note = globFiles(win, String(args.pattern ?? ""), where, ctx.workdir);
+				break;
+			default:
+				throw new Error(`files has no action '${name}'`);
+		}
+		ctx.focus(win);
+		return note;
+	},
 
 	collapsed(win) {
 		return `${win.lines.length} line(s) — no room to show them; \`focus ${win.id}\` to bring them back`;

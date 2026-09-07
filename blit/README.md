@@ -225,8 +225,11 @@ budget to spare there is nothing to say about them.
 ## Apps
 
 The agent's tools are the ordinary ones — `read`, `write`, `edit`, `ls`, `glob`,
-`grep`, `sh`. What differs is where the result goes: **a syscall opens the
-window its output belongs in**, and the window stays. Two files read are two
+`grep`, `sh`. What differs is where the result goes: **every action opens the
+window its output belongs in**, and the window stays. Each of those actions
+belongs to an app — `read` to the editor, `grep` to files, `sh` to the
+terminal — so the agent's picture of the machine is a set of apps, not a list
+of tools. Two files read are two
 editor windows; the same file read twice is the same window, refreshed. The
 agent never opens a window on purpose and never names an app.
 
@@ -577,8 +580,8 @@ bash ../bench/tasks/run.sh openrouter anthropic/claude-opus-5
 ```
 
 claude-opus-5 with a 24-step cap, measured on the earlier design where the agent
-drove the apps directly (`files_select`, `editor_peek`) rather than through
-syscalls:
+drove the apps by navigation (`files_select`, `editor_peek`) rather than by
+naming what it wanted:
 
 | task | result | steps | navigate | change | $ |
 | --- | --- | --- | --- | --- | --- |
@@ -798,7 +801,7 @@ inference per step, so streaming would only improve the chat display.
 
 ## Layout
 
-The world — windows, apps, the render, the syscalls, a step's two halves — is
+The world — windows, apps and their actions, the render, a step's two halves — is
 the sibling package [`../core/`](../core/), imported as `@umwelt/core/…`. What
 is here is the part that asks a model and the part that shows a person:
 
@@ -826,7 +829,6 @@ agentic tasks with machine checks.
   workspace.ts  # windows, the screen budget, sessions on disk
   render.ts     # workspace -> prompt text, paint order, damage, token accounting
   step.ts       # beginStep / finishStep / applyCall, and the cache marks
-  syscalls.ts   # read/write/edit/ls/grep/glob/sh — each opens the window it belongs in
   actions.ts    # window-manager tools, app-tool dispatch, window placement
   prompt.ts     # the system prompt (app catalog generated from the registry)
   trajectory.ts # per-step frames: geometry + content + damage + cost

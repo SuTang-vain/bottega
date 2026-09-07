@@ -532,7 +532,7 @@ export class Workspace {
 	 * down, and that is the only signal that can: a collapsed window renders one
 	 * line, so its render hash stops changing, and anything keyed on *damage*
 	 * would leave it collapsed forever while its own line promised the way back.
-	 * Every syscall focuses the window its result landed in, so "the agent acted
+	 * Every action focuses the window its result landed in, so "the agent acted
 	 * on it" is exactly this call.
 	 */
 	focus(id: string): void {
