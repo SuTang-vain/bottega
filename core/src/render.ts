@@ -269,12 +269,10 @@ export function renderWorkspace(ws: Workspace): string {
 	return `${parts.join("\n\n").trimEnd()}\n`;
 }
 
-/** Steps since anything with consequences happened, per the journal. */
+/** Steps since anything with consequences happened. */
 function idleSteps(ws: Workspace): number {
-	const journal = ws.windows.find((win) => win.app === "journal");
-	if (!journal) return 0;
-	const last = journal.state.lastChangeStep;
-	if (typeof last !== "number") return ws.data.step;
+	const last = ws.data.lastChangeStep;
+	if (last === null) return ws.data.step;
 	return ws.data.step - last;
 }
 
@@ -284,12 +282,6 @@ const STALL_WINDOW = 20;
 const STALL_WARN = 3;
 /** …and the count at which the loop gives up rather than run to the step cap. */
 export const STALL_STOP = 6;
-
-interface JournalEntry {
-	tool: string;
-	args: string;
-	note: string;
-}
 
 /**
  * The most-repeated recent action and how many times it recurred *identically*.
@@ -302,9 +294,7 @@ interface JournalEntry {
  * nothing keeps happening.
  */
 export function stall(ws: Workspace): { repeats: number; label: string } {
-	const journal = ws.windows.find((win) => win.app === "journal");
-	const all = (journal?.state.entries as JournalEntry[] | undefined) ?? [];
-	const recent = all.slice(-STALL_WINDOW);
+	const recent = ws.data.recent.slice(-STALL_WINDOW);
 	const counts = new Map<string, { n: number; tool: string; args: string }>();
 	let best = { n: 0, tool: "", args: "" };
 	for (const entry of recent) {

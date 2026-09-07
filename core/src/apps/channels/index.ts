@@ -79,14 +79,14 @@ function kindOf(win: WindowState): Kind {
  *
  * It also holds everything shared between windows — which service, the channel
  * directory, the user map — because that state belongs to the *connection* and
- * not to any one channel. `state.primary` is what tells the dispatcher this is
+ * not to any one channel. `primary` is what tells the dispatcher this is
  * the window a bare verb addresses, when three channels are also open.
  */
 async function home(backend: Backend, ctx: RunCtx): Promise<WindowState> {
 	// In a solo service the front door *is* the conversation: there is no list to
 	// be the app's other window, so the one window carries both the messages and
 	// everything that belongs to the connection.
-	const found = ctx.ws.windows.find((win) => win.app === backend.name && win.state.primary === true);
+	const found = ctx.ws.windows.find((win) => win.app === backend.name && win.primary === true);
 	return found ?? (await ctx.openWindow(backend.name, ""));
 }
 
@@ -350,7 +350,7 @@ async function project(backend: Backend, ctx: RunCtx, home: WindowState, win: Wi
  */
 function shown(backend: Backend, ctx: RunCtx, channel: Channel): WindowState {
 	if (backend.solo) {
-		const only = ctx.ws.windows.find((w) => w.app === backend.name && w.state.primary === true);
+		const only = ctx.ws.windows.find((w) => w.app === backend.name && w.primary === true);
 		if (only) return only;
 	}
 	const win = ctx.ws.windows.find(
@@ -448,7 +448,7 @@ export function channelsApp(backend: Backend): AppDef {
 				// Both windows at once: the messages, and everything belonging to the
 				// connection that a list window would otherwise have held.
 				win.state.kind = "channel";
-				win.state.primary = true;
+				win.primary = true;
 				win.anchor = "bottom";
 				win.title = "";
 				replaceBuffer(win, "(nothing said yet)");
@@ -458,7 +458,7 @@ export function channelsApp(backend: Backend): AppDef {
 				// The home window. Anchored to the top: a channel list is read from the
 				// top and does not grow at the bottom the way a conversation does.
 				win.state.kind = "list";
-				win.state.primary = true;
+				win.primary = true;
 				win.anchor = "top";
 				win.weight = 250;
 				win.title = "";

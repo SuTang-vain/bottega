@@ -229,6 +229,10 @@ const TOOLS: Tool[] = [
 
 export const journal: AppDef = {
 	name: "journal",
+
+	onStep(win, step, text, actions) {
+		appendEntries(win, step, text, actions);
+	},
 	summary:
 		"a searchable log of every action you have taken, one elided line each; always the last window on the screen",
 	// A log is the one window that grows without the agent deciding to grow it, so

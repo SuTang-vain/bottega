@@ -14,7 +14,6 @@
 import { basename } from "node:path";
 import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
 import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./apps/index.ts";
-import { appendEntries } from "./apps/journal.ts";
 import { slice } from "./render.ts";
 import { type Anchor, push, type WindowState, Workspace, type WorkspaceConfig } from "./workspace.ts";
 
@@ -254,6 +253,7 @@ export async function openWindow(
 		locked: (def.defaults.locked ?? false) && !size?.result,
 		lines: [],
 		state: {},
+		...(size?.result ? { result: "" } : {}),
 		blockHash: "",
 		// A new window is the newest damage on the screen: it paints last.
 		changedAt: ws.data.step + 1,
@@ -280,12 +280,12 @@ export async function openWindow(
  * names no object and there would be no way to tell which it meant. An app
  * driven by verbs is in the opposite position: `channels` is *expected* to hold
  * a channel list and four channels at once, and the verb names what it acts on.
- * So it says which window is its front door — `state.primary` — and that window
+ * So it says which window is its front door — `primary` on the window — and that window
  * takes the call however many others are open.
  */
 async function frontDoor(ws: Workspace, app: string, ctx: AppCtx): Promise<WindowState> {
-	const own = ws.windows.filter((win) => win.app === app && !win.state.result);
-	const primary = own.find((win) => win.state.primary === true);
+	const own = ws.windows.filter((win) => win.app === app && win.result === undefined);
+	const primary = own.find((win) => win.primary === true);
 	if (primary) return primary;
 	const focused = ws.focused();
 	if (focused && own.includes(focused)) return focused;
@@ -298,7 +298,7 @@ async function addressee(ws: Workspace, app: string, ctx: AppCtx): Promise<Windo
 	// A search result is a window of the same app, and it is not the one a tool
 	// means. `journal_find` opening a result beside the journal must not make the
 	// next entry ambiguous, or land in the result.
-	const primary = (win: WindowState) => win.app === app && !win.state.result;
+	const primary = (win: WindowState) => win.app === app && win.result === undefined;
 	const focused = ws.focused();
 	if (focused && primary(focused)) return focused;
 	const candidates = ws.windows.filter(primary);
@@ -597,6 +597,9 @@ const NAVIGATION = new Set([
 	"journal_expand",
 ]);
 
+/** How many recent actions the world keeps; stall detection looks at the last twenty. */
+const RECENT_KEPT = 40;
+
 function isConsequential(name: string): boolean {
 	return !NAVIGATION.has(name);
 }
@@ -616,12 +619,18 @@ export function recordStep(
 	actions: { name: string; arguments?: Record<string, unknown>; note: string }[],
 ): void {
 	if (!text.trim() && !actions.length) return;
-	const consequential = actions.some((action) => isConsequential(action.name));
+	// The world's own memory of what happened, kept short: it exists to see a
+	// stall, not to be a record. The journal app keeps the record.
+	for (const action of actions) {
+		ws.data.recent.push({ step, tool: action.name, args: JSON.stringify(action.arguments ?? {}), note: action.note });
+	}
+	if (ws.data.recent.length > RECENT_KEPT) ws.data.recent.splice(0, ws.data.recent.length - RECENT_KEPT);
+	if (actions.some((action) => isConsequential(action.name))) ws.data.lastChangeStep = step;
+	// Then every app that wants to know, once per window that is the app itself
+	// and not a result — a search result is a snapshot of what matched when it
+	// was asked for, and something that keeps growing is not a result.
 	for (const win of ws.windows) {
-		// Not into a search result: it is a snapshot of what matched when it was
-		// asked for, and something that keeps growing is not a result.
-		if (win.app !== "journal" || win.state.result) continue;
-		appendEntries(win, step, text, actions);
-		if (consequential) win.state.lastChangeStep = step;
+		if (win.result !== undefined) continue;
+		getApp(win.app).onStep?.(win, step, text, actions);
 	}
 }

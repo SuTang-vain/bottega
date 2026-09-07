@@ -185,7 +185,7 @@ function block(screen: string, id: string): string {
 
 /** The app's front door, whatever id it got. */
 function homeOf(ws: Workspace): string {
-	const win = ws.windows.find((w) => w.app === "slack" && w.state.primary === true);
+	const win = ws.windows.find((w) => w.app === "slack" && w.primary === true);
 	assert.ok(win, "no channel-list window");
 	return win.id;
 }

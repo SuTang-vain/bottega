@@ -540,7 +540,7 @@ describe("journal", () => {
 		// remembering to search for nothing.
 		assert.match(block(renderWorkspace(ws), journal), /read\(/, "the journal was overwritten by a search");
 
-		const found = ws.windows.filter((win) => win.app === "journal" && win.state.result);
+		const found = ws.windows.filter((win) => win.app === "journal" && win.result !== undefined);
 		assert.equal(found.length, 1, "the matches should be a window of their own");
 		const shown = block(renderWorkspace(ws), (found[0] as { id: string }).id);
 		assert.match(shown, /edit\(/);

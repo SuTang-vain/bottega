@@ -60,6 +60,13 @@ export function resolvePath(ctx: AppCtx, path: string): string {
 	return isAbsolute(path) ? path : resolve(ctx.workdir, path);
 }
 
+/** One action of a step, as apps are told about it. */
+export interface StepAction {
+	name: string;
+	arguments?: Record<string, unknown>;
+	note: string;
+}
+
 /** What an app tool gets: the workspace, its own window, and the environment. */
 export interface RunCtx {
 	ws: Workspace;
@@ -189,6 +196,12 @@ export interface AppDef {
 	 */
 	act?(name: string, args: Record<string, unknown>, ctx: ActCtx): Promise<string> | string;
 	/**
+	 * Told after every step, once per window of this app that is not a result:
+	 * what the model said and what it did. The journal keeps a log of it; an
+	 * app that shows the live state of something has no use for it.
+	 */
+	onStep?(win: WindowState, step: number, text: string, actions: StepAction[]): void;
+	/**
 	 * `verb <args> — what it does` lines, listed under the app in the catalog.
 	 *
 	 * An app with these is driven by the one `app` action rather than by tools of
@@ -259,10 +272,9 @@ export function splitVerb(text: string): { verb: string; rest: string } {
  * the conversation — and so nothing appends to what is meant to be a snapshot.
  */
 export async function result(ctx: RunCtx, app: string, title: string, key: string): Promise<WindowState> {
-	const found = ctx.ws.windows.find((win) => win.app === app && win.state.resultKey === key);
+	const found = ctx.ws.windows.find((win) => win.app === app && win.result === key);
 	const win = found ?? (await ctx.openWindow(app, "", { result: true }));
-	win.state.result = true;
-	win.state.resultKey = key;
+	win.result = key;
 	win.title = title;
 	return win;
 }

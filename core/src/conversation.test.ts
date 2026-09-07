@@ -75,31 +75,6 @@ describe("the conversation store", () => {
 		assert.equal(existsSync(logOf(ws)), false, "`blit list` opens every session in a project to read one line");
 	});
 
-	test("a conversation from before the log is read, then moved on the first message", async () => {
-		const ws = await fixture();
-		// What an older build left behind: the turns inside the window's own state.
-		const chat = ws.windows.find((win) => win.app === "chat");
-		assert.ok(chat);
-		chat.state.turns = [
-			{ id: "m1", step: 0, who: "user", text: "what an older build wrote" },
-			{ id: "m2", step: 1, who: "agent", text: "and its answer" },
-		];
-
-		// Read: still all there, and still nothing on disk.
-		assert.equal(conversation(ws).length, 2);
-		assert.equal(existsSync(logOf(ws)), false);
-
-		// Write: the old pair goes down first, so the log is the whole record.
-		userSays(ws, "and what was said after the move", 2);
-		const turns = conversation(ws);
-		assert.deepEqual(
-			turns.map((t) => t.text),
-			["what an older build wrote", "and its answer", "and what was said after the move"],
-		);
-		assert.equal(turns.at(-1)?.id, "m3");
-		assert.equal(chat.state.turns, undefined, "the window must stop carrying it, or it is kept twice");
-	});
-
 	test("a torn last line loses itself and nothing else", async () => {
 		const ws = await fixture();
 		userSays(ws, "survives", 1);

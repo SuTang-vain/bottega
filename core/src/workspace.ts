@@ -210,7 +210,11 @@ export interface WindowState {
 	locked: boolean;
 	/** The window's full content. Only a `budget`-sized slice ever reaches the model. */
 	lines: string[];
-	/** App-private state (cwd, file path, url, ...). */
+	/**
+	 * The app's own state, and only the app's. The world stores it and never
+	 * reads inside it; what the world needs to know about a window is on the
+	 * window itself, below.
+	 */
 	state: Record<string, unknown>;
 	/**
 	 * Damage tracking, borrowed from compositors. `blockHash` is a digest of the
@@ -221,6 +225,22 @@ export interface WindowState {
 	 */
 	blockHash: string;
 	changedAt: number;
+	/** The app's front door: where an action addressed to the app lands when it has several windows. */
+	primary?: boolean;
+	/**
+	 * Set when this window holds the answer to one question — a search, a
+	 * listing — keyed by the question, so asking it again refreshes this window
+	 * rather than opening another. Absent on a window that is the app itself.
+	 */
+	result?: string;
+}
+
+/** One thing the agent did, as the world remembers it: enough to see a stall. */
+export interface ActionRecord {
+	step: number;
+	tool: string;
+	args: string;
+	note: string;
 }
 
 export interface WorkspaceData {
@@ -252,7 +272,10 @@ export interface WorkspaceData {
 	 * window should be painted. See `volatile` in `apps/index.ts`.
 	 */
 	interactive?: boolean;
-	/** Set when the agent stops without more to do. */
+	/** The last few actions, newest last — the world's own record, read for stall detection. */
+	recent: ActionRecord[];
+	/** The last step on which something with consequences happened. */
+	lastChangeStep: number | null;
 }
 
 export class Workspace {
@@ -402,6 +425,8 @@ export class Workspace {
 			focus: null,
 			step: 0,
 			nextWindow: 1,
+			recent: [],
+			lastChangeStep: null,
 		});
 		ws.save();
 		return ws;
@@ -420,6 +445,8 @@ export class Workspace {
 		// letting `undefined` leak into geometry or sort keys.
 		data.config.order ??= "stable";
 		data.config.retries ??= 3;
+		data.recent ??= [];
+		data.lastChangeStep ??= null;
 		for (const win of data.windows) {
 			// `dock` until 2026-08-12, when it split into `locked` and `volatile`.
 			win.locked ??= (win as { dock?: boolean }).dock ?? false;
@@ -428,6 +455,18 @@ export class Workspace {
 			win.fixed ??= null;
 			win.blockHash ??= "";
 			win.changedAt ??= 0;
+			// Until 2026-09-07 an app's front door and a result window's key lived
+			// inside the app's state, where the world had to read them. They are
+			// the window's now; lift what an older workspace still keeps there.
+			if (win.state.primary === true) {
+				win.primary = true;
+				delete win.state.primary;
+			}
+			if (win.state.result === true) {
+				win.result = typeof win.state.resultKey === "string" ? win.state.resultKey : "";
+				delete win.state.result;
+				delete win.state.resultKey;
+			}
 		}
 		return new Workspace(root, data);
 	}

@@ -83,7 +83,7 @@ export const localBackend: Backend = {
  */
 export function userSays(at: Workspace, text: string, step = 0): void {
 	append(at, "user", text, step);
-	const win = at.windows.find((w) => w.app === localBackend.name && w.state.primary === true);
+	const win = at.windows.find((w) => w.app === localBackend.name && w.primary === true);
 	if (!win) return;
 	const turns = conversation(at);
 	const shown = turns.slice(-PAGE);

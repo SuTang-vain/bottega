@@ -61,7 +61,7 @@ function pathOf(ws: Workspace): string {
  */
 export function conversation(ws: Workspace): Turn[] {
 	const path = pathOf(ws);
-	if (!existsSync(path)) return adopt(ws);
+	if (!existsSync(path)) return [];
 	const turns: Turn[] = [];
 	for (const line of readFileSync(path, "utf8").split("\n")) {
 		if (!line.trim()) continue;
@@ -75,34 +75,10 @@ export function conversation(ws: Workspace): Turn[] {
 	return turns;
 }
 
-/**
- * A conversation that predates the log, still in the window it used to live in.
- *
- * Sessions are kept on disk and are meant to outlast a change like this, so a
- * project you were mid-conversation with must not lose what was said because the
- * store moved.
- *
- * Reading it does not write it. `blit list` opens every session in a project to
- * print its first line, and a read command that leaves a new file in forty
- * directories is not a read command. The move happens on the first message
- * instead, which is the first moment the old array would otherwise be wrong.
- */
-function adopt(ws: Workspace): Turn[] {
-	const win = ws.windows.find((w) => w.app === "chat" && Array.isArray(w.state.turns));
-	return (win?.state.turns ?? []) as Turn[];
-}
-
 /** Add a message, and answer with it. */
 export function append(ws: Workspace, who: Turn["who"], text: string, step: number): Turn {
 	const path = pathOf(ws);
 	const before = conversation(ws);
-	// The first write is also the migration: everything the window was still
-	// holding goes down before the new message, so the log is the whole record
-	// and not just the part that happened after the change.
-	if (!existsSync(path) && before.length) {
-		appendFileSync(path, `${before.map((turn) => JSON.stringify(turn)).join("\n")}\n`);
-		for (const win of ws.windows) if (win.app === "chat") delete win.state.turns;
-	}
 	const turn: Turn = { id: `m${before.length + 1}`, step, who, text, at: Math.floor(Date.now() / 1000) };
 	appendFileSync(path, `${JSON.stringify(turn)}\n`);
 	return turn;

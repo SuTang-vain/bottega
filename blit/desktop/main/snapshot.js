@@ -138,11 +138,10 @@ const EXTRACT = {
 	 * A replayed frame has no session behind it, so there is no log to read. That
 	 * is not a gap to paper over: a frame is a record of what the agent was
 	 * *shown*, and what it was shown is the buffer, which the frame already
-	 * carries. Frames recorded while the turns still lived in window state keep
-	 * rendering as turns, because they still have them.
+	 * carries.
 	 */
 	chat: (win, _view, ws) => {
-		const live = ws?.root ? conversation(ws) : Array.isArray(win.state.turns) ? win.state.turns : null;
+		const live = ws?.root ? conversation(ws) : null;
 		if (!live) return { lines: tail(win.lines).lines };
 		return { turns: live.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)) };
 	},
