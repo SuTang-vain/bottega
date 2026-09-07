@@ -291,7 +291,7 @@ export function App() {
 													<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
 														{appLabel(shelf, win.app)}
 													</span>
-													<span className="title">{win.title}</span>
+													{win.title !== appLabel(shelf, win.app) ? <span className="title">{win.title}</span> : null}
 												</header>
 												<div className="panel-body">
 													<view.Panel

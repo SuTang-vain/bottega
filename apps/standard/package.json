@@ -31,7 +31,8 @@
 		"@umwelt/app-terminal": "workspace:*",
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*",
-		"@umwelt/view": "workspace:*"
+		"@umwelt/view": "workspace:*",
+		"@umwelt/app-board": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

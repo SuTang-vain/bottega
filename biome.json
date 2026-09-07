@@ -58,7 +58,7 @@
 									},
 									{
 										"group": ["@umwelt/app-*", "@umwelt/apps"],
-										"message": "An app does not import another app. Shared code goes in @umwelt/channels or core's app contract."
+										"message": "An app does not import another app. Shared code goes in a library (@umwelt/channels, @umwelt/tracker) or core's app contract."
 									}
 								]
 							}

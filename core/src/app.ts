@@ -25,7 +25,7 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import type { Tool } from "@earendil-works/pi-ai";
 import { setMaxContentSource, setMinContentSource } from "./layout.ts";
-import type { Anchor, WindowState, Workspace } from "./workspace.ts";
+import { type Anchor, type WindowState, Workspace } from "./workspace.ts";
 
 class AppError extends Error {}
 
@@ -421,4 +421,14 @@ export { takeWithin } from "./render.ts";
 // workspace lives in, which is where an app with an account asks for its key. An app that imports anything else of core is
 // coupled to how core happens to be built this week.
 export { keyVar, type Store } from "./store.ts";
+
+/**
+ * Where an app keeps what belongs to the project rather than to one session:
+ * the directory every session of this working directory shares in the store.
+ * A board the person and the agent both work on outlives the chat it was
+ * started in, so it lives here, not in `workspace.json`.
+ */
+export function projectDirOf(ws: Workspace): string {
+	return Workspace.projectDir(ws.store, ws.data.config.workdir);
+}
 export { type Anchor, push, replaceBuffer, type WindowState, type Workspace } from "./workspace.ts";

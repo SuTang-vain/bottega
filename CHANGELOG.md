@@ -14,6 +14,17 @@ using umwelt; the commit log says why.
   the desktop draws what the app says rather than reading its state.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
+- **A board the person and the agent share.** `@umwelt/tracker` is a list of
+  work as an app over a backend, the way `channels` is a conversation;
+  `board` is it over a file kept with the project, so every chat in a
+  directory opens onto the same board. Both sides act on it: the person from
+  a panel on their screen, the agent with verbs, each attributed. A person's
+  action goes through the same door as the agent's (`personActs`), lands in
+  the journal as theirs, and wakes the agent to look.
+- **Two screens.** The desktop's stage is the person's screen — the
+  conversation and the panels of the apps that give them a hand — beside the
+  agent's, which holds the steps, the meter and the windows as the model sees
+  them. Each app draws its own window (`view.tsx`, on `@umwelt/view`).
 - **Apps have names for people.** An app declares a `label` (Editor, Slack) and
   an `about` beside the summary it gives the model; the desktop uses those
   everywhere it names an app, and its text is in one style: sentence case,
