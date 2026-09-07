@@ -91,11 +91,17 @@ imports blit's `.ts` sources directly and the renderer is plain ES modules.
 
 The rail lists every chat blit has, grouped by the directory it is about; `＋`
 starts one, and `Open a folder…` adds a directory blit has not been run in
-before.
+before. Either way a sheet asks what the chat is about — the model, how hard it
+thinks, how much screen it gets, which apps it has and as whom, anything it
+should be told every turn — starting from what **Settings › New chats** says.
+The same sheet opens from the status bar on a chat that already exists, and
+everything on it can change under a running agent: an app that leaves takes its
+windows, one that arrives opens its first.
 
-**API keys are typed into the app** — `API keys…` in the model dialog, or the
-prompt an empty app opens with — and land in `~/.blit/.env`, which blit's command
-line reads too. A key exported in a shell wins over the file at every launch, so
+**Settings** (the gear in the rail, or ⌘,) is everything about this machine:
+the providers and their keys, the accounts the apps speak through, what a new
+chat starts with, and which apps it gets. Keys land in `~/.blit/.env`, the rest
+in `~/.blit/settings.json`; blit's command line reads both. A key exported in a shell wins over the file at every launch, so
 the panel shows those as read-only rather than pretending to edit them.
 
 Eleven providers are offered by name, and **a row is a brand rather than an
@@ -121,7 +127,7 @@ their own variables, the key names itself and nothing is asked.
 
 Anything else pi supports still works if its variable is in the environment.
 
-The same panel adds **an endpoint of your own** — a proxy, a gateway, a box on
+**Settings › Providers** also adds **an endpoint of your own** — a proxy, a gateway, a box on
 the network. Name it, say which of the three protocols it speaks
 (OpenAI-compatible, Anthropic-compatible, OpenAI Responses), give it a URL, a key
 and the models it serves — `Fetch` asks the endpoint itself, where it implements
@@ -180,8 +186,8 @@ old process behind it, and the page says so rather than going quiet.
 
 One thing changes when you launch from the Dock rather than a terminal: **macOS
 gives it none of your shell's environment**, so a key exported in a profile is
-not there. That is what the key panel is for — it writes `~/.blit/.env`, which is
-read whatever the app was started from.
+not there. That is what the settings page is for — it writes `~/.blit/.env`,
+which is read whatever the app was started from.
 
 The icon is the context meter — one bar per window, length in tokens, coloured by
 app, with the dashed tail of unspent budget — laid out on Apple's macOS icon
@@ -198,7 +204,11 @@ main/workspaces.js workspaces as files: make one, configure one, list them
 main/snapshot.js   workspace -> the structure the page draws
 main/markdown.js   what the agent said, as HTML (GFM, highlighted)
 main/preload.cjs   contextBridge — the renderer's only door to Node
-renderer/          index.html, style.css, app.js, apps.js — no build step
+renderer/          index.html, style.css — no build step
+renderer/app.js    the page: the rail, the conversation, the screen
+renderer/setup.js  the sheet: what a chat is about, new or running
+renderer/settings.js  the settings page; keys.js draws its providers and accounts
+renderer/picker.js the model picker both of those share; dom.js what every module shares
 test/snapshot.mjs      the wire format, without a window or a model
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
@@ -277,8 +287,7 @@ what a person would click, so what it photographs is what ships.
   because that is one question to answer rather than one per model. An endpoint
   serving two families wants two entries, or a hand-edit of
   `~/.blit/settings.json`.
-- **`maxSteps` is fixed at 30** and there is no model, context or `--apps`
-  picker; a session created here takes blit's defaults.
+- **`maxSteps` is fixed at 30.**
 - **`/screen`, `/journal` and the other commands** are still in `Session`'s
   table, and `show` would deliver them to the page as a pager, but nothing types
   them: the composer sends everything to the agent.

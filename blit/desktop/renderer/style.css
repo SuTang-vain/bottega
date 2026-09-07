@@ -1480,7 +1480,7 @@ body.scrubbing .frames {
    the same place down the list. */
 /* Wider than the model dialog: a row here can carry a name, a chooser naming a
    host, a key and two buttons, and the key is the part that must not be a slot. */
-.doc-inner.keys {
+.doc-inner.keys-unused {
 	width: min(680px, 100%);
 }
 .key-rows {
@@ -1541,7 +1541,7 @@ button.warn {
 	color: var(--bad);
 	border-color: color-mix(in srgb, var(--bad) 40%, var(--line));
 }
-.keys footer {
+.settings footer {
 	display: flex;
 	align-items: center;
 	gap: 12px;
@@ -1552,22 +1552,22 @@ button.warn {
 /* Same shape as the setup dialog's, because it is the same question: what you
    can do besides deciding, on the left; what happens if you decide, on the
    right; and why it is greyed or wrong, between them. */
-.keys footer button {
+.settings footer button {
 	flex: none;
 }
-.keys footer #keys-add {
+.settings footer #keys-add {
 	margin-left: -6px;
 }
-.keys footer #keys-go {
+.settings footer #keys-go {
 	margin-left: auto;
 }
-.keys footer .dim {
+.settings footer .dim {
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.keys footer .dim.error {
+.settings footer .dim.error {
 	color: var(--bad);
 }
 /* What separates one list of providers from the next: where they answer from,
@@ -1634,7 +1634,7 @@ button.warn {
 	margin: 0;
 	accent-color: var(--chat);
 }
-.keys footer code {
+.settings footer code {
 	font: 11.5px / 1.5 var(--mono);
 }
 .no-keys {
@@ -1643,4 +1643,132 @@ button.warn {
 	justify-content: center;
 	gap: 6px;
 	color: var(--ink2);
+}
+
+/* -- settings ------------------------------------------------------------- */
+
+/* Tall and wide enough that a pane never needs to scroll for the common case;
+   the rows scroll inside the pane when it does. */
+.doc-inner.settings {
+	width: min(860px, 100%);
+	height: min(640px, 100%);
+}
+.settings-body {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+.settings-nav {
+	width: 150px;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 8px;
+	border-right: 1px solid var(--line);
+	background: var(--sunk);
+}
+.settings-nav button {
+	text-align: left;
+	padding: 6px 10px;
+	border-radius: 7px;
+	font-size: 13px;
+	color: var(--ink2);
+}
+.settings-nav button.active {
+	background: var(--panel);
+	color: var(--ink);
+	box-shadow: 0 0 0 1px var(--line);
+}
+.settings-pane {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+}
+.settings-pane .fields.setup {
+	max-width: 600px;
+	padding: 18px 20px;
+}
+.settings-pane .fields p {
+	grid-column: 1 / -1;
+	margin: 0;
+	font-size: 12.5px;
+}
+.settings footer .dim.error {
+	color: var(--bad);
+}
+.app-row {
+	cursor: pointer;
+}
+.app-row input {
+	margin: 0;
+	accent-color: var(--chat);
+}
+
+/* The apps a chat has, as chips you tick. */
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.chip-box {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px 3px 8px;
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	font-size: 12.5px;
+	color: var(--ink2);
+	cursor: pointer;
+	user-select: none;
+}
+.chip-box.on {
+	color: var(--ink);
+	background: color-mix(in srgb, var(--chat) 10%, var(--panel));
+	border-color: color-mix(in srgb, var(--chat) 40%, var(--line));
+}
+.chip-box input {
+	margin: 0;
+	accent-color: var(--chat);
+}
+.chip-box:has(input:disabled) {
+	cursor: default;
+	opacity: 0.85;
+}
+.fields-inner {
+	display: contents;
+}
+.setup textarea {
+	appearance: none;
+	font: inherit;
+	font-size: 12.5px;
+	line-height: 1.5;
+	color: var(--ink);
+	background: var(--bg);
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	padding: 5px 8px;
+	resize: vertical;
+	min-width: 0;
+}
+.setup textarea:focus {
+	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
+	outline-offset: -1px;
+}
+.setup footer .error {
+	font-size: 12px;
+	margin-right: auto;
+}
+.doc-inner.setup {
+	width: min(560px, 100%);
+}
+/* A chip's box is a checkbox, not a field: the platform draws it. */
+.setup .chip-box input {
+	appearance: auto;
+	background: none;
+	border: 0;
+	padding: 0;
+	width: 13px;
+	height: 13px;
 }

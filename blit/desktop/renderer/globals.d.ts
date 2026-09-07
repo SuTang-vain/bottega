@@ -176,6 +176,8 @@ interface BlitSession {
 	apps: string[];
 	contextBudget: number | null;
 	thinking: string;
+	accounts: Record<string, string>;
+	instructions: string;
 }
 
 interface BlitScreen {
@@ -284,8 +286,21 @@ interface BlitCatalog {
 	/** The offered providers with no key yet — named, so they can be asked for. */
 	wants: { id: string; name: string }[];
 	suggested: { provider: string; model: string | null } | null;
+	/** The context budget a new chat starts with. */
 	context: number;
 	thinking: string[];
+	/** The rest of what a new chat starts with, from the settings. */
+	defaults: { thinking: string; apps: string[] };
+	/** Every app this build knows, as a chat can be offered them. */
+	apps: BlitAppChoice[];
+}
+interface BlitAppChoice {
+	id: string;
+	summary: string;
+	/** Cannot be turned off: the conversation lives in it. */
+	required: boolean;
+	/** Takes an account, chosen per chat. */
+	account: boolean;
 }
 
 /* -- credentials: `keys.js` and `slack.js` ----------------------------------- */
@@ -356,10 +371,19 @@ interface BlitConfigPatch {
 	model?: string;
 	contextBudget?: number;
 	thinking?: string;
-	/** Only a new chat carries one: the Slack account it speaks as. */
-	slack?: string;
+	apps?: string[];
+	/** App id → account id, for the apps that speak as somebody. */
+	accounts?: Record<string, string>;
+	instructions?: string;
 }
 
+interface BlitDefaultsPatch {
+	provider?: string;
+	model?: string;
+	thinking?: string;
+	context?: number;
+	apps?: string[];
+}
 interface BlitOpenRequest {
 	workdir: string;
 	/** Absent: start a new chat in `workdir`. */
@@ -401,7 +425,7 @@ interface BlitBridge {
 		spec: Pick<BlitEndpointSpec, "api" | "baseUrl" | "key">,
 	): Promise<{ ok: true; models: string[] } | { ok: false; error: string }>;
 	/** Change the open chat's model, context size or reasoning effort. */
-	configure(patch: BlitConfigPatch): Promise<{ ok: boolean }>;
+	configure(patch: BlitConfigPatch): Promise<{ ok: boolean; error?: string }>;
 	setDefaults(patch: BlitDefaultsPatch): Promise<BlitDefaultsPatch>;
 	pickFolder(): Promise<{ workdir: string; sessions: BlitChatSummary[] } | null>;
 	/** Show a chat, or start a new one in a folder. */

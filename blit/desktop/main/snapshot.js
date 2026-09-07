@@ -139,6 +139,8 @@ export function snapshot(ws, extra = {}) {
 			apps: config.apps,
 			contextBudget: config.contextBudget ?? null,
 			thinking: config.thinking ?? "off",
+			accounts: config.accounts ?? {},
+			instructions: config.instructions ?? "",
 		},
 		screen: { budget: ws.data.viewport.budget, used },
 		windows,
