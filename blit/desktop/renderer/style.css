@@ -1420,8 +1420,8 @@ body.scrubbing .frames {
 .control:focus,
 .control:focus-visible,
 .control[data-popup-open] {
-	outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
-	outline-offset: -1px;
+	outline: none;
+	border-color: var(--accent);
 }
 .control::placeholder {
 	color: var(--ink3);
@@ -1574,6 +1574,7 @@ textarea.control {
 .check {
 	display: inline-flex;
 	align-items: center;
+	min-height: 31px;
 	gap: 7px;
 	font-size: 12.5px;
 	color: var(--ink);
@@ -1622,28 +1623,49 @@ textarea.control {
 .chip-box {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 3px 10px 3px 7px;
+	padding: 3px 11px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
+	background: var(--panel);
+	font: inherit;
 	font-size: 12.5px;
 	color: var(--ink2);
 	cursor: pointer;
 	user-select: none;
 }
-.chip-box.on {
+.chip-box:hover {
 	color: var(--ink);
-	background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-	border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+	border-color: var(--ink3);
 }
-.chip-box.fixed {
+.chip-box[data-checked] {
+	color: var(--ink);
+	background: var(--sunk);
+	border-color: var(--ink2);
+}
+.chip-box[data-disabled] {
 	cursor: default;
-	opacity: 0.85;
 }
-.chip-box .check-box {
-	width: 13px;
-	height: 13px;
-	border-radius: 3px;
+/* On, and not yours to turn off: the fill without the weight. */
+.chip-box[data-disabled][data-checked] {
+	color: var(--ink3);
+	border-color: var(--line);
+}
+.chip-mark {
+	display: flex;
+	margin: 0 5px 0 -3px;
+}
+.chip-mark svg {
+	width: 11px;
+	height: 11px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.chip-box:focus-visible {
+	outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+	outline-offset: 1px;
 }
 
 /* Dialogs. The backdrop blurs the page; the popup is the same panel the
@@ -1670,6 +1692,12 @@ textarea.control {
 .dialog-page {
 	width: min(880px, calc(100% - 80px));
 	height: min(640px, calc(100% - 80px));
+}
+.doc-inner.dialog > header {
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--ink);
 }
 .dialog-title {
 	margin: 0;
@@ -1755,6 +1783,10 @@ textarea.control {
 	gap: 6px;
 	justify-content: flex-end;
 	align-items: center;
+}
+.item-do .btn {
+	padding: 2px 9px;
+	font-size: 12px;
 }
 .item-note {
 	grid-column: 2 / -1;

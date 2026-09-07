@@ -31,13 +31,24 @@ export function Checkbox({ label, title, ...box }: Props) {
 	);
 }
 
-/** A chip you tick: a checkbox drawn as a pill, for a set of small choices. */
-export function Chip({ label, title, ...box }: Props) {
+/**
+ * A chip you tick: a checkbox drawn as a pill with its name inside, for a set
+ * of small choices. The pill is the checkbox — no box inside it, because the
+ * fill is the mark.
+ */
+export function Chip({ label, title, checked, onChange, disabled }: Props) {
 	return (
-		// biome-ignore lint/a11y/noLabelWithoutControl: the control is Base UI's button, which a label does reach
-		<label className={`chip-box${box.checked ? " on" : ""}${box.disabled ? " fixed" : ""}`} title={title}>
-			<Box {...box} />
+		<Base.Root
+			className="chip-box"
+			title={title}
+			checked={checked}
+			disabled={disabled}
+			onCheckedChange={(next) => onChange?.(next)}
+		>
+			<Base.Indicator className="chip-mark">
+				<Check />
+			</Base.Indicator>
 			{label}
-		</label>
+		</Base.Root>
 	);
 }

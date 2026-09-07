@@ -246,7 +246,7 @@ function EndpointForm({ keys, onDone }: { keys: Keys; onDone: () => void }) {
 						onChange={(event) => setKey(event.target.value)}
 					/>
 				</Field>
-				<Field label="Models" htmlFor="endpoint-models" hint="One model ID per line">
+				<Field label="Models" htmlFor="endpoint-models" hint="One model ID per line, or ask the endpoint">
 					<Textarea
 						id="endpoint-models"
 						mono
@@ -254,7 +254,7 @@ function EndpointForm({ keys, onDone }: { keys: Keys; onDone: () => void }) {
 						value={models}
 						onChange={(event) => setModels(event.target.value)}
 					/>
-					<Button kind="ghost" small disabled={busy} onClick={() => void probe()}>
+					<Button small disabled={busy} onClick={() => void probe()}>
 						{busy ? "Asking…" : "Fetch from the endpoint"}
 					</Button>
 				</Field>
