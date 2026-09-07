@@ -59,6 +59,9 @@ export /**
  * by range — and not another number.
  */
 
+/** How many entries a snapshot hands a front end at most. */
+const SNAPSHOT_ENTRIES = 600;
+
 interface Entry {
 	/** `s12.3`: step twelve, third action. Stable, so it can be expanded by name. */
 	id: string;
@@ -229,6 +232,11 @@ const TOOLS: Tool[] = [
 
 export const journal: AppDef = {
 	name: "journal",
+
+	snapshot(win) {
+		const all = entries(win);
+		return { entries: all.slice(-SNAPSHOT_ENTRIES), dropped: Math.max(0, all.length - SNAPSHOT_ENTRIES) };
+	},
 
 	onStep(win, step, text, actions) {
 		appendEntries(win, step, text, actions);

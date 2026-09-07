@@ -22,7 +22,7 @@ import { basename, dirname, join, relative } from "node:path";
 import { Type } from "@earendil-works/pi-ai";
 import { replaceBuffer, type WindowState } from "../workspace.ts";
 import { human, relativeTo } from "./editor.ts";
-import { type AppDef, resolvePath, stateString } from "./index.ts";
+import { type AppDef, resolvePath, stateString, tailOf } from "./index.ts";
 
 function label(root: string, path: string): string {
 	const rel = relativeTo(root, path);
@@ -286,6 +286,27 @@ export const files: AppDef = {
 			}),
 		},
 	],
+
+	snapshot(win) {
+		const mode = stateString(win, "mode") === "match" ? "match" : "list";
+		const { lines, dropped } = tailOf(win.lines);
+		const entries = lines.map((line) => {
+			if (mode === "list") {
+				const match = /^(.*?)\s{2,}([\d.]+\s?[KMGTB]*)$/.exec(line);
+				return match ? { name: (match[1] ?? "").trim(), meta: match[2] ?? "" } : { name: line, meta: "" };
+			}
+			const match = /^(.+?):(\d+):(.*)$/.exec(line);
+			return match ? { name: match[1], line: Number(match[2]), text: match[3] } : { name: line, text: "" };
+		});
+		return {
+			mode,
+			query: stateString(win, "query"),
+			cwd: stateString(win, "cwd"),
+			root: stateString(win, "root"),
+			entries,
+			dropped,
+		};
+	},
 
 	// One window per question. The query itself is the identity — not the path,
 	// and not the app — because two greps over the same directory are two

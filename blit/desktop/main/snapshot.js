@@ -13,16 +13,12 @@
  * answer to it — a transcript is either in the context or it is not.
  */
 
-import { pathOf, relativeTo } from "@umwelt/core/apps/editor.ts";
 import { getApp } from "@umwelt/core/apps/index.ts";
-import { activity } from "@umwelt/core/apps/journal.ts";
-import { conversation } from "@umwelt/core/conversation.ts";
 import { composited, paintOrder, slice } from "@umwelt/core/render.ts";
 import { render } from "./markdown.js";
 
 /** Room enough to scroll through, without shipping a 20K-line file every step. */
 const MAX_LINES = 2000;
-const MAX_ENTRIES = 600;
 
 function tail(lines, limit = MAX_LINES) {
 	if (lines.length <= limit) return { lines, dropped: 0 };
@@ -30,131 +26,18 @@ function tail(lines, limit = MAX_LINES) {
 }
 
 /**
- * The editor's regions, with each line's place in the buffer.
- *
- * The window's flat buffer is `[gap?, numbered lines]` per region, in order —
- * the same walk the app does when it builds it. Reproducing it here is what lets
- * a file line be told apart into "the agent has this on screen" and "the agent
- * has this open but the budget did not reach it", which is the whole point of
- * showing a file in this app rather than in an editor.
+ * What the page is handed for a window: the app's own projection of its
+ * state, when it has one, or the buffer as lines. The one presentation step
+ * taken here is the agent's half of a conversation, which is markdown and
+ * arrives rendered; the person's half is their own words and is shown as typed.
  */
-function editorData(win, view) {
-	const state = win.state.file ?? { path: "", lines: [], spans: [] };
-	const lines = Array.isArray(state.lines) ? state.lines : [];
-	const spans = Array.isArray(state.spans) ? state.spans : [];
-	const home = typeof win.state.home === "string" ? win.state.home : "";
-	let cursor = 0;
-	const regions = spans.map((span, index) => {
-		const gap = index > 0 ? span.from - spans[index - 1].to : 0;
-		if (index > 0) cursor += 1; // the `⋯ N line(s) not shown ⋯` marker
-		const start = cursor;
-		const body = lines.slice(span.from, span.to);
-		cursor += body.length;
-		return {
-			gap,
-			from: span.from,
-			to: span.to,
-			// Buffer indices, so `view.from`/`view.to` can be applied per line.
-			bufferFrom: start,
-			lines: body.slice(0, MAX_LINES),
-			clipped: Math.max(0, body.length - MAX_LINES),
-		};
-	});
-	return {
-		path: pathOf(win),
-		relative: home ? relativeTo(home, pathOf(win)) : pathOf(win),
-		total: lines.length,
-		regions,
-		view,
-	};
+function dataOf(app, win, view, ws) {
+	const data = app.snapshot?.(win, view, ws) ?? { lines: tail(win.lines).lines };
+	if (Array.isArray(data.turns)) {
+		return { turns: data.turns.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)) };
+	}
+	return data;
 }
-
-function terminalData(win, _view) {
-	const { lines, dropped } = tail(win.lines);
-	return {
-		command: typeof win.state.command === "string" ? win.state.command : "",
-		cwd: typeof win.state.cwd === "string" ? win.state.cwd : "",
-		code: typeof win.state.code === "number" ? win.state.code : null,
-		lines,
-		dropped,
-		total: win.lines.length,
-	};
-}
-
-/**
- * A listing or a search. `ls` gives `name  size` pairs and the two searches give
- * `path:line: text`; both are split here rather than in the page, because the
- * app that produced them is on this side of the wire.
- */
-function filesData(win) {
-	const mode = win.state.mode === "match" ? "match" : "list";
-	const { lines, dropped } = tail(win.lines);
-	const entries = lines.map((line) => {
-		if (mode === "list") {
-			const match = /^(.*?)\s{2,}([\d.]+\s?[KMGTB]*)$/.exec(line);
-			return match ? { name: (match[1] ?? "").trim(), meta: match[2] ?? "" } : { name: line, meta: "" };
-		}
-		const match = /^(.+?):(\d+):(.*)$/.exec(line);
-		return match ? { name: match[1], line: Number(match[2]), text: match[3] } : { name: line, text: "" };
-	});
-	return {
-		mode,
-		query: typeof win.state.query === "string" ? win.state.query : "",
-		cwd: typeof win.state.cwd === "string" ? win.state.cwd : "",
-		root: typeof win.state.root === "string" ? win.state.root : "",
-		entries,
-		dropped,
-	};
-}
-
-function tasksData(win) {
-	const projects = Array.isArray(win.state.projects) ? win.state.projects : [];
-	return {
-		projects: projects.map((project) => ({
-			name: project.name ?? "",
-			tasks: (project.tasks ?? []).map((task) => ({
-				id: task.id,
-				text: task.text,
-				acceptance: task.acceptance ?? "",
-				status: task.status ?? "todo",
-				note: task.note ?? "",
-			})),
-		})),
-	};
-}
-
-const EXTRACT = {
-	// The agent's half is markdown and arrives rendered; the person's half is
-	// their own words and is shown as typed.
-	/**
-	 * The conversation, from the log beside the session.
-	 *
-	 * Not from the window. The window is a *rendering* of the conversation and
-	 * holds only as much of it as its token budget could ever show, while this
-	 * column is the person's own scrollback and must not be clipped by the
-	 * agent's budget. Same content, two viewports — which is the relationship
-	 * blit has between what a window holds and what fits on a screen.
-	 *
-	 * A replayed frame has no session behind it, so there is no log to read. That
-	 * is not a gap to paper over: a frame is a record of what the agent was
-	 * *shown*, and what it was shown is the buffer, which the frame already
-	 * carries.
-	 */
-	chat: (win, _view, ws) => {
-		const live = ws?.root ? conversation(ws) : null;
-		if (!live) return { lines: tail(win.lines).lines };
-		return { turns: live.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)) };
-	},
-	editor: (win, view) => editorData(win, view),
-	terminal: (win, view) => terminalData(win, view),
-	files: (win) => filesData(win),
-	tasks: (win) => tasksData(win),
-	notes: (win) => ({ notes: Array.isArray(win.state.notes) ? win.state.notes : [] }),
-	journal: (win) => {
-		const entries = activity(win);
-		return { entries: entries.slice(-MAX_ENTRIES), dropped: Math.max(0, entries.length - MAX_ENTRIES) };
-	},
-};
 
 /**
  * One window, as much of it as is worth sending.
@@ -172,7 +55,6 @@ export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 	const app = getApp(win.app);
 	const sliced = given ?? slice(win);
 	const shown = { from: sliced.from, to: sliced.to, total: sliced.total, cost: sliced.cost };
-	const extract = EXTRACT[win.app];
 	return {
 		id: win.id,
 		app: win.app,
@@ -188,7 +70,7 @@ export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 		fixed: win.fixed,
 		changedAt: win.changedAt,
 		view: shown,
-		data: extract ? extract(win, shown, ws) : { lines: tail(win.lines).lines },
+		data: dataOf(app, win, shown, ws),
 	};
 }
 

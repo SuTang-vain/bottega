@@ -32,7 +32,7 @@ import { basename, dirname, relative } from "node:path";
 import { Type } from "@earendil-works/pi-ai";
 import { takeWithin } from "../render.ts";
 import type { WindowState } from "../workspace.ts";
-import { type AppDef, appState, resolvePath, stateString } from "./index.ts";
+import { type AppDef, appState, resolvePath, SNAPSHOT_LINES, stateString } from "./index.ts";
 
 /** Lines of context shown around the region an operation touched. */
 const AROUND = 6;
@@ -350,6 +350,36 @@ export const editor: AppDef = {
 			}),
 		},
 	],
+
+	snapshot(win, view) {
+		const state = file(win);
+		const home = stateString(win, "home");
+		let cursor = 0;
+		const regions = state.spans.map((span, index) => {
+			const previous = state.spans[index - 1];
+			const gap = index > 0 && previous ? span.from - previous.to : 0;
+			if (index > 0) cursor += 1; // the `⋯ N line(s) not shown ⋯` marker
+			const start = cursor;
+			const body = state.lines.slice(span.from, span.to);
+			cursor += body.length;
+			return {
+				gap,
+				from: span.from,
+				to: span.to,
+				// Buffer indices, so `view.from`/`view.to` can be applied per line.
+				bufferFrom: start,
+				lines: body.slice(0, SNAPSHOT_LINES),
+				clipped: Math.max(0, body.length - SNAPSHOT_LINES),
+			};
+		});
+		return {
+			path: pathOf(win),
+			relative: home ? relativeTo(home, pathOf(win)) : pathOf(win),
+			total: state.lines.length,
+			regions,
+			view,
+		};
+	},
 
 	// Every action lands in the window showing that file, opened if there is
 	// none: nobody opens an editor, they read a file and there is one.

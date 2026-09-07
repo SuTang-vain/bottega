@@ -119,6 +119,22 @@ const TOOLS: Tool[] = [
 
 export const tasks: AppDef = {
 	name: "tasks",
+
+	snapshot(win) {
+		const projects = Array.isArray(win.state.projects) ? (win.state.projects as Record<string, unknown>[]) : [];
+		return {
+			projects: projects.map((project) => ({
+				name: String(project.name ?? ""),
+				tasks: (Array.isArray(project.tasks) ? (project.tasks as Record<string, unknown>[]) : []).map((task) => ({
+					id: task.id,
+					text: task.text,
+					acceptance: task.acceptance ?? "",
+					status: task.status ?? "todo",
+					note: task.note ?? "",
+				})),
+			})),
+		};
+	},
 	summary: "your plan: projects and tasks, each with how it will be verified done; cannot be closed",
 	defaults: { budget: 500, anchor: "top", locked: true, volatile: true },
 	tools: TOOLS,

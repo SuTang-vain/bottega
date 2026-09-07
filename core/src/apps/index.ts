@@ -60,6 +60,23 @@ export function resolvePath(ctx: AppCtx, path: string): string {
 	return isAbsolute(path) ? path : resolve(ctx.workdir, path);
 }
 
+/** The slice of a window's buffer the model was shown this turn, for a snapshot to mark. */
+export interface SnapshotView {
+	from: number;
+	to: number;
+	total: number;
+	cost: number;
+}
+
+/** How many lines a snapshot hands a front end at most; the rest is counted, not sent. */
+export const SNAPSHOT_LINES = 2000;
+
+/** The last `limit` lines, and how many came before them. */
+export function tailOf(lines: string[], limit = SNAPSHOT_LINES): { lines: string[]; dropped: number } {
+	if (lines.length <= limit) return { lines, dropped: 0 };
+	return { lines: lines.slice(-limit), dropped: lines.length - limit };
+}
+
 /** One action of a step, as apps are told about it. */
 export interface StepAction {
 	name: string;
@@ -201,6 +218,13 @@ export interface AppDef {
 	 * app that shows the live state of something has no use for it.
 	 */
 	onStep?(win: WindowState, step: number, text: string, actions: StepAction[]): void;
+	/**
+	 * The window for a person: the same state that `body` projects for the
+	 * model, projected as structure a front end can draw — a file with its
+	 * regions, a command with its exit code, a plan with its tasks. Bounded, as
+	 * a screen is. Without it a front end draws the window's lines as text.
+	 */
+	snapshot?(win: WindowState, view: SnapshotView, ws?: Workspace): unknown;
 	/**
 	 * `verb <args> — what it does` lines, listed under the app in the catalog.
 	 *

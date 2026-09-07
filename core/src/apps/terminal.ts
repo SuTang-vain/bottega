@@ -51,7 +51,7 @@ import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { Type } from "@earendil-works/pi-ai";
 import { push, type WindowState } from "../workspace.ts";
-import { type AppDef, stateNumber, stateString } from "./index.ts";
+import { type AppDef, stateNumber, stateString, tailOf } from "./index.ts";
 
 const PWD_MARKER = "__umwelt_pwd__";
 /** How much of one command's output is held before the oldest of it is let go. */
@@ -188,6 +188,18 @@ export const terminal: AppDef = {
 			}),
 		},
 	],
+
+	snapshot(win) {
+		const { lines, dropped } = tailOf(win.lines);
+		return {
+			command: stateString(win, "command"),
+			cwd: stateString(win, "cwd"),
+			code: typeof win.state.code === "number" ? win.state.code : null,
+			lines,
+			dropped,
+			total: win.lines.length,
+		};
+	},
 
 	// A window each, and never an existing one: a command's output is written
 	// once and then finished with, so the only way it can dirty a screen is by

@@ -9,7 +9,7 @@
 
 import { newSession } from "@umwelt/core/actions.ts";
 import { isSpeaking, userSays } from "@umwelt/core/apps/channels/local.ts";
-import { activity } from "@umwelt/core/apps/journal.ts";
+import { getApp } from "@umwelt/core/apps/index.ts";
 import { conversation, type Turn } from "@umwelt/core/conversation.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { type WindowState, Workspace } from "@umwelt/core/workspace.ts";
@@ -177,10 +177,14 @@ export class Session {
 		return win;
 	}
 
-	/** Everything the agent has done, as the journal has it. */
+	/** Everything the agent has done, as the journal projects it. */
 	entries(): Entry[] {
 		const journal = this.ws.windows.find((win) => win.app === "journal");
-		return activity(journal ?? this.chat);
+		if (!journal) return [];
+		const shown = (getApp(journal.app).snapshot?.(journal, { from: 0, to: 0, total: 0, cost: 0 }) ?? {}) as {
+			entries?: Entry[];
+		};
+		return shown.entries ?? [];
 	}
 
 	/** Whether the agent is mid-turn, which is what makes esc mean "stop". */

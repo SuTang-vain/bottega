@@ -80,6 +80,10 @@ const TOOLS: Tool[] = [
 
 export const notes_app: AppDef = {
 	name: "notes",
+
+	snapshot(win) {
+		return { notes: Array.isArray(win.state.notes) ? win.state.notes : [] };
+	},
 	summary: "what you have learned — findings that outlive the windows they came from; cannot be closed",
 	// Volatile: the agent writes a note when it learns something, which recency
 	// cannot predict — so left in the paint order this window drifts to the front
