@@ -1,6 +1,6 @@
 /** What the agent is doing, said the way a person would say it. */
 
-type Say = (a: Record<string, unknown>) => [string, unknown];
+type Say = (a: Record<string, unknown>, conversation: string | undefined) => [string, unknown];
 const SAYS: Record<string, Say> = {
 	sh: (a) => ["Running", a.command],
 	read: (a) => ["Reading", a.path],
@@ -10,12 +10,12 @@ const SAYS: Record<string, Say> = {
 	glob: (a) => ["Looking for", a.glob ?? a.pattern],
 	grep: (a) => ["Searching for", a.pattern],
 	think: () => ["Thinking", ""],
-	app: (a) => {
+	app: (a, conversation) => {
 		const input = String(a.input ?? "").trim();
 		const [verb, ...rest] = input.split(/\s+/);
 		const detail = rest.join(" ");
 		if (verb === "post")
-			return a.app === "chat" ? ["Sending a reply", ""] : [`Posting in ${a.app}`, detail.split(/\s+/)[0] ?? ""];
+			return a.app === conversation ? ["Sending a reply", ""] : [`Posting in ${a.app}`, detail.split(/\s+/)[0] ?? ""];
 		if (verb === "find") return ["Searching for", detail];
 		if (verb === "open") return [`Opening in ${a.app}`, detail];
 		if (verb === "add") return [`Adding to ${a.app}`, detail];
@@ -32,10 +32,11 @@ const SAYS: Record<string, Say> = {
 	focus: () => ["Focusing a window", ""],
 };
 
-export function saying(busy: BlitDoing): { verb: string; detail: string } {
+/** `conversation` is the app the person talks through, so a post there reads as a reply. */
+export function saying(busy: BlitDoing, conversation: string | undefined): { verb: string; detail: string } {
 	if (busy.action) {
 		const say = SAYS[busy.action];
-		const [verb, detail] = say ? say(busy.arguments ?? {}) : [busy.action, ""];
+		const [verb, detail] = say ? say(busy.arguments ?? {}, conversation) : [busy.action, ""];
 		return {
 			verb,
 			detail: String(detail ?? "")

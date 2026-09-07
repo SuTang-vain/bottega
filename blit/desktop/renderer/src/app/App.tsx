@@ -220,14 +220,16 @@ export function App() {
 	const frame = viewing != null && replay?.windows ? replay : null;
 	const windows = frame?.windows ?? state?.windows ?? [];
 	const shown = frame?.screenView ?? state?.screen ?? { budget: 0, used: 0 };
-	const liveTurns = turnsOf(state?.windows) ?? [];
+	// The app the person talks through: the one the catalog says every chat has.
+	const conversation = shelf?.apps.find((app) => app.required)?.id;
+	const liveTurns = turnsOf(state?.windows, conversation) ?? [];
 	const opening = liveTurns.find((turn) => turn.who === "user");
 	const steps = state?.steps ?? replay?.steps ?? [];
 	const active = state ? state.key : null;
 	/** What the runtime lends the panels: speaking, the busy line, its asides, the way out to a browser. */
 	const host: Host = {
 		say: send,
-		busy: state?.busy ? saying(state.busy) : null,
+		busy: state?.busy ? saying(state.busy, conversation) : null,
 		notes: (state?.feed ?? [])
 			.filter((item): item is Extract<BlitFeedItem, { kind: "note" }> => item.kind === "note")
 			.map((item) => ({ id: item.id, text: item.note, after: item.after })),
