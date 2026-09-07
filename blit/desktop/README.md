@@ -85,9 +85,13 @@ pnpm install                 # at the workspace root
 pnpm --filter blit start     # or `npm start` inside blit/
 ```
 
-There is no build step anywhere: Electron 44
-carries Node 24, which strips TypeScript types natively, so the main process
-imports blit's `.ts` sources directly and the renderer is plain ES modules.
+The main process has no build step: Electron 44 carries Node 24, which strips
+TypeScript types natively, so it imports blit's `.ts` sources directly. The
+page is React with TypeScript, on [Base UI](https://base-ui.com) for the parts
+that have to be right — dialogs, selects, the model picker, tabs — and its own
+CSS for how they look. esbuild bundles `renderer/src/` into `renderer/dist/`
+(`pnpm build:renderer`; `start`, `dev` and `app` do it first), which is the
+one build step in the repository.
 
 The rail lists every chat blit has, grouped by the directory it is about; `＋`
 starts one, and `Open a folder…` adds a directory blit has not been run in
@@ -204,11 +208,11 @@ main/workspaces.js workspaces as files: make one, configure one, list them
 main/snapshot.js   workspace -> the structure the page draws
 main/markdown.js   what the agent said, as HTML (GFM, highlighted)
 main/preload.cjs   contextBridge — the renderer's only door to Node
-renderer/          index.html, style.css — no build step
-renderer/app.js    the page: the rail, the conversation, the screen
-renderer/setup.js  the sheet: what a chat is about, new or running
-renderer/settings.js  the settings page; keys.js draws its providers and accounts
-renderer/picker.js the model picker both of those share; dom.js what every module shares
+renderer/          index.html, style.css; src/ is bundled by esbuild into dist/
+renderer/src/app/  the page: the frame, the rail, the conversation, the screen and its cards, the pager
+renderer/src/sheets/  the chat sheet and the settings page, with their providers and accounts panes
+renderer/src/ui/   the components everything is made of: Button, Field, Select, Checkbox, Dialog, List, Nav, ModelPicker
+renderer/src/state.ts  what the page knows and how it learns it: the live state, the rail, the catalog
 test/snapshot.mjs      the wire format, without a window or a model
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
@@ -272,7 +276,7 @@ what a person would click, so what it photographs is what ships.
 | Vercel `ai-chatbot` / AI SDK | A Next.js app whose value is the streaming-chat plumbing between a browser and a model provider. blit already owns its loop, its providers and its context; adopting it means running the harness as a route handler in exchange for a chat pane that is 200 lines. |
 | `assistant-ui` and other chat kits | Same mismatch, smaller: they model a conversation as a message list, which is the abstraction blit exists to replace. The interesting half of this app is the workspace, which no chat kit has. |
 | Tauri | Rust host, OS webview, and blit would have to run as a sidecar with a wire protocol between it and the UI — the one thing Electron makes free. |
-| React + a bundler in the renderer | Rejected for now, not on principle. Every event from the main process is a complete statement of the state, so there is nothing to reconcile; the one hard part is keeping a window's scroll position across repaints, which is 20 lines of keyed patching. |
+| A styled component library | Rejected: the page has a look, and a library's look would have to be fought. Base UI is headless — behaviour and accessibility without an opinion about pixels — which is the split wanted here. |
 
 ## Known seams
 

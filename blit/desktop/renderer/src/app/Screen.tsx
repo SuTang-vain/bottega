@@ -1,0 +1,80 @@
+/** The screen: one window, one card, in the order the model reads them. */
+
+import { memo, useState } from "react";
+import { Lock } from "../ui/glyphs.tsx";
+import { tokens } from "./format.ts";
+import { Body } from "./windows.tsx";
+
+/** What would change a card's body. A live tick redraws only the cards whose signature moved. */
+function signature(win: BlitWindow): string {
+	return JSON.stringify([win.title, win.status, win.view, win.collapsed, win.onScreen, win.data]);
+}
+
+function edgeText(win: BlitWindow): string | null {
+	if (!win.onScreen) return "in the workspace, not in this turn's prompt";
+	if (win.collapsed) return `stood down to one line — ${win.view.total} line(s) behind it`;
+	const shown = Math.max(0, win.view.to - win.view.from + 1);
+	if (shown >= win.view.total) return null;
+	return `${shown} of ${win.view.total} line(s) in the prompt · lines ${win.view.from}–${win.view.to}`;
+}
+
+const CardBody = memo(
+	function CardBody({ win }: { win: BlitWindow }) {
+		return (
+			<div className="body">
+				<Body win={win} />
+			</div>
+		);
+	},
+	(before, after) => signature(before.win) === signature(after.win),
+);
+
+function Card({ win, step }: { win: BlitWindow; step: number }) {
+	const [shut, setShut] = useState(false);
+	const edge = edgeText(win);
+	const classes = [
+		"win",
+		shut ? "shut" : "",
+		win.locked ? "locked" : "",
+		win.onScreen ? "" : "offscreen",
+		win.changedAt === step && step > 0 ? "fresh" : "",
+	]
+		.filter(Boolean)
+		.join(" ");
+	return (
+		<article
+			className={classes}
+			id={`win-${win.id}`}
+			style={{ "--app": `var(--${win.app}, var(--ink3))` } as React.CSSProperties}
+		>
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: folding a card is a mouse convenience in a pane you watch */}
+			<header title="click to fold" onClick={() => setShut((was) => !was)}>
+				<span className="app">{win.app}</span>
+				<span className="title">{win.title}</span>
+				<span className="holding">{win.title === win.status ? "" : win.status}</span>
+				<span className="lock" title="locked — the agent cannot close this one">
+					<Lock />
+				</span>
+				<span className="cost">
+					{win.onScreen
+						? `~${tokens(win.view.cost)}${win.fixed ? ` / ${tokens(win.fixed)} pinned` : ` / ${tokens(win.budget)}`} tok`
+						: "off screen"}
+				</span>
+			</header>
+			<CardBody win={win} />
+			<div className="edge" hidden={edge === null}>
+				{edge ?? ""}
+			</div>
+		</article>
+	);
+}
+
+export function Screen({ windows, step }: { windows: BlitWindow[]; step: number }) {
+	return (
+		<section className="screen">
+			{windows.map((win) => (
+				<Card key={win.id} win={win} step={step} />
+			))}
+		</section>
+	);
+}

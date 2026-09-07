@@ -1,0 +1,141 @@
+/** What the page knows, and how it learns it.
+ *
+ * There is no local model of the session. Every state arrives whole from the
+ * main process over the bridge, and the page's whole job is to draw it. These
+ * hooks are the subscriptions: the live state, which chats are working, the
+ * list for the rail, and the catalog — asked for once and kept until a key
+ * changes what is true.
+ */
+
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+
+/* -- the live state -------------------------------------------------------- */
+
+let current: BlitState | null = null;
+let workingKeys: string[] = [];
+const listeners = new Set<() => void>();
+function notify() {
+	for (const fn of listeners) fn();
+}
+window.blit.onState((state) => {
+	current = state;
+	notify();
+});
+window.blit.onWorking((keys) => {
+	workingKeys = keys;
+	notify();
+});
+function subscribe(fn: () => void) {
+	listeners.add(fn);
+	return () => listeners.delete(fn);
+}
+
+/** The chat being looked at, or null when nothing is open. */
+export function useBlitState(): BlitState | null {
+	return useSyncExternalStore(subscribe, () => current);
+}
+
+/** The keys of the chats working right now, as `workdir::session`. */
+export function useWorking(): string[] {
+	return useSyncExternalStore(subscribe, () => workingKeys);
+}
+
+/* -- the rail -------------------------------------------------------------- */
+
+let chats: BlitChats | null = null;
+const chatListeners = new Set<() => void>();
+/** Ask again which chats exist. Called after anything that changes the list. */
+export async function refreshChats(): Promise<BlitChats> {
+	chats = await window.blit.chats();
+	for (const fn of chatListeners) fn();
+	return chats;
+}
+export function useChats(): BlitChats | null {
+	const value = useSyncExternalStore(
+		(fn) => {
+			chatListeners.add(fn);
+			return () => chatListeners.delete(fn);
+		},
+		() => chats,
+	);
+	useEffect(() => {
+		if (!chats) void refreshChats();
+	}, []);
+	return value;
+}
+
+/* -- the catalog ----------------------------------------------------------- */
+
+let shelf: BlitCatalog | null = null;
+let loading: Promise<BlitCatalog> | null = null;
+const shelfListeners = new Set<() => void>();
+export function loadShelf(): Promise<BlitCatalog> {
+	if (shelf) return Promise.resolve(shelf);
+	loading ??= window.blit.catalog().then((got) => {
+		shelf = got;
+		loading = null;
+		for (const fn of shelfListeners) fn();
+		return got;
+	});
+	return loading;
+}
+/** A key changed what the app can talk to, so the catalog is stale. */
+export function dropShelf(): void {
+	shelf = null;
+	for (const fn of shelfListeners) fn();
+}
+/** The catalog, loading it if nobody has yet. Null until it arrives. */
+export function useShelf(): BlitCatalog | null {
+	const value = useSyncExternalStore(
+		(fn) => {
+			shelfListeners.add(fn);
+			return () => shelfListeners.delete(fn);
+		},
+		() => shelf,
+	);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: loads again after a drop, which is when `value` turns null
+	useEffect(() => {
+		if (!shelf) void loadShelf();
+	}, [value]);
+	return value;
+}
+
+/* -- small shared things --------------------------------------------------- */
+
+/** `64k`, `1M`: a token count as a person reads it. */
+export const short = (n: number) =>
+	n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace(/\.0$/, "")}M` : `${Math.round(n / 1000)}k`;
+
+/** The context sizes a chat can be given. A model's own window caps the list. */
+export const SIZES = [16_000, 32_000, 64_000, 128_000, 200_000, 256_000, 512_000, 1_000_000];
+
+/** A path as the rail shows it: home as `~`, the middle elided. */
+export function shortPath(path: string): string {
+	const home = path.replace(/^\/Users\/[^/]+/, "~");
+	const parts = home.split("/").filter(Boolean);
+	if (parts.length <= 3) return home;
+	return `${home.startsWith("~") ? "~" : ""}/…/${parts.slice(-2).join("/")}`;
+}
+
+/** A value that survives a redraw and a reload: the person's widths, mostly. */
+export function useStored<T>(key: string, initial: T): [T, (next: T) => void] {
+	const [value, setValue] = useState<T>(() => {
+		try {
+			return { ...initial, ...JSON.parse(localStorage.getItem(key) ?? "{}") };
+		} catch {
+			return initial; // a file:// origin without storage is not a reason to fail to draw
+		}
+	});
+	const set = useCallback(
+		(next: T) => {
+			setValue(next);
+			try {
+				localStorage.setItem(key, JSON.stringify(next));
+			} catch {
+				// nothing to remember into; the widths last for the session
+			}
+		},
+		[key],
+	);
+	return [value, set];
+}

@@ -66,6 +66,10 @@ html,
 body {
 	height: 100%;
 }
+/* React mounts into a wrapper; the frame is laid out as if it were the body's own child. */
+#root {
+	display: contents;
+}
 body {
 	margin: 0;
 	background: var(--bg);
@@ -168,10 +172,6 @@ textarea,
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-/* The settings are one control, because they are one decision about one chat. */
-.status .chip {
-	flex: none;
 }
 /* What it is costing. No border, nothing to press: this one is a reading. */
 .status .spent {
@@ -482,6 +482,8 @@ body.empty .status {
 	background: var(--bg);
 }
 .meter .seg {
+	border: 0;
+	padding: 0;
 	border-radius: 2px;
 	min-width: 2px;
 	opacity: 0.85;
@@ -1135,183 +1137,6 @@ body.empty .status {
 	white-space: pre-wrap;
 }
 
-/* -- what the chat is talking to ------------------------------------------ */
-
-/* A readout you can click. It says what it is; pressing it changes it. */
-.status .chip {
-	padding: 1px 6px;
-	border: 1px solid transparent;
-	border-radius: 5px;
-	background: none;
-	color: inherit;
-	font: inherit;
-}
-.status .chip:hover {
-	border-color: var(--line);
-	background: var(--panel);
-	color: var(--ink);
-}
-
-.doc-inner.setup {
-	width: min(520px, 100%);
-	overflow: visible;
-}
-.setup .fields {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px;
-}
-.setup .field {
-	display: grid;
-	grid-template-columns: 84px 1fr;
-	align-items: center;
-	gap: 12px;
-	font-size: 13px;
-	color: var(--ink2);
-}
-/* Three rows, one control.
- *
- * A `select` left to itself is drawn by the platform: on macOS that is a white
- * button with its own chevron, which ignored every colour token here and left
- * the model row — a real input — looking like a different kind of field in the
- * same dialog. So all three are drawn by this file, chevron included, and the
- * only remaining difference between them is that one of them you can type in. */
-.setup select,
-.setup input {
-	appearance: none;
-	font: inherit;
-	font-size: 12.5px;
-	line-height: 1.55;
-	color: var(--ink);
-	background-color: var(--bg);
-	background-image: var(--chevron);
-	background-repeat: no-repeat;
-	background-position: right 8px center;
-	background-size: 13px;
-	border: 1px solid var(--line);
-	border-radius: 7px;
-	padding: 5px 28px 5px 8px;
-	min-width: 0;
-}
-.setup select:focus-visible,
-.setup input:focus {
-	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
-	outline-offset: -1px;
-	border-color: var(--chat);
-}
-.combobox {
-	position: relative;
-	min-width: 0;
-}
-/* A model id is a name with slashes and digits in it, and it is the same string
-   the list below spells in mono. The two should not disagree. */
-.setup .combobox input {
-	width: 100%;
-	font-family: var(--mono);
-	font-size: 12px;
-}
-/* Not a button with a chevron on it — the chevron is the field's, drawn for all
-   three rows alike. This is the part of the field you can click, sitting over
-   it: a bordered second control here is what made the row look split. */
-.setup .combobox > button {
-	position: absolute;
-	top: 1px;
-	right: 1px;
-	width: 28px;
-	height: calc(100% - 2px);
-	padding: 0;
-	border: 0;
-	border-radius: 0 6px 6px 0;
-	background: transparent;
-	font-size: 0;
-}
-.combobox-list {
-	position: absolute;
-	z-index: 30;
-	top: calc(100% + 5px);
-	left: 0;
-	right: 0;
-	max-height: 280px;
-	overflow-y: auto;
-	padding: 5px;
-	border: 1px solid var(--line);
-	border-radius: 8px;
-	background: var(--panel);
-	box-shadow: 0 10px 28px color-mix(in srgb, #000 18%, transparent);
-}
-.combobox-heading {
-	padding: 5px 7px 3px;
-	color: var(--ink3);
-	font: 10.5px / 1.3 var(--mono);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-}
-.combobox-group + .combobox-group {
-	margin-top: 4px;
-	padding-top: 4px;
-	border-top: 1px solid var(--line);
-}
-.combobox-list [role="option"] {
-	display: flex;
-	align-items: center;
-	width: 100%;
-	gap: 10px;
-	padding: 6px 7px;
-	border: 0;
-	border-radius: 5px;
-	background: transparent;
-	text-align: left;
-}
-.combobox-list [role="option"]:hover,
-.combobox-list [role="option"].active {
-	background: var(--sunk);
-}
-.model-check {
-	width: 11px;
-	flex: none;
-	color: var(--chat);
-	font-size: 11px;
-}
-.model-name {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--ink);
-	font: 12px / 1.4 var(--mono);
-}
-.model-meta {
-	flex: none;
-	color: var(--ink3);
-	font-size: 11px;
-}
-.combobox-empty {
-	padding: 12px 8px;
-	color: var(--ink3);
-	text-align: center;
-}
-.setup footer {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	padding: 11px 16px;
-	border-top: 1px solid var(--line);
-	font-size: 12px;
-}
-.setup footer button {
-	flex: none;
-}
-/* The keys sit at the left end, where a way *out* of this dialog belongs; the
-   button that acts on it stays at the right, where it was. */
-.setup footer #setup-keys {
-	margin-left: -6px;
-}
-.setup footer #setup-go {
-	margin-left: auto;
-}
-
 /* -- the pager ------------------------------------------------------------ */
 
 .doc {
@@ -1472,237 +1297,313 @@ body.scrubbing .frames {
 	overflow-wrap: anywhere;
 }
 
-/* -- keys ----------------------------------------------------------------- */
+/* -- components ----------------------------------------------------------- */
 
-/* Three columns: whose key it is, what is there, and what can be done about it.
-   A fixed first column so the names line up, and the middle takes the rest —
-   which is what makes a masked key and an "in the environment" sentence sit in
-   the same place down the list. */
-/* Wider than the model dialog: a row here can carry a name, a chooser naming a
-   host, a key and two buttons, and the key is the part that must not be a slot. */
-.doc-inner.keys-unused {
-	width: min(680px, 100%);
+/* Buttons. `kind` is what a button does; this is how each looks. The base is
+   the plain bordered button the page has always had. */
+.btn {
+	padding: 4px 11px;
+	border: 1px solid var(--line);
+	border-radius: 7px;
+	background: var(--panel);
+	color: var(--ink);
+	font: inherit;
+	font-size: 12.5px;
+	line-height: 1.5;
+	cursor: pointer;
+	white-space: nowrap;
 }
-.key-rows {
-	padding: 6px 0;
-	overflow: auto;
-}
-.key-row {
-	display: grid;
-	grid-template-columns: 116px 1fr auto;
-	align-items: center;
-	gap: 10px;
-	padding: 7px 16px;
-	font-size: 13px;
-}
-.key-row.open {
+.btn:hover {
 	background: var(--sunk);
 }
-.key-name {
+.btn-primary {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: var(--panel);
+}
+.btn-primary:hover {
+	background: color-mix(in srgb, var(--ink) 85%, var(--panel));
+}
+.btn-ghost {
+	background: none;
+	border-color: transparent;
 	color: var(--ink2);
 }
-.key-what {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12.5px;
+.btn-ghost:hover {
+	background: var(--sunk);
+	color: var(--ink);
 }
-.key-do {
+/* Named for what the second press does: the button is red only once it is asking. */
+.btn-danger {
+	color: var(--bad);
+	border-color: color-mix(in srgb, var(--bad) 40%, var(--line));
+	background: color-mix(in srgb, var(--bad) 6%, var(--panel));
+}
+.btn-sm {
+	padding: 2px 8px;
+	font-size: 12px;
+}
+.btn:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+/* Fields: a label column, then the control. Every form lines up on the same column. */
+.fields {
 	display: flex;
-	gap: 6px;
-	justify-content: flex-end;
+	flex-direction: column;
+	gap: 12px;
+	padding: 16px 20px;
 }
-.key-input {
+.field {
+	display: grid;
+	grid-template-columns: 96px 1fr;
+	align-items: start;
+	gap: 12px;
+	font-size: 13px;
+	color: var(--ink2);
+}
+.field > label {
+	padding-top: 6px;
+}
+.field-control {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 6px;
+	min-width: 0;
+}
+.field-control > .control,
+.field-control > .combobox {
+	align-self: stretch;
+}
+.hint,
+.fields p {
+	margin: 0;
+	font-size: 12px;
+	color: var(--ink3);
+}
+.fields p.error {
+	color: var(--bad);
+}
+.form-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 4px;
+}
+
+/* One look for every control you type into or open: the input, the select's
+   button, the combobox's field. Drawn here, chevron included, because the
+   platform's select ignores every colour token on this page. */
+.control {
+	appearance: none;
+	box-sizing: border-box;
 	width: 100%;
-	font: 12px / 1.5 var(--mono);
+	font: inherit;
+	font-size: 12.5px;
+	line-height: 1.55;
 	color: var(--ink);
 	background: var(--bg);
 	border: 1px solid var(--line);
 	border-radius: 7px;
 	padding: 5px 8px;
-	outline: none;
+	min-width: 0;
+	text-align: left;
 }
-.key-input:focus {
-	border-color: var(--chat);
+.control:focus,
+.control:focus-visible,
+.control[data-popup-open] {
+	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
+	outline-offset: -1px;
 }
-/* Under the field rather than beside it: what went wrong is a sentence, and a
-   sentence in the third column would push the buttons off the row. */
-.key-note {
-	grid-column: 2 / -1;
+.control::placeholder {
+	color: var(--ink3);
+}
+.control.mono {
+	font-family: var(--mono);
 	font-size: 12px;
 }
-.mono {
-	font-family: var(--mono);
+textarea.control {
+	resize: vertical;
 }
-/* Named for what the second press does, not coloured like a hazard: the button
-   is red only once it is asking. */
-button.warn {
-	color: var(--bad);
-	border-color: color-mix(in srgb, var(--bad) 40%, var(--line));
-}
-.settings footer {
+.select-trigger {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	padding: 10px 16px;
-	border-top: 1px solid var(--line);
-	font-size: 12px;
+	gap: 8px;
+	cursor: pointer;
 }
-/* Same shape as the setup dialog's, because it is the same question: what you
-   can do besides deciding, on the left; what happens if you decide, on the
-   right; and why it is greyed or wrong, between them. */
-.settings footer button {
-	flex: none;
-}
-.settings footer #keys-add {
-	margin-left: -6px;
-}
-.settings footer #keys-go {
-	margin-left: auto;
-}
-.settings footer .dim {
+.select-trigger > span:first-child {
+	flex: 1;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.settings footer .dim.error {
-	color: var(--bad);
-}
-/* What separates one list of providers from the next: where they answer from,
-   and — last — the ones that are yours. */
-.key-heading {
+.select-icon,
+.combobox-toggle {
 	display: flex;
-	align-items: baseline;
-	gap: 10px;
-	padding: 12px 16px 3px;
 	color: var(--ink3);
-	font: 10.5px / 1.3 var(--mono);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
 }
-/* Which of a brand's endpoints the key is for: narrow, because it sits beside
-   the key rather than instead of it, and the name of a service is short. */
-.key-input.service {
-	width: auto;
-	max-width: 210px;
+.select-icon svg,
+.combobox-toggle svg {
+	width: 14px;
+	height: 14px;
 	flex: none;
-	font: inherit;
-	font-size: 12px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
-/* Only the rows that carry a chooser become a row of two things. Left alone,
-   `display: flex` would take the ellipsis off every other row: a text node in a
-   flex container is an anonymous item, and `text-overflow` does not reach it. */
-.key-what:has(.service) {
-	display: flex;
-	align-items: center;
-	gap: 8px;
+.control.service {
+	width: auto;
+	max-width: 260px;
 }
-.key-what:has(.service) > .key-input:not(.service) {
-	flex: 1;
-	min-width: 0;
+
+/* The combobox: a field with the toggle inside its right end. */
+.combobox {
+	position: relative;
+	display: block;
 }
-.key-input.prose {
-	font: inherit;
-	font-size: 12.5px;
-}
-.key-input.models {
-	resize: vertical;
-	min-height: 62px;
-	white-space: pre;
-}
-.key-what select.key-input {
-	width: 100%;
-	appearance: none;
-	font: inherit;
-	font-size: 12.5px;
-	background-image: var(--chevron);
-	background-repeat: no-repeat;
-	background-position: right 8px center;
-	background-size: 13px;
+.combobox .control {
 	padding-right: 28px;
 }
-.key-check {
+.combobox-toggle {
 	display: flex;
-	align-items: center;
-	gap: 7px;
-	color: var(--ink2);
-	font-size: 12.5px;
-}
-.key-check input {
-	margin: 0;
-	accent-color: var(--chat);
-}
-.settings footer code {
-	font: 11.5px / 1.5 var(--mono);
-}
-.no-keys {
-	display: flex;
+	position: absolute;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	width: 28px;
+	border: 0;
+	background: none;
+	cursor: pointer;
 	align-items: center;
 	justify-content: center;
-	gap: 6px;
-	color: var(--ink2);
 }
 
-/* -- settings ------------------------------------------------------------- */
-
-/* Tall and wide enough that a pane never needs to scroll for the common case;
-   the rows scroll inside the pane when it does. */
-.doc-inner.settings {
-	width: min(860px, 100%);
-	height: min(640px, 100%);
+/* The popup under a select or a combobox: the list the platform would draw
+   its own way, drawn this page's way. */
+.popup-positioner {
+	z-index: 40;
+	outline: none;
 }
-.settings-body {
-	display: flex;
-	flex: 1;
-	min-height: 0;
-}
-.settings-nav {
-	width: 150px;
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 10px 8px;
-	border-right: 1px solid var(--line);
-	background: var(--sunk);
-}
-.settings-nav button {
-	text-align: left;
-	padding: 6px 10px;
-	border-radius: 7px;
-	font-size: 13px;
-	color: var(--ink2);
-}
-.settings-nav button.active {
-	background: var(--panel);
-	color: var(--ink);
-	box-shadow: 0 0 0 1px var(--line);
-}
-.settings-pane {
-	flex: 1;
-	min-width: 0;
+.popup {
+	box-sizing: border-box;
+	width: var(--anchor-width);
+	min-width: 180px;
+	max-height: min(340px, var(--available-height));
 	overflow: auto;
-}
-.settings-pane .fields.setup {
-	max-width: 600px;
-	padding: 18px 20px;
-}
-.settings-pane .fields p {
-	grid-column: 1 / -1;
-	margin: 0;
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 14%, transparent);
+	padding: 4px;
 	font-size: 12.5px;
 }
-.settings footer .dim.error {
-	color: var(--bad);
+.combobox-popup {
+	width: max(var(--anchor-width), 360px);
 }
-.app-row {
+.popup-list {
+	display: flex;
+	flex-direction: column;
+}
+.popup-heading {
+	padding: 8px 8px 3px;
+	font: 11px / 1.4 var(--mono);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--ink3);
+}
+.popup-item {
+	display: grid;
+	grid-template-columns: 16px 1fr auto;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	border-radius: 6px;
+	cursor: default;
+	color: var(--ink);
+	outline: none;
+}
+.popup-item[data-highlighted] {
+	background: var(--sunk);
+}
+.popup-check {
+	grid-column: 1;
+	display: flex;
+	color: var(--chat);
+}
+.popup-check svg {
+	width: 13px;
+	height: 13px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.popup-text {
+	grid-column: 2;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.popup-meta {
+	grid-column: 3;
+	font: 11px / 1.4 var(--mono);
+	color: var(--ink3);
+}
+.popup-empty {
+	padding: 12px 8px;
+	color: var(--ink3);
+	text-align: center;
+}
+.popup-empty:empty {
+	display: none;
+}
+
+/* Checkboxes, drawn here so the mark is the page's blue. */
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: 12.5px;
+	color: var(--ink);
 	cursor: pointer;
 }
-.app-row input {
-	margin: 0;
-	accent-color: var(--chat);
+.check-box {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	border: 1px solid var(--line);
+	border-radius: 4px;
+	background: var(--bg);
+	padding: 0;
+	cursor: inherit;
+}
+.check-box[data-checked] {
+	background: var(--chat);
+	border-color: var(--chat);
+}
+.check-box[data-disabled] {
+	opacity: 0.55;
+}
+.check-mark {
+	display: flex;
+	color: #fff;
+}
+.check-mark svg {
+	width: 11px;
+	height: 11px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
 }
 
 /* The apps a chat has, as chips you tick. */
@@ -1710,12 +1611,13 @@ button.warn {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
+	padding-top: 4px;
 }
 .chip-box {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
-	padding: 3px 10px 3px 8px;
+	padding: 3px 10px 3px 7px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	font-size: 12.5px;
@@ -1728,47 +1630,254 @@ button.warn {
 	background: color-mix(in srgb, var(--chat) 10%, var(--panel));
 	border-color: color-mix(in srgb, var(--chat) 40%, var(--line));
 }
-.chip-box input {
-	margin: 0;
-	accent-color: var(--chat);
-}
-.chip-box:has(input:disabled) {
+.chip-box.fixed {
 	cursor: default;
 	opacity: 0.85;
 }
-.fields-inner {
-	display: contents;
-}
-.setup textarea {
-	appearance: none;
-	font: inherit;
-	font-size: 12.5px;
-	line-height: 1.5;
-	color: var(--ink);
-	background: var(--bg);
-	border: 1px solid var(--line);
-	border-radius: 7px;
-	padding: 5px 8px;
-	resize: vertical;
-	min-width: 0;
-}
-.setup textarea:focus {
-	outline: 2px solid color-mix(in srgb, var(--chat) 35%, transparent);
-	outline-offset: -1px;
-}
-.setup footer .error {
-	font-size: 12px;
-	margin-right: auto;
-}
-.doc-inner.setup {
-	width: min(560px, 100%);
-}
-/* A chip's box is a checkbox, not a field: the platform draws it. */
-.setup .chip-box input {
-	appearance: auto;
-	background: none;
-	border: 0;
-	padding: 0;
+.chip-box .check-box {
 	width: 13px;
 	height: 13px;
+	border-radius: 3px;
+}
+
+/* Dialogs. The backdrop blurs the page; the popup is the same panel the
+   pager uses. The footer is laid out the one way every dialog here is. */
+.doc-backdrop {
+	position: fixed;
+	inset: 0;
+	background: color-mix(in srgb, var(--bg) 78%, transparent);
+	backdrop-filter: blur(3px);
+	z-index: 20;
+}
+.doc-inner.dialog {
+	position: fixed;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	max-height: calc(100% - 80px);
+	z-index: 21;
+	outline: none;
+}
+.dialog-sheet {
+	width: min(560px, calc(100% - 80px));
+}
+.dialog-page {
+	width: min(880px, calc(100% - 80px));
+	height: min(640px, calc(100% - 80px));
+}
+.dialog-title {
+	margin: 0;
+	font: inherit;
+}
+.dialog-body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+}
+.dialog-foot {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 11px 16px;
+	border-top: 1px solid var(--line);
+	font-size: 12px;
+}
+.foot-start {
+	display: flex;
+	gap: 8px;
+	margin-left: -6px;
+}
+.foot-note {
+	flex: 1;
+	min-width: 0;
+	color: var(--ink3);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.foot-note code {
+	font-family: var(--mono);
+}
+.foot-note .error {
+	color: var(--bad);
+}
+.foot-end {
+	display: flex;
+	gap: 8px;
+}
+
+/* Lists: name · what · actions. A fixed first column so the names line up,
+   and the middle takes the rest. */
+.rows {
+	padding: 4px 0 8px;
+}
+.item {
+	display: grid;
+	grid-template-columns: 132px 1fr auto;
+	align-items: center;
+	gap: 10px;
+	padding: 7px 20px;
+	font-size: 13px;
+}
+.item.open {
+	background: var(--sunk);
+}
+.item-name {
+	color: var(--ink2);
+}
+.item-what {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 12.5px;
+}
+.item-what > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.item-what > .control {
+	flex: 1;
+}
+.item-do {
+	display: flex;
+	gap: 6px;
+	justify-content: flex-end;
+	align-items: center;
+}
+.item-note {
+	grid-column: 2 / -1;
+	font-size: 12px;
+}
+.item-add {
+	grid-template-columns: 1fr;
+	padding-top: 2px;
+}
+.item-add .btn {
+	margin-left: -8px;
+}
+.list-heading {
+	padding: 14px 20px 4px;
+	font: 11px / 1.4 var(--mono);
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--ink3);
+}
+.mono {
+	font-family: var(--mono);
+}
+.error {
+	color: var(--bad);
+}
+
+/* A settings page: a nav of panes on the left, the pane on the right. */
+.settings .dialog-body {
+	flex-direction: row;
+}
+.nav-root {
+	display: flex;
+	flex: 1;
+	min-height: 0;
+}
+.nav {
+	width: 150px;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 10px 8px;
+	border-right: 1px solid var(--line);
+	background: var(--sunk);
+}
+.nav-item {
+	text-align: left;
+	padding: 6px 10px;
+	border: 1px solid transparent;
+	border-radius: 7px;
+	background: none;
+	font: inherit;
+	font-size: 13px;
+	color: var(--ink2);
+	cursor: pointer;
+}
+.nav-item:hover {
+	color: var(--ink);
+}
+.nav-item[data-active] {
+	background: var(--panel);
+	border-color: var(--line);
+	color: var(--ink);
+}
+.settings-pane {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+}
+.nav-pane {
+	outline: none;
+}
+.pane-head {
+	padding: 18px 20px 6px;
+}
+.pane-title {
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--ink);
+}
+.pane-desc {
+	margin-top: 2px;
+	font-size: 12.5px;
+	color: var(--ink3);
+}
+.settings-pane .fields {
+	max-width: 600px;
+}
+
+/* The gear lives at the rail's foot, where a settings door usually is. */
+.rail-foot {
+	display: flex;
+	padding: 8px 10px;
+	border-top: 1px solid var(--line);
+}
+/* A readout you can click. It says what it is; pressing it changes it. */
+.status .chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: none;
+	padding: 1px 6px;
+	border: 1px solid transparent;
+	border-radius: 5px;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.status .chip svg {
+	width: 11px;
+	height: 11px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.status .chip:hover {
+	border-color: var(--line);
+	background: var(--panel);
+	color: var(--ink);
+}
+.no-keys {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	color: var(--ink2);
 }

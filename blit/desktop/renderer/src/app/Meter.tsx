@@ -1,0 +1,32 @@
+/** The context, as one bar: every window's share of this turn's prompt, in paint order. */
+
+import { tokens } from "./format.ts";
+
+export function Meter({
+	windows,
+	screen,
+	onPick,
+}: {
+	windows: BlitWindow[];
+	screen: BlitScreen;
+	onPick: (id: string) => void;
+}) {
+	const free = Math.max(0, screen.budget - screen.used);
+	return (
+		<div className="meter">
+			{windows
+				.filter((win) => win.onScreen && win.view.cost > 0)
+				.map((win) => (
+					<button
+						type="button"
+						key={win.id}
+						className="seg"
+						style={{ flex: `${win.view.cost} 0 0`, background: `var(--${win.app})` }}
+						title={`${win.id} ${win.app} ${win.title} · ~${tokens(win.view.cost)} tok`}
+						onClick={() => onPick(win.id)}
+					/>
+				))}
+			{free > 0 ? <div className="free" title={`${tokens(free)} tok unspent`} /> : null}
+		</div>
+	);
+}

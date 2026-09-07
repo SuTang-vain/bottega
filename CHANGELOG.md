@@ -14,6 +14,11 @@ using umwelt; the commit log says why.
   the desktop draws what the app says rather than reading its state.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
+- **The desktop's page is React and TypeScript**, on Base UI's headless
+  dialogs, selects, combobox and tabs, with the same look as before; esbuild
+  bundles it, the repository's one build step. Every dialog has a Cancel
+  beside its action, a list's add-row is its last row, and the settings gear
+  sits at the foot of the rail.
 - **The desktop has a settings page** (the gear, or ⌘,): providers and keys,
   accounts, what a new chat starts with, which apps it gets. The chat sheet
   asks for the apps, the accounts and the instructions too, on a new chat and

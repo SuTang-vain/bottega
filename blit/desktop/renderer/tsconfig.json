@@ -3,14 +3,14 @@
 	"compilerOptions": {
 		// The page runs in Chromium with `contextIsolation` on: no Node, no
 		// `require`, nothing but the DOM and what `preload.cjs` puts on `window`
-		// (declared in `globals.d.ts`). So: browser libs, and no node types.
+		// (declared in `src/blit.d.ts`). So: browser libs, and no node types.
 		"lib": ["es2024", "dom", "dom.iterable"],
 		"types": [],
-		// Plain JavaScript that talks to a typed bridge. Check what the types can
-		// tell us; do not ask it to annotate every parameter.
-		"allowJs": true,
-		"checkJs": true,
-		"noImplicitAny": false
+		"jsx": "react-jsx",
+		// esbuild bundles `src/` into `dist/app.js`; tsc only checks.
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true
 	},
-	"include": ["*.js", "*.d.ts"]
+	"include": ["src/**/*.ts", "src/**/*.tsx"]
 }

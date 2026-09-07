@@ -35,25 +35,32 @@
 		"check": "tsc --noEmit && tsc --noEmit -p desktop && tsc --noEmit -p desktop/renderer",
 		"test": "node --test src/*.test.ts desktop/test/*.test.mjs",
 		"blit": "node src/cli.ts",
-		"start": "electron .",
-		"dev": "electron . --dev",
+		"start": "pnpm build:renderer && electron .",
+		"dev": "esbuild desktop/renderer/src/main.tsx --bundle --format=esm --jsx=automatic --target=chrome130 --sourcemap --outfile=desktop/renderer/dist/app.js --log-level=warning --watch & electron . --dev",
 		"demo": "node desktop/test/fixture.mjs",
 		"shot": "electron desktop/test/shot.js",
 		"icon": "electron desktop/build/make-icon.js && bash desktop/build/make-icns.sh",
-		"app": "bash desktop/build/make-app.sh --install"
+		"app": "pnpm build:renderer && bash desktop/build/make-app.sh --install",
+		"build:renderer": "esbuild desktop/renderer/src/main.tsx --bundle --format=esm --jsx=automatic --target=chrome130 --sourcemap --outfile=desktop/renderer/dist/app.js --log-level=warning"
 	},
 	"dependencies": {
+		"@base-ui/react": "^1.8.0",
+		"@earendil-works/pi-ai": "^0.84.3",
 		"@umwelt/app-slack": "workspace:*",
 		"@umwelt/apps": "workspace:*",
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*",
-		"@earendil-works/pi-ai": "^0.84.3",
 		"highlight.js": "^11.12.0",
-		"marked": "^18.0.9"
+		"marked": "^18.0.9",
+		"react": "^19.2.8",
+		"react-dom": "^19.2.8"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",
+		"@types/react": "^19.2.18",
+		"@types/react-dom": "^19.2.7",
 		"electron": "^44.1.1",
+		"esbuild": "^0.28.2",
 		"typescript": "^7.0.2"
 	}
 }

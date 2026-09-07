@@ -43,7 +43,10 @@ was measured, and what was deliberately not done.
 ## Code
 
 - TypeScript runs on Node's type stripping: relative imports carry `.ts`, no
-  build step, `erasableSyntaxOnly`. Packages import each other by name
+  build step, `erasableSyntaxOnly`. The one exception is the desktop's page,
+  React and TSX under `blit/desktop/renderer/src/`, which esbuild bundles into
+  `renderer/dist/` (`pnpm --filter blit build:renderer`; `start`, `dev` and
+  `app` run it first). Its components sit on Base UI and the page's own CSS. Packages import each other by name
   (`@umwelt/core/workspace.ts`, `blit/loop.ts`), never by relative path across
   package boundaries.
 - `core/` must not know how a model is reached, and must not import from

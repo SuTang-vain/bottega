@@ -89,7 +89,8 @@ pnpm -r check     # typecheck
 pnpm lint         # biome
 ```
 
-Sources run on Node's built-in TypeScript stripping — no build step. Requires
+Sources run on Node's built-in TypeScript stripping — no build step, except
+the desktop's page, which esbuild bundles before `start`. Requires
 Node ≥ 24 and pnpm: `@umwelt/core` is a `workspace:*` dependency, which `npm
 install` cannot resolve and `npm link` breaks. Nothing is put on your `PATH`;
 write `node blit/src/cli.ts` (or `npm run blit --` inside `blit/`) wherever this
