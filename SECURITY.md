@@ -11,11 +11,11 @@ model acts through tools that have the same power you do:
 - **`read`, `write` and `edit` reach any path** the process can reach,
   relative to the working directory or absolute. Nothing confines them to the
   project.
-- **API keys are read from the environment, from the nearest `.env` walking
-  up from the working directory, and from the store's `.env`**
-  (`~/.umwelt/.env`, or `~/.blit/.env` where that already exists). Every
-  variable in the file that is found is loaded into the process. The desktop
-  writes keys to that file with mode `0600`.
+- **API keys are read from the environment and from the store's `.env`**
+  (`~/.blit/.env`; `BLIT_HOME` moves the store). Every variable in that file is
+  loaded into the process; one already exported in the shell wins. A `.env` in
+  the working directory is never read. The desktop writes keys to that file
+  with mode `0600`.
 - **Chat integrations act as the account whose token you give them.** A Slack
   token is a permission model; the agent can post as that account in every
   channel the token can see.

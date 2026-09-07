@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { keyVar } from "@umwelt/core/env.ts";
+import { keyVar } from "@umwelt/core/store.ts";
 import { allModels, resolveTarget, screenBudget } from "./models.ts";
 import {
 	APIS,

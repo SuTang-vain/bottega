@@ -16,6 +16,7 @@ import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
 import { type ActCtx, type AppCtx, enabledApps, getApp, type RunCtx } from "./app.ts";
 import { slice } from "./render.ts";
 import { memoryApp } from "./roles.ts";
+import type { Store } from "./store.ts";
 import { type Anchor, push, type WindowState, Workspace, type WorkspaceConfig } from "./workspace.ts";
 
 const MIN_BUDGET = 40;
@@ -180,9 +181,9 @@ function clamp(value: number, lo: number, hi: number): number {
 export async function bootstrapWorkspace(
 	name: string,
 	config: WorkspaceConfig,
-	options: { budget?: number; cwd?: string; bare?: boolean } = {},
+	options: { store: Store; budget?: number; cwd?: string; bare?: boolean },
 ): Promise<Workspace> {
-	const ws = Workspace.create(name, config, options.cwd);
+	const ws = Workspace.create(options.store, name, config, options.cwd);
 	if (options.budget !== undefined) ws.data.viewport.budget = options.budget;
 
 	// A workspace with no windows cannot be talked to. Each app says whether it
@@ -216,11 +217,15 @@ export async function bootstrapWorkspace(
 export async function newSession(from: Workspace): Promise<Workspace> {
 	const config = { ...from.data.config };
 	const budget = from.data.viewport.budget;
-	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, { budget, cwd: config.workdir });
+	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, {
+		store: from.store,
+		budget,
+		cwd: config.workdir,
+	});
 	return ws;
 }
 
-/** Create and place a window. */ /** Create and place a window. */
+/** Create and place a window. */
 export async function openWindow(
 	ws: Workspace,
 	app: string,

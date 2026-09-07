@@ -14,6 +14,14 @@ using umwelt; the commit log says why.
   the desktop draws what the app says rather than reading its state.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
+- **The store belongs to the runtime.** Core owns no directory and reads no
+  environment: a runtime hands each workspace a `Store` (its root, and how to
+  answer for a secret). blit's is `~/.blit` — `BLIT_HOME` now names that
+  directory itself — with `.env` beside the sessions, read from there and from
+  the environment only, never from the working directory. The pi extension
+  keeps its sessions under `~/.pi/agent/umwelt`. `~/.umwelt`, `UMWELT_HOME`,
+  `BLIT_KEY_*`, `BLIT_RESULT_FILE` and `VIEWPORT_TRACE_*` are gone; a key
+  file spelling `BLIT_KEY_` needs a one-time rename to `UMWELT_KEY_`.
 
 ## 0.1.0 — 2026-09-04
 

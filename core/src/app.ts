@@ -404,10 +404,10 @@ export function appState<T>(win: WindowState, key: string, make: () => T, valid?
 	return win.state[key] as T;
 }
 
-// Everything an app may reach of core comes through this module: the window it
-// draws into, the buffer helpers the render understands, and the key store an
-// app with an account reads from. An app that imports anything else of core is
-// coupled to how core happens to be built this week.
-export { keyedIds, keyOf, keyVar } from "./env.ts";
 export { takeWithin } from "./render.ts";
+// Everything an app may reach of core comes through this module: the window it
+// draws into, the buffer helpers the render understands, and the store a
+// workspace lives in, which is where an app with an account asks for its key. An app that imports anything else of core is
+// coupled to how core happens to be built this week.
+export { keyVar, type Store } from "./store.ts";
 export { type Anchor, push, replaceBuffer, type WindowState, type Workspace } from "./workspace.ts";

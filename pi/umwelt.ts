@@ -23,6 +23,8 @@
  *     UMWELT_RESULT_FILE=result.json pi -p -e path/to/umwelt.ts "the task" < /dev/null
  */
 
+import { homedir } from "node:os";
+import { join } from "node:path";
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -33,6 +35,7 @@ import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
 import { type AppliedAction, applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
+import { envStore, type Store } from "@umwelt/core/store.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
 	MIN_WINDOW_BUDGET,
@@ -70,14 +73,22 @@ function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
 	return room > 2000 ? Math.min(policy, Math.floor(room)) : policy;
 }
 
-/** One workspace per pi session, in the shared store for this project. */
+/**
+ * Where this extension keeps its sessions: under pi's own directory, because a
+ * pi user configures pi, not another program. `PI_UMWELT_HOME` moves it.
+ */
+function store(): Store {
+	return envStore(process.env.PI_UMWELT_HOME ?? join(homedir(), ".pi", "agent", "umwelt"));
+}
+
+/** One workspace per pi session, in this extension's store. */
 async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 	const name = `pi-${ctx.sessionManager.getSessionId()}`;
 	// Open what exists; create only what does not. A workspace that exists and
 	// fails to open is a person's session with something wrong in it, and the
 	// error is the right answer — not a fresh workspace quietly put in its place.
-	if (Workspace.sessions(ctx.cwd).some((session) => session.id === name)) {
-		const ws = Workspace.open(name, ctx.cwd);
+	if (Workspace.sessions(store(), ctx.cwd).some((session) => session.id === name)) {
+		const ws = Workspace.open(store(), name, ctx.cwd);
 		// The model may have changed since the session was last open; the screen
 		// budget follows it.
 		ws.data.config.model = ctx.model?.id ?? ws.data.config.model;
@@ -95,7 +106,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
 			instructions: null,
 		};
-		return bootstrapWorkspace(name, config, { budget: screenBudget(ctx, config), cwd: ctx.cwd });
+		return bootstrapWorkspace(name, config, { store: store(), budget: screenBudget(ctx, config), cwd: ctx.cwd });
 	}
 }
 

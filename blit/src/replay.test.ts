@@ -21,6 +21,7 @@ import { personSays } from "@umwelt/core/roles.ts";
 import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { replayTrace } from "./replay.ts";
+import { blitStore } from "./store.ts";
 
 installStandardApps();
 
@@ -77,7 +78,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 		order: "stable",
 		retries: 0,
 	};
-	const ws = await bootstrapWorkspace("rec", config, { budget: 8000, cwd: root });
+	const ws = await bootstrapWorkspace("rec", config, { store: blitStore(), budget: 8000, cwd: root });
 	const chat = ws.windows.find((win) => win.app === "chat");
 	assert.ok(chat, "the workspace has no chat window");
 	// Through the app: a line pushed into the buffer is wiped the moment the
@@ -87,7 +88,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 	chat.scroll = 0;
 	ws.save();
 
-	process.env.VIEWPORT_TRACE_DIR = dir;
+	process.env.UMWELT_TRACE_DIR = dir;
 	try {
 		traceMeta({
 			task: TASK,
@@ -107,7 +108,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 			if (report.idle) break;
 		}
 	} finally {
-		delete process.env.VIEWPORT_TRACE_DIR;
+		delete process.env.UMWELT_TRACE_DIR;
 	}
 	return { dir, pristine };
 }

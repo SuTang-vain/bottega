@@ -14,7 +14,7 @@ pi -e pi/umwelt.ts      # from the workspace root
 ```
 
 `/umwelt` says where the workspace is and how big the screen is. The workspace
-lives under `~/.blit/`, keyed by the project directory, named after the pi
+lives under `~/.pi/agent/umwelt/`, keyed by the project directory, named after the pi
 session id — the same store the blit app reads.
 
 ## What pi gives, and what it cannot

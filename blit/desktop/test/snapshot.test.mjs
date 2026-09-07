@@ -17,6 +17,7 @@ import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { captureFrame } from "@umwelt/core/trajectory.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
+import { blitStore } from "../../src/store.ts";
 import { snapshot, windowFromFrame } from "../main/snapshot.js";
 
 installStandardApps();
@@ -50,7 +51,7 @@ describe("what the page is handed", () => {
 				contextBudget: 32_000,
 				instructions: null,
 			},
-			{ budget: 6000, cwd: dir },
+			{ store: blitStore(), budget: 6000, cwd: dir },
 		);
 
 		const ctx = { workdir: dir };

@@ -68,7 +68,7 @@ export const PAGE = 50;
  */
 function token(at: Workspace): string {
 	const named = accountFor(at, "slack");
-	if (named) return tokenOf(named) ?? "";
+	if (named) return tokenOf(at.store, named) ?? "";
 	return process.env.SLACK_BOT_TOKEN ?? process.env.SLACK_TOKEN ?? "";
 }
 

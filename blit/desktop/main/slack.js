@@ -15,6 +15,7 @@
  */
 
 import { accountId, knownAccounts, tokenVar } from "@umwelt/channels/accounts.ts";
+import { blitStore } from "../../src/store.ts";
 import { writeKeyVar } from "./keys.js";
 
 /** Ask Slack who this token is. Throws with Slack's own word for the refusal. */
@@ -47,5 +48,5 @@ export function removeAccount(name) {
 
 /** What a new chat can be offered. Discovered from the store, never a fixed list. */
 export function accounts() {
-	return knownAccounts().map((id) => ({ id, env: tokenVar(id) }));
+	return knownAccounts(blitStore()).map((id) => ({ id, env: tokenVar(id) }));
 }

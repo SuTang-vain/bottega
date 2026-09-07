@@ -262,7 +262,7 @@ export class Session {
 	 */
 	deleteSelf(): void {
 		const id = this.ws.name;
-		Workspace.remove(id, this.ws.data.config.workdir);
+		Workspace.remove(this.ws.store, id, this.ws.data.config.workdir);
 		this.view.note(`(deleted ${id})`);
 		this.leave();
 	}

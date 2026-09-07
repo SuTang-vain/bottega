@@ -23,6 +23,7 @@ import { applyAction, openWindow, recordStep } from "@umwelt/core/actions.ts";
 import type { AppCtx } from "@umwelt/core/app.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
 import { personSays } from "@umwelt/core/roles.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { installStandardApps } from "./index.ts";
 
@@ -47,7 +48,6 @@ const roots: string[] = [];
 // Sessions live under a home directory, and a test's must not be the person's:
 // without this every temporary workspace leaves a project directory behind in
 // ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 
 /** A workspace on a throwaway project. Only chat and the journal start open. */
 async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string }> {
@@ -65,7 +65,7 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string 
 		order: "stable",
 		retries: 0,
 	};
-	const ws = Workspace.create("ui", config, root);
+	const ws = Workspace.create(envStore(root), "ui", config, root);
 	const ctx: AppCtx = { workdir };
 	await openWindow(ws, "chat", "user", ctx);
 	await openWindow(ws, "notes", "", ctx);

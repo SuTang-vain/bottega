@@ -16,13 +16,13 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Api, createProvider, envApiKeyAuth, type Model, type MutableModels } from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
-import { keyVar, legacyKeyVar } from "@umwelt/core/env.ts";
+import { keyVar } from "@umwelt/core/store.ts";
+import { blitHome } from "./store.ts";
 
 /**
  * The protocols an endpoint can speak, and what a base URL for each looks like.
@@ -73,9 +73,9 @@ export interface CustomProvider {
 	models: CustomModel[];
 }
 
-/** Where the definitions live. `BLIT_HOME` for the same reason the store honours it. */
+/** Where the definitions live: in the store, beside the keys. */
 export function providersFile(): string {
-	return join(process.env.BLIT_HOME ?? process.env.HOME ?? homedir(), ".blit", "providers.json");
+	return join(blitHome(), "providers.json");
 }
 
 /** An id from a name: what a person typed, in the shape a provider id must be. */
@@ -176,7 +176,7 @@ export function registerCustom(models: MutableModels): void {
 				id: provider.id,
 				name: provider.name,
 				baseUrl: provider.baseUrl,
-				auth: { apiKey: envApiKeyAuth(`${provider.name} API key`, [keyVar(provider.id), legacyKeyVar(provider.id)]) },
+				auth: { apiKey: envApiKeyAuth(`${provider.name} API key`, [keyVar(provider.id)]) },
 				models: provider.models.map((model) => toModel(provider, model)),
 				api:
 					provider.api === "anthropic-messages"

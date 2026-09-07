@@ -207,15 +207,14 @@ export function traceStep(t: StepTrace): void {
  *
  * The names belong to the world, not to one runtime: a bench sets them once and
  * every runtime that takes steps through `finishStep` records to the same place
- * in the same shape. The `VIEWPORT_*` spellings are read for the jobs and
- * scripts that still set them.
+ * in the same shape.
  */
 export function traceDir(): string | undefined {
-	return process.env.UMWELT_TRACE_DIR || process.env.VIEWPORT_TRACE_DIR || undefined;
+	return process.env.UMWELT_TRACE_DIR || undefined;
 }
 
 function traceGit(): boolean {
-	return (process.env.UMWELT_TRACE_GIT ?? process.env.VIEWPORT_TRACE_GIT) === "1";
+	return process.env.UMWELT_TRACE_GIT === "1";
 }
 
 /**
@@ -261,7 +260,7 @@ export function summarize(ws: Workspace, outcome: string, steps: number): RunRes
  * Never fails the run: the result is for analysis, the work is already done.
  */
 export function writeResult(result: RunResult): void {
-	const file = process.env.UMWELT_RESULT_FILE || process.env.BLIT_RESULT_FILE;
+	const file = process.env.UMWELT_RESULT_FILE;
 	if (!file) return;
 	try {
 		writeFileSync(file, JSON.stringify(result));

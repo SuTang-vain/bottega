@@ -8,13 +8,13 @@ import { after, describe, test } from "node:test";
 import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { installStandardApps } from "./index.ts";
 
 installStandardApps();
 
 const roots: string[] = [];
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 
 async function workspace(apps: string[]) {
 	const root = mkdtempSync(join(tmpdir(), "umwelt-roles-"));
@@ -22,7 +22,7 @@ async function workspace(apps: string[]) {
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
 	const config: WorkspaceConfig = { provider: "faux", model: "faux", workdir, apps, order: "stable", retries: 0 };
-	return bootstrapWorkspace("roles", config, { cwd: root });
+	return bootstrapWorkspace("roles", config, { store: envStore(root), cwd: root });
 }
 
 function noteOn(apps: string[]): boolean {

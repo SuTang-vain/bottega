@@ -109,12 +109,12 @@ Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
 (`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi). The
 model list is asked of the services themselves rather than read out of a build —
 see [the catalog is not a build artifact](#the-catalog-is-not-a-build-artifact).
-API keys are read from the environment, the nearest `.env`, or `~/.blit/.env`.
+API keys are read from the environment or from `~/.blit/.env`.
 
 An endpoint pi has no entry for — your own proxy, a gateway, a box on the
 network — goes in `~/.blit/providers.json`, and is then a provider like any
 other: `blit models` lists it, `--provider` takes it, and its key is read from
-`BLIT_KEY_<NAME>`:
+`UMWELT_KEY_<NAME>`:
 
 ```json
 [{ "id": "my-proxy", "name": "My proxy",
@@ -376,7 +376,7 @@ Scopes: `channels:read` `channels:history` `chat:write` `users:read`
 ### Which Slack, per session
 
 `--slack <name>` puts a Slack identity in the workspace config, beside the model
-and the provider, and its token is read from `BLIT_KEY_SLACK_<NAME>` in
+and the provider, and its token is read from `UMWELT_KEY_SLACK_<NAME>` in
 `~/.blit/.env` — the same split every other credential already uses: **the config
 names the thing, the key store holds the secret.** A token in `workspace.json`
 would be a token in a file whose whole design is to be diffed and hand-edited.

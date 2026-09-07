@@ -47,12 +47,12 @@ function row(id: string, extra: Record<string, unknown> = {}) {
 	};
 }
 
-const cacheFile = join(home, ".blit", "catalog", "openrouter.json");
+const cacheFile = join(home, "catalog", "openrouter.json");
 
 beforeEach(() => {
 	answers = [];
 	asked = [];
-	rmSync(join(home, ".blit", "catalog"), { recursive: true, force: true });
+	rmSync(join(home, "catalog"), { recursive: true, force: true });
 	globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
 		asked.push({ url: String(url), headers: (init?.headers ?? {}) as Record<string, string> });
 		const next = answers.shift();

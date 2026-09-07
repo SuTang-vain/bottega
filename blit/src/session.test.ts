@@ -20,6 +20,7 @@ import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { COMMANDS, type Doc, type Doing, type Entry, type Presenter, Session } from "./session.ts";
+import { blitStore } from "./store.ts";
 
 installStandardApps();
 
@@ -74,7 +75,11 @@ async function fixture(turns: string[] = []): Promise<{ ws: Workspace; view: Rec
 		order: "stable",
 		retries: 0,
 	};
-	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, { budget: 8000, cwd: workdir });
+	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, {
+		store: blitStore(),
+		budget: 8000,
+		cwd: workdir,
+	});
 	for (const turn of turns) ws.pushScript(turn);
 	return { ws, view: new Recorder() };
 }
@@ -199,7 +204,7 @@ describe("session", () => {
 		// screen the agent never saw.
 		session.leave();
 		await session.run();
-		assert.equal(Workspace.open(ws.name, ws.data.config.workdir).data.interactive, true);
+		assert.equal(Workspace.open(ws.store, ws.name, ws.data.config.workdir).data.interactive, true);
 	});
 
 	test("every slash command works, and an unknown one says what does", async () => {
@@ -248,7 +253,7 @@ describe("session", () => {
 
 		assert.notEqual(session.ws.name, ws.name, "the session should have been replaced");
 		assert.equal(transcript(session.ws).length, 0);
-		const here = Workspace.sessions(ws.data.config.workdir).map((found) => found.id);
+		const here = Workspace.sessions(ws.store, ws.data.config.workdir).map((found) => found.id);
 		assert.ok(here.includes(ws.name), "the old session must still be listed");
 		assert.ok(here.includes(session.ws.name));
 	});

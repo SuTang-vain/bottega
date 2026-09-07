@@ -17,23 +17,17 @@
  */
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { keyVar, legacyKeyVar, storeDir } from "@umwelt/core/env.ts";
+import { dirname } from "node:path";
+import { keyVar } from "@umwelt/core/store.ts";
 import { allModels } from "../../src/models.ts";
 import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
+import { keysFile, loadKeys } from "../../src/store.ts";
 
 /**
- * The file keys are written to. `src/env.ts` reads it for the CLI too.
- *
- * A function rather than a constant, and reading `BLIT_HOME` the way
- * `Workspace.home()` does: a module-level constant is evaluated when this file
- * is imported, which under a test is before the test has had a chance to say
- * where its home is. Nothing should write a key into somebody's real `~/.blit`
- * because a test asked it to.
+ * The file keys are written to, and the loader that reads it back: blit's
+ * store, shared with the command line, which is why both live in `src/store.ts`.
  */
-export function keysFile() {
-	return join(storeDir(), ".env");
-}
+export { keysFile, loadKeys };
 
 /**
  * The providers worth putting in front of somebody — as brands, each with the
@@ -403,14 +397,6 @@ function readFile() {
  * `??=`, so a variable exported in the shell still wins over the file. That is
  * the one case the panel cannot edit, and it says so.
  */
-export function loadKeys() {
-	for (const [key, value] of parse(readFile())) process.env[key] ??= value;
-	// A key file written before the store was renamed spells its keys BLIT_KEY_.
-	// The panel reads the current spelling, so give each old one a current name.
-	for (const [key, value] of Object.entries(process.env)) {
-		if (key.startsWith("BLIT_KEY_") && value) process.env[`UMWELT_KEY_${key.slice("BLIT_KEY_".length)}`] ??= value;
-	}
-}
 
 /** `sk-or-…4f2c`: enough to recognise which key it is, not enough to use it. */
 function hint(key) {
@@ -609,9 +595,7 @@ export function removeProvider(id) {
 	if (!provider) throw new Error(`no custom provider '${id}'`);
 	writeCustomProviders(customProviders().filter((entry) => entry.id !== id));
 	write(keyVar(id), null);
-	write(legacyKeyVar(id), null);
 	delete process.env[keyVar(id)];
-	delete process.env[legacyKeyVar(id)];
 	return keyStatus();
 }
 

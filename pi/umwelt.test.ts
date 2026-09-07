@@ -20,7 +20,7 @@ import extension from "./umwelt.ts";
 
 installStandardApps();
 
-process.env.UMWELT_HOME = mkdtempSync(join(tmpdir(), "umwelt-home-"));
+process.env.PI_UMWELT_HOME = mkdtempSync(join(tmpdir(), "umwelt-home-"));
 
 type Handler = (event: Record<string, unknown>, ctx: unknown) => Promise<unknown> | unknown;
 

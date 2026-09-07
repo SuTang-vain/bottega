@@ -24,13 +24,13 @@ import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
 import type { AppCtx } from "@umwelt/core/app.ts";
 import { registerApps } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { slack } from "./index.ts";
 
 installStandardApps();
 registerApps(slack);
 
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 process.env.SLACK_BOT_TOKEN = "xoxb-test";
 
 /** Every call the app made, as argv — so a test can assert on the API request. */
@@ -169,7 +169,7 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
 		order: "stable",
 		retries: 0,
 	};
-	return { ws: Workspace.create("channels", config, root), ctx: { workdir } };
+	return { ws: Workspace.create(envStore(root), "channels", config, root), ctx: { workdir } };
 }
 
 /** Dispatch exactly what the model would emit. */
@@ -551,7 +551,7 @@ describe("which Slack this session is", () => {
 
 		// Two sessions, two identities, one process — which is the case a variable
 		// read from the environment cannot express and the desktop always has.
-		process.env.BLIT_KEY_SLACK_BOTIVERSE = "xoxb-second-workspace";
+		process.env.UMWELT_KEY_SLACK_BOTIVERSE = "xoxb-second-workspace";
 		try {
 			await verb(ws, ctx, "list");
 			const asked = calls.find((argv) => argv[argv.length - 1]?.includes("conversations.list")) as string[];
@@ -562,7 +562,7 @@ describe("which Slack this session is", () => {
 			await verb(other, otherCtx, "list");
 			assert.equal(inputs.at(-1), "Authorization: Bearer xoxb-test");
 		} finally {
-			delete process.env.BLIT_KEY_SLACK_BOTIVERSE;
+			delete process.env.UMWELT_KEY_SLACK_BOTIVERSE;
 		}
 	});
 });

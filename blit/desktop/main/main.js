@@ -13,10 +13,10 @@
 
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { loadEnv } from "@umwelt/core/env.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
 import { APIS } from "../../src/providers.ts";
+import { blitStore } from "../../src/store.ts";
 import { Agent } from "./agent.js";
 import {
 	addProvider,
@@ -247,7 +247,7 @@ handle("blit:chatMenu", async (_event, { workdir, session, title }) => {
 		agents.delete(key);
 		await agent.leave();
 	}
-	Workspace.remove(session, workdir);
+	Workspace.remove(blitStore(), session, workdir);
 	if (active === key) {
 		active = null;
 		sendState();
@@ -319,7 +319,6 @@ app.whenReady().then(async () => {
 	// when there is none: launched from a directory that happens to have one, the
 	// keys typed into this app would be the keys not read.
 	loadKeys();
-	loadEnv();
 
 	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take
 	// `build/icon.icns` from its bundle instead. Same artwork either way.

@@ -53,7 +53,7 @@ test("solve leaves the marker line and the result file a bench reads", () => {
 		],
 		{
 			encoding: "utf8",
-			env: { ...process.env, UMWELT_HOME: home, UMWELT_RESULT_FILE: resultFile, UMWELT_TRACE_DIR: traceDir },
+			env: { ...process.env, BLIT_HOME: home, UMWELT_RESULT_FILE: resultFile, UMWELT_TRACE_DIR: traceDir },
 		},
 	);
 	assert.equal(run.status, 0, run.stderr);

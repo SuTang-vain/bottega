@@ -16,12 +16,12 @@ import { append, conversation } from "@umwelt/app-chat/log.ts";
 import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { personSays } from "@umwelt/core/roles.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { installStandardApps } from "./index.ts";
 
 installStandardApps();
 
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 const roots: string[] = [];
 
 async function fixture(): Promise<Workspace> {
@@ -37,7 +37,7 @@ async function fixture(): Promise<Workspace> {
 		order: "stable",
 		retries: 0,
 	};
-	return await bootstrapWorkspace(`conv-${roots.length}`, config, { cwd: root });
+	return await bootstrapWorkspace(`conv-${roots.length}`, config, { store: envStore(root), cwd: root });
 }
 
 const logOf = (ws: Workspace) => join(ws.root, "conversation.jsonl");
@@ -63,7 +63,7 @@ describe("the conversation store", () => {
 		personSays(ws, "one", 1);
 		append(ws, "agent", "two", 1);
 		ws.save();
-		const again = Workspace.open(ws.name, join(ws.data.config.workdir, ".."));
+		const again = Workspace.open(ws.store, ws.name, join(ws.data.config.workdir, ".."));
 		assert.deepEqual(
 			conversation(again).map((turn) => turn.id),
 			["m1", "m2"],

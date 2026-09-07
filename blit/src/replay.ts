@@ -49,6 +49,7 @@ import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { type RunMeta, TRACE_META, TRACE_SCRIPT, TRACE_STEPS } from "@umwelt/core/record.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
 import { commonPrefix } from "@umwelt/core/step.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import { type Order, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
@@ -198,7 +199,11 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 		retries: 0,
 		instructions: meta.instructions,
 	};
-	const ws = await bootstrapWorkspace("replay", config, { budget: meta.screenBudget, cwd: home });
+	const ws = await bootstrapWorkspace("replay", config, {
+		store: envStore(home),
+		budget: meta.screenBudget,
+		cwd: home,
+	});
 
 	// The task reaches the agent exactly as `solve` posts it — through the
 	// conversation, not into a buffer — because the first recorded screen

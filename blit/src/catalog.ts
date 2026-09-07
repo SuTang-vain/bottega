@@ -38,7 +38,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { Api, Model, MutableModels, Provider, RefreshModelsContext } from "@earendil-works/pi-ai";
-import { Workspace } from "@umwelt/core/workspace.ts";
+import { blitHome } from "./store.ts";
 
 /** How long a fetched list is trusted before a refresh is worth the round trip. */
 const FRESH_FOR = 6 * 60 * 60 * 1000;
@@ -51,7 +51,7 @@ interface Cached {
 
 /** Beside `.env` and `providers.json`: what this machine knows, not what a build did. */
 function cacheFile(provider: string): string {
-	return join(Workspace.home(), ".blit", "catalog", `${provider}.json`);
+	return join(blitHome(), "catalog", `${provider}.json`);
 }
 
 function read(provider: string): Cached {

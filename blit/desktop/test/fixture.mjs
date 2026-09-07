@@ -17,6 +17,7 @@ import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { personSays } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { step } from "../../src/loop.ts";
+import { blitStore } from "../../src/store.ts";
 
 installStandardApps();
 
@@ -92,7 +93,7 @@ const ws = await bootstrapWorkspace(
 		contextBudget: 32_000,
 		instructions: null,
 	},
-	{ budget, cwd: dir },
+	{ store: blitStore(), budget, cwd: dir },
 );
 ws.data.interactive = true;
 

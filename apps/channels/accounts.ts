@@ -12,8 +12,7 @@
  * through the same key store.
  */
 
-import type { Workspace } from "@umwelt/core/app.ts";
-import { keyedIds, keyOf, keyVar } from "@umwelt/core/app.ts";
+import { keyVar, type Store, type Workspace } from "@umwelt/core/app.ts";
 
 /** An id from what a person typed, in the shape an account name must be. */
 export function accountId(name: string): string {
@@ -30,8 +29,8 @@ export function tokenVar(name: string): string {
 }
 
 /** The token itself, under either spelling of the variable. */
-export function tokenOf(name: string): string | undefined {
-	return keyOf(`slack-${accountId(name)}`);
+export function tokenOf(store: Store, name: string): string | undefined {
+	return store.secret(`slack-${accountId(name)}`);
 }
 
 /** The account this session speaks as for one app, if it named one. */
@@ -49,6 +48,6 @@ export function accountFor(at: Workspace, app: string): string {
  * a picker, and a per-session identity nobody can pick is a setting that does
  * not exist.
  */
-export function knownAccounts(): string[] {
-	return keyedIds("slack-");
+export function knownAccounts(store: Store): string[] {
+	return store.secrets("slack-");
 }

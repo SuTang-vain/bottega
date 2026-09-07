@@ -9,10 +9,10 @@ import { applyAction, bootstrapWorkspace, toolsFor } from "./actions.ts";
 import { type AppCtx, type AppDef, getApp, knownApps, registerApps } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
+import { envStore } from "./store.ts";
 import type { Workspace, WorkspaceConfig } from "./workspace.ts";
 
 const roots: string[] = [];
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 
 async function workspace(apps: string[]): Promise<{ ws: Workspace; ctx: AppCtx }> {
 	const root = mkdtempSync(join(tmpdir(), "umwelt-app-"));
@@ -20,7 +20,7 @@ async function workspace(apps: string[]): Promise<{ ws: Workspace; ctx: AppCtx }
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
 	const config: WorkspaceConfig = { provider: "faux", model: "faux", workdir, apps, order: "stable", retries: 0 };
-	return { ws: await bootstrapWorkspace("app", config, { cwd: root }), ctx: { workdir } };
+	return { ws: await bootstrapWorkspace("app", config, { store: envStore(root), cwd: root }), ctx: { workdir } };
 }
 
 /** An app that is nothing but a counter: the smallest thing the contract admits. */

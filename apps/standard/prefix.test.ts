@@ -34,6 +34,7 @@ import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import type { AppCtx } from "@umwelt/core/app.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
 import { cacheMarks, commonPrefix, splitForCache } from "@umwelt/core/step.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import { push, type Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { installStandardApps } from "./index.ts";
 
@@ -44,7 +45,6 @@ const roots: string[] = [];
 // Sessions live under a home directory, and a test's must not be the person's:
 // without this every temporary workspace leaves a project directory behind in
 // ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 
 async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string }> {
 	const root = mkdtempSync(join(tmpdir(), "viewport-prefix-"));
@@ -66,7 +66,7 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string 
 	// Roomy on purpose: these tests are about a window not rewriting what it has
 	// already shown, which is a different property from what it does when the
 	// budget runs out. Collapsing is exercised in its own block above.
-	const ws = await bootstrapWorkspace("prefix", config, { budget: 20_000, cwd: root });
+	const ws = await bootstrapWorkspace("prefix", config, { store: envStore(root), budget: 20_000, cwd: root });
 	return { ws, ctx: { workdir }, workdir };
 }
 
@@ -143,7 +143,7 @@ describe("a window collapses instead of starving", () => {
 				order: "stable",
 				retries: 0,
 			},
-			{ budget, cwd: root },
+			{ store: envStore(root), budget, cwd: root },
 		);
 		const ctx: AppCtx = { workdir };
 		for (let i = 1; i <= 5; i += 1) await act(ws, ctx, "read", { path: `c${i}.py` });
@@ -224,7 +224,7 @@ describe("a window collapses instead of starving", () => {
 		const ws = await bootstrapWorkspace(
 			"ceiling",
 			{ provider: "faux", model: "faux", workdir: root, apps: ["journal", "terminal"], order: "stable", retries: 0 },
-			{ cwd: root },
+			{ store: envStore(root), cwd: root },
 		);
 		const journal = ws.windows.find((w) => w.app === "journal");
 		assert.ok(journal);
@@ -267,7 +267,7 @@ describe("a window collapses instead of starving", () => {
 				order: "stable",
 				retries: 0,
 			},
-			{ cwd: root },
+			{ store: envStore(root), cwd: root },
 		);
 		await act(ws, { workdir }, "read", { path: "tiny.py" });
 		// Forty tokens is all this file wants. Reading "forty is below the minimum"

@@ -19,11 +19,12 @@ import { parseArgs } from "node:util";
 import type { Message } from "@earendil-works/pi-ai";
 import { installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { loadEnv } from "@umwelt/core/env.ts";
 import { personSays } from "@umwelt/core/roles.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import type { Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "blit/loop.ts";
 import { allModels } from "blit/models.ts";
+import { loadKeys } from "blit/store.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 installStandardApps();
@@ -120,10 +121,10 @@ async function blitAttempt(
 			};
 			// The store is pinned here, so the benchmark cannot land in the repo's own
 			// and collide with whatever is already there.
-			const store = join(HERE, ".data", ".blit");
-			mkdirSync(store, { recursive: true });
-			rmSync(join(store, name), { recursive: true, force: true });
-			return bootstrapWorkspace(name, config, { cwd: join(HERE, ".data") });
+			const store = envStore(join(HERE, ".data", ".blit"));
+			mkdirSync(store.root, { recursive: true });
+			rmSync(join(store.root, name), { recursive: true, force: true });
+			return bootstrapWorkspace(name, config, { store, cwd: join(HERE, ".data") });
 		})());
 
 	// Through the conversation. A line pushed into the buffer is wiped the
@@ -169,7 +170,7 @@ async function main(): Promise<void> {
 			runner: { type: "string", default: "host" },
 		},
 	});
-	loadEnv(HERE);
+	loadKeys();
 
 	const harness = String(values.harness);
 	const provider = String(values.provider);

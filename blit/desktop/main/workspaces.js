@@ -18,6 +18,7 @@ import { estimateTokens } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
+import { blitStore } from "../../src/store.ts";
 import { offered } from "./keys.js";
 
 installStandardApps();
@@ -93,7 +94,11 @@ export async function createWorkspace(workdir, choice = {}) {
 		instructions: null,
 	};
 	for (const app of config.apps) getApp(app);
-	return bootstrapWorkspace(Workspace.newSessionId(), config, { budget: screenFor(config), cwd: workdir });
+	return bootstrapWorkspace(Workspace.newSessionId(), config, {
+		store: blitStore(),
+		budget: screenFor(config),
+		cwd: workdir,
+	});
 }
 
 /**
@@ -181,12 +186,12 @@ function activeAt(root, fallback) {
 
 /** Chats in a directory, most recently *worked in* first. */
 export function sessionsIn(workdir) {
-	return Workspace.sessions(workdir)
+	return Workspace.sessions(blitStore(), workdir)
 		.map((session) => {
 			let opening = "";
 			let model = "";
 			try {
-				const ws = Workspace.open(session.id, workdir);
+				const ws = Workspace.open(blitStore(), session.id, workdir);
 				model = ws.data.config.model ?? ws.data.config.provider;
 				// From the log, not from the chat window's state. The conversation used
 				// to live in that window and this read it directly; when it moved out,
@@ -213,7 +218,7 @@ export function sessionsIn(workdir) {
  * the chats inside a project move, and only when one of them does something.
  */
 export function projects() {
-	return Workspace.projectRoots()
+	return Workspace.projectRoots(blitStore())
 		.map((root) => ({ workdir: root, sessions: sessionsIn(root) }))
 		.filter((project) => project.sessions.length)
 		.sort((a, b) => a.workdir.localeCompare(b.workdir));

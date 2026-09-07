@@ -20,7 +20,6 @@ import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { accountId } from "@umwelt/channels/accounts.ts";
 import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { type AppCtx, getApp, registerApps } from "@umwelt/core/app.ts";
-import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
@@ -38,12 +37,14 @@ import { refreshCatalog } from "./catalog.ts";
 import { runSession } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError, screenBudget } from "./models.ts";
 import { replayTrace } from "./replay.ts";
+import { blitStore } from "./store.ts";
 import { renderTraceHtml } from "./trace.ts";
 import { findRuns, readRun } from "./watch.ts";
 import { type IndexRow, renderIndexHtml, renderRunHtml } from "./watch-html.ts";
 
 installStandardApps();
 registerApps(slack);
+const store = blitStore();
 
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const ORDERS = ["stable", "spatial"] as const;
@@ -98,7 +99,7 @@ function choice<T extends string>(values: Values, name: string, allowed: readonl
 function requireWorkspace(positionals: string[]): Workspace {
 	const name = positionals[0];
 	if (!name) throw new UsageError("missing <workspace> argument");
-	return Workspace.open(name);
+	return Workspace.open(store, name);
 }
 
 /** Text from a positional, `--text`, `--file`, or stdin. */
@@ -210,7 +211,7 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	// cannot hold is a run that dies at the first crowded turn.
 	const budget = screenBudget(config, overhead);
 
-	return bootstrapWorkspace(name, config, { budget, cwd, bare: flag(values, "bare") });
+	return bootstrapWorkspace(name, config, { store, budget, cwd, bare: flag(values, "bare") });
 }
 
 const COMMANDS: Record<string, Command> = {
@@ -305,14 +306,14 @@ const COMMANDS: Record<string, Command> = {
 		options: { all: { type: "boolean" } },
 		run(values) {
 			const everywhere = flag(values, "all");
-			const roots = everywhere ? Workspace.projectRoots() : [process.cwd()];
+			const roots = everywhere ? Workspace.projectRoots(store) : [process.cwd()];
 			let found = 0;
 			for (const root of roots) {
-				const sessions = Workspace.sessions(root);
+				const sessions = Workspace.sessions(store, root);
 				if (!sessions.length) continue;
 				if (everywhere) console.log(`\n${root}`);
 				for (const session of sessions) {
-					const ws = Workspace.open(session.id, root);
+					const ws = Workspace.open(store, session.id, root);
 					const said = transcript(ws).find((turn) => turn.who === "user")?.text;
 					const when = new Date(session.at).toLocaleString();
 					console.log(
@@ -332,7 +333,7 @@ const COMMANDS: Record<string, Command> = {
 		usage: "blit delete <id>… | blit delete --all | blit delete --empty",
 		options: { all: { type: "boolean" }, empty: { type: "boolean" } },
 		run(values, positionals) {
-			const here = Workspace.sessions();
+			const here = Workspace.sessions(store);
 			if (!here.length) {
 				console.log(`no sessions in ${process.cwd()}`);
 				return;
@@ -343,7 +344,7 @@ const COMMANDS: Record<string, Command> = {
 			const doomed = flag(values, "all")
 				? here
 				: flag(values, "empty")
-					? here.filter((session) => Workspace.open(session.id).data.step === 0)
+					? here.filter((session) => Workspace.open(store, session.id).data.step === 0)
 					: positionals.map((wanted) => {
 							const matches = here.filter((session) => session.id === wanted || session.id.startsWith(wanted));
 							const exact = matches.find((session) => session.id === wanted);
@@ -355,7 +356,7 @@ const COMMANDS: Record<string, Command> = {
 						});
 			if (!doomed.length) throw new UsageError("say which — an id, or --all, or --empty");
 			for (const session of doomed) {
-				Workspace.remove(session.id);
+				Workspace.remove(store, session.id);
 				console.log(`deleted ${session.id}`);
 			}
 		},
@@ -769,7 +770,6 @@ async function main(): Promise<void> {
 	});
 	const literal = positionals.indexOf("--");
 	if (literal >= 0) positionals.splice(literal, 1);
-	loadEnv();
 	await command.run(values as Values, positionals);
 }
 

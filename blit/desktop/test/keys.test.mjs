@@ -14,7 +14,6 @@ import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { loadEnv } from "@umwelt/core/env.ts";
 import { allModels } from "../../src/models.ts";
 import { customProviders } from "../../src/providers.ts";
 import {
@@ -143,7 +142,7 @@ describe("a key", () => {
 	test("blit's own loader reads what the app wrote", () => {
 		setKey("openai", "sk-test-abcdefgh1234");
 		delete process.env.OPENAI_API_KEY;
-		loadEnv(dir);
+		loadKeys();
 		assert.equal(process.env.OPENAI_API_KEY, "sk-test-abcdefgh1234", "blit's loader cannot read what the app wrote");
 	});
 

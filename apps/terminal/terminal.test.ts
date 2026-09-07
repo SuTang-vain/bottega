@@ -16,6 +16,7 @@ import { after, describe, test } from "node:test";
 import { applyAction, openWindow } from "@umwelt/core/actions.ts";
 import type { AppCtx } from "@umwelt/core/app.ts";
 import { registerApps } from "@umwelt/core/app.ts";
+import { envStore } from "@umwelt/core/store.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { terminal } from "./index.ts";
 
@@ -26,7 +27,6 @@ const roots: string[] = [];
 // Sessions live under a home directory, and a test's must not be the person's:
 // without this every temporary workspace leaves a project directory behind in
 // ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
-process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
 
 async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
 	const root = mkdtempSync(join(tmpdir(), "viewport-sh-"));
@@ -39,7 +39,7 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
 		order: "stable",
 		retries: 0,
 	};
-	const ws = Workspace.create("sh", config, root);
+	const ws = Workspace.create(envStore(root), "sh", config, root);
 	const ctx: AppCtx = { workdir: root };
 	return { ws, ctx };
 }

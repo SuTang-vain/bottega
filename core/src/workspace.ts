@@ -26,8 +26,8 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
-import { storeDir, storeHome } from "./env.ts";
 import { allocateBudgets } from "./layout.ts";
+import type { Store } from "./store.ts";
 
 /**
  * How much *context* a run is meant to occupy, all in — a policy, not a limit.
@@ -280,6 +280,8 @@ export interface WorkspaceData {
 
 export class Workspace {
 	readonly root: string;
+	/** The runtime's store this session lives in. Not saved: it is where the file is, not what is in it. */
+	readonly store: Store;
 	readonly name: string;
 	readonly dataPath: string;
 	readonly usagePath: string;
@@ -298,7 +300,8 @@ export class Workspace {
 	readonly historyPath: string;
 	data: WorkspaceData;
 
-	private constructor(root: string, data: WorkspaceData) {
+	private constructor(root: string, data: WorkspaceData, store: Store) {
+		this.store = store;
 		this.root = root;
 		this.name = root.split("/").filter(Boolean).at(-1) ?? root;
 		this.dataPath = join(root, "workspace.json");
@@ -328,11 +331,11 @@ export class Workspace {
 	 * `.gitignore`, nothing to leak in a commit, and it still works in a directory
 	 * you cannot write to.
 	 */
-	static projectDir(cwd: string = process.cwd()): string {
+	static projectDir(store: Store, cwd: string = process.cwd()): string {
 		const slug = resolve(cwd)
 			.replace(/^[/\\]/, "")
 			.replace(/[/\\:]/g, "-");
-		return join(storeDir(), "projects", slug);
+		return join(store.root, "projects", slug);
 	}
 
 	/**
@@ -341,26 +344,13 @@ export class Workspace {
 	 * By the directory's own timestamp rather than by name, because the name is a
 	 * label and the question being asked is "which one was I last in".
 	 */
-	static sessions(cwd?: string): { id: string; root: string; at: number }[] {
-		const dir = Workspace.projectDir(cwd);
+	static sessions(store: Store, cwd?: string): { id: string; root: string; at: number }[] {
+		const dir = Workspace.projectDir(store, cwd);
 		if (!existsSync(dir)) return [];
 		return readdirSync(dir)
 			.filter((id) => existsSync(join(dir, id, "workspace.json")))
 			.map((id) => ({ id, root: join(dir, id), at: statSync(join(dir, id, "workspace.json")).mtimeMs }))
 			.sort((a, b) => b.at - a.at);
-	}
-
-	/**
-	 * Where the store lives, overridable.
-	 *
-	 * `BLIT_HOME` exists for the two callers that must not write to a person's
-	 * home directory: the test suite, which would otherwise leave a project
-	 * directory behind for every temporary workspace it makes — five hundred of
-	 * them before this was noticed — and a container, whose home is not where its
-	 * results are collected from.
-	 */
-	static home(): string {
-		return storeHome();
 	}
 
 	/**
@@ -371,8 +361,8 @@ export class Workspace {
 	 * reads those back, which is what makes a `--all` listing say where something
 	 * was rather than showing a mangled name.
 	 */
-	static projectRoots(): string[] {
-		const base = join(storeDir(), "projects");
+	static projectRoots(store: Store): string[] {
+		const base = join(store.root, "projects");
 		if (!existsSync(base)) return [];
 		const roots: string[] = [];
 		for (const slug of readdirSync(base)) {
@@ -383,15 +373,15 @@ export class Workspace {
 	}
 
 	/** Throw a session away, with everything it accumulated. */
-	static remove(id: string, cwd?: string): boolean {
-		const project = Workspace.projectDir(cwd);
+	static remove(store: Store, id: string, cwd?: string): boolean {
+		const project = Workspace.projectDir(store, cwd);
 		const root = join(project, id);
 		if (!existsSync(join(root, "workspace.json"))) return false;
 		rmSync(root, { recursive: true, force: true });
 		// The last session out takes the project with it. A directory holding
 		// nothing but the note of which path it stood for is litter, and it is
 		// litter in the one place a person is shown a list of their projects.
-		if (!Workspace.sessions(cwd).length) rmSync(project, { recursive: true, force: true });
+		if (!Workspace.sessions(store, cwd).length) rmSync(project, { recursive: true, force: true });
 		return true;
 	}
 
@@ -408,8 +398,8 @@ export class Workspace {
 		return `${stamp}-${randomBytes(2).toString("hex")}`;
 	}
 
-	static create(name: string, config: WorkspaceConfig, cwd?: string): Workspace {
-		const project = Workspace.projectDir(cwd);
+	static create(store: Store, name: string, config: WorkspaceConfig, cwd?: string): Workspace {
+		const project = Workspace.projectDir(store, cwd);
 		mkdirSync(project, { recursive: true });
 		// What the slug stands for, since the slug itself cannot be decoded back
 		// into a path. Written once per project rather than per session.
@@ -418,26 +408,30 @@ export class Workspace {
 		const root = join(project, name);
 		if (existsSync(root)) throw new WorkspaceError(`workspace '${name}' already exists at ${root}`);
 		mkdirSync(root, { recursive: true });
-		const ws = new Workspace(root, {
-			config,
-			windows: [],
-			viewport: { budget: DEFAULT_SCREEN_BUDGET },
-			focus: null,
-			step: 0,
-			nextWindow: 1,
-			recent: [],
-			lastChangeStep: null,
-		});
+		const ws = new Workspace(
+			root,
+			{
+				config,
+				windows: [],
+				viewport: { budget: DEFAULT_SCREEN_BUDGET },
+				focus: null,
+				step: 0,
+				nextWindow: 1,
+				recent: [],
+				lastChangeStep: null,
+			},
+			store,
+		);
 		ws.save();
 		return ws;
 	}
 
-	static open(name: string, cwd?: string): Workspace {
-		const root = join(Workspace.projectDir(cwd), name);
+	static open(store: Store, name: string, cwd?: string): Workspace {
+		const root = join(Workspace.projectDir(store, cwd), name);
 		const path = join(root, "workspace.json");
 		if (!existsSync(path)) {
 			throw new WorkspaceError(
-				`no session '${name}' for ${resolve(cwd ?? process.cwd())} in ${Workspace.projectDir(cwd)}`,
+				`no session '${name}' for ${resolve(cwd ?? process.cwd())} in ${Workspace.projectDir(store, cwd)}`,
 			);
 		}
 		const data = JSON.parse(readFileSync(path, "utf8")) as WorkspaceData;
@@ -468,11 +462,11 @@ export class Workspace {
 				delete win.state.resultKey;
 			}
 		}
-		return new Workspace(root, data);
+		return new Workspace(root, data, store);
 	}
 
-	static listAll(cwd?: string): Workspace[] {
-		return Workspace.sessions(cwd).map((session) => Workspace.open(session.id, cwd));
+	static listAll(store: Store, cwd?: string): Workspace[] {
+		return Workspace.sessions(store, cwd).map((session) => Workspace.open(store, session.id, cwd));
 	}
 
 	save(): void {

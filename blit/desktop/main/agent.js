@@ -9,12 +9,12 @@
  */
 
 import { resolve } from "node:path";
-import { loadEnv } from "@umwelt/core/env.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { Session } from "../../src/session.ts";
+import { blitStore } from "../../src/store.ts";
 import { snapshot, windowFromFrame } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 
@@ -124,8 +124,7 @@ export class Agent {
 
 	static async open({ workdir, session, choice }) {
 		const dir = resolve(workdir);
-		loadEnv(dir);
-		const ws = session ? Workspace.open(session, dir) : await createWorkspace(dir, choice);
+		const ws = session ? Workspace.open(blitStore(), session, dir) : await createWorkspace(dir, choice);
 		return ws;
 	}
 
