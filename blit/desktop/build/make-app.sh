@@ -13,7 +13,11 @@
 # app's name, icon and Dock identity from the bundle its executable really lives
 # in — point a wrapper at Electron and the Dock will say "Electron".
 #
-#     bash build/make-app.sh          # then drag build/Blit.app to the Dock
+#     bash build/make-app.sh            # then drag build/Blit.app to the Dock
+#     bash build/make-app.sh --install  # or put it in ~/Applications, replacing the last one
+#
+# Since the bundle runs the working tree, a change to blit needs only a
+# relaunch; rebuilding is for a new Electron, a new icon, or a moved checkout.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -60,3 +64,12 @@ codesign --force --sign - --deep "$target" >/dev/null 2>&1 || echo "note: could 
 
 echo "wrote $target"
 echo "it runs $project/desktop/main/main.js — edit, relaunch, no rebuild"
+if [ "${1:-}" = "--install" ]; then
+	installed="$HOME/Applications/Blit.app"
+	mkdir -p "$HOME/Applications"
+	# Quit the copy that is running, or the move leaves it holding deleted files.
+	osascript -e 'tell application "Blit" to quit' >/dev/null 2>&1 || true
+	rm -rf "$installed"
+	mv "$target" "$installed"
+	echo "installed $installed"
+fi

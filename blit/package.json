@@ -40,7 +40,7 @@
 		"demo": "node desktop/test/fixture.mjs",
 		"shot": "electron desktop/test/shot.js",
 		"icon": "electron desktop/build/make-icon.js && bash desktop/build/make-icns.sh",
-		"app": "bash desktop/build/make-app.sh"
+		"app": "bash desktop/build/make-app.sh --install"
 	},
 	"dependencies": {
 		"@umwelt/app-slack": "workspace:*",
