@@ -253,13 +253,24 @@
 .chat-lines {
 	padding: 6px 11px 8px;
 	font: 12px / 1.5 var(--mono);
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
 }
+/* One line stays one line: cut off at the edge, never wrapped. */
 .chat-line {
 	display: flex;
 	gap: 8px;
 	align-items: baseline;
+	white-space: pre;
+	overflow: hidden;
+}
+.chat-line .text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.chat-line.cont .handle {
+	width: 9ch;
+}
+.chat-line.cont .who {
+	width: 0;
 }
 .chat-line .handle {
 	flex: none;
@@ -273,10 +284,14 @@
 	color: var(--accent);
 	font-weight: 600;
 }
-.chat-line .text {
-	min-width: 0;
+.chat-line.cont .text {
+	color: var(--ink2);
 }
-.chat-line.aside {
+.chat-line.rule .handle,
+.chat-line.rule .who {
+	display: none;
+}
+.chat-line.rule .text {
 	color: var(--ink3);
 }
 

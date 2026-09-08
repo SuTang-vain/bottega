@@ -8,7 +8,7 @@
  */
 
 import { Button, IconButton, Send, Textarea } from "@umwelt/ui/index.ts";
-import type { AppView, Host, PanelProps } from "@umwelt/ui/view.ts";
+import type { AppView, Host, PanelProps, WindowProps } from "@umwelt/ui/view.ts";
 import { type FormEvent, useLayoutEffect, useMemo, useRef } from "react";
 import "./view.css";
 import { type ChatData, isChatData, type Turn } from "./shape.ts";
@@ -142,21 +142,36 @@ function Panel({ data, host, frozen }: PanelProps<ChatData>) {
 }
 
 /** A line of the buffer as the model reads it, with its handle, clock and speaker picked out. */
-const LINE = /^\[(\d+)\] (\d\d:\d\d) ([^:]+): (.*)$/s;
+const LINE = /^\[(\d+)\] (\d\d:\d\d) ([^:]+): (.*)$/;
 
-/** The window on the agent's screen: the buffer, line for line, since that is what the model is looking at. */
-function Window({ data }: { data: ChatData }) {
-	const lines = data.lines ?? [];
-	if (!lines.length) return <div className="stub">{`${data.turns.length} message(s), in the conversation`}</div>;
+/**
+ * The window on the agent's screen: the buffer, a line a line, and only the
+ * lines that reached the prompt. That is the point of this side. The person's
+ * screen shows the whole conversation; the model sees a window onto it that
+ * a tight budget trims from the top, and the card has to show the trim. A
+ * line is drawn as one line — cut off, not wrapped — because the shape of
+ * what the model reads matters more here than reading it.
+ */
+function Window({ win, data }: WindowProps<ChatData>) {
+	const all = data.lines ?? [];
+	if (!all.length) return <div className="stub">{`${data.turns.length} message(s), in the conversation`}</div>;
+	// `view` counts from 1 into the whole buffer; the snapshot may hold only its tail.
+	const dropped = Math.max(0, win.view.total - all.length);
+	const lines = all.slice(Math.max(0, win.view.from - 1 - dropped), Math.max(0, win.view.to - dropped));
 	return (
 		<div className="chat-lines">
 			{lines.map((line, index) => {
 				const m = LINE.exec(line);
 				const key = `${index}:${line}`;
 				if (!m) {
+					// A message's second line, or the date rule: what the model reads
+					// in the same place, with no name of its own.
+					const rule = line.startsWith("──");
 					return (
-						<div className="chat-line aside" key={key}>
-							{line}
+						<div className={rule ? "chat-line rule" : "chat-line cont"} key={key}>
+							<span className="handle" />
+							<span className="who" />
+							<span className="text">{line}</span>
 						</div>
 					);
 				}
