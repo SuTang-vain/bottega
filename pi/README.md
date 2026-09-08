@@ -21,7 +21,8 @@ changelog" | it lists every PR` lands on the board as theirs, in the journal
 as theirs, and starts a turn for the agent to look.
 
 Every standard app is on, and Slack too when `SLACK_BOT_TOKEN` (or
-`SLACK_TOKEN`) is in the environment. Nothing is configured here on purpose:
+`SLACK_TOKEN`) is in the environment — or exactly what `UMWELT_APPS` names,
+which is how a bench hands every runtime one set. Nothing is configured here on purpose:
 this runtime exists to show the apps run under a loop that is not blit's, and
 to run the local ones — files, editor, terminal, notes, tasks, journal, board
 — on a bench. The workspace

@@ -91,11 +91,18 @@ NODE_BY_MACHINE = {
 AGENT_LOGS = "/logs/agent"
 RESULT_FILE = "umwelt-result.json"
 TRACE_DIR = "trajectory"
+# The benchmark's own app set: the local ones. No board — that is a list to
+# share with a person, and nobody is here; the agent's own plan is `tasks`.
+# An arm's `apps=` overrides it.
+BENCH_APPS = "chat,files,editor,terminal,notes,tasks,journal"
 # The runtime contract, as environment: where to leave the summary and the
-# trajectory. Set for every runtime, read by core's `writeResult` and `traceStep`.
+# trajectory, and which apps the run gets. Set for every runtime; the files are
+# read by core's `writeResult` and `traceStep`, the apps by each runtime when it
+# makes its workspace.
 CONTRACT_ENV = {
     "UMWELT_RESULT_FILE": f"{AGENT_LOGS}/{RESULT_FILE}",
     "UMWELT_TRACE_DIR": f"{AGENT_LOGS}/{TRACE_DIR}",
+    "UMWELT_APPS": BENCH_APPS,
 }
 PI_BUNDLE = CACHE / "node-pi-linux-x64.tar.gz"
 
@@ -448,7 +455,8 @@ class PiUmweltAgent(UmweltAgent):
         # `--print` reads stdin when it is not a terminal, so close it; the
         # session dir lands under the synced logs so pi's own record survives too.
         return (
-            "pi --print --mode json "
+            (f"UMWELT_APPS={shlex.quote(self._apps)} " if self._apps else "")
+            + "pi --print --mode json "
             f"--session-dir {AGENT_LOGS}/pi/sessions "
             "-e /opt/umwelt/pi/umwelt.ts "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "

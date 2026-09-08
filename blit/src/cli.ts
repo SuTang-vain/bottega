@@ -165,7 +165,13 @@ async function createWorkspace(name: string, values: Values, cwd?: string): Prom
 	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
 	const instructionsFile = str(values, "instructions-file");
 	const thinking = choice(values, "thinking", THINKING_LEVELS, "off");
-	const apps = (str(values, "apps") ?? (readSettings().defaults.apps ?? DEFAULT_APPS).join(","))
+	// `--apps` beats the bench's `UMWELT_APPS`, which beats what the settings
+	// say, which beats the whole standard set.
+	const apps = (
+		str(values, "apps") ??
+		process.env.UMWELT_APPS ??
+		(readSettings().defaults.apps ?? DEFAULT_APPS).join(",")
+	)
 		.split(",")
 		.map((a) => a.trim())
 		.filter(Boolean);

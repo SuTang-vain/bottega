@@ -266,3 +266,23 @@ test("Slack is on exactly when the environment has a token for it, and nothing i
 		else process.env.SLACK_BOT_TOKEN = saved;
 	}
 });
+
+test("a bench names the apps, and gets exactly those", async () => {
+	process.env.UMWELT_APPS = "chat,files,editor";
+	try {
+		const fake = fakePi();
+		extension(fake.pi as never);
+		const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
+		const ctx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "bench" } };
+		await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
+		await fake.handlers.get("before_agent_start")?.(
+			{ type: "before_agent_start", prompt: "go", systemPrompt: "" },
+			ctx,
+		);
+		const shown = await screen(fake, ctx);
+		assert.match(shown, /w1 chat/);
+		assert.doesNotMatch(shown, /board|notes|journal/);
+	} finally {
+		delete process.env.UMWELT_APPS;
+	}
+});

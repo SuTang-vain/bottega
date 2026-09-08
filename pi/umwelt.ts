@@ -55,11 +55,17 @@ const PROVIDER = "pi";
 
 /**
  * The apps a session gets: every standard one, and Slack when the environment
- * holds a token for it. Nothing here is configured; this runtime exists to
- * show the apps run anywhere and to run the local ones on a bench. The tools
- * are the same either way: an app's verbs are data in the catalog, not tools.
+ * holds a token for it — or exactly what `UMWELT_APPS` names, which is how a
+ * bench hands every runtime the same set. Nothing else is configured; this
+ * runtime exists to show the apps run anywhere and to run the local ones on a
+ * bench. The tools are the same either way: an app's verbs are data in the
+ * catalog, not tools.
  */
 function appsFor(): string[] {
+	const named = process.env.UMWELT_APPS?.split(",")
+		.map((name) => name.trim())
+		.filter(Boolean);
+	if (named?.length) return named;
 	return process.env.SLACK_BOT_TOKEN || process.env.SLACK_TOKEN ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS];
 }
 const tools = toolsFor(DEFAULT_APPS);

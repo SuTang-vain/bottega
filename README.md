@@ -186,6 +186,7 @@ environment variables and reads two files:
 ```
 UMWELT_RESULT_FILE   where to leave the run's summary — steps, tokens, cache, cost, outcome
 UMWELT_TRACE_DIR     where to leave the trajectory — every screen, response and action
+UMWELT_APPS          which apps the run gets — the bench's own set: the local ones, no board
 ```
 
 A runtime that takes its steps through core's `beginStep` and `finishStep`
