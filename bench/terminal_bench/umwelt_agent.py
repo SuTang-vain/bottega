@@ -455,8 +455,7 @@ class PiUmweltAgent(UmweltAgent):
         # `--print` reads stdin when it is not a terminal, so close it; the
         # session dir lands under the synced logs so pi's own record survives too.
         return (
-            (f"UMWELT_APPS={shlex.quote(self._apps)} " if self._apps else "")
-            + "pi --print --mode json "
+            (f"UMWELT_APPS={shlex.quote(self._apps)} " if self._apps else "") + "pi --print --mode json "
             f"--session-dir {AGENT_LOGS}/pi/sessions "
             "-e /opt/umwelt/pi/umwelt.ts "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
