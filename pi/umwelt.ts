@@ -28,8 +28,11 @@ import { join } from "node:path";
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
+import { knownAccounts } from "@umwelt/channels/accounts.ts";
+import { bootstrapWorkspace, personActs, setApps, toolsFor } from "@umwelt/core/actions.ts";
+import { registerApps } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
@@ -44,8 +47,10 @@ import {
 	Workspace,
 	type WorkspaceConfig,
 } from "@umwelt/core/workspace.ts";
+import { loadKeys } from "blit/store.ts";
 
 installStandardApps();
+registerApps(slack);
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";
@@ -57,7 +62,8 @@ const PROVIDER = "pi";
  * are data in the catalog, not tools, so `toolsFor` does not change with it.
  */
 function appsFor(ctx: ExtensionContext): string[] {
-	return ctx.hasUI ? [...DEFAULT_APPS, "board"] : [...DEFAULT_APPS];
+	const list = ctx.hasUI ? [...DEFAULT_APPS, "board"] : [...DEFAULT_APPS];
+	return process.env[SLACK_ENV] ? [...list, "slack"] : list;
 }
 const tools = toolsFor(DEFAULT_APPS);
 const toolNames = tools.map((tool) => tool.name);
@@ -84,10 +90,19 @@ function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
 /**
  * Where this extension keeps its sessions: under pi's own directory, because a
  * pi user configures pi, not another program. `PI_UMWELT_HOME` moves it.
+ *
+ * Its secrets, though, are blit's: the key file under `~/.blit` that the
+ * desktop's settings write. A Slack workspace added there is one this
+ * extension can speak into, under the same name, without a second place to
+ * put a token. Loaded into the environment once; what the shell exported wins.
  */
 function store(): Store {
+	loadKeys();
 	return envStore(process.env.PI_UMWELT_HOME ?? join(homedir(), ".pi", "agent", "umwelt"));
 }
+
+/** The Slack account a headless run speaks as, when one is named. */
+const SLACK_ENV = "PI_UMWELT_SLACK";
 
 /** One workspace per pi session, in this extension's store. */
 async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
@@ -113,6 +128,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 			retries: 0,
 			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
 			instructions: null,
+			...(process.env[SLACK_ENV] ? { accounts: { slack: process.env[SLACK_ENV] } } : {}),
 		};
 		return bootstrapWorkspace(name, config, { store: store(), budget: screenBudget(ctx, config), cwd: ctx.cwd });
 	}
@@ -324,6 +340,51 @@ export default function (pi: ExtensionAPI) {
 			ctx.ui.notify(result.note, "info");
 			waking = true;
 			pi.sendUserMessage(`(user · ${app} ${input.trim()})`);
+		},
+	});
+
+	// Slack, as blit offers it: an account is a token under a name in blit's
+	// key file, and a session speaks as one of them. `/slack` lists them,
+	// `/slack <name>` puts the app on with that identity, `/slack off` takes it
+	// off again — the same per-session choice the desktop's chat sheet makes.
+	pi.registerCommand("slack", {
+		description: "Speak into Slack as one of blit's accounts: /slack [<account> | off]",
+		handler: async (args, ctx) => {
+			if (!ws) {
+				ctx.ui.notify("umwelt: no workspace yet", "warning");
+				return;
+			}
+			const known = knownAccounts(store());
+			const wanted = args.trim();
+			const current = ws.data.config.accounts?.slack;
+			if (!wanted) {
+				const list = known.length
+					? known.join(", ")
+					: "none — add one in blit's settings, or put UMWELT_KEY_SLACK_<NAME> in ~/.blit/.env";
+				ctx.ui.notify(`slack: ${current ? `speaking as ${current}` : "off"} · accounts: ${list}`, "info");
+				return;
+			}
+			await ctx.waitForIdle();
+			const actx = { workdir: ws.data.config.workdir };
+			if (wanted === "off") {
+				await setApps(
+					ws,
+					ws.data.config.apps.filter((name) => name !== "slack"),
+					actx,
+				);
+				if (ws.data.config.accounts) delete ws.data.config.accounts.slack;
+				ws.save();
+				ctx.ui.notify("slack: off", "info");
+				return;
+			}
+			if (!known.includes(wanted)) {
+				ctx.ui.notify(`slack: no account '${wanted}' — have: ${known.join(", ") || "none"}`, "error");
+				return;
+			}
+			ws.data.config.accounts = { ...(ws.data.config.accounts ?? {}), slack: wanted };
+			if (!ws.data.config.apps.includes("slack")) await setApps(ws, [...ws.data.config.apps, "slack"], actx);
+			ws.save();
+			ctx.ui.notify(`slack: speaking as ${wanted}`, "info");
 		},
 	});
 

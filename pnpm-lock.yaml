@@ -410,12 +410,21 @@ importers:
 
   pi:
     dependencies:
+      '@umwelt/app-slack':
+        specifier: workspace:*
+        version: link:../apps/slack
       '@umwelt/apps':
         specifier: workspace:*
         version: link:../apps/standard
+      '@umwelt/channels':
+        specifier: workspace:*
+        version: link:../apps/channels
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
+      blit:
+        specifier: workspace:*
+        version: link:../blit
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.4

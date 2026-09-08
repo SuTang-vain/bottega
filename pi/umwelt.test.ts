@@ -21,6 +21,9 @@ import extension from "./umwelt.ts";
 installStandardApps();
 
 process.env.PI_UMWELT_HOME = mkdtempSync(join(tmpdir(), "umwelt-home-"));
+// blit's key file, with one Slack workspace in it: what the desktop's settings would have written.
+process.env.BLIT_HOME = mkdtempSync(join(tmpdir(), "blit-home-"));
+writeFileSync(join(process.env.BLIT_HOME, ".env"), "UMWELT_KEY_SLACK_ACME=xoxb-acme\n");
 
 type Handler = (event: Record<string, unknown>, ctx: unknown) => Promise<unknown> | unknown;
 
@@ -246,4 +249,36 @@ test("headless, there is no person, so no board", async () => {
 	await fake.handlers.get("before_agent_start")?.({ type: "before_agent_start", prompt: "go", systemPrompt: "" }, ctx);
 	const shown = await screen(fake, ctx);
 	assert.doesNotMatch(shown, /board/);
+});
+
+test("Slack is blit's: the accounts in blit's key file, chosen per session with /slack", async () => {
+	const fake = fakePi();
+	extension(fake.pi as never);
+	const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
+	const ctx = { ...fakeCtx(cwd, true), sessionManager: { getSessionId: () => "slack-session" } };
+	await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
+	const slackCommand = fake.commands.get("slack");
+	assert.ok(slackCommand, "the person has /slack");
+
+	await slackCommand.handler("", ctx);
+	assert.match(ctx.notices.at(-1) ?? "", /off · accounts: acme/, "the account blit knows is offered here");
+
+	await slackCommand.handler("nobody", ctx);
+	assert.match(ctx.notices.at(-1) ?? "", /no account 'nobody'/);
+
+	await slackCommand.handler("acme", ctx);
+	assert.match(ctx.notices.at(-1) ?? "", /speaking as acme/);
+	const started = (await fake.handlers.get("before_agent_start")?.(
+		{ type: "before_agent_start", prompt: "say hi in #general", systemPrompt: "" },
+		ctx,
+	)) as { systemPrompt: string };
+	assert.match(started.systemPrompt, /slack/, "the app is on, so the prompt names it");
+
+	await slackCommand.handler("off", ctx);
+	assert.match(ctx.notices.at(-1) ?? "", /slack: off/);
+	const again = (await fake.handlers.get("before_agent_start")?.(
+		{ type: "before_agent_start", prompt: "and now?", systemPrompt: "" },
+		ctx,
+	)) as { systemPrompt: string };
+	assert.doesNotMatch(again.systemPrompt, /slack/);
 });
