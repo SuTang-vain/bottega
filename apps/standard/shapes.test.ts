@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
+import { isBoardData } from "@umwelt/app-board/shape.ts";
 import { isChatData } from "@umwelt/app-chat/shape.ts";
 import { isEditorData } from "@umwelt/app-editor/shape.ts";
 import { isFilesData } from "@umwelt/app-files/shape.ts";
@@ -43,7 +44,7 @@ async function fixture() {
 		provider: "faux",
 		model: "faux",
 		workdir,
-		apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
+		apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal", "board"],
 		order: "stable",
 		retries: 0,
 	};
@@ -89,6 +90,7 @@ describe("each app's snapshot is what its view draws", () => {
 		assert.ok(isTerminalData(snapshotOf(ws, "terminal")), "terminal");
 		assert.ok(isNotesData(snapshotOf(ws, "notes")), "notes");
 		assert.ok(isTasksData(snapshotOf(ws, "tasks")), "tasks");
+		assert.ok(isBoardData(snapshotOf(ws, "board")), "board");
 		assert.ok(isJournalData(snapshotOf(ws, "journal")), "journal");
 		// Two files windows: the listing and the matches. Both are the files shape.
 		for (const win of ws.windows.filter((entry) => entry.app === "files")) {
@@ -98,6 +100,7 @@ describe("each app's snapshot is what its view draws", () => {
 		assert.equal(isFilesData(snapshotOf(ws, "journal")), false, "journal read as files");
 		assert.equal(isJournalData(snapshotOf(ws, "files")), false, "files read as journal");
 		assert.equal(isTasksData(snapshotOf(ws, "notes")), false, "notes read as tasks");
+		assert.equal(isBoardData(snapshotOf(ws, "tasks")), false, "the plan read as the board");
 	});
 
 	test("the chat's snapshot carries the whole conversation, and the person's turn is theirs", async () => {
@@ -114,20 +117,20 @@ describe("each app's snapshot is what its view draws", () => {
 		);
 	});
 
-	test("the tasks snapshot says who did what", async () => {
+	test("the board's snapshot says who did what", async () => {
 		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "app", { app: "tasks", input: "add by the agent" });
+		await act(ws, ctx, "app", { app: "board", input: "add by the agent" });
 		await personActs(
 			ws,
-			{ type: "toolCall", id: "u", name: "app", arguments: { app: "tasks", input: "add by the person" } },
+			{ type: "toolCall", id: "u", name: "app", arguments: { app: "board", input: "add by the person" } },
 			ctx,
 		);
-		const data = shaped(snapshotOf(ws, "tasks"), isTasksData, "tasks");
+		const data = shaped(snapshotOf(ws, "board"), isBoardData, "board");
 		assert.deepEqual(
 			data.items.map((item) => [item.id, item.by, item.acceptance]),
 			[
-				["t1", "agent", ""],
-				["t2", "user", ""],
+				["b1", "agent", ""],
+				["b2", "user", ""],
 			],
 		);
 	});

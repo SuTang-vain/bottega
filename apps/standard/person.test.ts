@@ -20,7 +20,7 @@ after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-async function fixture(apps = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"]) {
+async function fixture(apps = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal", "board"]) {
 	const root = mkdtempSync(join(tmpdir(), "umwelt-person-"));
 	roots.push(root);
 	const workdir = join(root, "project");
@@ -98,28 +98,36 @@ describe("the person and the agent on one world", () => {
 		assert.match(renderWorkspace(ws), /vault: infra/);
 	});
 
-	test("the plan is traded back and forth, each move attributed", async () => {
+	test("the board is traded back and forth, each move attributed", async () => {
 		const { ws, ctx } = await fixture();
-		await person(ws, ctx, "app", { app: "tasks", input: "add rotate the token | old token is rejected" });
-		await agent(ws, ctx, "app", { app: "tasks", input: "start t1" });
-		await agent(ws, ctx, "app", { app: "tasks", input: "add tell the person | they said thanks" });
-		await person(ws, ctx, "app", { app: "tasks", input: "done t1 checked, 401 now" });
+		await person(ws, ctx, "app", { app: "board", input: "add rotate the token | old token is rejected" });
+		await agent(ws, ctx, "app", { app: "board", input: "start b1" });
+		await agent(ws, ctx, "app", { app: "board", input: "add tell the person | they said thanks" });
+		await person(ws, ctx, "app", { app: "board", input: "done b1 checked, 401 now" });
 		const screen = renderWorkspace(ws);
-		assert.match(screen, /t1 ☑ rotate the token\s+✓ checked, 401 now\s+\[user\]/);
-		assert.match(screen, /t2 ☐ tell the person\s+⊙ they said thanks/);
+		assert.match(screen, /b1 ☑ rotate the token\s+✓ checked, 401 now\s+\[user\]/);
+		assert.match(screen, /b2 ☐ tell the person\s+⊙ they said thanks/);
 		const journal = screen.slice(screen.indexOf("s0.u1"));
 		assert.match(journal, /\[user\] app/);
 	});
 
 	test("a person's action while nothing is on screen for it still lands", async () => {
 		const { ws, ctx } = await fixture(["chat", "notes", "journal"]);
-		const result = await person(ws, ctx, "app", { app: "tasks", input: "add x" });
-		assert.match(result.note, /no app 'tasks'/, "an app that is not enabled quietly worked");
+		const result = await person(ws, ctx, "app", { app: "board", input: "add x" });
+		assert.match(result.note, /no app 'board'/, "an app that is not enabled quietly worked");
 	});
 
 	test("the agent's own tools are not the person's when the app has none for them", async () => {
 		const { ws, ctx } = await fixture();
 		const result = await person(ws, ctx, "app", { app: "editor", input: "open a.py" });
 		assert.match(result.note, /takes no verbs/);
+	});
+
+	test("the agent's plan is its own: the person reads it, and has no way in", async () => {
+		const { ws, ctx } = await fixture();
+		await agent(ws, ctx, "task_add", { project: "p", text: "one", acceptance: "it holds" });
+		const result = await person(ws, ctx, "app", { app: "tasks", input: "done t1" });
+		assert.match(result.note, /takes no verbs/);
+		assert.match(renderWorkspace(ws), /t1 ☐ one/);
 	});
 });

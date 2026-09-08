@@ -22,6 +22,7 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
+		"@umwelt/app-board": "workspace:*",
 		"@umwelt/app-chat": "workspace:*",
 		"@umwelt/app-editor": "workspace:*",
 		"@umwelt/app-files": "workspace:*",

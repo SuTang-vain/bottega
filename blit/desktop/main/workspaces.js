@@ -76,7 +76,9 @@ export async function createWorkspace(workdir, choice = {}) {
 	const thinking = choice.thinking ?? defaults.thinking ?? DEFAULT_THINKING;
 	const apps =
 		choice.apps ??
-		(choice.slack ? [...(defaults.apps ?? DEFAULT_APPS), "slack"] : [...(defaults.apps ?? DEFAULT_APPS)]);
+		(choice.slack
+			? [...(defaults.apps ?? [...DEFAULT_APPS, "board"]), "slack"]
+			: [...(defaults.apps ?? [...DEFAULT_APPS, "board"])]);
 	const accounts = { ...(choice.accounts ?? {}), ...(choice.slack ? { slack: choice.slack } : {}) };
 	const target = choice.provider ? { provider: choice.provider, model: choice.model } : defaultTarget();
 	if (!target) {
@@ -171,7 +173,7 @@ export async function catalog() {
 		thinking: THINKING,
 		defaults: {
 			thinking: defaults.thinking ?? DEFAULT_THINKING,
-			apps: defaults.apps ?? [...DEFAULT_APPS],
+			apps: defaults.apps ?? [...DEFAULT_APPS, "board"],
 		},
 		// Every app this build knows, as the sheet offers them. The conversation
 		// cannot be dropped: a session nobody can talk to is not a session.

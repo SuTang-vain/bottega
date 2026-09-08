@@ -23,6 +23,8 @@ const SAYS: Record<string, Say> = {
 			return [`Marking an item ${verb === "start" ? "started" : verb}`, detail.split(/\s+/)[0] ?? ""];
 		return [`${a.app}: ${verb || "…"}`, detail];
 	},
+	task_add: (a) => ["Planning", a.text],
+	task_update: (a) => ["Marking a task", a.status],
 	note_add: (a) => ["Noting", a.text],
 	note_update: () => ["Rewriting a note", ""],
 	note_remove: () => ["Dropping a note", ""],
