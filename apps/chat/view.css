@@ -18,6 +18,7 @@
 /* Both sides are bubbles. It is a conversation between two parties, not a
    document one of them is writing at the other. */
 .turn {
+	flex: none;
 	max-width: 88%;
 	padding: 8px 12px;
 	border: 1px solid var(--line);
