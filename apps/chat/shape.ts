@@ -12,6 +12,8 @@ export interface Turn {
 
 export interface ChatData {
 	turns: Turn[];
+	/** The window's buffer: the conversation as the model reads it, `[n] hh:mm who: text` a line. */
+	lines?: string[];
 }
 
 export const isChatData = (data: unknown): data is ChatData =>

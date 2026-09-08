@@ -34,7 +34,10 @@ function tail(lines, limit = MAX_LINES) {
 function dataOf(app, win, view, ws) {
 	const data = app.snapshot?.(win, view, ws) ?? { lines: tail(win.lines).lines };
 	if (Array.isArray(data.turns)) {
-		return { turns: data.turns.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)) };
+		return {
+			...data,
+			turns: data.turns.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)),
+		};
 	}
 	return data;
 }

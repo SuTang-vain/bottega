@@ -141,11 +141,41 @@ function Panel({ data, host, frozen }: PanelProps<ChatData>) {
 	);
 }
 
+/** A line of the buffer as the model reads it, with its handle, clock and speaker picked out. */
+const LINE = /^\[(\d+)\] (\d\d:\d\d) ([^:]+): (.*)$/s;
+
+/** The window on the agent's screen: the buffer, line for line, since that is what the model is looking at. */
+function Window({ data }: { data: ChatData }) {
+	const lines = data.lines ?? [];
+	if (!lines.length) return <div className="stub">{`${data.turns.length} message(s), in the conversation`}</div>;
+	return (
+		<div className="chat-lines">
+			{lines.map((line, index) => {
+				const m = LINE.exec(line);
+				const key = `${index}:${line}`;
+				if (!m) {
+					return (
+						<div className="chat-line aside" key={key}>
+							{line}
+						</div>
+					);
+				}
+				const [, n, at, who, text] = m;
+				return (
+					<div className={`chat-line who-${who === "you" ? "agent" : "user"}`} key={key}>
+						<span className="handle">{`[${n}] ${at}`}</span>
+						<span className="who">{`${who}:`}</span>
+						<span className="text">{text}</span>
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
 export const view: AppView<ChatData> = {
 	is: isChatData,
-	Window({ data }) {
-		return <div className="stub">{`${data.turns.length} message(s), in the conversation`}</div>;
-	},
+	Window,
 	Panel,
 	fills: true,
 };

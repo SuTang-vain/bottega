@@ -249,6 +249,37 @@
 	margin-bottom: 4px;
 }
 
+/* On the agent's screen: the buffer, a line a message, as the model reads it. */
+.chat-lines {
+	padding: 6px 11px 8px;
+	font: 12px / 1.5 var(--mono);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.chat-line {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+}
+.chat-line .handle {
+	flex: none;
+	color: var(--ink3);
+}
+.chat-line .who {
+	flex: none;
+	color: var(--ink2);
+}
+.chat-line.who-user .who {
+	color: var(--accent);
+	font-weight: 600;
+}
+.chat-line .text {
+	min-width: 0;
+}
+.chat-line.aside {
+	color: var(--ink3);
+}
+
 /* -- code, highlighted in the page's own shades ------------------------------ */
 
 /* -- code, highlighted in the page's own shades ------------------------------ */

@@ -108,16 +108,15 @@ export const chat = {
 	...channelsApp(localBackend),
 	openAtStart: ONE,
 	conversation: role,
-	// The conversation is a log beside the workspace, so a person's view of it
-	// is the log, as turns. A window with no workspace behind it — a replayed
-	// frame — shows what the model was shown: the buffer.
+	// Two readings of one conversation. `turns` is the log, for the person's
+	// screen; `lines` is the buffer, for the agent's — the very lines the model
+	// reads, so that screen shows what was shown. A recorded frame carries the
+	// turns as they stood, put there by `record`; the live window reads the log.
 	snapshot(win, _view, ws) {
-		// A recorded frame carries the conversation as it stood, put there by
-		// `record`; the live window reads the log. Neither is the buffer, which
-		// is what a window with no workspace and no recording falls back to.
-		if (Array.isArray(win.state.turns)) return { turns: win.state.turns as Turn[] };
-		if (!ws) return { lines: tailOf(win.lines).lines };
-		return { turns: conversation(ws) };
+		const lines = tailOf(win.lines).lines;
+		if (Array.isArray(win.state.turns)) return { turns: win.state.turns as Turn[], lines };
+		if (!ws) return { lines };
+		return { turns: conversation(ws), lines };
 	},
 	// The conversation goes into a recording, for this window only. It left
 	// window state so that `workspace.json` — rewritten whole on every save —
