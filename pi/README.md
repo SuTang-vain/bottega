@@ -13,7 +13,13 @@ included.
 pi -e pi/umwelt.ts      # from the workspace root
 ```
 
-`/umwelt` says where the workspace is and how big the screen is. The workspace
+`/umwelt` says where the workspace is and how big the screen is. `/screen`
+puts the agent's screen — the prompt the next call would carry — into the
+transcript. `/act <app> <input>` is the person's hands on an app, through the
+same door the agent's actions go through: `/act board add "write the
+changelog" | it lists every PR` lands on the board as theirs, in the journal
+as theirs, and starts a turn for the agent to look. With a person at the
+terminal the board is on, as on the desktop; headless it is not. The workspace
 lives under `~/.pi/agent/umwelt/`, keyed by the project directory, named after the pi
 session id — the same store the blit app reads.
 

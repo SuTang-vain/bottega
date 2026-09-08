@@ -29,10 +29,10 @@ import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
+import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
-import { estimateTokens } from "@umwelt/core/render.ts";
+import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
 import { type AppliedAction, applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
 import { envStore, type Store } from "@umwelt/core/store.ts";
@@ -50,8 +50,16 @@ installStandardApps();
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";
 
-const apps = [...DEFAULT_APPS];
-const tools = toolsFor(apps);
+/**
+ * The apps a session gets. With a person at the terminal, the board too — the
+ * list both sides work — as the desktop does; headless, on a bench, there is
+ * nobody to share it with. The tools are the same either way: an app's verbs
+ * are data in the catalog, not tools, so `toolsFor` does not change with it.
+ */
+function appsFor(ctx: ExtensionContext): string[] {
+	return ctx.hasUI ? [...DEFAULT_APPS, "board"] : [...DEFAULT_APPS];
+}
+const tools = toolsFor(DEFAULT_APPS);
 const toolNames = tools.map((tool) => tool.name);
 
 /**
@@ -100,7 +108,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 			provider: PROVIDER,
 			model: ctx.model?.id ?? null,
 			workdir: ctx.cwd,
-			apps,
+			apps: appsFor(ctx),
 			order: "stable",
 			retries: 0,
 			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
@@ -149,6 +157,9 @@ export default function (pi: ExtensionAPI) {
 	/** Whether the agent has posted to the person this run: `done` rather than `idle`. */
 	let spoke = false;
 	let traced = false;
+	/** A turn started by the person acting on an app, not by their saying anything. */
+	let waking = false;
+	const apps = () => ws?.data.config.apps ?? DEFAULT_APPS;
 
 	function status(ctx: ExtensionContext): void {
 		if (!ws) return;
@@ -181,7 +192,7 @@ export default function (pi: ExtensionAPI) {
 				// Speaking is an action in the chat app, and the model's loose text is
 				// nobody's message — so what the person should read is the post, shown
 				// in pi's transcript as a message of its own rather than as a tool row.
-				if (isSpeaking(apps, applied) && !applied.note.includes("rejected")) {
+				if (isSpeaking(apps(), applied) && !applied.note.includes("rejected")) {
 					spoke = true;
 					pi.sendMessage({ customType: "umwelt-chat", content: spoken(args), display: true });
 				}
@@ -189,7 +200,7 @@ export default function (pi: ExtensionAPI) {
 			},
 			renderCall(args, theme) {
 				const a = (args ?? {}) as Record<string, unknown>;
-				if (isSpeaking(apps, { name: tool.name, arguments: a }))
+				if (isSpeaking(apps(), { name: tool.name, arguments: a }))
 					return new Text(`${theme.fg("accent", "chat")} ${spoken(a)}`, 0, 0);
 				return new Text(`${theme.fg("accent", tool.name)} ${argsLine(a)}`, 0, 0);
 			},
@@ -218,10 +229,16 @@ export default function (pi: ExtensionAPI) {
 	// measured on its own transcript, which the model never sees.
 	pi.on("session_before_compact", async () => ({ cancel: true }));
 
-	// The person spoke: into the chat window, where the agent will see it.
+	// The person spoke: into the chat window, where the agent will see it. Unless
+	// the turn was started by `/act`, which already put what they did where the
+	// agent will see it — the journal and the app's window — and said nothing.
 	pi.on("before_agent_start", async (event, ctx) => {
 		if (!ws) ws = await openWorkspace(ctx);
-		if (event.prompt.trim()) {
+		// A new run is a new step: a screen rendered for a call that never came
+		// back — an abort — is not what the model should see now.
+		begun = undefined;
+		if (waking) waking = false;
+		else if (event.prompt.trim()) {
 			personSays(ws, event.prompt, ws.data.step);
 			ws.save();
 			// Stamp the recording with what this run is, once, before the first
@@ -275,6 +292,51 @@ export default function (pi: ExtensionAPI) {
 		if (!ws) return;
 		ws.save();
 		writeResult(summarize(ws, spoke ? "done" : "idle", ws.data.step));
+	});
+
+	// The person's hands on an app, from the terminal: `/act board add "ship 0.2"`.
+	// The same door the agent's actions go through, marked as theirs, and a turn
+	// for the agent to look at what changed — through the user-prompt path, since
+	// that is the one that carries core's system prompt.
+	pi.registerCommand("act", {
+		description: 'Act on an app as yourself: /act <app> <input>, e.g. /act board add "write the changelog"',
+		handler: async (args, ctx) => {
+			if (!ws) {
+				ctx.ui.notify("umwelt: no workspace yet", "warning");
+				return;
+			}
+			const m = /^\s*(\S+)\s+([\s\S]*)$/.exec(args);
+			if (!m) {
+				ctx.ui.notify("usage: /act <app> <input>", "warning");
+				return;
+			}
+			const [, app = "", input = ""] = m;
+			// Not in the middle of the agent's step: the world changes between
+			// steps, as it does on the desktop, so what the agent looked at when
+			// it decided is what it acted on.
+			await ctx.waitForIdle();
+			const call: ToolCall = { type: "toolCall", id: `act-${Date.now()}`, name: "app", arguments: { app, input } };
+			// A refusal is a line in the app's own window, as it is for the agent,
+			// and the journal has the act either way — so the world changed, and
+			// the agent is woken to look, refusal included, as on the desktop.
+			const result = await personActs(ws, call, { workdir: ws.data.config.workdir });
+			ws.save();
+			ctx.ui.notify(result.note, "info");
+			waking = true;
+			pi.sendUserMessage(`(user · ${app} ${input.trim()})`);
+		},
+	});
+
+	// The agent's screen, as text: the very prompt the next call would carry.
+	pi.registerCommand("screen", {
+		description: "What the agent is looking at: its screen, as the model reads it",
+		handler: async (_args, ctx) => {
+			if (!ws) {
+				ctx.ui.notify("umwelt: no workspace yet", "warning");
+				return;
+			}
+			pi.sendMessage({ customType: "umwelt-screen", content: renderWorkspace(ws), display: true });
+		},
 	});
 
 	pi.registerCommand("umwelt", {
