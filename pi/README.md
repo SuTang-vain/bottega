@@ -21,13 +21,14 @@ changelog" | it lists every PR` lands on the board as theirs, in the journal
 as theirs, and starts a turn for the agent to look.
 
 Every standard app is on, and Slack too when `SLACK_BOT_TOKEN` (or
-`SLACK_TOKEN`) is in the environment — or exactly what `UMWELT_APPS` names,
-which is how a bench hands every runtime one set. Nothing is configured here on purpose:
-this runtime exists to show the apps run under a loop that is not blit's, and
-to run the local ones — files, editor, terminal, notes, tasks, journal, board
-— on a bench. The workspace
-lives under `~/.pi/agent/umwelt/`, keyed by the project directory, named after the pi
-session id — the same store the blit app reads.
+`SLACK_TOKEN`) is in the environment; `UMWELT_APPS`, when set, names the set
+exactly, which is how a bench hands every runtime the same one. Nothing is
+configured here on purpose: this runtime exists to show the apps run under a
+loop that is not blit's, and to run the local ones on a bench.
+
+The workspace lives under `~/.pi/agent/umwelt/` (`PI_UMWELT_HOME` moves it),
+keyed by the project directory and named after the pi session id. It is this
+extension's own store; secrets come from the environment.
 
 ## What pi gives, and what it cannot
 
@@ -48,8 +49,9 @@ The replacement happens in memory, per call. It is not logged by pi.
 
 ## Running it
 
-The extension imports `@umwelt/core/*.ts`. `pnpm install` at the workspace
-root links it; pi loads TypeScript through jiti and follows the link.
+The extension imports `@umwelt/core/*.ts` and `@umwelt/apps`. `pnpm install`
+at the workspace root links them; pi loads TypeScript through jiti and follows
+the link.
 
 Headless, for a check: pi reads its prompt from stdin when stdin is not a
 terminal, so close it —

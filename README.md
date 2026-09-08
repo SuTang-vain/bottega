@@ -48,8 +48,7 @@ tokens, and that screen is the entire prompt. Three things follow:
   time, only with what the windows are allowed to spend. A run at step 400
   costs what a run at step 4 costs.
 - **Nothing is compacted, because there is nothing to compact.** The screen
-  is drawn from state each turn rather than appended to. In chess terms the
-  usual harness ships the PGN; this one ships the FEN.
+  is drawn from state each turn rather than appended to.
 - **Pressure degrades a window; it does not delete state.** Under budget a
   window shows less of itself, then stands down to a line naming what is
   behind it. Only the agent closes things, and what it learned is written
@@ -73,9 +72,9 @@ taken.
 | [`pi/`](pi/) | umwelt inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
 | [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code, Codex and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |
 
-How they fit, with the rule behind each boundary, is in
-[`docs/architecture.md`](docs/architecture.md). The argument for all of this, with the
-measurements that shaped it, is in [`blit/README.md`](blit/README.md).
+How the packages fit, and the rule at each boundary, is in
+[`docs/architecture.md`](docs/architecture.md). The design decisions, with
+the measurements that shaped them, are in [`blit/README.md`](blit/README.md).
 
 ## Quick start
 
@@ -87,11 +86,12 @@ version). The benchmarks additionally want Python 3.12+, Docker and
 git clone https://github.com/botiverse/umwelt.git
 cd umwelt
 pnpm install        # links the packages, applies patches/, installs the git hooks
-pnpm -r test        # 171 tests, all offline
+pnpm -r test        # 199 tests, all offline
 ```
 
-API keys are read from the environment, from the nearest `.env`, or from
-`~/.blit/.env`; the desktop has a panel for them. One of these is enough:
+API keys are read from the environment or from `~/.blit/.env`, never from a
+`.env` in the working directory; the desktop has a panel for them. One of
+these is enough:
 
 ```sh
 OPENROUTER_API_KEY=…    # any model OpenRouter serves
@@ -180,7 +180,7 @@ exists so far, and two more are planned:
 | umwelt in dsh | dsh's | dsh's | planned |
 | umwelt in Claude Code | Claude Code's | Claude Code's | planned |
 
-They honour one contract, so one benchmark measures both. A bench sets two
+They honour one contract, so one benchmark measures both. A bench sets three
 environment variables and reads two files:
 
 ```
@@ -190,7 +190,7 @@ UMWELT_APPS          which apps the run gets — the bench's own set: the local 
 ```
 
 A runtime that takes its steps through core's `beginStep` and `finishStep`
-leaves both without writing either itself. Adding a runtime is a subclass of
+leaves both files without writing either itself. Adding a runtime is a subclass of
 `UmweltAgent` in `bench/terminal_bench/umwelt_agent.py` that says what to
 install beside the workspace and what command line to type.
 

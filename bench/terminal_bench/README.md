@@ -119,9 +119,12 @@ steps until the agent yields. The workspace itself lives in a temp directory, so
 a task never sees the harness's own state among its files.
 
 The runtime is told where to leave its record through two variables,
-`UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`, both pointing under `/logs/agent`;
-that is the whole contract between the bench and a runtime, and `PiUmweltAgent`
-satisfies it with a different command line and the same reader. Everything
+`UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`, both pointing under `/logs/agent`,
+and which apps to run through a third, `UMWELT_APPS` — the bench's own set,
+`BENCH_APPS`: the local apps, without the board, since nobody is there to
+share it. That is the whole contract between the bench and a runtime, and
+`PiUmweltAgent` satisfies it with a different command line and the same
+reader; an arm's `apps=` overrides the set for either. Everything
 written to `/logs/agent` is synced back to the host after the run, so
 `umwelt-result.json` (the token/cost/outcome summary) and `trajectory/` (every
 step's screen, response, actions and cost — replayable with `blit replay`)

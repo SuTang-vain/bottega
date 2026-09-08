@@ -2,16 +2,13 @@
 
 An agent whose context is not a message list but a **set of app windows**.
 
-## Idea
+## What this is
 
-Every mainstream harness keeps a growing transcript: user turn, assistant turn,
-tool call, tool result, forever. Everything that ever happened is still in the
-prompt, in the order it happened, and the only tools for shaping it are
-truncation and compaction.
-
-`blit` replaces that transcript with a workspace borrowed from a tiling window
-manager: a set of windows, each owned by an app, rendered whole into one screen
-against a token budget.
+blit is the runtime that owns every part of a turn: its own loop, its own
+desktop, its own settings. The idea it runs on — the context as a projection
+of app state rather than a transcript — is in the root
+[`README.md`](../README.md). This file is the design record: what was tried,
+what was measured, and why things are the way they are.
 
 ```text
   ┌ w6 editor · solver.py ─────────┐   one file, one window
@@ -26,17 +23,6 @@ infer once, apply the resulting actions to the workspace, throw the messages
 away. There is no history at all. What survives a step is what is *in a window*:
 the files it has open, the output of the command it ran, the conversation, the
 notes it took.
-
-Three things follow:
-
-- **The prompt cannot grow with time**, only with what the windows are allowed
-  to spend. Context length is a budget, not a consequence.
-- **Nothing is ever compacted**, because there is nothing to compact: the screen
-  is drawn from state each turn rather than appended to. In chess terms the
-  usual shape ships the PGN and this one ships the FEN.
-- **Pressure degrades a window, it does not delete one.** Too little budget and
-  a window shows less of itself, then stands down to a line naming what is
-  behind it and how to get it back. Only the agent closes things.
 
 ### What a context setting buys
 
@@ -169,26 +155,28 @@ provider: apps run for real, the model's turns come from a queue (`blit script`)
 
 ## What the model sees
 
-One turn of "basket.py does not follow SPEC.md", rendered in full — this is the
-entire prompt body, and there is nothing else from earlier steps:
+One turn of "basket.py does not follow SPEC.md", rendered in full with a
+3,000-token screen — this is the entire prompt body, and there is nothing else
+from earlier steps:
 
 ```text
 WORKSPACE · workdir /tmp/rd
 
-─── w1 chat · user · ln 1-1/1 · locked ───
-user: basket.py does not follow SPEC.md — find every disagreement and fix it.
+─── w1 chat · 1 message(s) · ln 1-2/2 · locked ───
+── 2026-09-08 ──
+[1] 13:30 user: basket.py does not follow SPEC.md — find every disagreement and fix it.
 
 ─── w2 files · rd/ · 2 entries · ln 1-2/2 ───
 basket.py                      76 B
 SPEC.md                        46 B
 
-─── w6 editor · SPEC.md · ln 1-4/4 ───
+─── w7 editor · SPEC.md · ln 1-4/4 · 47 B ───
 1│# spec
 2│
 3│A line total is quantity times price.
 4│
 
-─── w7 editor · basket.py · ln 1-7/7 ───
+─── w8 editor · basket.py · ln 1-7/7 · 77 B ───
 1│ITEMS = [
 2│    ("apple", 3, 1.25),
 3│]
@@ -197,7 +185,7 @@ SPEC.md                        46 B
 6│    return q * p
 7│
 
-─── w8 terminal · $ python3 -c 'import basket; print(basket.line_total(3,1.25))' · exit 0 · ln 1-1/1 ───
+─── w9 terminal · $ python3 -c 'import basket; print(basket.line_total(3,1.25))' · exit 0 · ln 1-1/1 ───
 3.75
 
 ─── w3 notes · what you have learned · empty · ln 1-1/1 · locked ───
@@ -209,12 +197,15 @@ SPEC.md                        46 B
 ─── w5 journal · what you have done · 5 ops · ln 1-5/5 · locked ───
 ── 5 operations · s1.0…s2.2 ──
 s1.0    think Reading the spec first.
-s1.1    read(path=SPEC.md) → read SPEC.md, 3/3 line(s) shown
-s1.2    read(path=basket.py) → read basket.py, 6/6 line(s) shown
-s2.1    edit(path=basket.py old=q + p new=q * p) → edited basket.py at line 6
-s2.2    sh(command=python3 -c 'import basket; …') → exit 0, 1 line(s) of output
+s1.1    [agent (you)] read(path=SPEC.md) → read SPEC.md, 4/4 line(s) shown
+s1.2    [agent (you)] read(path=basket.py) → read basket.py, 7/7 line(s) shown
+s2.1    [agent (you)] edit(path=basket.py old=q + p new=q * p) → edited basket.py at line 6
+s2.2    [agent (you)] sh(command=python3 -c 'import basket; pr…+31 chars) → exit 0, 1 line(s) of output
 
-─── screen · step 2 · 8 window(s) · ~2400/3000 tok budgeted ───
+─── w6 board · Board · empty · ln 1-1/1 · locked ───
+(nothing planned — `add <text> | <how it will be checked>` puts an item on the list; the person can too)
+
+─── screen · step 2 · 9 window(s) · ~2700/3000 tok budgeted ───
 (windows above are ordered least-recently-changed first, not by when they opened)
 ```
 
@@ -243,10 +234,12 @@ agent never opens a window on purpose and never names an app.
 | `notes` | what it has learned, in its own words; locked, painted last |
 | `tasks` | its plan, each task with an `acceptance` for how it is known done; locked, painted last |
 | `journal` | every action taken, one elided line each, searchable; locked, painted last |
+| `board` | a list of work the person and the agent both act on, kept with the project so every session in a directory shares it; locked |
 | `slack` | a chat service — one window listing the channels, one per channel open, each a live view rather than a copy of a fetch; off by default, `--apps ...,slack` |
 
-Those three and the chat are the agent's memory, so they are **locked**: `close`
-refuses them and there is only ever one of each. That is the whole of the claim. They are
+Notes, tasks, the journal, the board and the chat are the only copy of what
+they hold, so they are **locked**: `close` refuses them and there is only ever
+one of each. That is the whole of the claim. They are
 painted like everything else, which matters more than it sounds — notes and a
 plan are usually the *stillest* windows on a screen, and a rule that nailed them
 to the end put them behind every window that moved, so they could never sit in
@@ -555,7 +548,7 @@ is tested through the DOM — dispatch a real tool call, then assert on what
 `renderWorkspace` produced.
 
 ```sh
-pnpm -r test               # node --test, no framework: 116 in core, 55 here (28 for the loop, 27 for the desktop)
+pnpm -r test               # node --test, no framework: 199 across the packages, 56 of them here
 ```
 
 Every assertion is about **rendered output**, never internal state. An action
@@ -814,6 +807,8 @@ src/
   models.ts     # pi model resolution + the offline `faux` provider
   providers.ts  # endpoints of your own: settings.json endpoints -> pi providers
   catalog.ts    # the model list, asked of the services rather than read from a build
+  settings.ts   # ~/.blit/settings.json: endpoints, services, what a new session starts with
+  store.ts      # ~/.blit: the sessions, and the key file loaded into the environment
   replay.ts     # run a recorded trajectory back through the loop
   trace.ts      # frames -> a self-contained animated HTML window manager
   watch.ts      # what a benchmark run left behind, and watch-html.ts to draw it
@@ -829,14 +824,20 @@ agentic tasks with machine checks.
 ```text
   workspace.ts  # windows, the screen budget, sessions on disk
   render.ts     # workspace -> prompt text, paint order, damage, token accounting
+  layout.ts     # how the screen budget is shared among the windows
   step.ts       # beginStep / finishStep / applyCall, and the cache marks
-  actions.ts    # window-manager tools, app-tool dispatch, window placement
+  actions.ts    # window controls, app dispatch, the person's actions, window placement
+  app.ts        # the app contract and the registry
+  roles.ts      # the conversation and the memory, found by role rather than by name
+  store.ts      # the Store a runtime hands a workspace: sessions, secrets
   prompt.ts     # the system prompt (app catalog generated from the registry)
   trajectory.ts # per-step frames: geometry + content + damage + cost
   record.ts     # the trace a run writes, one file per step
-  apps/         # files, editor, terminal, notes, tasks, journal, and channels/ (chat, slack)
 ```
 
+The apps are the sibling [`../apps/`](../apps/), one package each.
+
 A session is `~/.blit/projects/<project>/<id>/`: `workspace.json` (the whole
-workspace, diffable and hand-editable), `frames.jsonl` (the trajectory `trace`
-replays), `usage.jsonl`, and `last-prompt.txt`.
+workspace, diffable and hand-editable), `conversation.jsonl` (the chat, appended
+to), `frames.jsonl` (the trajectory `trace` replays), `usage.jsonl`, and
+`last-prompt.txt`.

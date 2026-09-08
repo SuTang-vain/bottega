@@ -18,10 +18,22 @@ using umwelt; the commit log says why.
   plan; `board` is a list of work both sides act on, built on `@umwelt/tracker`
   — a list as an app over a backend, the way `channels` is a conversation —
   over a file kept with the project, so every chat in a directory opens onto
-  the same board. It is a default: local, and a list the agent alone can keep. Both sides act on it: the person from
-  a panel on their screen, the agent with verbs, each attributed. A person's
-  action goes through the same door as the agent's (`personActs`), lands in
-  the journal as theirs, and wakes the agent to look.
+  the same board. Both sides act on it: the person from a panel on their
+  screen, the agent with verbs, each attributed. A person's action goes
+  through the same door as the agent's (`personActs`), lands in the journal
+  as theirs, and wakes the agent to look. It is in the default set, since it
+  is local and the agent alone can keep it; the bench's own set leaves it out.
+- **Every line says whose it is.** The chat window names the agent
+  `agent (you)` and the person `user`; the journal marks each action
+  `[agent (you)]` or `[user]`. The desktop's cards use the same words.
+- **The runtime contract names the apps.** `UMWELT_APPS` joins
+  `UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`: the bench hands every runtime
+  one app set — the local apps, no board — and `blit solve` and the pi
+  extension both honour it.
+- **The pi extension runs every app.** The whole standard set is on, Slack
+  too when `SLACK_BOT_TOKEN` is in the environment, and nothing is
+  configured. `/act <app> <input>` is the person's hands on an app from pi's
+  prompt; `/screen` puts the agent's screen in the transcript.
 - **Two screens.** The desktop's stage is the person's screen — the
   conversation and the panels of the apps that give them a hand — beside the
   agent's, which holds the steps, the meter and the windows as the model sees

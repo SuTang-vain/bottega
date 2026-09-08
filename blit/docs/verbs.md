@@ -15,6 +15,7 @@ is either a gap that got filled, or a blank on purpose with a reason.
 | **task** | automatic | always on screen | `task_add` | `task_update` | — small | `task_update dropped` | — |
 | **journal** | automatic | `journal_expand` | written for you | — | `journal_find` | — | — |
 | **chat** | automatic | always on screen | `chat post` | — | `chat find` | — | — docked |
+| **board item** | automatic | always on screen | `board add` | `board start` `board done` `board drop` `board reopen` `board edit` | `board list` | `board remove` | — docked |
 | **channel** | `slack open` (`slack join` first, if refused) | on screen, refreshed on touch | `slack post` `slack reply` | — | `slack list` | — the service's | `close #eng` |
 | **service** | — `--apps slack` | — the app's own name | — one app each | — | — | — | — |
 | **command** | `sh` | on screen, standing down with age | `sh` | — | — | — | `close w7` |
@@ -63,8 +64,9 @@ mistyping the target does not also cost the agent the thing it was keeping.
 
 **An app is closable exactly when its contents exist somewhere else.** The
 editor's files are on disk; the terminal's commands can be run again; the files
-list is the filesystem. Chat, notes, tasks and the journal are the only copy of
-what they hold, so they are docked and cannot be closed.
+list is the filesystem. Chat, notes, tasks, the board and the journal are the
+only copy of what they hold — or, for the board, the copy the person is
+looking at too — so they are docked and cannot be closed.
 
 **Close granularity is not an app's business.** It used to be: an app that held
 several things implemented `AppDef.close` and dropped one of them. That is gone

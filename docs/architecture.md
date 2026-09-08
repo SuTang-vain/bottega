@@ -1,81 +1,72 @@
-# How the pieces fit
+# How the repository is put together
 
-The shape of the repository, said once, with the rule behind each boundary.
-The analogy that carries it is an operating system: umwelt is the system, an
-app is an app, and a runtime is a way of being logged in.
+The packages, the direction their dependencies run, and the rules at each
+boundary. The root `README.md` says what umwelt is; this says how the code is
+divided so that it stays that.
 
-## The map
+## Packages
 
-| macOS | here | what it is |
-| --- | --- | --- |
-| kernel + WindowServer | `core/` | Windows, budgets, the render that composes them into one screen for the model, the actions, the two halves of a step, recording. Knows no app by name and no model at all. |
-| AppKit + Aqua | `ui/` | The toolkit a window is drawn with for a person: the view contract (`view.ts`), the components, the palette. React; loaded only where there is a page. |
-| /Applications | `apps/*` | One package an app. `@umwelt/apps` is the set that ships. `channels` and `tracker` are libraries two apps are built from, not apps. |
-| a graphical login | `blit/` | The loop that takes a turn, and the desktop that draws two screens: the person's and the agent's. Its own settings, keys, model wiring. |
-| an ssh login | `pi/` | The same world inside pi's loop and pi's terminal. No page, so nothing of `ui/` is loaded. |
-| a machine room | `bench/` | Drives blit headless, and the other harnesses, through Harbor. |
+| package | what it holds |
+| --- | --- |
+| `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the actions, the two halves of a step around the model call, and the recording of steps. Names no app, reaches no model, reads no environment. |
+| `ui/` | What a window is drawn with for a person: the view contract an app's `view.tsx` meets (`view.ts`), the components, the palette. React, loaded only by a runtime that has a page. |
+| `apps/*` | One package an app. `channels` and `tracker` are libraries an app is built from, not apps. `@umwelt/apps` (`apps/standard`) is the set that ships, and holds the tests that need apps to render. |
+| `blit/` | A runtime with its own loop and its own front end: the step that asks a model, the desktop that draws two screens, and the headless command a bench drives. Its settings, keys and model wiring are its own. |
+| `pi/` | The same world inside pi's loop and pi's terminal, as an extension. Deliberately small: every app on, nothing to configure. It is the check that the contract holds for a loop that is not blit's, and the second runtime a bench measures. |
+| `bench/` | How runtimes are measured: Terminal-Bench 2.0 through Harbor, an earlier in-process A/B, and hand-written tasks with machine checks. |
 
-Dependencies point one way: `bench → blit → apps → core`, with `ui` beside
-`apps` for whoever has a page, and `pi → apps → core`. Nothing points back.
+## Dependencies run one way
+
+```
+bench → blit → apps → core
+        pi   → apps → core
+        blit, apps/*/view.tsx → ui
+```
+
+Nothing points back. Core does not know which apps exist, which runtime is
+running it, or how a model is reached; a change that would teach it any of
+those belongs in the package that knows. A runtime hands every workspace a
+`Store` (where sessions live, how a secret is answered for), so core owns no
+directory and reads no environment.
 
 ## An app has two sides
 
 ```
 apps/<name>/
-  index.ts    the core side: state, verbs, the window as the model reads it   — runs anywhere
-  shape.ts    the snapshot's type and its guard                                — plain TS, both sides
-  view.tsx    the person side: Window (agent's screen), Panel (person's)       — runs in a page
-  view.css    the app's own layout, and its hue                                — bundled with the view
+  index.ts    state, verbs or tools, and the window as the model reads it   — runs anywhere
+  shape.ts    the type of the app's snapshot, and a guard for it            — plain TS, both sides
+  view.tsx    Window (the agent's screen) and Panel (the person's)          — runs in a page
+  view.css    the app's layout, and its hue                                 — bundled with the view
 ```
 
-The core side is what a runtime without a page gets, and it must run on
-Node's type stripping alone: no React, no toolkit, no stylesheet. The view
-side is bundled into a page and must not pull core, Node, or the app's own
-core side in after it. What both sides need — a type — sits in `shape.ts`,
-or in a library's `model.ts`. Biome enforces both directions
-(`biome.json`, the two `apps/*` overrides), and enforces that an app reaches
-core only through `@umwelt/core/app.ts` and never imports another app.
+The first side runs on Node's type stripping with no page anywhere — under
+pi, on a bench — so it may not import React, the toolkit or the view. The
+second is bundled into a page, so it may not import core, Node or the app's
+own first side. A type both need lives in `shape.ts`, or in a library's
+`model.ts`. Biome enforces both directions, and also that an app reaches core
+only through `@umwelt/core/app.ts` and never imports another app. What two
+apps share is a library (`channels`, `tracker`) or the contract.
 
-An app's window for a person is the app's, not a library's: a tracker over
-Linear would have no panel here, because the person's side of Linear is
-Linear. So `board` draws its panel and `tracker` draws nothing.
+A person-side view belongs to the app, never to a library: a tracker over a
+hosted service would have no panel here, because the person's side of that
+service is the service. `board` draws its panel; `tracker` draws nothing.
 
-## Two screens, one kind of card
+## What a runtime is
 
-The desktop shows the person's screen beside the agent's. Both are made of
-the same card. On the agent's it carries the window's cost and folds; on the
-person's it is tinted with its app and has their hands in it, and the
-conversation is one of those cards. The person's actions go through the same
-door as the agent's (`personActs`), land in the journal as theirs, and wake
-the agent. Every line on the agent's screen says whose it is: `user`, or
-`agent (you)`.
+A runtime is three things: a loop that takes a step through core's
+`beginStep` and `finishStep` with a model call in between, a `Store`, and
+whatever it shows a person. blit has all three of its own. The pi extension
+borrows pi's loop and pi's terminal and adds a store. Any runtime that steps
+through core leaves the same record — frames, journal, trace — and a bench
+reads that record without knowing which runtime wrote it. The bench passes
+what it needs as environment: `UMWELT_RESULT_FILE`, `UMWELT_TRACE_DIR` and
+`UMWELT_APPS`.
 
-## What was tried and cut, and what was kept on purpose
+## Two recordings, on purpose
 
-Asked of every module: what breaks if it goes?
-
-- **`view/` as its own package** — gone, folded into `ui/view.ts`. Eighty
-  lines of types with their own package, tsconfig and CSS declaration; the
-  contract and the controls are one toolkit, as AppKit holds both the
-  protocol and the widgets.
-- **The terminal front end** — gone earlier; its last trace, the `keys` a
-  presenter listed for `/help`, went with this pass.
-- **Two recordings** (`frames.jsonl` per session; the trace directory a bench
-  leaves) — kept. They serve two readers: the desktop scrubs frames, a bench
-  and `blit replay` read the trace. Folding one into the other means every
-  frame carrying the raw prompt and response.
-- **`blit trace` / `blit watch`**, the HTML viewers — kept for now. They are
-  the only way to look at what a benchmark job left behind; the desktop
-  scrubs its own sessions but cannot open a trajectory directory. They go the
-  day it can.
-- **`tracker` as a library with one backend** — kept, by decision: it is the
-  seam a Linear backend goes into, the way `slack` went into `channels`. It
-  is the one speculative layer here; if no second backend arrives, fold it
-  into `board`.
-- **`shape.ts` per app** — kept; it is what lets a view and a test share a
-  type without the view pulling core in.
-- **`Presenter`** — kept; it is what lets the session run under test with
-  nothing but a notebook, and under Electron with an IPC channel.
-- **The desktop's key store in JavaScript** (`desktop/main/keys.js`) — kept,
-  flagged: it already leans on `blit/src` for providers and settings, and
-  would sit better beside them in TypeScript, shared with the command line.
+A session keeps `frames.jsonl` — one frame a step, what the screen looked
+like and what was done to it — which the desktop scrubs. A bench run
+additionally leaves a trace directory (`UMWELT_TRACE_DIR`): the raw prompt
+and response of every step, plus what `blit replay` needs to run the
+trajectory again offline. They serve different readers; folding one into the
+other would mean every frame carrying the whole prompt.

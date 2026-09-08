@@ -10,73 +10,80 @@ windows with prices**. If that is true, then the agent's context and a person's
 user interface are the same object rendered twice — the model gets the text, the
 person gets the pixels — and this app is the second rendering.
 
-So this is not a chat app with a debug panel bolted on. It is the workspace:
-one card per window, in the order they are painted into the prompt, each drawn
-as the app that owns it. An editor is a file with line numbers. A terminal is a
-command, its exit code and its output. `tasks` is a checklist, `notes` is what it
-has learned, `journal` is what it has done. The conversation is on the left,
-because that window is the one you are inside.
+So this is not a chat app with a debug panel bolted on. It is two screens on
+one workspace, side by side. The **person's screen** holds the windows of the
+apps that give them a hand — the board, and the conversation, which is the chat
+app's own window — with their hands in them. The **agent's screen** holds the
+steps it has taken, the context meter, and one card per window in the order
+they are painted into the prompt, each drawn as the app that owns it: an
+editor is a file with line numbers, a terminal is a command, its exit code and
+its output, the chat is the buffer line for line as the model reads it.
 
 ```text
-┌ basket.py does not follow SPEC.md · claude-opus-5 · ~/…/project ─ 752/4.0k tok ┐
-│ ▓▓▓▓ ▓▓▓▓▓▓▓▓ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ ▓▓▓ ▓▓▓▓▓▓▓ ▓ ▓▓ ┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈┈ │
-├────────────┬───────────────┬──────────────────────────────────────────────────┤
-│ ~/project  │ conversation  │  files  project/      3 entries    ~30 / 300 tok  │
-│ ● basket…  │               │  editor SPEC.md       ln 1-7/7     ~63 / 300 tok  │
-│   spec fix │  you ────────▶│  editor basket.py     ln 1-22/22  ~137 / 407 tok  │
-│ ~/other    │  ◀──── agent  │  terminal $ pytest    exit 0       ~52 / 300 tok  │
-│   New chat │               │  notes · tasks · journal  🔒 the agent's memory   │
-│            │ [ say …     ] │                                                  │
-└────────────┴───────────────┴──────────────────────────────────────────────────┘
+┌ basket.py does not follow SPEC.md ─────────────────────────────────────────────┐
+├────────────┬─ Your screen ─────────────┬─ The agent's screen · now ────────────┤
+│ ~/project  │ Board   2 open, 1 doing   │ ▓▓▓▓ ▓▓▓▓▓▓▓▓ ▓▓▓▓▓▓▓▓▓▓▓▓ ▓▓▓ ┈┈┈┈┈ │
+│ ● basket…  │ ☐ write the changelog     │ files    project/   3 entries  ~30 tok │
+│   spec fix │ ☐ tag v0.2         [user] │ editor   SPEC.md    ln 1-7/7   ~63 tok │
+│ ~/other    │                           │ terminal $ pytest   exit 0     ~52 tok │
+│   New chat │ Chat    2 message(s)      │ notes · tasks · journal · board   🔒   │
+│            │   user ────▶  ◀── agent   │ chat     [1] 10:04 user: basket.py …   │
+│            │ [ say …                 ] │                                        │
+└────────────┴───────────────────────────┴────────────────────────────────────────┘
 ```
 
 Three things follow from drawing the workspace rather than a transcript, and
 they are the reasons to build this rather than another chat window.
 
-**The bar under the title is the prompt, to scale.** One segment per window,
-width in tokens, coloured by app. It is the whole context in one line, because
-a context *is* one line — and you can watch it breathe as the agent works. A
-window's card is as tall as it costs, too, so the column has the shape of the
-prompt it is a picture of.
+**The bar over the agent's screen is the prompt, to scale.** One segment per
+window, width in tokens, coloured by app. It is the whole context in one line,
+because a context *is* one line — and you can watch it breathe as the agent
+works.
 
 **You can see what the agent cannot.** A window holds more than its budget lets
-it show. The lines that did not reach this turn's prompt are faded, a window that
-stood down to a single line says so, and one that fell out of the context
-entirely is greyed with a dashed edge. No other agent GUI has anything to draw
-here, because in a transcript everything ever read is still in the context.
+it show. A card's foot says how many of its lines reached this turn's prompt,
+a window that stood down to a single line says so, and one that fell out of
+the context entirely is greyed with a dashed edge. No other agent GUI has
+anything to draw here, because in a transcript everything ever read is still
+in the context.
 
 **Chats are chats.** The rail on the left lists them by what was said in them,
 not by the id on disk; a chat you switch away from **keeps running**, and its row
-says so while it is working. A blit session has no reason to end — there is no compaction, so a
-project is usually one long conversation — which is why the word "session" does
-not appear in this UI.
+says so while it is working. A blit session has no reason to end — there is no
+compaction, so a project is usually one long conversation — which is why the
+word "session" does not appear in this UI.
 
-**The agent's memory is on screen, in its own words.** `notes`, `tasks` and
-`journal` are locked windows in blit — it cannot close them — so they are always
-in view here as well: what it has learned, what it planned with the acceptance
-check it will be held to, and every action it has taken, grouped by step.
+**The agent's memory is on screen, in its own words.** `notes`, `tasks`,
+`journal` and `board` are locked windows in blit — it cannot close them — so
+they are always in view here as well: what it has learned, what it planned
+with the acceptance check it will be held to, every action it has taken
+grouped by step, and the list it shares with you.
 
 `as the model saw it` shows the last step as the API saw it: the prompt body,
 then the thinking, prose and tool calls that came back. The drawn screen and the
 prompt body should always agree; when they do not, one of them is a bug.
 
-Three columns — chats, the conversation, the screen — with draggable dividers.
-The chat list folds away (`⌘\`); the other two do not, because they are the app:
-one is the half you are in and the other is the half you are watching. Widths are
-remembered.
+Three columns — chats, the person's screen, the agent's — with draggable
+dividers. The chat list folds away (`⌘\`); the other two do not, because they
+are the app: one is the half you are in and the other is the half you are
+watching. Widths are remembered.
 
-## Only watching
+## Two screens, one kind of card
 
-The screen is **read-only, on purpose**. Nothing here drives the agent's
-workspace: no scrubbing back through steps, no stepping, no reaching into a
-window. Those windows belong to the agent, and this is the pane you watch it
-work in — everything you say to it goes through the conversation.
+Both screens are made of the same card. On the agent's it carries the window's
+cost, folds when clicked, and is read-only: those windows belong to the agent,
+and this is the pane you watch it work in. On the person's it is tinted with
+its app and has your hands in it: tick an item on the board, reword it, add
+one, and the change goes through the same door the agent's actions go through
+(`personActs`), lands in the journal as yours, and wakes the agent to look.
+Everything you say goes through the conversation, which is the chat app's card.
 
-There is no history, either. What is on screen is the workspace as it is, the
-same way the prompt is, and the only record of what happened is the one the
-agent keeps for itself: the `journal` window. blit's own `blit watch` and
-`blit trace` replay a recorded run as an animated window manager, and that is
-where a trajectory belongs.
+The strip of steps over the agent's screen scrubs back through what it saw:
+click a step, or press ← and → when nothing is taking typing, and both screens
+show that step's frame, with the person's controls frozen. `now` is the live
+workspace. What a benchmark run left behind is looked at with `blit watch` and
+`blit trace` instead, since this app opens sessions, not trajectory
+directories.
 
 ## Install and run
 
@@ -101,14 +108,11 @@ The same sheet opens from the status bar on a chat that already exists, and
 everything on it can change under a running agent: an app that leaves takes its
 windows, one that arrives opens its first.
 
-**Two screens.** The stage is the person's screen beside the agent's. The
-person's holds the conversation and the panels of the apps that give them a
-hand — the plan, which both sides work — and what a person does there goes
-through the same door the agent's actions go through, attributed to them. The
-agent's screen holds the steps, the context meter and the windows as the model
-sees them. Nothing on either is drawn by this app: each app ships a `view.tsx`
+Nothing on either screen is drawn by this app: each app ships a `view.tsx`
 with a `Window` for the agent's screen and, when it has a person-side, a
-`Panel` for the person's, on the `@umwelt/ui` contract, with its own CSS.
+`Panel` for the person's, on the `@umwelt/ui` contract, drawn with the same
+components as the settings and the sheets, with its own CSS for its layout
+and its hue.
 
 **Settings** (the gear in the rail, or ⌘,) is everything about this machine:
 the providers and their keys, the accounts the apps speak through, what a new
@@ -116,9 +120,10 @@ chat starts with, and which apps it gets. Keys land in `~/.blit/.env`, the rest
 in `~/.blit/settings.json`; blit's command line reads both. A key exported in a shell wins over the file at every launch, so
 the panel shows those as read-only rather than pretending to edit them.
 
-Eleven providers are offered by name, and **a row is a brand rather than an
-endpoint**. Five of them run two services — a mainland-China one and an
-international one, on separate hosts with separate consoles and separate accounts:
+Thirteen providers are offered by name, and **a row is a brand rather than an
+endpoint**. Five of them run more than one service — typically a mainland-China
+one and an international one, on separate hosts with separate consoles and
+separate accounts:
 
 | | international | mainland China |
 | --- | --- | --- |
@@ -153,9 +158,10 @@ happens if you commit on the right — and their bodies hold only actions that
 belong to one row. A form whose button floats in the middle of it is a form you
 have to look for the end of.
 
-Starting a chat asks three things — **model**, **context size** and **reasoning
-effort** — and the model box lists the providers there is a key for, followed by
-the offered ones there is not; typing filters both. Choosing one of the latter
+Starting a chat asks for the **model**, the **context size** and the
+**reasoning effort**, then which apps and accounts. The model box lists the
+providers there is a key for, followed by the offered ones there is not; typing
+filters both. Choosing one of the latter
 asks for the key, then comes back with that provider chosen. A provider missing from the list reads as one blit cannot
 talk to, and the only thing missing was ever a key. The default context is
 **64k**: blit's own default is 256k because a harness being measured should be
@@ -163,7 +169,7 @@ given the whole window, but somebody talking to an agent wants the cheaper,
 faster, sharper screen, and a bounded screen forcing useful choices is the
 premise of the experiment.
 
-All three can be changed on a chat that already exists — click the model or the
+All of it can be changed on a chat that already exists — click the model or the
 token readout in the status bar. That is a stranger thing than it sounds:
 **changing the context size of a running chat is meaningless in a transcript
 harness**, where the history *is* the context and shrinking the budget can only
@@ -175,8 +181,8 @@ nothing is rebuilt, and the next screen is simply drawn to fit.
 
 ```sh
 npm run icon     # desktop/build/icon.png and icon.icns, drawn from build/icon.html
-npm run app      # desktop/build/Blit.app
-open -R desktop/build/Blit.app     # then drag it to the Dock
+npm run app      # builds the page, then installs ~/Applications/Blit.app
+open ~/Applications/Blit.app       # then keep it in the Dock
 ```
 
 `Blit.app` contains **no copy of this app**. Its entire entry point is one line
@@ -219,10 +225,12 @@ main/preload.cjs   contextBridge — the renderer's only door to Node
 renderer/          index.html, style.css; src/ is bundled by esbuild into dist/
 renderer/src/app/  the page: the frame, the rail, the two screens and the cards, the pager
 renderer/src/sheets/  the chat sheet and the settings page, with their providers and accounts panes
-renderer/src/ui/   the components everything is made of: Button, Field, Select, Checkbox, Dialog, List, Nav, ModelPicker
+renderer/src/ui/   ModelPicker, the one component that is this app's; the rest are @umwelt/ui
 renderer/src/state.ts  what the page knows and how it learns it: the live state, the rail, the catalog
 (each app's `view.tsx`, in its own package, draws its window and its panel; the page only looks them up)
-test/snapshot.mjs      the wire format, without a window or a model
+test/snapshot.test.mjs the wire format, without a window or a model
+test/keys.test.mjs     the key file and the settings, as the panels write them
+test/newchat.test.mjs  what a new chat starts with
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
 build/icon.html        the icon, as markup; make-icon.js photographs it
@@ -289,9 +297,9 @@ what a person would click, so what it photographs is what ships.
 
 ## Known seams
 
-- **The offered-provider table is this app's**, in `main/keys.js`, and blit's
-  `cli.ts` still has its own four-line version. pi knows every provider's
-  variable and does not export the table, so somebody has to keep one.
+- **The offered-provider table is this app's**, in `main/keys.js`. pi knows
+  every provider's variable and does not export the table, so somebody has to
+  keep one.
 - **A saved key is not checked against the provider.** A typo is found at the
   first turn, as an error from the request, rather than at the moment it is
   pasted. `Fetch` on a custom endpoint is the exception, and only by accident:
@@ -301,9 +309,6 @@ what a person would click, so what it photographs is what ships.
   serving two families wants two entries, or a hand-edit of
   `~/.blit/settings.json`.
 - **`maxSteps` is fixed at 30.**
-- **`/screen`, `/journal` and the other commands** are still in `Session`'s
-  table, and `show` would deliver them to the page as a pager, but nothing types
-  them: the composer sends everything to the agent.
 - **Chats stay open once opened.** There is no way to stop one from the UI
   short of quitting; every chat you have visited this run keeps its loop alive
   (idle, waiting on a queue — it costs nothing until you speak to it).

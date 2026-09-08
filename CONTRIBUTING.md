@@ -62,14 +62,17 @@ which are stable.
 | package | owns |
 | --- | --- |
 | `core/` | the world: windows, the app contract and registry, the render, a step's two halves. Knows no model and no app. |
-| `apps/` | the apps, one package each, and the channels library. Each reaches core only through `@umwelt/core/app.ts`; `@umwelt/apps` is the standard set. |
+| `ui/` | what a window is drawn with for a person: the view contract, the components, the palette |
+| `apps/` | the apps, one package each, and the `channels` and `tracker` libraries. Each reaches core only through `@umwelt/core/app.ts`; `@umwelt/apps` is the standard set. |
 | `blit/` | the app: an Electron desktop with its own loop inside, and the headless CLI |
 | `pi/` | umwelt inside pi |
 | `bench/` | how the runtimes are measured |
 
 A change that makes `core/` aware of a runtime, or of a particular app, is in
 the wrong place; so is one that makes an app import anything of core but
-`@umwelt/core/app.ts`, or another app. Biome refuses both.
+`@umwelt/core/app.ts`, or another app, or one that puts React on an app's
+core side or core on its view side. Biome refuses all of them;
+[`docs/architecture.md`](docs/architecture.md) has the rules in one place.
 
 ## Tests
 

@@ -65,8 +65,11 @@ was measured, and what was deliberately not done.
 - `core/` ships no apps. It defines the contract in `core/src/app.ts`, and a
   runtime registers what it wants — the standard set from `@umwelt/apps`, or
   its own. An app under `apps/` imports nothing of core but
-  `@umwelt/core/app.ts` and nothing of another app; Biome enforces both. What
-  two apps share goes in a library (`@umwelt/channels`) or into the contract.
+  `@umwelt/core/app.ts` and nothing of another app; its core side
+  (`index.ts`) imports nothing of React or `@umwelt/ui`, and its view side
+  (`view.tsx`, `shape.ts`) imports nothing of core or Node. Biome enforces
+  all of it. What two apps share goes in a library (`@umwelt/channels`,
+  `@umwelt/tracker`) or into the contract.
 - Biome formats and lints TypeScript, JavaScript, JSON and CSS; ruff does the
   bench's Python. Do not hand-format.
 - Tests assert on what the model would see — the rendered screen — and on
