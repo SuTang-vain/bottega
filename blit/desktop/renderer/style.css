@@ -228,7 +228,7 @@ textarea,
 .panel.fills {
 	flex: 1;
 	max-height: none;
-	border-top: 0;
+	border-bottom: 0;
 	background: var(--bg);
 }
 .panel.fills .panel-body {
@@ -251,7 +251,7 @@ textarea,
 	max-height: 45%;
 	display: flex;
 	flex-direction: column;
-	border-top: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
 	background: var(--panel);
 }
 .panel > header {

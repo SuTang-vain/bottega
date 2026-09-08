@@ -291,33 +291,42 @@ export function App() {
 								    what the model is looking at, drawn for a person to read. */}
 								<section className="human">
 									<div className="screen-head">Your screen</div>
-									{windows.map((win) => {
-										const view = viewFor(win.app, win.data);
-										if (!view?.Panel) return null;
-										return (
-											<section className={`panel${view.fills ? " fills" : ""}`} key={win.id} id={`panel-${win.id}`}>
-												{view.fills ? null : (
-													<header>
-														<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
-															{appLabel(shelf, win.app)}
-														</span>
-														{win.title !== appLabel(shelf, win.app) ? <span className="title">{win.title}</span> : null}
-													</header>
-												)}
-												<div className="panel-body">
-													<view.Panel
-														win={win}
-														data={win.data}
-														frozen={viewing != null}
-														host={host}
-														act={async (name, args) => {
-															await window.blit.act(name, args ?? {});
-														}}
-													/>
-												</div>
-											</section>
-										);
-									})}
+									{/* The panels an app adds sit above the conversation, so the box you
+									    type into stays at the bottom edge, where a chat keeps it. */}
+									{[...windows]
+										.sort(
+											(a, b) =>
+												Number(Boolean(viewFor(a.app, a.data)?.fills)) - Number(Boolean(viewFor(b.app, b.data)?.fills)),
+										)
+										.map((win) => {
+											const view = viewFor(win.app, win.data);
+											if (!view?.Panel) return null;
+											return (
+												<section className={`panel${view.fills ? " fills" : ""}`} key={win.id} id={`panel-${win.id}`}>
+													{view.fills ? null : (
+														<header>
+															<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
+																{appLabel(shelf, win.app)}
+															</span>
+															{win.title !== appLabel(shelf, win.app) ? (
+																<span className="title">{win.title}</span>
+															) : null}
+														</header>
+													)}
+													<div className="panel-body">
+														<view.Panel
+															win={win}
+															data={win.data}
+															frozen={viewing != null}
+															host={host}
+															act={async (name, args) => {
+																await window.blit.act(name, args ?? {});
+															}}
+														/>
+													</div>
+												</section>
+											);
+										})}
 								</section>
 								<section className="agent">
 									<div className="screen-head">
