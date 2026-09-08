@@ -43,7 +43,8 @@ export const view: AppView<JournalData> = {
 						<div className="ops">
 							{ops.map((entry) => (
 								<div className={`op${entry.actor === "user" ? " by-user" : ""}`} key={entry.id}>
-									<span className="tool">{entry.actor === "user" ? `you · ${entry.tool}` : entry.tool}</span>
+									<span className="by">{entry.actor === "user" ? "user" : "agent"}</span>
+									<span className="tool">{entry.tool}</span>
 									<span className="what">{args(entry.args) || entry.note.split("\n")[0]}</span>
 								</div>
 							))}

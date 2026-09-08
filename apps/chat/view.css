@@ -2,6 +2,7 @@
 
 .turns {
 	flex: 1;
+	min-height: 0;
 	overflow: auto;
 	padding: 18px max(16px, calc((100% - 780px) / 2)) 8px;
 	display: flex;

@@ -224,7 +224,7 @@ export class Session {
 		for (const call of this.acts.splice(0)) {
 			const result = await personActs(this.ws, call, { workdir: this.ws.data.config.workdir });
 			this.ws.save();
-			this.view.note(`(you · ${call.name} → ${result.note.replace(/^w\d+: /, "")})`);
+			this.view.note(`(user · ${call.name} → ${result.note.replace(/^w\d+: /, "")})`);
 			any = true;
 		}
 		if (any) this.drain();

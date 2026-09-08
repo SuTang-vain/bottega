@@ -68,7 +68,7 @@ function Row({ item, frozen, act, app }: { item: Item; frozen: boolean; act: (in
 				>
 					{item.text}
 					{item.status === "doing" ? <span className="tracker-tag">doing</span> : null}
-					{item.by === "user" ? <span className="tracker-tag">you</span> : null}
+					{item.by === "user" ? <span className="tracker-tag">user</span> : null}
 					{(item.status === "done" || item.status === "dropped") && item.note ? (
 						<span className="tracker-note">{item.note}</span>
 					) : item.acceptance ? (

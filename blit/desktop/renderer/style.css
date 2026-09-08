@@ -227,6 +227,7 @@ textarea,
 }
 .panel.fills {
 	flex: 1;
+	min-height: 0;
 	max-height: none;
 	border-bottom: 0;
 	background: var(--bg);

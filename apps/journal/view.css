@@ -39,6 +39,13 @@
 	white-space: nowrap;
 }
 
-.op.by-user .tool {
+.op .by {
+	flex: none;
+	width: 44px;
+	font-size: 10.5px;
+	color: var(--ink3);
+}
+.op.by-user .by {
 	color: var(--accent);
+	font-weight: 600;
 }
