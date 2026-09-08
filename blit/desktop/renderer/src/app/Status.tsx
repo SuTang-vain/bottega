@@ -1,6 +1,6 @@
 /** Everything that is true of the chat rather than said in it: where it is, what is answering, what it costs. */
 
-import { Chevron } from "../ui/glyphs.tsx";
+import { Chevron } from "@umwelt/ui/glyphs.tsx";
 import { tokens } from "./format.ts";
 
 export function Status({

@@ -1,5 +1,13 @@
 /* The agent's plan, as the tasks window draws it. */
 
+:root {
+	--tasks: #e87ba4;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--tasks: #d55181;
+	}
+}
 .tasks {
 	padding: 8px 11px;
 	display: flex;

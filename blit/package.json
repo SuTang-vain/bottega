@@ -2,7 +2,7 @@
 	"name": "blit",
 	"version": "0.1.0",
 	"private": true,
-	"description": "An agent whose context is a screen of windows, redrawn each turn from state \u2014 and a desktop that draws that screen for a person",
+	"description": "An agent whose context is a screen of windows, redrawn each turn from state — and a desktop that draws that screen for a person",
 	"keywords": [
 		"agent",
 		"harness",
@@ -50,11 +50,12 @@
 		"@umwelt/apps": "workspace:*",
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*",
+		"@umwelt/ui": "workspace:*",
+		"@umwelt/view": "workspace:*",
 		"highlight.js": "^11.12.0",
 		"marked": "^18.0.9",
 		"react": "^19.2.8",
-		"react-dom": "^19.2.8",
-		"@umwelt/view": "workspace:*"
+		"react-dom": "^19.2.8"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

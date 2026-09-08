@@ -1,8 +1,8 @@
 /** The screen: one window, one card, in the order the model reads them. */
 
+import { Lock } from "@umwelt/ui/glyphs.tsx";
 import { memo, useState } from "react";
 import { appLabel, useShelf } from "../state.ts";
-import { Lock } from "../ui/glyphs.tsx";
 import { tokens } from "./format.ts";
 import { viewFor } from "./views.ts";
 
@@ -44,6 +44,7 @@ const CardBody = memo(
 function Card({ win, step }: { win: BlitWindow; step: number }) {
 	const [shut, setShut] = useState(false);
 	const shelf = useShelf();
+	const label = appLabel(shelf, win.app);
 	const edge = edgeText(win);
 	const classes = [
 		"win",
@@ -62,8 +63,9 @@ function Card({ win, step }: { win: BlitWindow; step: number }) {
 		>
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: folding a card is a mouse convenience in a pane you watch */}
 			<header title="Click to fold" onClick={() => setShut((was) => !was)}>
-				<span className="app">{appLabel(shelf, win.app)}</span>
-				<span className="title">{win.title}</span>
+				<span className="app">{label}</span>
+				{/* A window named after its app is named once. */}
+				{win.title === label ? null : <span className="title">{win.title}</span>}
 				<span className="holding">{win.title === win.status ? "" : win.status}</span>
 				<span className="lock" title="Locked — the agent cannot close this one">
 					<Lock />

@@ -1,66 +1,12 @@
-/* The desktop.
- *
- * Colours are blit's own — the same per-app hues its trace viewer uses — so a
- * window is the same colour here, there, and in the title bar of the text
- * screen. An editor is green wherever you meet it.
+/* The desktop: the frame, the rail, the toolbar, the two screens and the
+ * cards on them. The palette and the components come from @umwelt/ui, and each
+ * app's window comes with the app; what is here is the page around them.
  */
 
 :root {
 	/* Column widths, dragged by the grips and remembered. */
 	--rail: 244px;
 	--conversation: 400px;
-	color-scheme: light;
-	--bg: #f4f4f2;
-	--panel: #fcfcfb;
-	--sunk: #eeedea;
-	--line: #e3e2dd;
-	--ink: #0b0b0b;
-	--ink2: #52514e;
-	--ink3: #87857e;
-	/* The apps keep their hues: a window is coloured by the app that owns it,
-	   and that the screen is made of apps is the thing the colours show. The
-	   page around them is ink, paper, grey and brown, and points with brown. */
-	--chat: #2a78d6;
-	--files: #eda100;
-	--editor: #1baf7a;
-	--terminal: #4a3aa7;
-	--tasks: #e87ba4;
-	--notes: #b06bd6;
-	--journal: #87857e;
-	--board: #1a9aa6;
-	--good: #55524c;
-	--bad: #9c4e3e;
-	--focus: #7f6552;
-	/* What the page uses to say "this one": a ring, a fill, a tint. */
-	--accent: #6d5747;
-	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-	/* Drawn once, used by every field that opens something. `%23` is `#`: a data
-	   URI cannot carry a raw one, and this grey is `--ink3` in both themes. */
-	--chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b8980' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 6.5 8 10l3.5-3.5'/></svg>");
-}
-@media (prefers-color-scheme: dark) {
-	:root {
-		color-scheme: dark;
-		--bg: #111110;
-		--panel: #1a1a19;
-		--sunk: #131312;
-		--line: #31302c;
-		--ink: #fff;
-		--ink2: #c3c2b7;
-		--ink3: #8f8d84;
-		--chat: #3987e5;
-		--files: #c98500;
-		--editor: #199e70;
-		--terminal: #9085e9;
-		--tasks: #d55181;
-		--notes: #b98ae8;
-		--journal: #8f8d84;
-		--board: #3fb7c2;
-		--good: #bab6ad;
-		--bad: #d68b79;
-		--focus: #b99b81;
-		--accent: #cfb7a0;
-	}
 }
 
 * {
@@ -227,54 +173,6 @@ textarea,
 	background: var(--sunk);
 	user-select: none;
 }
-.panel.fills {
-	flex: 1;
-	min-height: 0;
-	max-height: none;
-	border-bottom: 0;
-	background: var(--bg);
-}
-.panel.fills .panel-body {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	overflow: hidden;
-}
-.chat {
-	display: flex;
-	flex-direction: column;
-	flex: 1;
-	min-height: 0;
-}
-/* An app's window on the person's screen: the same card as on the agent's,
-   with the person's hands on it. It takes what it needs and no more; the
-   conversation takes the rest. */
-.panel {
-	flex: none;
-	max-height: 45%;
-	display: flex;
-	flex-direction: column;
-	border-bottom: 1px solid var(--line);
-	background: var(--panel);
-}
-.panel > header {
-	flex: none;
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	padding: 7px 14px;
-	font-size: 12px;
-	color: var(--ink2);
-}
-.panel > header .app {
-	font-family: var(--mono);
-	font-size: 11px;
-	font-weight: 600;
-}
-.panel-body {
-	min-height: 0;
-	overflow: auto;
-}
 
 /* Drag to resize. A hairline you can actually hit: the border is the column's,
    this is only a handle over it. */
@@ -298,37 +196,6 @@ textarea,
 	left: var(--conversation);
 }
 
-/* Chrome is drawn, not written: a control that sits there all day is an icon,
-   and the words are kept for the buttons that commit to something. */
-.icon {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	/* Square, so the hover reads as one hit area rather than as a box drawn round
-	   the glyph — the padding used to be 4 by 6, which made every one of these a
-	   slightly different rectangle depending on how wide its drawing was. */
-	width: 26px;
-	height: 26px;
-	padding: 0;
-	border-radius: 7px;
-	background: none;
-	border-color: transparent;
-	color: var(--ink2);
-}
-.icon:hover {
-	background: var(--sunk);
-	color: var(--ink);
-}
-.icon svg {
-	width: 15px;
-	height: 15px;
-	flex: none;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.2;
-	stroke-linecap: round;
-}
 .icon svg .pane {
 	fill: currentColor;
 	stroke: none;
@@ -599,17 +466,6 @@ body.empty .status {
 	min-height: 0;
 }
 
-/* -- the conversation ----------------------------------------------------- */
-
-.chat {
-	display: flex;
-	flex-direction: column;
-	min-height: 0;
-	border-right: 1px solid var(--line);
-	background: var(--bg);
-}
-/* A line of prose has a readable width whatever the window does, so when the
-   screen is folded away the conversation centres rather than stretching. */
 /* -- the screen: one window, one card ------------------------------------- */
 
 .screen {
@@ -713,6 +569,40 @@ body.empty .status {
 		0 4px 18px -8px var(--focus);
 	border-color: var(--focus);
 }
+/* The person's screen: the same card, with the person's hands on it. Not
+   folded, not costed, never off screen; its header is tinted with its app,
+   because this one is a thing to work rather than a thing to read. The card
+   the conversation is in takes what the others leave. */
+.screen.mine {
+	padding: 12px 14px;
+	gap: 10px;
+	overflow: hidden;
+}
+.win.hand {
+	border-color: color-mix(in srgb, var(--app) 42%, var(--line));
+}
+.win.hand > header {
+	cursor: default;
+	background: color-mix(in srgb, var(--app) 7%, var(--panel));
+}
+.win.hand .body {
+	overflow: auto;
+	max-height: 40vh;
+}
+.win.hand.fills {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+}
+.win.hand.fills .body {
+	flex: 1;
+	min-height: 0;
+	max-height: none;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+}
 /* In the workspace, but the budget did not reach it this turn. */
 .win.offscreen {
 	opacity: 0.5;
@@ -760,30 +650,6 @@ body.empty .status {
 	justify-content: center;
 	padding: 40px;
 	z-index: 20;
-}
-.doc-inner {
-	width: min(1100px, 100%);
-	max-height: 100%;
-	display: flex;
-	flex-direction: column;
-	background: var(--panel);
-	border: 1px solid var(--line);
-	border-radius: 12px;
-	overflow: hidden;
-}
-.doc-inner header {
-	display: flex;
-	align-items: center;
-	padding: 9px 13px;
-	border-bottom: 1px solid var(--line);
-	font: 12px / 1.4 var(--mono);
-	color: var(--ink2);
-}
-.doc-inner header button {
-	margin-left: auto;
-}
-.doc-inner header .icon {
-	margin-right: -4px;
 }
 .frames,
 .doc-steps {
@@ -905,511 +771,11 @@ body.scrubbing .frames {
 	overflow-wrap: anywhere;
 }
 
-/* -- components ----------------------------------------------------------- */
-
-/* Buttons. `kind` is what a button does; this is how each looks. The base is
-   the plain bordered button the page has always had. */
-.btn {
-	padding: 4px 11px;
-	border: 1px solid var(--line);
-	border-radius: 7px;
-	background: var(--panel);
-	color: var(--ink);
-	font: inherit;
-	font-size: 12.5px;
-	line-height: 1.5;
-	cursor: pointer;
-	white-space: nowrap;
-}
-.btn:hover {
-	background: var(--sunk);
-}
-.btn-primary {
-	background: var(--ink);
-	border-color: var(--ink);
-	color: var(--panel);
-}
-.btn-primary:hover {
-	background: color-mix(in srgb, var(--ink) 85%, var(--panel));
-}
-.btn-ghost {
-	background: none;
-	border-color: transparent;
-	color: var(--ink2);
-}
-.btn-ghost:hover {
-	background: var(--sunk);
-	color: var(--ink);
-}
-/* Named for what the second press does: the button is red only once it is asking. */
-.btn-danger {
-	color: var(--bad);
-	border-color: color-mix(in srgb, var(--bad) 40%, var(--line));
-	background: color-mix(in srgb, var(--bad) 6%, var(--panel));
-}
-.btn-sm {
-	padding: 2px 8px;
-	font-size: 12px;
-}
-.btn:disabled {
-	opacity: 0.5;
-	cursor: default;
-}
-
-/* Fields: a label column, then the control. Every form lines up on the same column. */
-.fields {
-	display: flex;
-	flex-direction: column;
-	gap: 12px;
-	padding: 16px 20px;
-}
-.field {
-	display: grid;
-	grid-template-columns: 96px 1fr;
-	align-items: start;
-	gap: 12px;
-	font-size: 13px;
-	color: var(--ink2);
-}
-.field > label {
-	padding-top: 6px;
-}
-.field-control {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 6px;
-	min-width: 0;
-}
-.field-control > .control,
-.field-control > .combobox {
-	align-self: stretch;
-}
-.hint,
-.fields p {
-	margin: 0;
-	font-size: 12px;
-	color: var(--ink3);
-}
-.fields p.error {
-	color: var(--bad);
-}
-.form-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 8px;
-	padding-top: 4px;
-}
-
-/* One look for every control you type into or open: the input, the select's
-   button, the combobox's field. Drawn here, chevron included, because the
-   platform's select ignores every colour token on this page. */
-.control {
-	appearance: none;
-	box-sizing: border-box;
-	width: 100%;
-	font: inherit;
-	font-size: 12.5px;
-	line-height: 1.55;
-	color: var(--ink);
-	background: var(--bg);
-	border: 1px solid var(--line);
-	border-radius: 7px;
-	padding: 5px 8px;
-	min-width: 0;
-	text-align: left;
-}
-.control:focus,
-.control:focus-visible,
-.control[data-popup-open] {
-	outline: none;
-	border-color: var(--accent);
-}
-.control::placeholder {
-	color: var(--ink3);
-}
-.control.mono {
-	font-family: var(--mono);
-	font-size: 12px;
-}
-textarea.control {
-	resize: vertical;
-}
-.select-trigger {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	cursor: pointer;
-}
-.select-trigger > span:first-child {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.select-icon,
-.combobox-toggle {
-	display: flex;
-	color: var(--ink3);
-}
-.select-icon svg,
-.combobox-toggle svg {
-	width: 14px;
-	height: 14px;
-	flex: none;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.5;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
 .control.service {
 	width: auto;
 	max-width: 260px;
 }
 
-/* The combobox: a field with the toggle inside its right end. */
-.combobox {
-	position: relative;
-	display: block;
-}
-.combobox .control {
-	padding-right: 28px;
-}
-.combobox-toggle {
-	display: flex;
-	position: absolute;
-	top: 0;
-	right: 0;
-	bottom: 0;
-	width: 28px;
-	border: 0;
-	background: none;
-	cursor: pointer;
-	align-items: center;
-	justify-content: center;
-}
-
-/* The popup under a select or a combobox: the list the platform would draw
-   its own way, drawn this page's way. */
-.popup-positioner {
-	z-index: 40;
-	outline: none;
-}
-.popup {
-	box-sizing: border-box;
-	width: var(--anchor-width);
-	min-width: 180px;
-	max-height: min(340px, var(--available-height));
-	overflow: auto;
-	background: var(--panel);
-	border: 1px solid var(--line);
-	border-radius: 9px;
-	box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 14%, transparent);
-	padding: 4px;
-	font-size: 12.5px;
-}
-.combobox-popup {
-	width: max(var(--anchor-width), 360px);
-}
-.popup-list {
-	display: flex;
-	flex-direction: column;
-}
-.popup-heading {
-	padding: 8px 8px 3px;
-	font: 11px / 1.4 var(--mono);
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	color: var(--ink3);
-}
-.popup-item {
-	display: grid;
-	grid-template-columns: 16px 1fr auto;
-	align-items: center;
-	gap: 6px;
-	padding: 5px 8px;
-	border-radius: 6px;
-	cursor: default;
-	color: var(--ink);
-	outline: none;
-}
-.popup-item[data-highlighted] {
-	background: var(--sunk);
-}
-.popup-check {
-	grid-column: 1;
-	display: flex;
-	color: var(--accent);
-}
-.popup-check svg {
-	width: 13px;
-	height: 13px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.8;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-.popup-text {
-	grid-column: 2;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.popup-meta {
-	grid-column: 3;
-	font: 11px / 1.4 var(--mono);
-	color: var(--ink3);
-}
-.popup-empty {
-	padding: 12px 8px;
-	color: var(--ink3);
-	text-align: center;
-}
-.popup-empty:empty {
-	display: none;
-}
-
-/* Checkboxes, drawn here so the mark is the page's blue. */
-.check {
-	display: inline-flex;
-	align-items: center;
-	min-height: 31px;
-	gap: 7px;
-	font-size: 12.5px;
-	color: var(--ink);
-	cursor: pointer;
-}
-.check-box {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 15px;
-	height: 15px;
-	border: 1px solid var(--line);
-	border-radius: 4px;
-	background: var(--bg);
-	padding: 0;
-	cursor: inherit;
-}
-.check-box[data-checked] {
-	background: var(--accent);
-	border-color: var(--accent);
-}
-.check-box[data-disabled] {
-	opacity: 0.55;
-}
-.check-mark {
-	display: flex;
-	color: var(--bg);
-}
-.check-mark svg {
-	width: 11px;
-	height: 11px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-/* The apps a chat has, as chips you tick. */
-.chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 6px;
-	padding-top: 4px;
-}
-.chip-box {
-	display: inline-flex;
-	align-items: center;
-	padding: 3px 11px;
-	border: 1px solid var(--line);
-	border-radius: 999px;
-	background: var(--panel);
-	font: inherit;
-	font-size: 12.5px;
-	color: var(--ink2);
-	cursor: pointer;
-	user-select: none;
-}
-.chip-box:hover {
-	color: var(--ink);
-	border-color: var(--ink3);
-}
-.chip-box[data-checked] {
-	color: var(--ink);
-	background: var(--sunk);
-	border-color: var(--ink2);
-}
-.chip-box[data-disabled] {
-	cursor: default;
-}
-/* On, and not yours to turn off: the fill without the weight. */
-.chip-box[data-disabled][data-checked] {
-	color: var(--ink3);
-	border-color: var(--line);
-}
-.chip-mark {
-	display: flex;
-	margin: 0 5px 0 -3px;
-}
-.chip-mark svg {
-	width: 11px;
-	height: 11px;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-.chip-box:focus-visible {
-	outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
-	outline-offset: 1px;
-}
-
-/* Dialogs. The backdrop blurs the page; the popup is the same panel the
-   pager uses. The footer is laid out the one way every dialog here is. */
-.doc-backdrop {
-	position: fixed;
-	inset: 0;
-	background: color-mix(in srgb, var(--bg) 78%, transparent);
-	backdrop-filter: blur(3px);
-	z-index: 20;
-}
-.doc-inner.dialog {
-	position: fixed;
-	top: 50%;
-	left: 50%;
-	transform: translate(-50%, -50%);
-	max-height: calc(100% - 80px);
-	z-index: 21;
-	outline: none;
-}
-.dialog-sheet {
-	width: min(560px, calc(100% - 80px));
-}
-.dialog-page {
-	width: min(880px, calc(100% - 80px));
-	height: min(640px, calc(100% - 80px));
-}
-.doc-inner.dialog > header {
-	font-family: inherit;
-	font-size: 13px;
-	font-weight: 600;
-	color: var(--ink);
-}
-.dialog-title {
-	margin: 0;
-	font: inherit;
-}
-.dialog-body {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	overflow: auto;
-}
-.dialog-foot {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 11px 16px;
-	border-top: 1px solid var(--line);
-	font-size: 12px;
-}
-.foot-start {
-	display: flex;
-	gap: 8px;
-	margin-left: -6px;
-}
-.foot-note {
-	flex: 1;
-	min-width: 0;
-	color: var(--ink3);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.foot-note code {
-	font-family: var(--mono);
-}
-.foot-note .error {
-	color: var(--bad);
-}
-.foot-end {
-	display: flex;
-	gap: 8px;
-}
-
-/* Lists: name · what · actions. A fixed first column so the names line up,
-   and the middle takes the rest. */
-.rows {
-	padding: 4px 0 8px;
-}
-.item {
-	display: grid;
-	grid-template-columns: 132px 1fr auto;
-	align-items: center;
-	gap: 10px;
-	padding: 7px 20px;
-	font-size: 13px;
-}
-.item.open {
-	background: var(--sunk);
-}
-.item-name {
-	color: var(--ink2);
-}
-.item-what {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 12.5px;
-}
-.item-what > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.item-what > .control {
-	flex: 1;
-}
-.item-do {
-	display: flex;
-	gap: 6px;
-	justify-content: flex-end;
-	align-items: center;
-}
-.item-do .btn {
-	padding: 2px 9px;
-	font-size: 12px;
-}
-.item-note {
-	grid-column: 2 / -1;
-	font-size: 12px;
-}
-.item-add {
-	grid-template-columns: 1fr;
-	padding-top: 2px;
-}
-.item-add .btn {
-	margin-left: -8px;
-}
-.list-heading {
-	padding: 16px 20px 4px;
-	font-size: 12px;
-	font-weight: 600;
-	color: var(--ink3);
-}
-.mono {
-	font-family: var(--mono);
-}
 .error {
 	color: var(--bad);
 }
@@ -1418,62 +784,12 @@ textarea.control {
 .settings .dialog-body {
 	flex-direction: row;
 }
-.nav-root {
-	display: flex;
-	flex: 1;
-	min-height: 0;
-}
-.nav {
-	width: 150px;
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 10px 8px;
-	border-right: 1px solid var(--line);
-	background: var(--sunk);
-}
-.nav-item {
-	text-align: left;
-	padding: 6px 10px;
-	border: 1px solid transparent;
-	border-radius: 7px;
-	background: none;
-	font: inherit;
-	font-size: 13px;
-	color: var(--ink2);
-	cursor: pointer;
-}
-.nav-item:hover {
-	color: var(--ink);
-}
-.nav-item[data-active] {
-	background: var(--panel);
-	border-color: var(--line);
-	color: var(--ink);
-}
 .settings-pane {
 	flex: 1;
 	min-width: 0;
 	overflow: auto;
 	display: flex;
 	flex-direction: column;
-}
-.nav-pane {
-	outline: none;
-}
-.pane-head {
-	padding: 18px 20px 6px;
-}
-.pane-title {
-	font-size: 15px;
-	font-weight: 600;
-	color: var(--ink);
-}
-.pane-desc {
-	margin-top: 2px;
-	font-size: 12.5px;
-	color: var(--ink3);
 }
 .settings-pane .fields {
 	max-width: 600px;
@@ -1519,60 +835,4 @@ textarea.control {
 	justify-content: center;
 	gap: 6px;
 	color: var(--ink2);
-}
-
-/* -- code, highlighted in the page's own shades ------------------------------ */
-
-/* highlight.js marks the tokens; these say how they look. Weight and shade
-   instead of hue, so a code block is still ink on paper. */
-.hljs {
-	color: var(--ink);
-}
-.hljs-keyword,
-.hljs-selector-tag,
-.hljs-built_in,
-.hljs-type,
-.hljs-literal {
-	color: var(--ink);
-	font-weight: 600;
-}
-.hljs-title,
-.hljs-title.function_,
-.hljs-title.class_,
-.hljs-name,
-.hljs-section {
-	color: var(--ink);
-	font-weight: 600;
-}
-.hljs-string,
-.hljs-regexp,
-.hljs-attr,
-.hljs-attribute,
-.hljs-symbol,
-.hljs-bullet {
-	color: var(--ink2);
-}
-.hljs-number,
-.hljs-variable,
-.hljs-template-variable,
-.hljs-params {
-	color: var(--ink2);
-}
-.hljs-comment,
-.hljs-quote,
-.hljs-meta {
-	color: var(--ink3);
-	font-style: italic;
-}
-.hljs-deletion {
-	background: color-mix(in srgb, var(--bad) 14%, transparent);
-}
-.hljs-addition {
-	background: color-mix(in srgb, var(--good) 14%, transparent);
-}
-.hljs-emphasis {
-	font-style: italic;
-}
-.hljs-strong {
-	font-weight: 600;
 }

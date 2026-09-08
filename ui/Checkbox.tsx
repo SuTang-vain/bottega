@@ -11,9 +11,17 @@ interface Props {
 	title?: string;
 }
 
-function Box({ checked, onChange, disabled }: Omit<Props, "label">) {
+/** The box alone, for a row whose words are beside it already. `label` is what it is for, said to a reader who cannot see it. */
+export function Tick({ label, checked, onChange, disabled, title }: Props) {
 	return (
-		<Base.Root className="check-box" checked={checked} disabled={disabled} onCheckedChange={(next) => onChange?.(next)}>
+		<Base.Root
+			className="check-box"
+			checked={checked}
+			disabled={disabled}
+			title={title}
+			aria-label={label}
+			onCheckedChange={(next) => onChange?.(next)}
+		>
 			<Base.Indicator className="check-mark">
 				<Check />
 			</Base.Indicator>
@@ -25,7 +33,7 @@ export function Checkbox({ label, title, ...box }: Props) {
 	return (
 		// biome-ignore lint/a11y/noLabelWithoutControl: the control is Base UI's button, which a label does reach
 		<label className="check" title={title}>
-			<Box {...box} />
+			<Tick label={label} {...box} />
 			{label}
 		</label>
 	);

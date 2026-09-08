@@ -3,17 +3,19 @@
  * The panel is this app's, not the tracker's. A tracker over Linear would
  * have no panel here: the person's side of Linear is Linear. This list lives
  * in this app, so this is the only place a person can reach it, and it has
- * to be reachable.
+ * to be reachable. It is drawn with the kit every page here is drawn with, so
+ * a box to tick on the board is the box to tick anywhere else.
  */
 
 import { type Item, MARK } from "@umwelt/tracker/model.ts";
+import { Close, IconButton, Tag, TextInput, Tick } from "@umwelt/ui/index.ts";
 import type { AppView } from "@umwelt/view/index.ts";
 import { useEffect, useRef, useState } from "react";
 import { type BoardData, isBoardData } from "./shape.ts";
 import "./view.css";
 
 /** One item the person can work: tick it, reword it, take it off. */
-function Row({ item, frozen, act, app }: { item: Item; frozen: boolean; act: (input: string) => void; app: string }) {
+function Row({ item, frozen, act }: { item: Item; frozen: boolean; act: (input: string) => void }) {
 	const [editing, setEditing] = useState(false);
 	const [text, setText] = useState(item.text);
 	const field = useRef<HTMLInputElement>(null);
@@ -24,7 +26,6 @@ function Row({ item, frozen, act, app }: { item: Item; frozen: boolean; act: (in
 	}, [editing]);
 	const done = item.status === "done";
 	const gone = item.status === "dropped";
-	const toggle = () => act(done ? `reopen ${item.id}` : `done ${item.id}`);
 	const commit = () => {
 		setEditing(false);
 		const next = text.trim();
@@ -32,21 +33,18 @@ function Row({ item, frozen, act, app }: { item: Item; frozen: boolean; act: (in
 		else setText(item.text);
 	};
 	return (
-		<div className={`tracker-item is-${item.status}`}>
-			<button
-				type="button"
-				className={`tracker-tick${done ? " on" : ""}`}
+		<div className={`board-row is-${item.status}`}>
+			<Tick
+				label={done ? `Reopen ${item.text}` : `Mark ${item.text} done`}
 				title={done ? "Reopen" : "Done"}
+				checked={done}
 				disabled={frozen || gone}
-				onClick={toggle}
-				aria-label={done ? `Reopen ${item.text}` : `Mark ${item.text} done`}
-			>
-				{done ? "✓" : ""}
-			</button>
+				onChange={() => act(done ? `reopen ${item.id}` : `done ${item.id}`)}
+			/>
 			{editing ? (
-				<input
+				<TextInput
 					ref={field}
-					className="tracker-edit"
+					className="board-edit"
 					value={text}
 					onChange={(event) => setText(event.target.value)}
 					onBlur={commit}
@@ -61,32 +59,26 @@ function Row({ item, frozen, act, app }: { item: Item; frozen: boolean; act: (in
 			) : (
 				<button
 					type="button"
-					className="tracker-text"
+					className="board-text"
 					title={frozen ? undefined : "Click to edit"}
 					disabled={frozen}
 					onClick={() => setEditing(true)}
 				>
-					{item.text}
-					{item.status === "doing" ? <span className="tracker-tag">doing</span> : null}
-					{item.by === "user" ? <span className="tracker-tag">user</span> : null}
-					{(item.status === "done" || item.status === "dropped") && item.note ? (
-						<span className="tracker-note">{item.note}</span>
+					<span className="board-words">
+						{item.text}
+						{item.status === "doing" ? <Tag>doing</Tag> : null}
+						{item.by === "user" ? <Tag tone="accent">user</Tag> : null}
+					</span>
+					{(done || gone) && item.note ? (
+						<span className="board-note">{item.note}</span>
 					) : item.acceptance ? (
-						<span className="tracker-note">{`check: ${item.acceptance}`}</span>
+						<span className="board-note">{`check: ${item.acceptance}`}</span>
 					) : null}
 				</button>
 			)}
-			<button
-				type="button"
-				className="tracker-x"
-				title="Remove"
-				disabled={frozen}
-				onClick={() => act(`remove ${item.id}`)}
-				aria-label={`Remove ${item.text}`}
-			>
-				×
-			</button>
-			<span hidden>{app}</span>
+			<IconButton title="Remove" className="board-x" disabled={frozen} onClick={() => act(`remove ${item.id}`)}>
+				<Close />
+			</IconButton>
 		</div>
 	);
 }
@@ -111,14 +103,14 @@ function Panel({
 		run(`add "${text.replace(/"/g, "'")}"`);
 	};
 	return (
-		<div className="tracker">
+		<div className="board-work">
 			{data.items.map((item) => (
-				<Row key={item.id} item={item} frozen={frozen} act={run} app={win.app} />
+				<Row key={item.id} item={item} frozen={frozen} act={run} />
 			))}
-			<div className="tracker-item tracker-add">
-				<span className="tracker-tick blank" />
-				<input
-					className="tracker-edit"
+			<div className="board-row board-add">
+				<span className="board-blank" />
+				<TextInput
+					className="board-edit"
 					placeholder={frozen ? "" : "Add an item and press Enter"}
 					value={draft}
 					disabled={frozen}

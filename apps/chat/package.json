@@ -23,6 +23,7 @@
 	"dependencies": {
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*",
+		"@umwelt/ui": "workspace:*",
 		"@umwelt/view": "workspace:*"
 	},
 	"devDependencies": {

@@ -4,7 +4,7 @@
  * is a line under the control, for what it will do.
  */
 
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 export function Field({
 	label,
@@ -33,7 +33,7 @@ export function Fields({ children, className }: { children: ReactNode; className
 	return <div className={`fields${className ? ` ${className}` : ""}`}>{children}</div>;
 }
 
-export function TextInput({ mono, className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { mono?: boolean }) {
+export function TextInput({ mono, className, ...rest }: ComponentProps<"input"> & { mono?: boolean }) {
 	return (
 		<input
 			className={["control", mono ? "mono" : "", className ?? ""].filter(Boolean).join(" ")}
@@ -45,11 +45,7 @@ export function TextInput({ mono, className, ...rest }: InputHTMLAttributes<HTML
 	);
 }
 
-export function Textarea({
-	mono,
-	className,
-	...rest
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { mono?: boolean }) {
+export function Textarea({ mono, className, ...rest }: ComponentProps<"textarea"> & { mono?: boolean }) {
 	return (
 		<textarea
 			className={["control", mono ? "mono" : "", className ?? ""].filter(Boolean).join(" ")}

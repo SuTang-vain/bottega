@@ -1,5 +1,13 @@
 /* The terminal's window: the command line, its exit, its output. */
 
+:root {
+	--terminal: #4a3aa7;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--terminal: #9085e9;
+	}
+}
 .term .cmd {
 	display: flex;
 	gap: 8px;

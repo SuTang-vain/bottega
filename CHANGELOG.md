@@ -27,7 +27,14 @@ using umwelt; the commit log says why.
   agent's, which holds the steps, the meter and the windows as the model sees
   them. Each app draws its own window and, when it has a person-side, its own
   panel (`view.tsx` and `view.css`, on `@umwelt/view`); the conversation is
-  the chat app's panel, and the desktop draws no app itself.
+  the chat app's panel, and the desktop draws no app itself. Both screens are
+  made of the same card: on the person's it is tinted with its app and has
+  their hands in it, on the agent's it carries its cost and folds.
+- **One kit, `@umwelt/ui`.** The button, field, checkbox, chip and tag the
+  desktop's own pages are drawn with are a package, with the palette, and an
+  app's view draws with the same ones — a box to tick on the board is the box
+  in the settings. An app's hue is declared in its own stylesheet, so the page
+  around the windows knows none of them.
 - **Apps have names for people.** An app declares a `label` (Editor, Slack) and
   an `about` beside the summary it gives the model; the desktop uses those
   everywhere it names an app, and its text is in one style: sentence case,

@@ -7,10 +7,10 @@
  * rather than found out on the agent's first `list`, three screens later.
  */
 
+import { Button } from "@umwelt/ui/Button.tsx";
+import { TextInput } from "@umwelt/ui/Field.tsx";
+import { ListHeading, Row } from "@umwelt/ui/List.tsx";
 import { useState } from "react";
-import { Button } from "../ui/Button.tsx";
-import { TextInput } from "../ui/Field.tsx";
-import { ListHeading, Row } from "../ui/List.tsx";
 import type { Keys } from "./keys.ts";
 
 export function Accounts({ keys }: { keys: Keys }) {

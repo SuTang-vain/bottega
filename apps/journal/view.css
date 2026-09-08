@@ -1,5 +1,13 @@
 /* The journal window: steps, and the actions under each. */
 
+:root {
+	--journal: #87857e;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--journal: #8f8d84;
+	}
+}
 .journal {
 	padding: 6px 0 8px;
 	font: 12px / 1.6 var(--mono);

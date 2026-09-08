@@ -10,14 +10,14 @@
  * next screen.
  */
 
+import { Button } from "@umwelt/ui/Button.tsx";
+import { Chip } from "@umwelt/ui/Checkbox.tsx";
+import { Modal } from "@umwelt/ui/Dialog.tsx";
+import { Field, Fields } from "@umwelt/ui/Field.tsx";
+import { Select } from "@umwelt/ui/Select.tsx";
 import { useEffect, useState } from "react";
 import { EFFORT, SIZES, short, useShelf } from "../state.ts";
-import { Button } from "../ui/Button.tsx";
-import { Chip } from "../ui/Checkbox.tsx";
-import { Modal } from "../ui/Dialog.tsx";
-import { Field, Fields } from "../ui/Field.tsx";
 import { ModelPicker, type Picked } from "../ui/ModelPicker.tsx";
-import { Select } from "../ui/Select.tsx";
 import type { Saved } from "./keys.ts";
 
 /** `{ workdir }` to start a chat there, `{ session }` to change the one on screen. */

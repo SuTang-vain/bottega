@@ -1,7 +1,7 @@
 /** The bar over the chat: the rail toggle, what the chat is about, the inspector. */
 
-import { IconButton } from "../ui/Button.tsx";
-import { Inspect, RailToggle } from "../ui/glyphs.tsx";
+import { IconButton } from "@umwelt/ui/Button.tsx";
+import { Inspect, RailToggle } from "@umwelt/ui/glyphs.tsx";
 
 export function Toolbar({
 	title,

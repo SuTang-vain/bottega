@@ -1,5 +1,13 @@
 /* The notes window. */
 
+:root {
+	--notes: #b06bd6;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--notes: #b98ae8;
+	}
+}
 .notes {
 	padding: 8px 11px;
 	display: flex;

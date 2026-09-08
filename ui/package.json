@@ -1,0 +1,34 @@
+{
+	"name": "@umwelt/ui",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The components a person meets on the page: the same button, field, checkbox and chip in the runtime's chrome and in every app's view",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "ui"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@base-ui/react": "^1.8.0"
+	},
+	"peerDependencies": {
+		"react": "^19"
+	},
+	"devDependencies": {
+		"@types/react": "^19.2.18",
+		"react": "^19.2.8",
+		"typescript": "^7.0.2"
+	}
+}

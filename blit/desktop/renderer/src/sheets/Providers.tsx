@@ -1,12 +1,12 @@
 /** The Providers pane: the keys, and the endpoints of your own. */
 
+import { Button } from "@umwelt/ui/Button.tsx";
+import { Checkbox } from "@umwelt/ui/Checkbox.tsx";
+import { Field, Fields, FormActions, Textarea, TextInput } from "@umwelt/ui/Field.tsx";
+import { AddRow, ListHeading, Row } from "@umwelt/ui/List.tsx";
+import { Select } from "@umwelt/ui/Select.tsx";
 import { useState } from "react";
 import { SIZES, short } from "../state.ts";
-import { Button } from "../ui/Button.tsx";
-import { Checkbox } from "../ui/Checkbox.tsx";
-import { Field, Fields, FormActions, Textarea, TextInput } from "../ui/Field.tsx";
-import { AddRow, ListHeading, Row } from "../ui/List.tsx";
-import { Select } from "../ui/Select.tsx";
 import type { Keys } from "./keys.ts";
 
 /**

@@ -1,5 +1,6 @@
 /** The page: a rail of chats, a conversation, and the agent's screen. */
 
+import "@umwelt/ui/index.ts";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App.tsx";
 

@@ -1,0 +1,39 @@
+/* The palette: ink, paper, grey and brown, in a light and a dark. An app's
+   own hue is the app's to declare, in its own stylesheet, so the page around
+   the windows knows nothing of which apps there are. */
+
+:root {
+	color-scheme: light;
+	--bg: #f4f4f2;
+	--panel: #fcfcfb;
+	--sunk: #eeedea;
+	--line: #e3e2dd;
+	--ink: #0b0b0b;
+	--ink2: #52514e;
+	--ink3: #87857e;
+	--good: #55524c;
+	--bad: #9c4e3e;
+	--focus: #7f6552;
+	/* What the page uses to say "this one": a ring, a fill, a tint. */
+	--accent: #6d5747;
+	--mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+	/* Drawn once, used by every field that opens something. `%23` is `#`: a data
+	   URI cannot carry a raw one, and this grey is `--ink3` in both themes. */
+	--chevron: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b8980' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4.5 6.5 8 10l3.5-3.5'/></svg>");
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		color-scheme: dark;
+		--bg: #111110;
+		--panel: #1a1a19;
+		--sunk: #131312;
+		--line: #31302c;
+		--ink: #fff;
+		--ink2: #c3c2b7;
+		--ink3: #8f8d84;
+		--good: #bab6ad;
+		--bad: #d68b79;
+		--focus: #b99b81;
+		--accent: #cfb7a0;
+	}
+}

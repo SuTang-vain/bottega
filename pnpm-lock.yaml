@@ -32,6 +32,9 @@ importers:
       '@umwelt/tracker':
         specifier: workspace:*
         version: link:../tracker
+      '@umwelt/ui':
+        specifier: workspace:*
+        version: link:../../ui
       '@umwelt/view':
         specifier: workspace:*
         version: link:../../view
@@ -70,6 +73,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
+      '@umwelt/ui':
+        specifier: workspace:*
+        version: link:../../ui
       '@umwelt/view':
         specifier: workspace:*
         version: link:../../view
@@ -360,6 +366,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
+      '@umwelt/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@umwelt/view':
         specifier: workspace:*
         version: link:../view
@@ -429,6 +438,22 @@ importers:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
+  ui:
+    dependencies:
+      '@base-ui/react':
+        specifier: ^1.8.0
+        version: 1.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.2.18
+        version: 19.2.18
+      react:
+        specifier: ^19.2.8
+        version: 19.2.8
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

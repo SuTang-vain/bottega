@@ -1,5 +1,13 @@
 /* The files app's window: a listing, or matches. */
 
+:root {
+	--files: #eda100;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--files: #c98500;
+	}
+}
 .list {
 	font: 12px / 1.6 var(--mono);
 	padding: 5px 0;

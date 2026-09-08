@@ -1,5 +1,20 @@
 /* The conversation: what was said, what the agent is doing now, and the composer. */
 
+.chat {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+}
+
+:root {
+	--chat: #2a78d6;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--chat: #3987e5;
+	}
+}
 .turns {
 	flex: 1;
 	min-height: 0;
@@ -220,23 +235,74 @@
 	border-top: 1px solid var(--line);
 	background: var(--panel);
 }
-.composer textarea {
+.composer .control {
 	flex: 1;
 	resize: none;
-	font: inherit;
-	color: var(--ink);
-	background: var(--bg);
-	border: 1px solid var(--line);
+	font-size: inherit;
 	border-radius: 9px;
 	padding: 8px 10px;
 	max-height: 180px;
-	outline: none;
-}
-.composer textarea:focus {
-	border-color: var(--accent);
 }
 /* An icon like every other icon: the circle it used to be drawn inside made it
    a third kind of button, sitting between the ghost icons and the worded ones. */
 .composer .send {
 	margin-bottom: 4px;
+}
+
+/* -- code, highlighted in the page's own shades ------------------------------ */
+
+/* -- code, highlighted in the page's own shades ------------------------------ */
+
+/* highlight.js marks the tokens; these say how they look. Weight and shade
+   instead of hue, so a code block is still ink on paper. */
+.hljs {
+	color: var(--ink);
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-built_in,
+.hljs-type,
+.hljs-literal {
+	color: var(--ink);
+	font-weight: 600;
+}
+.hljs-title,
+.hljs-title.function_,
+.hljs-title.class_,
+.hljs-name,
+.hljs-section {
+	color: var(--ink);
+	font-weight: 600;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-attr,
+.hljs-attribute,
+.hljs-symbol,
+.hljs-bullet {
+	color: var(--ink2);
+}
+.hljs-number,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-params {
+	color: var(--ink2);
+}
+.hljs-comment,
+.hljs-quote,
+.hljs-meta {
+	color: var(--ink3);
+	font-style: italic;
+}
+.hljs-deletion {
+	background: color-mix(in srgb, var(--bad) 14%, transparent);
+}
+.hljs-addition {
+	background: color-mix(in srgb, var(--good) 14%, transparent);
+}
+.hljs-emphasis {
+	font-style: italic;
+}
+.hljs-strong {
+	font-weight: 600;
 }

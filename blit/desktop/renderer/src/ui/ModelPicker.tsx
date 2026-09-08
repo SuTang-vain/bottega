@@ -7,9 +7,9 @@
  */
 
 import { Combobox } from "@base-ui/react/combobox";
+import { Check, Chevron } from "@umwelt/ui/glyphs.tsx";
 import { useMemo } from "react";
 import { short } from "../state.ts";
-import { Check, Chevron } from "./glyphs.tsx";
 
 /** A row of the picker: a model there is a key for, or a provider there is not. */
 export type Choice =

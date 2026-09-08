@@ -7,16 +7,16 @@
  * files; the page does not say so, because to a person they are all settings.
  */
 
+import { Button } from "@umwelt/ui/Button.tsx";
+import { Checkbox } from "@umwelt/ui/Checkbox.tsx";
+import { Modal } from "@umwelt/ui/Dialog.tsx";
+import { Field, Fields } from "@umwelt/ui/Field.tsx";
+import { PaneHead, Row } from "@umwelt/ui/List.tsx";
+import { Nav, Pane } from "@umwelt/ui/Nav.tsx";
+import { Select } from "@umwelt/ui/Select.tsx";
 import { useEffect, useState } from "react";
 import { dropShelf, EFFORT, loadShelf, SIZES, short, useShelf } from "../state.ts";
-import { Button } from "../ui/Button.tsx";
-import { Checkbox } from "../ui/Checkbox.tsx";
-import { Modal } from "../ui/Dialog.tsx";
-import { Field, Fields } from "../ui/Field.tsx";
-import { PaneHead, Row } from "../ui/List.tsx";
 import { ModelPicker } from "../ui/ModelPicker.tsx";
-import { Nav, Pane } from "../ui/Nav.tsx";
-import { Select } from "../ui/Select.tsx";
 import { Accounts } from "./Accounts.tsx";
 import type { Keys, Saved } from "./keys.ts";
 import { Providers } from "./Providers.tsx";

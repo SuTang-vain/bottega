@@ -1,7 +1,7 @@
 /** The pager: a document over the page, and the inspector, which is one. */
 
-import { IconButton } from "../ui/Button.tsx";
-import { Close } from "../ui/glyphs.tsx";
+import { IconButton } from "@umwelt/ui/Button.tsx";
+import { Close } from "@umwelt/ui/glyphs.tsx";
 import { FrameStrip } from "./FrameStrip.tsx";
 
 interface Part {

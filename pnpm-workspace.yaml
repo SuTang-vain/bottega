@@ -1,6 +1,7 @@
 packages:
   - core
   - view
+  - ui
   - apps/*
   - blit
   - pi

@@ -1,9 +1,9 @@
 /** The rail: every chat blit has, grouped by the directory it is about. */
 
+import { Button, IconButton } from "@umwelt/ui/Button.tsx";
+import { Gear, Plus } from "@umwelt/ui/glyphs.tsx";
 import { useEffect } from "react";
 import { refreshChats, shortPath, useChats, useWorking } from "../state.ts";
-import { Button, IconButton } from "../ui/Button.tsx";
-import { Gear, Plus } from "../ui/glyphs.tsx";
 import { when } from "./format.ts";
 
 export function Rail({

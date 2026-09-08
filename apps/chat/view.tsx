@@ -7,6 +7,7 @@
  * role and may be a command to the runtime rather than a message.
  */
 
+import { Button, IconButton, Send, Textarea } from "@umwelt/ui/index.ts";
 import type { AppView, Host, PanelProps } from "@umwelt/view/index.ts";
 import { type FormEvent, useLayoutEffect, useMemo, useRef } from "react";
 import "./view.css";
@@ -82,9 +83,9 @@ function Busy({ busy, host }: { busy: NonNullable<Host["busy"]>; host: Host }) {
 				<span className="tool">{busy.verb}</span>
 				{busy.detail ? <span className="dim">{busy.detail}</span> : null}
 			</span>
-			<button type="button" className="btn btn-ghost stop" onClick={() => host.interrupt()}>
+			<Button kind="ghost" small className="stop" onClick={() => host.interrupt()}>
 				Stop
-			</button>
+			</Button>
 		</div>
 	);
 }
@@ -109,12 +110,11 @@ function Composer({ host }: { host: Host }) {
 	};
 	return (
 		<form className="composer" id="composer" onSubmit={submit}>
-			<textarea
+			<Textarea
 				id="input"
 				ref={input}
 				rows={1}
 				placeholder="Say something…"
-				spellCheck={false}
 				onInput={grow}
 				onKeyDown={(event) => {
 					if (event.nativeEvent.isComposing || event.keyCode === 229) return;
@@ -124,11 +124,9 @@ function Composer({ host }: { host: Host }) {
 					}
 				}}
 			/>
-			<button type="submit" className="icon send" title="Send  ⏎" aria-label="Send">
-				<svg viewBox="0 0 16 16" aria-hidden="true">
-					<path d="M8 13V3.6M3.9 7.7 8 3.5l4.1 4.2" />
-				</svg>
-			</button>
+			<IconButton type="submit" className="send" title="Send  ⏎">
+				<Send />
+			</IconButton>
 		</form>
 	);
 }

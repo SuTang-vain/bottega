@@ -6,13 +6,13 @@
  * dialog is up, how wide the columns are.
  */
 
+import { Button } from "@umwelt/ui/Button.tsx";
 import type { Host } from "@umwelt/view/index.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatSheet, type Target } from "../sheets/ChatSheet.tsx";
 import { useKeys } from "../sheets/keys.ts";
 import { Settings, type SettingsRequest } from "../sheets/Settings.tsx";
 import { appLabel, refreshChats, useBlitState, useChats, useCommand, useShelf, useStored } from "../state.ts";
-import { Button } from "../ui/Button.tsx";
 import { Doc, inspectRoles, inspectTitle } from "./Doc.tsx";
 import { FrameStrip } from "./FrameStrip.tsx";
 import { turnsOf } from "./format.ts";
@@ -286,47 +286,53 @@ export function App() {
 					<main className="stage">
 						{state ? (
 							<>
-								{/* Two screens on one world. The person's: the conversation, and
-								    the windows of the apps that give them a hand in it. The agent's:
-								    what the model is looking at, drawn for a person to read. */}
+								{/* Two screens on one world, and one kind of card on both. The person's:
+								    the windows of the apps that give them a hand in it, the conversation
+								    among them. The agent's: what the model is looking at, drawn to read. */}
 								<section className="human">
 									<div className="screen-head">Your screen</div>
-									{/* The panels an app adds sit above the conversation, so the box you
-									    type into stays at the bottom edge, where a chat keeps it. */}
-									{[...windows]
-										.sort(
-											(a, b) =>
-												Number(Boolean(viewFor(a.app, a.data)?.fills)) - Number(Boolean(viewFor(b.app, b.data)?.fills)),
-										)
-										.map((win) => {
-											const view = viewFor(win.app, win.data);
-											if (!view?.Panel) return null;
-											return (
-												<section className={`panel${view.fills ? " fills" : ""}`} key={win.id} id={`panel-${win.id}`}>
-													{view.fills ? null : (
+									{/* The same cards as on the agent's screen, with the person's hands
+									    on them. The conversation's card takes what the others leave, so
+									    the box you type into stays at the bottom edge, where a chat keeps it. */}
+									<div className="screen mine">
+										{[...windows]
+											.sort(
+												(a, b) =>
+													Number(Boolean(viewFor(a.app, a.data)?.fills)) -
+													Number(Boolean(viewFor(b.app, b.data)?.fills)),
+											)
+											.map((win) => {
+												const view = viewFor(win.app, win.data);
+												if (!view?.Panel) return null;
+												return (
+													<article
+														className={`win hand${view.fills ? " fills" : ""}`}
+														key={win.id}
+														id={`hand-${win.id}`}
+														style={{ "--app": `var(--${win.app}, var(--ink3))` } as React.CSSProperties}
+													>
 														<header>
-															<span className="app" style={{ color: `var(--${win.app}, var(--ink3))` }}>
-																{appLabel(shelf, win.app)}
-															</span>
-															{win.title !== appLabel(shelf, win.app) ? (
+															<span className="app">{appLabel(shelf, win.app)}</span>
+															{win.title === appLabel(shelf, win.app) ? null : (
 																<span className="title">{win.title}</span>
-															) : null}
+															)}
+															<span className="holding">{win.title === win.status ? "" : win.status}</span>
 														</header>
-													)}
-													<div className="panel-body">
-														<view.Panel
-															win={win}
-															data={win.data}
-															frozen={viewing != null}
-															host={host}
-															act={async (name, args) => {
-																await window.blit.act(name, args ?? {});
-															}}
-														/>
-													</div>
-												</section>
-											);
-										})}
+														<div className="body">
+															<view.Panel
+																win={win}
+																data={win.data}
+																frozen={viewing != null}
+																host={host}
+																act={async (name, args) => {
+																	await window.blit.act(name, args ?? {});
+																}}
+															/>
+														</div>
+													</article>
+												);
+											})}
+									</div>
 								</section>
 								<section className="agent">
 									<div className="screen-head">
