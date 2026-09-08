@@ -8,7 +8,7 @@
  */
 
 import { Button, IconButton, Send, Textarea } from "@umwelt/ui/index.ts";
-import type { AppView, Host, PanelProps } from "@umwelt/view/index.ts";
+import type { AppView, Host, PanelProps } from "@umwelt/ui/view.ts";
 import { type FormEvent, useLayoutEffect, useMemo, useRef } from "react";
 import "./view.css";
 import { type ChatData, isChatData, type Turn } from "./shape.ts";

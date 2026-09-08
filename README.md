@@ -67,13 +67,15 @@ taken.
 | package | what it is |
 | --- | --- |
 | [`core/`](core/) | The world. A workspace of windows; the contract an app meets to own one, and a registry a runtime fills; the render that turns them into one screen against a budget, painting the least recently changed first so the prompt's prefix stays the same bytes; the window controls; and the two halves of a step around the model call that is *not* here. |
+| [`ui/`](ui/) | The toolkit a window is drawn with for a person: the contract an app's view meets, the components, the palette. Loaded only where there is a page; a runtime without one never sees React. |
 | [`apps/`](apps/) | The apps, one package each: files, editor, terminal, notes, tasks, journal, board, chat and Slack, and the channels library chat and Slack are built from. Each owns its window's state and its actions, projects the window for the model and draws it for a person, and reaches core only through the contract. `board` is a list of work both sides act on, built on the `tracker` library the way chat and Slack are built on `channels`. `@umwelt/apps` is the standard set a runtime installs. |
 | [`blit/`](blit/) | The app. An Electron desktop with its own loop inside — render, one single-shot completion, apply the actions — that draws the agent's screen for a person: one card per window, as the app that owns it, in the order the model reads them. Plus a headless command line for benchmarks and scripts. |
 | [`pi/`](pi/) | umwelt inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
 | [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code, Codex and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |
 
-The argument for all of this, with the measurements that shaped it, is in
-[`blit/README.md`](blit/README.md).
+How they fit, with the rule behind each boundary, is in
+[`docs/architecture.md`](docs/architecture.md). The argument for all of this, with the
+measurements that shaped it, is in [`blit/README.md`](blit/README.md).
 
 ## Quick start
 

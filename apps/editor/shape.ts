@@ -1,6 +1,6 @@
 /** What the editor app's snapshot looks like, and how to tell one. Plain TS, so a test can ask without a page. */
 
-import type { WindowView } from "@umwelt/view/index.ts";
+import type { WindowView } from "@umwelt/ui/view.ts";
 
 export interface Region {
 	gap: number;

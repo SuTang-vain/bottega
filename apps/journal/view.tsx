@@ -1,6 +1,6 @@
 /** The journal, for a person: every action, grouped by the step it was taken in. */
 
-import type { AppView } from "@umwelt/view/index.ts";
+import type { AppView } from "@umwelt/ui/view.ts";
 import "./view.css";
 import { isJournalData, type JournalData, type JournalEntry } from "./shape.ts";
 

@@ -26,7 +26,7 @@ using umwelt; the commit log says why.
   conversation and the panels of the apps that give them a hand — beside the
   agent's, which holds the steps, the meter and the windows as the model sees
   them. Each app draws its own window and, when it has a person-side, its own
-  panel (`view.tsx` and `view.css`, on `@umwelt/view`); the conversation is
+  panel (`view.tsx` and `view.css`, on the contract in `@umwelt/ui`); the conversation is
   the chat app's panel, and the desktop draws no app itself. Both screens are
   made of the same card: on the person's it is tinted with its app and has
   their hands in it, on the agent's it carries its cost and folds.

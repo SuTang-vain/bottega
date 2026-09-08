@@ -7,7 +7,7 @@
  */
 
 import { Button } from "@umwelt/ui/Button.tsx";
-import type { Host } from "@umwelt/view/index.ts";
+import type { Host } from "@umwelt/ui/view.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatSheet, type Target } from "../sheets/ChatSheet.tsx";
 import { useKeys } from "../sheets/keys.ts";

@@ -74,8 +74,6 @@ export interface Presenter {
 	busy?(what: Doing | null): void;
 	/** `/new` replaced the workspace: forget what was shown of the last one. */
 	reset?(ws: Workspace): void;
-	/** Extra lines for `/help` — the keys, which only a real terminal has. */
-	keys?: [string, string][];
 }
 
 export interface SessionOptions {
@@ -265,9 +263,6 @@ export class Session {
 	helpText(): string {
 		const width = Math.max(...COMMANDS.map((command) => command.name.length)) + 1;
 		const lines = COMMANDS.map((command) => `/${command.name.padEnd(width)} ${command.description}`);
-		if (this.view.keys?.length) {
-			lines.push("", ...this.view.keys.map(([key, what]) => `${key.padEnd(width + 1)} ${what}`));
-		}
 		return lines.join("\n");
 	}
 

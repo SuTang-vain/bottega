@@ -39,7 +39,6 @@ class Recorder implements Presenter {
 	notes: string[] = [];
 	docs: Doc[] = [];
 	busyStates: (string | null)[] = [];
-	keys: [string, string][] = [["esc", "cancel or abort"]];
 	/** Called when a turn ends — where a real front end goes back to waiting. */
 	onIdle: (() => void) | undefined;
 
@@ -228,7 +227,6 @@ describe("session", () => {
 		// `/help` is generated from the same table that dispatches, so a command
 		// cannot exist without being listed.
 		for (const command of COMMANDS) assert.match(view.docs[2]?.body ?? "", new RegExp(`/${command.name}\\b`));
-		assert.match(view.docs[2]?.body ?? "", /esc/, "the front end's keys belong in its help");
 		assert.ok(view.notes.some((note) => note.includes("unknown command '/nope'")));
 	});
 

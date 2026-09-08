@@ -42,6 +42,9 @@ was measured, and what was deliberately not done.
 
 ## Code
 
+- The shape of the repository and the rule behind each boundary are in
+  `docs/architecture.md`. Read it before moving anything between packages.
+
 - TypeScript runs on Node's type stripping: relative imports carry `.ts`, no
   build step, `erasableSyntaxOnly`. The one exception is the desktop's page,
   React and TSX under `blit/desktop/renderer/src/`, which esbuild bundles into
@@ -50,7 +53,7 @@ was measured, and what was deliberately not done.
   page's own CSS, with the palette — and an app's view draws with the same
   kit rather than its own controls. The page draws no app: each app ships
   `view.tsx` (a `Window` for the agent's screen, a `Panel` for the person's)
-  and `view.css` (its hue included) on the `@umwelt/view` contract, with its
+  and `view.css` (its hue included) on the `@umwelt/ui` contract, with its
   data shape in a plain `shape.ts` the tests can load; the page looks views up
   by app id. A change that teaches `blit/desktop` an app's
   name is in the wrong place. Packages import each other by name

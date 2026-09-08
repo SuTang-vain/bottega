@@ -44,7 +44,7 @@
 	},
 	"overrides": [
 		{
-			"includes": ["apps/**"],
+			"includes": ["apps/*/index.ts", "apps/*/log.ts", "apps/channels/**", "apps/tracker/index.ts"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -59,6 +59,49 @@
 									{
 										"group": ["@umwelt/app-*", "@umwelt/apps"],
 										"message": "An app does not import another app. Shared code goes in a library (@umwelt/channels, @umwelt/tracker) or core's app contract."
+									},
+									{
+										"group": [
+											"react",
+											"react/*",
+											"react-dom",
+											"react-dom/*",
+											"@umwelt/ui/*",
+											"./view.tsx",
+											"./view.css"
+										],
+										"message": "This side of an app runs where there is no page \u2014 pi, a bench. Nothing of React or the toolkit reaches it; the view is view.tsx, and what both sides need is in shape.ts."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["apps/*/view.tsx", "apps/*/shape.ts", "apps/tracker/model.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": [
+											"@umwelt/core/*",
+											"@umwelt/channels/*",
+											"@umwelt/tracker/index.ts",
+											"./index.ts",
+											"./log.ts",
+											"node:*"
+										],
+										"message": "A view runs in a page, bundled: nothing of core, of Node, or of the app's own core side reaches it. Share a type through shape.ts, or a library's model.ts."
+									},
+									{
+										"group": ["@umwelt/app-*", "@umwelt/apps"],
+										"message": "An app does not import another app."
 									}
 								]
 							}

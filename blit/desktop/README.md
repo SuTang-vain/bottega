@@ -108,7 +108,7 @@ through the same door the agent's actions go through, attributed to them. The
 agent's screen holds the steps, the context meter and the windows as the model
 sees them. Nothing on either is drawn by this app: each app ships a `view.tsx`
 with a `Window` for the agent's screen and, when it has a person-side, a
-`Panel` for the person's, on the `@umwelt/view` contract, with its own CSS.
+`Panel` for the person's, on the `@umwelt/ui` contract, with its own CSS.
 
 **Settings** (the gear in the rail, or ⌘,) is everything about this machine:
 the providers and their keys, the accounts the apps speak through, what a new

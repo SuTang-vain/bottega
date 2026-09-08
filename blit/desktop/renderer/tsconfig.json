@@ -12,5 +12,5 @@
 		"moduleResolution": "bundler",
 		"allowImportingTsExtensions": true
 	},
-	"include": ["src/**/*.ts", "src/**/*.tsx", "../../../view/css.d.ts"]
+	"include": ["src/**/*.ts", "src/**/*.tsx", "../../../ui/css.d.ts"]
 }

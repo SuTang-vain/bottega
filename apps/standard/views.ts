@@ -8,7 +8,7 @@ import { view as journal } from "@umwelt/app-journal/view.tsx";
 import { view as notes } from "@umwelt/app-notes/view.tsx";
 import { view as tasks } from "@umwelt/app-tasks/view.tsx";
 import { view as terminal } from "@umwelt/app-terminal/view.tsx";
-import type { AppView } from "@umwelt/view/index.ts";
+import type { AppView } from "@umwelt/ui/view.ts";
 
 /** By app id. An app not here is drawn as its lines. */
 export const STANDARD_VIEWS: Record<string, AppView<any>> = {

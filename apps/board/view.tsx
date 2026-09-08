@@ -9,7 +9,7 @@
 
 import { type Item, MARK } from "@umwelt/tracker/model.ts";
 import { Close, IconButton, Tag, TextInput, Tick } from "@umwelt/ui/index.ts";
-import type { AppView } from "@umwelt/view/index.ts";
+import type { AppView } from "@umwelt/ui/view.ts";
 import { useEffect, useRef, useState } from "react";
 import { type BoardData, isBoardData } from "./shape.ts";
 import "./view.css";

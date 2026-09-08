@@ -1,6 +1,6 @@
 /** The editor's window, for a person: the file's regions, numbered, the lines the model saw in full. */
 
-import type { AppView, WindowView } from "@umwelt/view/index.ts";
+import type { AppView, WindowView } from "@umwelt/ui/view.ts";
 import "./view.css";
 import { type EditorData, isEditorData } from "./shape.ts";
 

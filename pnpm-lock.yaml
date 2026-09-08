@@ -35,9 +35,6 @@ importers:
       '@umwelt/ui':
         specifier: workspace:*
         version: link:../../ui
-      '@umwelt/view':
-        specifier: workspace:*
-        version: link:../../view
       react:
         specifier: ^19
         version: 19.2.8
@@ -76,9 +73,6 @@ importers:
       '@umwelt/ui':
         specifier: workspace:*
         version: link:../../ui
-      '@umwelt/view':
-        specifier: workspace:*
-        version: link:../../view
       react:
         specifier: ^19
         version: 19.2.8
@@ -101,9 +95,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -126,9 +120,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -151,9 +145,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -176,9 +170,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -244,9 +238,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -269,9 +263,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -294,9 +288,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
+      '@umwelt/ui':
         specifier: workspace:*
-        version: link:../../view
+        version: link:../../ui
       react:
         specifier: ^19
         version: 19.2.8
@@ -369,9 +363,6 @@ importers:
       '@umwelt/ui':
         specifier: workspace:*
         version: link:../ui
-      '@umwelt/view':
-        specifier: workspace:*
-        version: link:../view
       highlight.js:
         specifier: ^11.12.0
         version: 11.12.0
@@ -454,19 +445,6 @@ importers:
       react:
         specifier: ^19.2.8
         version: 19.2.8
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  view:
-    dependencies:
-      react:
-        specifier: ^19
-        version: 19.2.8
-    devDependencies:
-      '@types/react':
-        specifier: ^19.2.18
-        version: 19.2.18
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

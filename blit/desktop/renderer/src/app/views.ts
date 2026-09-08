@@ -1,7 +1,7 @@
 /** Which view draws which app. The standard set, and lines for anything else. */
 
 import { STANDARD_VIEWS } from "@umwelt/apps/views.ts";
-import type { AppView } from "@umwelt/view/index.ts";
+import type { AppView } from "@umwelt/ui/view.ts";
 
 const VIEWS: Record<string, AppView<any>> = { ...STANDARD_VIEWS };
 

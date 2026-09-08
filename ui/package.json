@@ -2,7 +2,7 @@
 	"name": "@umwelt/ui",
 	"version": "0.1.0",
 	"private": true,
-	"description": "The components a person meets on the page: the same button, field, checkbox and chip in the runtime's chrome and in every app's view",
+	"description": "The toolkit an app's window is drawn with for a person: the view contract, the components, the palette",
 	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"repository": {

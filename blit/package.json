@@ -51,7 +51,6 @@
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/core": "workspace:*",
 		"@umwelt/ui": "workspace:*",
-		"@umwelt/view": "workspace:*",
 		"highlight.js": "^11.12.0",
 		"marked": "^18.0.9",
 		"react": "^19.2.8",

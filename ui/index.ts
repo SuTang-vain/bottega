@@ -19,3 +19,4 @@ export { AddRow, ListHeading, PaneHead, Row } from "./List.tsx";
 export { Nav, Pane } from "./Nav.tsx";
 export { Select } from "./Select.tsx";
 export { Tag } from "./Tag.tsx";
+export type { Act, AppView, Host, PanelProps, WindowFace, WindowProps, WindowView } from "./view.ts";

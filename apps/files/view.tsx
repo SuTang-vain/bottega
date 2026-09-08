@@ -1,6 +1,6 @@
 /** The files app's window, for a person: a listing, or the lines a search matched. */
 
-import type { AppView, WindowView } from "@umwelt/view/index.ts";
+import type { AppView, WindowView } from "@umwelt/ui/view.ts";
 import "./view.css";
 import { type FilesData, isFilesData } from "./shape.ts";
 
