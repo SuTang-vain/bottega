@@ -18,7 +18,7 @@ using umwelt; the commit log says why.
   plan; `board` is a list of work both sides act on, built on `@umwelt/tracker`
   — a list as an app over a backend, the way `channels` is a conversation —
   over a file kept with the project, so every chat in a directory opens onto
-  the same board. Both sides act on it: the person from
+  the same board. It is a default: local, and a list the agent alone can keep. Both sides act on it: the person from
   a panel on their screen, the agent with verbs, each attributed. A person's
   action goes through the same door as the agent's (`personActs`), lands in
   the journal as theirs, and wakes the agent to look.

@@ -22,11 +22,12 @@ import { type AppDef, registerApps } from "@umwelt/core/app.ts";
 export const STANDARD_APPS: AppDef[] = [chat, files, editor, terminal, notes, tasks, journal, board];
 
 /**
- * The apps a new workspace enables unless told otherwise. The board is not
- * among them: it is for a person working with the agent, and a run nobody is
- * watching — a benchmark — has nobody to share it with. The desktop adds it.
+ * The apps a new workspace enables unless told otherwise: all of them. Every
+ * one is local — a file, a directory, a process, a list kept with the project
+ * — so a run with nobody watching, a benchmark, can run them all, and the
+ * board is a list the agent alone can keep as well as one it shares.
  */
-export const DEFAULT_APPS: string[] = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"];
+export const DEFAULT_APPS: string[] = STANDARD_APPS.map((app) => app.name);
 
 /** Register the standard set with core. Idempotent. */
 export function installStandardApps(): void {

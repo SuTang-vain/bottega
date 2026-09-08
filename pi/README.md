@@ -18,8 +18,13 @@ puts the agent's screen — the prompt the next call would carry — into the
 transcript. `/act <app> <input>` is the person's hands on an app, through the
 same door the agent's actions go through: `/act board add "write the
 changelog" | it lists every PR` lands on the board as theirs, in the journal
-as theirs, and starts a turn for the agent to look. With a person at the
-terminal the board is on, as on the desktop; headless it is not. The workspace
+as theirs, and starts a turn for the agent to look.
+
+Every standard app is on, and Slack too when `SLACK_BOT_TOKEN` (or
+`SLACK_TOKEN`) is in the environment. Nothing is configured here on purpose:
+this runtime exists to show the apps run under a loop that is not blit's, and
+to run the local ones — files, editor, terminal, notes, tasks, journal, board
+— on a bench. The workspace
 lives under `~/.pi/agent/umwelt/`, keyed by the project directory, named after the pi
 session id — the same store the blit app reads.
 

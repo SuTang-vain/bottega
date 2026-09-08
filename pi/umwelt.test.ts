@@ -167,7 +167,6 @@ test("every standard app works under pi: the agent through its tools, the person
 	extension(fake.pi as never);
 	const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
 	writeFileSync(join(cwd, "main.py"), "print(1)\n");
-	// A person at the terminal: the board is on, as on the desktop.
 	const ctx = fakeCtx(cwd, true);
 
 	await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
@@ -177,7 +176,7 @@ test("every standard app works under pi: the agent through its tools, the person
 	);
 	let shown = await screen(fake, ctx);
 	assert.match(shown, /user: ship 0\.2/);
-	assert.match(shown, /board/, "with a person present the board is on");
+	assert.match(shown, /board/, "the board is on: it is local, and the agent alone can keep it");
 
 	// The agent, app by app. Each note is what pi would show as the tool's result.
 	assert.match(await call(fake, "ls", { path: "." }), /main\.py|1 entr/);
@@ -237,13 +236,33 @@ test("every standard app works under pi: the agent through its tools, the person
 	assert.equal(fake.userMessages.length, 2);
 });
 
-test("headless, there is no person, so no board", async () => {
-	const fake = fakePi();
-	extension(fake.pi as never);
-	const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
-	const ctx = { ...fakeCtx(cwd, false), sessionManager: { getSessionId: () => "headless" } };
-	await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
-	await fake.handlers.get("before_agent_start")?.({ type: "before_agent_start", prompt: "go", systemPrompt: "" }, ctx);
-	const shown = await screen(fake, ctx);
-	assert.doesNotMatch(shown, /board/);
+test("Slack is on exactly when the environment has a token for it, and nothing is configured", async () => {
+	const saved = process.env.SLACK_BOT_TOKEN;
+	delete process.env.SLACK_BOT_TOKEN;
+	try {
+		const without = fakePi();
+		extension(without.pi as never);
+		const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
+		const ctx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "no-token" } };
+		await without.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
+		const plain = (await without.handlers.get("before_agent_start")?.(
+			{ type: "before_agent_start", prompt: "go", systemPrompt: "" },
+			ctx,
+		)) as { systemPrompt: string };
+		assert.doesNotMatch(plain.systemPrompt, /slack/);
+
+		process.env.SLACK_BOT_TOKEN = "xoxb-test";
+		const withToken = fakePi();
+		extension(withToken.pi as never);
+		const ctx2 = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "with-token" } };
+		await withToken.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx2);
+		const slack = (await withToken.handlers.get("before_agent_start")?.(
+			{ type: "before_agent_start", prompt: "go", systemPrompt: "" },
+			ctx2,
+		)) as { systemPrompt: string };
+		assert.match(slack.systemPrompt, /slack/);
+	} finally {
+		if (saved === undefined) delete process.env.SLACK_BOT_TOKEN;
+		else process.env.SLACK_BOT_TOKEN = saved;
+	}
 });

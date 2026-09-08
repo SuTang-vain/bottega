@@ -28,8 +28,10 @@ import { join } from "node:path";
 import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
+import { registerApps } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
@@ -46,18 +48,19 @@ import {
 } from "@umwelt/core/workspace.ts";
 
 installStandardApps();
+registerApps(slack);
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";
 
 /**
- * The apps a session gets. With a person at the terminal, the board too — the
- * list both sides work — as the desktop does; headless, on a bench, there is
- * nobody to share it with. The tools are the same either way: an app's verbs
- * are data in the catalog, not tools, so `toolsFor` does not change with it.
+ * The apps a session gets: every standard one, and Slack when the environment
+ * holds a token for it. Nothing here is configured; this runtime exists to
+ * show the apps run anywhere and to run the local ones on a bench. The tools
+ * are the same either way: an app's verbs are data in the catalog, not tools.
  */
-function appsFor(ctx: ExtensionContext): string[] {
-	return ctx.hasUI ? [...DEFAULT_APPS, "board"] : [...DEFAULT_APPS];
+function appsFor(): string[] {
+	return process.env.SLACK_BOT_TOKEN || process.env.SLACK_TOKEN ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS];
 }
 const tools = toolsFor(DEFAULT_APPS);
 const toolNames = tools.map((tool) => tool.name);
@@ -108,7 +111,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 			provider: PROVIDER,
 			model: ctx.model?.id ?? null,
 			workdir: ctx.cwd,
-			apps: appsFor(ctx),
+			apps: appsFor(),
 			order: "stable",
 			retries: 0,
 			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,

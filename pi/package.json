@@ -2,7 +2,7 @@
 	"name": "@umwelt/pi",
 	"version": "0.1.0",
 	"private": true,
-	"description": "umwelt as a pi extension \u2014 pi's loop and screen, the world from core",
+	"description": "umwelt as a pi extension — pi's loop and screen, the world from core",
 	"keywords": [
 		"pi",
 		"extension",
@@ -28,6 +28,7 @@
 		"test": "node --test *.test.ts"
 	},
 	"dependencies": {
+		"@umwelt/app-slack": "workspace:*",
 		"@umwelt/apps": "workspace:*",
 		"@umwelt/core": "workspace:*"
 	},

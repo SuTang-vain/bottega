@@ -410,6 +410,9 @@ importers:
 
   pi:
     dependencies:
+      '@umwelt/app-slack':
+        specifier: workspace:*
+        version: link:../apps/slack
       '@umwelt/apps':
         specifier: workspace:*
         version: link:../apps/standard
