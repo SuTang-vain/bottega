@@ -19,13 +19,7 @@ transcript. `/act <app> <input>` is the person's hands on an app, through the
 same door the agent's actions go through: `/act board add "write the
 changelog" | it lists every PR` lands on the board as theirs, in the journal
 as theirs, and starts a turn for the agent to look. With a person at the
-terminal the board is on, as on the desktop; headless it is not.
-
-Slack is blit's. The accounts are the tokens in blit's key file
-(`~/.blit/.env`, written by the desktop's settings, `BLIT_HOME` moves it);
-`/slack` lists them, `/slack <account>` puts the app on speaking as that one,
-`/slack off` takes it off. Headless, `PI_UMWELT_SLACK=<account>` does the same
-for a new session. Sessions themselves stay under pi's own directory. The workspace
+terminal the board is on, as on the desktop; headless it is not. The workspace
 lives under `~/.pi/agent/umwelt/`, keyed by the project directory, named after the pi
 session id — the same store the blit app reads.
 

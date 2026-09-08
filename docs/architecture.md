@@ -17,9 +17,6 @@ app is an app, and a runtime is a way of being logged in.
 
 Dependencies point one way: `bench → blit → apps → core`, with `ui` beside
 `apps` for whoever has a page, and `pi → apps → core`. Nothing points back.
-One deliberate crossing: `pi` reads blit's key file (`blit/store.ts`), so a
-Slack account added in the desktop's settings is one pi can speak as — the
-secrets are shared, the sessions and settings are not.
 
 ## An app has two sides
 
