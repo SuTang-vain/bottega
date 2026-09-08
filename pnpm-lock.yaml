@@ -223,9 +223,6 @@ importers:
       '@types/react':
         specifier: ^19.2.18
         version: 19.2.18
-      '@umwelt/tracker':
-        specifier: workspace:*
-        version: link:../tracker
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -285,19 +282,10 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/view':
-        specifier: workspace:*
-        version: link:../../view
-      react:
-        specifier: ^19
-        version: 19.2.8
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
-      '@types/react':
-        specifier: ^19.2.18
-        version: 19.2.18
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

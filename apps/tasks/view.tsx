@@ -1,4 +1,4 @@
-/** The plan on the person's screen: the tracker's window, with the person's hands on it.
+/** The plan, for a person: read on the agent's screen, worked on the person's.
  *
  * The panel is this app's, not the tracker's. A tracker over Linear would
  * have no panel here: the person's side of Linear is Linear. This list lives
@@ -6,10 +6,10 @@
  * to be reachable.
  */
 
-import type { Item, TrackerData } from "@umwelt/tracker/model.ts";
-import { view as tracker } from "@umwelt/tracker/view.tsx";
+import { type Item, MARK } from "@umwelt/tracker/model.ts";
 import type { AppView } from "@umwelt/view/index.ts";
 import { useEffect, useRef, useState } from "react";
+import { isTasksData, type TasksData } from "./shape.ts";
 import "./view.css";
 
 /** One item the person can work: tick it, reword it, take it off. */
@@ -98,7 +98,7 @@ function Panel({
 	frozen,
 }: {
 	win: { app: string };
-	data: TrackerData;
+	data: TasksData;
 	act: (name: string, args?: Record<string, unknown>) => Promise<void>;
 	frozen: boolean;
 }) {
@@ -132,4 +132,25 @@ function Panel({
 	);
 }
 
-export const view: AppView<TrackerData> = { ...tracker, Panel };
+function Window({ data }: { data: TasksData }) {
+	if (!data.items.length) return <div className="stub">No plan yet</div>;
+	return (
+		<div className="tasks">
+			{data.items.map((item) => (
+				<div className={`task ${item.status}`} key={item.id}>
+					<span className="mark">{MARK[item.status]}</span>
+					<span className="what">
+						<span className="text">{item.text}</span>
+						{(item.status === "done" || item.status === "dropped") && item.note ? (
+							<span className="outcome">{item.note}</span>
+						) : item.acceptance ? (
+							<span className="acceptance">{item.acceptance}</span>
+						) : null}
+					</span>
+				</div>
+			))}
+		</div>
+	);
+}
+
+export const view: AppView<TasksData> = { is: isTasksData, Window, Panel };

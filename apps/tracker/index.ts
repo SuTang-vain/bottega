@@ -3,8 +3,10 @@
  * This is to a plan what `channels` is to a conversation: the app, built once
  * over a backend that holds the items. `board` is it over a file kept with the
  * project; a Linear backend would be it over Linear's API. Same verbs, same
- * window, same view for a person — the backend is only where the list lives
- * and who else can see it.
+ * window for the model — the backend is only where the list lives and who
+ * else can see it. What a person sees is the app's, not the library's: the
+ * tasks app draws its own panel; a Linear app would draw none, since its
+ * person-side is Linear.
  *
  * It differs from the agent's own `tasks` in one way that matters: both sides
  * act on it. A person ticks an item off on their screen, and the agent sees a

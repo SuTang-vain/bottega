@@ -15,13 +15,13 @@ import { isEditorData } from "@umwelt/app-editor/shape.ts";
 import { isFilesData } from "@umwelt/app-files/shape.ts";
 import { isJournalData } from "@umwelt/app-journal/shape.ts";
 import { isNotesData } from "@umwelt/app-notes/shape.ts";
+import { isTasksData } from "@umwelt/app-tasks/shape.ts";
 import { isTerminalData } from "@umwelt/app-terminal/shape.ts";
 import { applyAction, bootstrapWorkspace, personActs, recordStep } from "@umwelt/core/actions.ts";
 import { type AppCtx, getApp, type SnapshotView } from "@umwelt/core/app.ts";
 import { personSays } from "@umwelt/core/roles.ts";
 import { envStore } from "@umwelt/core/store.ts";
 import type { Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
-import { isTrackerData } from "@umwelt/tracker/model.ts";
 import { installStandardApps } from "./index.ts";
 
 installStandardApps();
@@ -88,7 +88,7 @@ describe("each app's snapshot is what its view draws", () => {
 		assert.ok(isEditorData(snapshotOf(ws, "editor")), "editor");
 		assert.ok(isTerminalData(snapshotOf(ws, "terminal")), "terminal");
 		assert.ok(isNotesData(snapshotOf(ws, "notes")), "notes");
-		assert.ok(isTrackerData(snapshotOf(ws, "tasks")), "tasks");
+		assert.ok(isTasksData(snapshotOf(ws, "tasks")), "tasks");
 		assert.ok(isJournalData(snapshotOf(ws, "journal")), "journal");
 		// Two files windows: the listing and the matches. Both are the files shape.
 		for (const win of ws.windows.filter((entry) => entry.app === "files")) {
@@ -97,7 +97,7 @@ describe("each app's snapshot is what its view draws", () => {
 		// The shapes do not overlap: a guard says no to another app's snapshot.
 		assert.equal(isFilesData(snapshotOf(ws, "journal")), false, "journal read as files");
 		assert.equal(isJournalData(snapshotOf(ws, "files")), false, "files read as journal");
-		assert.equal(isTrackerData(snapshotOf(ws, "notes")), false, "notes read as tasks");
+		assert.equal(isTasksData(snapshotOf(ws, "notes")), false, "notes read as tasks");
 	});
 
 	test("the chat's snapshot carries the whole conversation, and the person's turn is theirs", async () => {
@@ -122,7 +122,7 @@ describe("each app's snapshot is what its view draws", () => {
 			{ type: "toolCall", id: "u", name: "app", arguments: { app: "tasks", input: "add by the person" } },
 			ctx,
 		);
-		const data = shaped(snapshotOf(ws, "tasks"), isTrackerData, "tasks");
+		const data = shaped(snapshotOf(ws, "tasks"), isTasksData, "tasks");
 		assert.deepEqual(
 			data.items.map((item) => [item.id, item.by, item.acceptance]),
 			[

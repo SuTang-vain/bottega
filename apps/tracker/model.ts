@@ -1,4 +1,4 @@
-/** What a tracker holds, shared by the app (for the model) and its view (for a person). No core in here: the view is bundled for a page. */
+/** What a tracker holds. No core in here, so an app's view can share the types without pulling core into a page. */
 
 /** Who is acting: the agent, or the person it works for. Core's `Actor`, spelled here so the view needs no core. */
 export type Actor = "agent" | "user";
@@ -20,10 +20,3 @@ export interface Item {
 }
 
 export const MARK: Record<Status, string> = { todo: "☐", doing: "●", done: "☑", dropped: "⊗" };
-
-export interface TrackerData {
-	items: Item[];
-}
-
-export const isTrackerData = (data: unknown): data is TrackerData =>
-	typeof data === "object" && data !== null && Array.isArray((data as TrackerData).items);
