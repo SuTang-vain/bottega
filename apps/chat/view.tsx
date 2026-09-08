@@ -160,9 +160,9 @@ function Window({ data }: { data: ChatData }) {
 						</div>
 					);
 				}
-				const [, n, at, who, text] = m;
+				const [, n, at, who = "", text] = m;
 				return (
-					<div className={`chat-line who-${who === "you" ? "agent" : "user"}`} key={key}>
+					<div className={`chat-line who-${who.startsWith("agent") ? "agent" : "user"}`} key={key}>
 						<span className="handle">{`[${n}] ${at}`}</span>
 						<span className="who">{`${who}:`}</span>
 						<span className="text">{text}</span>

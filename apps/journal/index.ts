@@ -160,7 +160,9 @@ function redraw(win: WindowState, follow = false): void {
 	const open = new Set(expanded(win));
 	const lines: string[] = [];
 	for (const entry of rows) {
-		const who = entry.actor === "user" ? "[user] " : "";
+		// Every action says whose it was. The agent's are marked as its own and as
+		// itself, so a line is never read as somebody else's, or as nobody's.
+		const who = entry.actor === "user" ? "[user] " : entry.tool === "think" ? "" : "[agent (you)] ";
 		const call =
 			entry.tool === "think" ? `think ${elide(entry.note, 72)}` : `${who}${callForm(entry.tool, entry.args)}`;
 		const result = entry.tool === "think" ? "" : ` → ${elide(entry.note, 44)}`;

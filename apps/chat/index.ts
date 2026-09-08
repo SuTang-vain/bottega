@@ -38,14 +38,15 @@ const ONE = "user";
  * A turn, as a message.
  *
  * `who` is the backend's vocabulary, not the log's: a channels window shows
- * `you:` for the agent and the person's name for the person, and the log says
+ * `agent (you):` for the agent — named as what it is and as itself, so no line
+ * is ambiguous about either — and `user` for the person, and the log says
  * `agent` and `user`. The id doubles as the timestamp because a turn has no
  * other stable name a reply could point at.
  */
 function asMessages(turns: Turn[]): Message[] {
 	return turns.map((turn) => ({
 		ts: turn.id,
-		who: turn.who === "agent" ? "you" : "user",
+		who: turn.who === "agent" ? "agent (you)" : "user",
 		text: turn.text,
 		...(turn.at ? { at: turn.at } : {}),
 	}));
@@ -55,7 +56,7 @@ const localBackend: Backend = {
 	name: NAME,
 	label: "Chat",
 	about: "Your conversation with the agent.",
-	description: "your conversation with the user — the `you:` lines are what you have already said",
+	description: "your conversation with the user — the `agent (you):` lines are what you have already said",
 	solo: true,
 	// The conversation's layout was argued out long before this app existed and
 	// none of it changed: it cannot be closed, it is small by default, and it is

@@ -56,7 +56,7 @@ describe("the person and the agent on one world", () => {
 		);
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /what does a\.py do\?/);
-		assert.match(screen, /you: it prints 1/);
+		assert.match(screen, /agent \(you\): it prints 1/);
 	});
 
 	test("the person closes a window the agent opened, and the agent's journal says so", async () => {

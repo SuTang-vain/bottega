@@ -513,7 +513,7 @@ describe("chat", () => {
 		// `you:`, in the one voice the whole screen speaks — the OS addressing the
 		// agent. "agent:" was not recognised as the reader itself, and a model with
 		// no history greeted the same greeting six times.
-		assert.match(block(renderWorkspace(ws), "w1"), /you: the total was wrong/);
+		assert.match(block(renderWorkspace(ws), "w1"), /agent \(you\): the total was wrong/);
 	});
 });
 
@@ -525,7 +525,10 @@ describe("journal", () => {
 		]);
 		const screen = block(renderWorkspace(ws), windowOf(ws, "journal"));
 		assert.match(screen, /s1\.0 +think looking for the bug/);
-		assert.match(screen, /s1\.1 +edit\(path=data\.py old=q \+ p new=q \* p\) → edited data\.py at line 7/);
+		assert.match(
+			screen,
+			/s1\.1 +\[agent \(you\)\] edit\(path=data\.py old=q \+ p new=q \* p\) → edited data\.py at line 7/,
+		);
 	});
 
 	test("journal_find answers in its own window, and leaves the journal alone", async () => {

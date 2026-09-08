@@ -99,7 +99,7 @@ describe("the conversation store", () => {
 		);
 		personSays(ws, "and you?", 1);
 		const screen = renderWorkspace(ws);
-		assert.match(screen, /you: on it/);
+		assert.match(screen, /agent \(you\): on it/);
 		assert.match(screen, /user: and you\?/);
 	});
 
