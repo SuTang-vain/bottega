@@ -14,7 +14,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { getApp } from "./app.ts";
+import { type Ctx, ctxOf, getApp } from "./app.ts";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 
 /**
@@ -60,13 +60,13 @@ export interface Slice {
 }
 
 /** Fixed lines an app draws under the title bar; they spend the budget too. */
-function chromeOf(win: WindowState): string[] {
-	return getApp(win.app).chrome?.(win) ?? [];
+function chromeOf(win: WindowState, ctx: Ctx): string[] {
+	return getApp(win.app).chrome?.(win, ctx) ?? [];
 }
 
-export function slice(win: WindowState): Slice {
+export function slice(win: WindowState, ctx: Ctx): Slice {
 	const total = win.lines.length;
-	const chrome = chromeOf(win);
+	const chrome = chromeOf(win, ctx);
 	const overhead = chrome.reduce((sum, line) => sum + lineCost(line), 0) + TITLE_BAR_ALLOWANCE;
 	const budget = Math.max(MIN_CONTENT_TOKENS, win.budget - overhead);
 
@@ -106,7 +106,7 @@ const MIN_CONTENT_TOKENS = 12;
  * app that owns its body (the editor holds several files, so one line range is a
  * fiction); `cost` is what the body actually spent, whichever path produced it.
  */
-function titleBar(_ws: Workspace, win: WindowState, _cost: number, range?: Slice): string {
+function titleBar(ctx: Ctx, win: WindowState, range?: Slice): string {
 	const app = getApp(win.app);
 	// `w7` is the whole of a window's identity: assigned when it opens, never
 	// reused, never renumbered. The bar used to also carry `#N`, the window's
@@ -116,15 +116,15 @@ function titleBar(_ws: Workspace, win: WindowState, _cost: number, range?: Slice
 	// still; a position cannot be kept still by anyone.
 	const bits = [`${win.id} ${win.app}`];
 	if (win.title) bits.push(win.title);
-	const status = app.status(win);
+	const status = app.status(win, ctx);
 	// Apps whose status *is* their title shouldn't say it twice.
 	if (status && status !== win.title) bits.push(status);
 	if (range) bits.push(range.total ? `ln ${range.from}-${range.to}/${range.total}` : "empty");
 	// No token readout, and no focus marker.
 	//
 	// Both existed to inform controls the agent has never once reached for: across
-	// 69 benchmark runs and 2019 tool calls, `resize`, `screen_budget`,
-	// `scroll_window` and `focus` were called zero times each. What they did do was
+	// 69 benchmark runs and 2019 tool calls, `resize`, `scroll_window` and
+	// `focus` were called zero times each. What they did do was
 	// change. A window's budget is reallocated every render, so any window whose
 	// demand moved rewrote every other window's title bar — and a title sits *in
 	// front of* its own content, so a bar that twitches throws away the whole
@@ -139,31 +139,36 @@ function titleBar(_ws: Workspace, win: WindowState, _cost: number, range?: Slice
 }
 
 /** One window as a block of text: title bar, the app's chrome, then content. */
+/**
+ * What a window says for itself when it stands down to one line. It has to
+ * name what is behind it and the way back, because from the agent's side a
+ * collapsed window and a lost one look the same.
+ */
+export function collapsedLine(win: WindowState, ctx: Ctx): string {
+	const app = getApp(win.app);
+	if (app.collapsed) return app.collapsed(win, ctx);
+	const what = win.title || app.name;
+	return `${what} · ${win.lines.length} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`;
+}
+
 function renderWindow(ws: Workspace, win: WindowState): string[] {
 	const app = getApp(win.app);
-	// Collapsed: the screen could not afford this window's full form, so it stands
-	// down to a line saying what it holds. The line has to name the way back —
-	// from the agent's side a collapsed window and a lost one look the same.
-	if (win.collapsed && app.collapsed) {
-		return [titleBar(ws, win, 1), app.collapsed(win)];
-	}
+	const ctx = ctxOf(ws);
+	// Collapsed: the screen could not afford this window's full form.
+	if (win.collapsed) return [titleBar(ctx, win), collapsedLine(win, ctx)];
 	// An app may own its whole body given the now-known budget — the editor lays
 	// out several files this way, each with a share, rather than one file and a
 	// sliver of the rest.
-	if (app.body) {
-		const lines = app.body(win);
-		const cost = lines.reduce((sum, line) => sum + lineCost(line), 0);
-		return [titleBar(ws, win, cost), ...lines];
-	}
-	const view = slice(win);
-	const out = [titleBar(ws, win, view.cost, view), ...chromeOf(win)];
+	if (app.body) return [titleBar(ctx, win), ...app.body(win, ctx)];
+	const view = slice(win, ctx);
+	const out = [titleBar(ctx, win, view), ...chromeOf(win, ctx)];
 	// A window that is short of its own content because it hit its *ceiling* —
 	// rather than because the screen is crowded — has to say how to get past the
 	// ceiling. Every other hiding in this layout names its way back (a collapsed
 	// window names `focus`), and a log quietly missing its oldest entries is the
 	// one the agent is least able to notice: what it cannot see there is what it
 	// did, which is exactly what it consults the log to find out.
-	const ceiling = getApp(win.app).defaults.maxContent ?? 0;
+	const ceiling = app.defaults.maxContent ?? 0;
 	const capped = ceiling > 0 && win.budget >= ceiling && view.above > 0;
 	if (view.above) out.push(`⋮ ${view.above} line(s) above${capped ? ` — \`resize ${win.id}\` to see all of it` : ""}`);
 	out.push(...view.lines);

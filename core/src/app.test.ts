@@ -5,8 +5,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace, personActs, setApps, toolsFor } from "./actions.ts";
-import { type AppCtx, type AppDef, getApp, knownApps, registerApps } from "./app.ts";
+import { applyAction, bootstrapWorkspace, callFromText, personActs, setApps, toolsFor } from "./actions.ts";
+import { type AppDef, getApp, knownApps, registerApps, Type } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
@@ -14,34 +14,40 @@ import type { Workspace, WorkspaceConfig } from "./workspace.ts";
 
 const roots: string[] = [];
 
-async function workspace(apps: string[]): Promise<{ ws: Workspace; ctx: AppCtx }> {
+async function workspace(apps: string[]): Promise<Workspace> {
 	const root = mkdtempSync(join(tmpdir(), "umwelt-app-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
 	const config: WorkspaceConfig = { provider: "faux", model: "faux", workdir, apps, order: "stable", retries: 0 };
-	return { ws: await bootstrapWorkspace("app", config, { store: envStore(root), cwd: root }), ctx: { workdir } };
+	return bootstrapWorkspace("app", config, { store: envStore(root), cwd: root });
 }
 
 /** An app that is nothing but a counter: the smallest thing the contract admits. */
-const counter: AppDef = {
+const counter: AppDef<{ n: number }> = {
 	name: "counter",
 	summary: "a number, and a way to add to it",
 	defaults: { budget: 100, anchor: "top" },
 	openAtStart: "0",
-	verbs: ["add"],
+	verbs: [
+		{
+			name: "add",
+			description: "Add to the count. The window shows the new total.",
+			params: Type.Object({ by: Type.Optional(Type.Number({ description: "How much; 1 when left out." })) }),
+		},
+	],
+	async act(call, ctx) {
+		const win = await ctx.door();
+		const by = typeof call.args.by === "number" ? call.args.by : 1;
+		win.state.n = Number(win.state.n) + by;
+		return `now ${win.state.n}`;
+	},
 	open(arg, win) {
 		win.state.n = Number(arg) || 0;
 		win.title = "counter";
 	},
 	status: (win) => `n=${win.state.n}`,
 	body: (win) => [`count: ${win.state.n}`],
-	input(text, ctx) {
-		const [verb, by] = text.trim().split(/\s+/);
-		if (verb !== "add") throw new Error(`counter knows add, not '${verb}'`);
-		ctx.win.state.n = Number(ctx.win.state.n) + (Number(by) || 1);
-		return `now ${ctx.win.state.n}`;
-	},
 };
 
 after(() => {
@@ -52,11 +58,14 @@ describe("the app registry", () => {
 	test("core starts with no apps, and says so when asked for one", async () => {
 		assert.deepEqual(knownApps(), []);
 		assert.throws(() => getApp("chat"), /no apps are registered/);
-		const { ws } = await workspace([]);
+		const ws = await workspace([]);
 		assert.deepEqual(ws.windows, []);
 		const tools = toolsFor([]).map((tool) => tool.name);
-		assert.ok(tools.includes("close") && tools.includes("focus"), "the window controls are core's own");
-		assert.ok(!tools.includes("app"), "no verbs, so no app action");
+		assert.deepEqual(
+			tools,
+			["close", "open", "focus", "scroll_window", "resize"],
+			"the window controls are core's own",
+		);
 		assert.match(systemPrompt([]), /the chat app is how you speak/);
 		assert.doesNotMatch(renderWorkspace(ws), /counter/);
 	});
@@ -65,57 +74,70 @@ describe("the app registry", () => {
 		registerApps(counter);
 		assert.deepEqual(knownApps(), ["counter"]);
 		assert.throws(() => getApp("editor"), /available: counter/);
-		const { ws, ctx } = await workspace(["counter"]);
+		const ws = await workspace(["counter"]);
 		assert.deepEqual(
 			ws.windows.map((win) => [win.app, win.state.n]),
 			[["counter", 0]],
 		);
-		assert.ok(toolsFor(["counter"]).some((tool) => tool.name === "app"));
-		assert.match(systemPrompt(["counter"]), /counter/);
-		const done = await applyAction(
-			ws,
-			{ type: "toolCall", id: "t", name: "app", arguments: { app: "counter", input: "add 4" } },
-			ctx,
-		);
+		// Its verb is a tool, named after it, described with the app it belongs to.
+		const tool = toolsFor(["counter"]).find((t) => t.name === "counter_add");
+		assert.ok(tool, "the verb did not become a tool");
+		assert.match(tool.description, /Add to the count\./);
+		assert.match(tool.description, /App: counter — a number/);
+		assert.match(systemPrompt(["counter"]), /counter_add\(by\?\) — Add to the count\./);
+		const done = await applyAction(ws, { type: "toolCall", id: "t", name: "counter_add", arguments: { by: 4 } });
 		assert.match(done.note, /now 4/);
 		assert.match(renderWorkspace(ws), /count: 4/);
+	});
+
+	test("a refused verb is a note and a line in the window, not a throw", async () => {
+		registerApps({ ...counter, act: () => Promise.reject(new Error("no")) });
+		const ws = await workspace(["counter"]);
+		const done = await applyAction(ws, { type: "toolCall", id: "t", name: "counter_add", arguments: {} });
+		assert.equal(done.note, "counter_add failed: no");
+		// Into the window's buffer, which this app's `body` happens not to draw.
+		assert.match(ws.windows[0]?.lines.join("\n") ?? "", /\[error\] counter_add: no/);
 	});
 });
 
 describe("the person acting", () => {
 	test("a person's action goes through the same door, attributed to them, and is not the agent's repetition", async () => {
 		registerApps(counter);
-		const { ws, ctx } = await workspace(["counter"]);
-		const done = await personActs(
-			ws,
-			{ type: "toolCall", id: "u1", name: "app", arguments: { app: "counter", input: "add 2" } },
-			ctx,
-		);
+		const ws = await workspace(["counter"]);
+		const done = await personActs(ws, { type: "toolCall", id: "u1", name: "counter_add", arguments: { by: 2 } });
 		assert.match(done.note, /now 2/);
 		assert.equal(ws.windows[0]?.state.n, 2, "the world did not change");
 		assert.equal(ws.data.recent.length, 0, "a person's action was counted as the agent repeating itself");
 		assert.equal(ws.data.lastChangeStep, ws.data.step, "the change was not noticed as one");
+	});
+
+	test("a typed line becomes the call the model would make", () => {
+		registerApps(counter);
+		const call = callFromText(["counter"], "counter", "add by=3");
+		assert.equal(call.name, "counter_add");
+		assert.deepEqual(call.arguments, { by: 3 });
+		assert.throws(() => callFromText(["counter"], "counter", "subtract 1"), /has no verb 'subtract' — it has: add/);
 	});
 });
 
 describe("changing a workspace's apps", () => {
 	test("an app that leaves takes its windows, and one that arrives opens its first", async () => {
 		registerApps(counter, { ...counter, name: "other", openAtStart: undefined });
-		const { ws, ctx } = await workspace(["counter", "other"]);
+		const ws = await workspace(["counter", "other"]);
 		assert.deepEqual(
 			ws.windows.map((win) => win.app),
 			["counter"],
 		);
-		await setApps(ws, ["other"], ctx);
+		await setApps(ws, ["other"]);
 		assert.deepEqual(ws.data.config.apps, ["other"]);
 		assert.equal(ws.windows.length, 0, "the counter's window outlived the counter");
-		await setApps(ws, ["other", "counter"], ctx);
+		await setApps(ws, ["other", "counter"]);
 		assert.deepEqual(
 			ws.windows.map((win) => win.app),
 			["counter"],
 			"the counter came back without its window",
 		);
-		await assert.rejects(setApps(ws, ["nothing"], ctx), /unknown app/);
+		await assert.rejects(setApps(ws, ["nothing"]), /unknown app/);
 		assert.deepEqual(ws.data.config.apps, ["other", "counter"], "a failed change still changed something");
 	});
 });

@@ -15,18 +15,12 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
 import { applyAction, recordStep, type toolsFor } from "./actions.ts";
-import type { AppCtx } from "./app.ts";
+import type { Action } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { traceStep } from "./record.ts";
 import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import type { Workspace } from "./workspace.ts";
-
-export interface AppliedAction {
-	name: string;
-	arguments: Record<string, unknown>;
-	note: string;
-}
 
 export interface StepReport {
 	step: number;
@@ -34,7 +28,7 @@ export interface StepReport {
 	promptTokens: number;
 	thinking: string;
 	text: string;
-	actions: AppliedAction[];
+	actions: Action[];
 	/**
 	 * The step made no tool calls, which is the only way a turn ends.
 	 *
@@ -214,7 +208,7 @@ export interface StepOutcome {
 	/** The calls as the model made them, before validation. */
 	calls: { name: string; arguments: Record<string, unknown> }[];
 	/** The calls as they were applied, or rejected. */
-	actions: AppliedAction[];
+	actions: Action[];
 	usage?: Usage;
 }
 
@@ -304,12 +298,7 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
  * schema is still a step the agent took: it is recorded as a rejection, in the
  * journal and the report, rather than thrown away.
  */
-export async function applyCall(
-	ws: Workspace,
-	tools: ReturnType<typeof toolsFor>,
-	call: ToolCall,
-): Promise<AppliedAction> {
-	const ctx: AppCtx = { workdir: ws.data.config.workdir };
+export async function applyCall(ws: Workspace, tools: ReturnType<typeof toolsFor>, call: ToolCall): Promise<Action> {
 	let args: Record<string, unknown>;
 	try {
 		args = validateToolCall(tools, call) as Record<string, unknown>;
@@ -321,6 +310,6 @@ export async function applyCall(
 			note: `${call.name} rejected: ${message}`,
 		};
 	}
-	const result = await applyAction(ws, { ...call, arguments: args }, ctx);
+	const result = await applyAction(ws, { ...call, arguments: args });
 	return { name: call.name, arguments: args, note: result.note };
 }

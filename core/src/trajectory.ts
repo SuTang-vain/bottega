@@ -9,7 +9,7 @@
  * point is to see windows leave and re-enter the context.
  */
 
-import { getApp } from "./app.ts";
+import { type Action, ctxOf, getApp } from "./app.ts";
 import { composited, estimateTokens, paintOrder, slice } from "./render.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -52,21 +52,15 @@ export interface FrameWindow {
 	/** Stood down to one line this turn. */
 	collapsed?: boolean;
 	/**
-	 * The app's own state, and the window's full buffer.
+	 * The window as its app projects it for a person, and its full buffer.
 	 *
 	 * `lines` is only the slice that reached the model, because that is what a
 	 * prompt reconstruction needs. A GUI drawing the window *as that app* needs
 	 * what the window holds — the file, the command, the plan — and which of it
 	 * was off-screen. Older frames omit these; the reader then has only the slice.
 	 */
-	state?: Record<string, unknown>;
+	data?: unknown;
 	buffer?: string[];
-}
-
-export interface FrameAction {
-	name: string;
-	arguments: Record<string, unknown>;
-	note: string;
 }
 
 export interface Frame {
@@ -78,7 +72,7 @@ export interface Frame {
 	systemTokens: number;
 	thinking: string;
 	text: string;
-	actions: FrameAction[];
+	actions: Action[];
 	/** Windows repainted since the previous prompt. */
 	damaged: string[];
 	reusablePrefixTokens: number;
@@ -98,12 +92,13 @@ export function captureFrame(
 	const painted = new Map(
 		paintOrder(ws, composited(ws), ws.data.config.order ?? "stable").map((win, index) => [win.id, index]),
 	);
+	const ctx = ctxOf(ws);
 	const windows: FrameWindow[] = ws.windows.map((win) => {
-		const view = slice(win);
+		const view = slice(win, ctx);
 		// Must match `composited()`: every window is in the prompt.
 		const rendered = onScreen.has(win.id);
 		const app = getApp(win.app);
-		const status = app.status(win);
+		const status = app.status(win, ctx);
 		return {
 			id: win.id,
 			app: win.app,
@@ -125,10 +120,7 @@ export function captureFrame(
 			changedAt: win.changedAt,
 			holding: status,
 			collapsed: Boolean(win.collapsed),
-			// As the app records it — the chat window puts the conversation back in,
-			// because a recording that cannot show what was said is a recording of a
-			// conversation with the conversation missing.
-			state: getApp(win.app).record?.(win, ws) ?? structuredClone(win.state),
+			data: app.snapshot?.(win, { ...ctx, view: { from: view.from, to: view.to, total: view.total, cost: view.cost } }),
 			buffer: [...win.lines],
 		};
 	});

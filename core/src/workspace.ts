@@ -159,7 +159,8 @@ export interface WorkspaceConfig {
 	instructions?: string | null;
 }
 
-export interface WindowState {
+/** A window. `S` is the app's own state shape; core stores it and never reads inside it. */
+export interface WindowState<S extends Record<string, unknown> = Record<string, unknown>> {
 	id: string;
 	app: string;
 	/** Short subtitle in the title bar: a path, a URL, a task name. */
@@ -211,11 +212,10 @@ export interface WindowState {
 	/** The window's full content. Only a `budget`-sized slice ever reaches the model. */
 	lines: string[];
 	/**
-	 * The app's own state, and only the app's. The world stores it and never
-	 * reads inside it; what the world needs to know about a window is on the
-	 * window itself, below.
+	 * The app's own state, and only the app's. What the world needs to know
+	 * about a window is on the window itself, below.
 	 */
-	state: Record<string, unknown>;
+	state: S;
 	/**
 	 * Damage tracking, borrowed from compositors. `blockHash` is a digest of the
 	 * window's last rendered block and `changedAt` the step at which that digest

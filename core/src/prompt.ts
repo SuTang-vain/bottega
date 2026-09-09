@@ -4,20 +4,21 @@
  * prompt never advertises a capability the agent does not have.
  */
 
-import { enabledApps } from "./app.ts";
+import { enabledApps, signatureOf, toolName } from "./app.ts";
 import { conversationApp } from "./roles.ts";
 
+/** The first sentence of a description: enough for a catalog line. */
+function gist(text: string): string {
+	return text.split(/(?<=\.)\s/)[0] ?? text;
+}
+
+/** Every app and every verb it has, one line each, so the map is in one place. */
 function appCatalog(apps: string[]): string {
 	return enabledApps(apps)
 		.map((app) => {
 			const lines = [`  ${app.name} — ${app.summary}`];
-			for (const tool of app.tools ?? []) lines.push(`    ${tool.name}`);
-			// An app driven by verbs has no tool schemas, so this is the only place
-			// its vocabulary is written down. That is what makes it installable: the
-			// tool set does not move when one is added, only this list does.
-			for (const verb of app.verbs ?? []) {
-				const [form, ...says] = verb.split(" — ");
-				lines.push(`    app(${app.name}, "${form}")${says.length ? ` — ${says.join(" — ")}` : ""}`);
+			for (const verb of app.verbs) {
+				lines.push(`    ${toolName(app, verb)}(${signatureOf(verb)}) — ${gist(verb.description)}`);
 			}
 			return lines.join("\n");
 		})
@@ -133,9 +134,8 @@ You will rarely need to. \`scroll_window\` reaches content out of view, \`close\
 stops showing something you are done looking at — a window, or a single file in
 the editor while the rest stay open, without destroying either — \`resize\` pins
 one window to a fixed size when you want it held large while others are open
-(\`auto\` gives it back to the shared budget), and \`screen_budget\` changes the
-total. Reach for these when a window is too small to show what you need — not as
-a matter of routine.
+(\`auto\` gives it back to the shared budget). Reach for these when a window is
+too small to show what you need — not as a matter of routine.
 
 \`close\` names the thing, not a window it lives in: \`close w4\` by name, or
 \`close solver.py\` by what the window is showing. It takes **several names at
@@ -154,10 +154,8 @@ ${keeping}
 
 # Apps
 
-Some of these have tools of their own, listed under them. The rest are driven by
-one action — \`app(name, "verb and its arguments")\` — and their verbs are listed
-the same way. Either way the result lands in that app's window, not in your
-reply.
+Every app's tools are listed under it. A tool's result lands in that app's
+window, not in your reply.
 
 ${appCatalog(apps)}
 
