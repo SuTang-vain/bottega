@@ -8,7 +8,7 @@ divided so that it stays that.
 
 | package | what it holds |
 | --- | --- |
-| `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the actions, the two halves of a step around the model call, and the recording of steps. Names no app, reaches no model, reads no environment. |
+| `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the tools it makes of the apps' verbs and the window controls, the two halves of a step around the model call, and the recording of steps. Names no app, reaches no model, reads no environment. |
 | `ui/` | What a window is drawn with for a person: the view contract an app's `view.tsx` meets (`view.ts`), the components, the palette. React, loaded only by a runtime that has a page. |
 | `apps/*` | One package an app. `channels` and `tracker` are libraries an app is built from, not apps. `@umwelt/apps` (`apps/standard`) is the set that ships, and holds the tests that need apps to render. |
 | `blit/` | A runtime with its own loop and its own front end: the step that asks a model, the desktop that draws two screens, and the headless command a bench drives. Its settings, keys and model wiring are its own. |
@@ -33,7 +33,7 @@ directory and reads no environment.
 
 ```
 apps/<name>/
-  index.ts    state, verbs or tools, and the window as the model reads it   — runs anywhere
+  index.ts    state, the verbs and `act`, and the window as the model reads it — runs anywhere
   shape.ts    the type of the app's snapshot, and a guard for it            — plain TS, both sides
   view.tsx    Window (the agent's screen) and Panel (the person's)          — runs in a page
   view.css    the app's layout, and its hue                                 — bundled with the view
@@ -49,7 +49,36 @@ apps share is a library (`channels`, `tracker`) or the contract.
 
 A person-side view belongs to the app, never to a library: a tracker over a
 hosted service would have no panel here, because the person's side of that
-service is the service. `board` draws its panel; `tracker` draws nothing.
+service is the service. `board` draws its panel; `tasks`, the same library
+over the session, draws only its window; `tracker` draws nothing.
+
+## How a verb is reached
+
+The first side declares what can be done to the app as `verbs` — each a
+name, a description and a `Type.Object` schema for its parameters, from
+`@umwelt/core/app.ts` — and does all of them in one `act(call, ctx)`. Every
+hook takes its subject first and a context last: `Ctx` is the workspace, the
+working directory, who is acting and the step; `ViewCtx` adds what the model
+was shown; `ActCtx` adds the ways to reach a window of the app (`door`,
+`windowFor`, `open`, `openWindow`, `focus`). An app registers no tool of its
+own.
+
+Core turns a verb into what the model calls. For a standard app it is a tool
+named `<app>_<verb>` — `tasks_add`, `board_set` — or the bare name the prompt
+teaches for seven of them (`read write edit ls glob grep sh`), listed under
+the app in the system prompt. For an installable app (`installable: true`;
+Slack) it is one tool for all of them, `app(app, input)`: `callFromText`
+parses the line against the verb's schema — required parameters positional
+in declared order, the last taking the rest of the line when it is free text,
+optional ones `key=value` (quoted when they hold a space) before it — and dispatches to the same `act`. Its catalog is the
+`apps` block at the top of the screen, so installing one changes neither the
+tool schemas nor the system prompt a cached prefix sits behind.
+
+The person reaches the same verb through `personActs`: a panel calls the tool
+by name (`board_add {text}`), pi's `/act board add …` goes through
+`callFromText`, and either lands in the journal as `[user]`. Which app holds
+the conversation, and which keeps findings, core finds by role
+(`core/src/roles.ts`), not by name.
 
 ## What a runtime is
 

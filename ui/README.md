@@ -5,7 +5,7 @@ What a window is drawn with for a person.
 - `view.ts` — the contract an app's `view.tsx` meets: `AppView`, with a
   `Window` for the agent's screen, an optional `Panel` for the person's, and
   `is`, the guard that says a snapshot is this app's shape. A panel gets `act`
-  (an action, as the agent would call it), `host` (what only the runtime can
+  (a tool by name — `board_add {text}` — the call the agent would make), `host` (what only the runtime can
   do: speak, interrupt, say what the agent is doing) and `frozen` (a past step
   is being looked at).
 - The components: `Button`, `IconButton`, `Checkbox`, `Chip`, `Tick`, `Tag`,

@@ -42,7 +42,7 @@ Measured over the ten-task suite: median reusable prefix 13.4% → 54.8%.
 ```
 
 - Types: `feat fix refactor perf style docs test build ci chore revert`.
-- Scopes: `core blit desktop pi bench docs ci deps`, or none for a change
+- Scopes: `core apps blit desktop pi bench docs ci deps`, or none for a change
   across the repository.
 - Lowercase description, no trailing period, at most 100 characters in the
   header. The body wraps at 80 — lines past 100 are rejected — and says what
@@ -63,7 +63,7 @@ which are stable.
 | --- | --- |
 | `core/` | the world: windows, the app contract and registry, the render, a step's two halves. Knows no model and no app. |
 | `ui/` | what a window is drawn with for a person: the view contract, the components, the palette |
-| `apps/` | the apps, one package each, and the `channels` and `tracker` libraries. Each reaches core only through `@umwelt/core/app.ts`; `@umwelt/apps` is the standard set. |
+| `apps/` | the apps, one package each, and the `channels` and `tracker` libraries. Each declares `verbs` with typed parameters and one `act(call, ctx)` — core makes the tools — and reaches core only through `@umwelt/core/app.ts`; `@umwelt/apps` is the standard set. |
 | `blit/` | the app: an Electron desktop with its own loop inside, and the headless CLI |
 | `pi/` | umwelt inside pi |
 | `bench/` | how the runtimes are measured |

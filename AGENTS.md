@@ -31,7 +31,7 @@ was measured, and what was deliberately not done.
 ```
 
 - `type` is one of `feat fix refactor perf style docs test build ci chore revert`.
-- `scope` is one of `core blit desktop pi bench docs ci deps`, or omitted for
+- `scope` is one of `core apps blit desktop pi bench docs ci deps`, or omitted for
   a change that spans the repository.
 - The description starts lowercase, has no trailing period, and is a sentence
   with the reason in it — `feat(core): give every command its own window, not
@@ -64,7 +64,12 @@ was measured, and what was deliberately not done.
   name, the change is in the wrong place.
 - `core/` ships no apps. It defines the contract in `core/src/app.ts`, and a
   runtime registers what it wants — the standard set from `@umwelt/apps`, or
-  its own. An app under `apps/` imports nothing of core but
+  its own. An app is `verbs` — each a name, a description and a
+  `Type.Object` schema from `@umwelt/core/app.ts` — and one `act(call, ctx)`;
+  every hook takes its subject first and a context last. Core makes the verbs
+  tools (`<app>_<verb>`), or reaches them through `app(app, input)` when the
+  app is `installable`; an app registers no tool of its own. An app under
+  `apps/` imports nothing of core but
   `@umwelt/core/app.ts` and nothing of another app; its core side
   (`index.ts`) imports nothing of React or `@umwelt/ui`, and its view side
   (`view.tsx`, `shape.ts`) imports nothing of core or Node. Biome enforces

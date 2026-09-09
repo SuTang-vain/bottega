@@ -5,6 +5,27 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **One action contract, and a tool for every verb.** An app declares
+  `verbs` — a name, a description and a typed parameter schema each — and
+  does them in one `act(call, ctx)`; core makes each verb of a standard app a
+  tool named `<app>_<verb>`, so the model calls `tasks_add`, `board_set`,
+  `notes_add` (was `note_add`), `chat_post`, with `read write edit ls glob
+  grep sh` keeping their bare names. An app added to a session — Slack — is
+  `installable`: its verbs are reached through the one text tool `app(app,
+  input)`, parsed against the same schema, and listed in an `apps` block at
+  the top of the screen rather than in the system prompt, so installing one
+  moves neither the tool schemas nor the cached prefix. `tasks` is the same
+  app as `board` — the tracker over a list kept with the session instead of
+  with the project — with no projects in it, and `tasks_set` / `board_set`
+  take `id, status (todo|doing|done|dropped), note?`. `screen_budget` is
+  gone; `resize` pins a window. Every hook an app implements takes its
+  subject first and a context last. What a person sees: the prompt's app
+  catalog names a tool under each app, an empty window says which tool
+  fills it (`(nothing planned — tasks_add to start)`), the journal writes
+  `[user] board_add(…)` for a tick on the board and `[user] app(app=board
+  input=…)` for pi's `/act`, and the fixed overhead before any window is
+  drawn is 7,516 tokens for the default apps (3,333 prompt, 4,183 schemas;
+  measured 2026-09-09), held under 8,000 by `blit/src/overhead.test.ts`.
 - **apps** — every app is a package of its own under `apps/`
   (`@umwelt/app-editor`, `@umwelt/app-chat`, …), built on the contract in
   `@umwelt/core/app.ts` and on nothing else of core. `@umwelt/apps` is the
