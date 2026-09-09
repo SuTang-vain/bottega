@@ -7,7 +7,9 @@
  * role and may be a command to the runtime rather than a message.
  */
 
-import { Button, IconButton, Send, Textarea } from "@umwelt/ui/index.ts";
+import { Button, IconButton } from "@umwelt/ui/Button.tsx";
+import { Textarea } from "@umwelt/ui/Field.tsx";
+import { Send } from "@umwelt/ui/glyphs.tsx";
 import type { AppView, Host, PanelProps, WindowProps } from "@umwelt/ui/view.ts";
 import { type FormEvent, useLayoutEffect, useMemo, useRef } from "react";
 import "./view.css";
@@ -162,16 +164,14 @@ function parse(line: string): { handle: string; who: string; text: string } | nu
 }
 
 /**
- * The window on the agent's screen: the block as the prompt carries it — the
- * chrome, the clip marks, and the lines between them, a line a line. Only the
- * lines that reached the prompt are drawn; that is the point of this side. The
- * person's screen shows the whole conversation. The model sees a window onto
- * it that a tight budget trims from the top, and the card has to show the
- * trim the way the model reads it: a mark saying how much is above, another
- * saying how much is below, and a line of chrome when the buffer itself
- * starts in the middle. A line is drawn as one line — cut off, not wrapped —
- * because the shape of what the model reads matters more here than reading
- * it.
+ * The window on the agent's screen: the block as the prompt carries it, a line
+ * a line. Only the lines that reached the prompt are drawn; that is the point
+ * of this side — the person's screen shows the whole conversation, and the
+ * model sees a window onto it that a tight budget trims from the top. The card
+ * says how much was trimmed; what is drawn here is the slice itself, and a
+ * line of chrome when the buffer starts in the middle. A line is drawn as one
+ * line — cut off, not wrapped — because the shape of what the model reads
+ * matters more here than reading it.
  */
 function Window({ win, data }: WindowProps<ChatData>) {
 	const all = data.lines ?? [];
@@ -179,21 +179,17 @@ function Window({ win, data }: WindowProps<ChatData>) {
 	// `view` counts from 1 into the whole buffer; the snapshot may hold only its tail.
 	const dropped = Math.max(0, win.view.total - all.length);
 	const lines = all.slice(Math.max(0, win.view.from - 1 - dropped), Math.max(0, win.view.to - dropped));
-	const above = Math.max(0, win.view.from - 1);
-	const below = Math.max(0, win.view.total - win.view.to);
-	const mark = (text: string, key: string) => (
-		<div className="chat-line mark" key={key}>
-			<span className="handle" />
-			<span className="who" />
-			<span className="text">{text}</span>
-		</div>
-	);
 	// A buffer from before lines carried handles has no column for them.
 	const bare = !lines.some((line) => LINE.test(line));
 	return (
 		<div className={`chat-lines${bare ? " bare" : ""}`}>
-			{data.more ? mark("⋯ earlier messages before [1]", "more") : null}
-			{above ? mark(`⋮ ${above} line(s) above`, "above") : null}
+			{data.more ? (
+				<div className="chat-line mark">
+					<span className="handle" />
+					<span className="who" />
+					<span className="text">⋯ earlier messages before [1]</span>
+				</div>
+			) : null}
 			{lines.map((line, index) => {
 				const part = parse(line);
 				const key = `${index}:${line}`;
@@ -218,7 +214,6 @@ function Window({ win, data }: WindowProps<ChatData>) {
 					</div>
 				);
 			})}
-			{below ? mark(`⋮ ${below} line(s) below`, "below") : null}
 		</div>
 	);
 }

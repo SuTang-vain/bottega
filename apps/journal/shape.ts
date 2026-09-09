@@ -14,5 +14,9 @@ export interface JournalData {
 	dropped: number;
 }
 
+/** Every entry names the tool that was called: that is what makes a list of entries a journal. */
 export const isJournalData = (data: unknown): data is JournalData =>
-	typeof data === "object" && data !== null && !("mode" in data) && Array.isArray((data as JournalData).entries);
+	typeof data === "object" &&
+	data !== null &&
+	Array.isArray((data as JournalData).entries) &&
+	(data as JournalData).entries.every((entry) => typeof entry === "object" && entry !== null && "tool" in entry);

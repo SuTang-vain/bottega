@@ -13,10 +13,3 @@ export function when(at: number): string {
 	if (days < 7) return `${Math.floor(days)}d`;
 	return new Date(at).toLocaleDateString([], { month: "numeric", day: "numeric" });
 }
-
-/** The conversation, as the window of the app that holds it projects it. */
-export function turnsOf(windows: BlitWindow[] | null | undefined, app: string | undefined): BlitTurn[] | null {
-	const chat = app ? windows?.find((win) => win.app === app) : undefined;
-	const data = chat?.data;
-	return typeof data === "object" && data !== null && "turns" in data ? (data as { turns: BlitTurn[] }).turns : null;
-}

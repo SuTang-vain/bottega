@@ -21,7 +21,7 @@ export function Meter({
 						type="button"
 						key={win.id}
 						className="seg"
-						style={{ flex: `${win.view.cost} 0 0`, background: `var(--${win.app})` }}
+						style={{ flex: `${win.view.cost} 0 0`, background: `var(--${win.app}, var(--ink3))` }}
 						title={`${win.id} ${win.app} ${win.title} · ~${tokens(win.view.cost)} tok`}
 						onClick={() => onPick(win.id)}
 					/>

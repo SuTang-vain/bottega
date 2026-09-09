@@ -7,7 +7,7 @@
  * changes what is true.
  */
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /* -- the live state -------------------------------------------------------- */
 
@@ -141,12 +141,29 @@ export const short = (n: number) =>
 /** The context sizes a chat can be given. A model's own window caps the list. */
 export const SIZES = [16_000, 32_000, 64_000, 128_000, 200_000, 256_000, 512_000, 1_000_000];
 
+/** A path with the home directory as `~`. */
+export function tilde(path: string): string {
+	return path.replace(/^\/Users\/[^/]+/, "~");
+}
+
 /** A path as the rail shows it: home as `~`, the middle elided. */
 export function shortPath(path: string): string {
-	const home = path.replace(/^\/Users\/[^/]+/, "~");
+	const home = tilde(path);
 	const parts = home.split("/").filter(Boolean);
 	if (parts.length <= 3) return home;
 	return `${home.startsWith("~") ? "~" : ""}/…/${parts.slice(-2).join("/")}`;
+}
+
+/**
+ * The same value for as long as it says the same thing. The state arrives whole
+ * from the main process on every tick, so anything derived from it is a new
+ * object each time; this hands back the last one while `same` says nothing moved,
+ * so a memo downstream can trust the identity.
+ */
+export function useSame<T>(value: T, same: (before: T, after: T) => boolean): T {
+	const kept = useRef(value);
+	if (kept.current !== value && !same(kept.current, value)) kept.current = value;
+	return kept.current;
 }
 
 /** A value that survives a redraw and a reload: the person's widths, mostly. */

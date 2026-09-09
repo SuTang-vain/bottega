@@ -2,7 +2,6 @@
 
 import { Button, IconButton } from "@umwelt/ui/Button.tsx";
 import { Gear, Plus } from "@umwelt/ui/glyphs.tsx";
-import { useEffect } from "react";
 import { refreshChats, shortPath, useChats, useWorking } from "../state.ts";
 import { when } from "./format.ts";
 
@@ -21,12 +20,6 @@ export function Rail({
 }) {
 	const chats = useChats();
 	const working = new Set(useWorking());
-	// The rail lists what is on disk, so it is asked again whenever a chat could
-	// have appeared or gone: a fresh one opened, one deleted from its menu.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: asked again whenever the open chat changes
-	useEffect(() => {
-		void refreshChats();
-	}, [active]);
 	return (
 		<aside className="rail">
 			<div className="rail-top">

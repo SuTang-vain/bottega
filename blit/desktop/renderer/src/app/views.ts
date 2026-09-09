@@ -10,3 +10,13 @@ export function viewFor(app: string, data: unknown): AppView<unknown> | null {
 	const view = VIEWS[app];
 	return view?.is(data) ? view : null;
 }
+
+/** A window with its view resolved: looked up once, and handed to whatever draws it. */
+export interface Drawn {
+	win: BlitWindow;
+	view: AppView<unknown> | null;
+}
+
+export function resolve(windows: BlitWindow[]): Drawn[] {
+	return windows.map((win) => ({ win, view: viewFor(win.app, win.data) }));
+}

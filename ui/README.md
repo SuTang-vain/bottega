@@ -13,7 +13,15 @@ What a window is drawn with for a person.
   the glyphs. Base UI underneath for the parts that have to be right —
   dialogs, selects, tabs — and this package's own CSS for how they look.
 - `tokens.css` — the palette, light and dark; `ui.css` — the components'
-  stylesheet. Importing `index.ts` brings both.
+  stylesheet, and the few classes a view is drawn with: `.stub` for a window
+  with nothing in it yet, `.out` for content the model did not see this turn,
+  the `pulse` keyframes for a dot that says something is happening. Every
+  `button` starts bare here; `.btn` and `.icon` carry the look.
+
+Import a component from its own file — `@umwelt/ui/Button.tsx` — so a view
+brings only what it draws with. `index.ts` re-exports them all and is what
+brings the stylesheets: a page imports it once, and the bundler takes the CSS
+once however many views draw with the kit.
 
 An app's view and a runtime's own pages draw with the same components, so a
 box to tick on the board is the box in the settings. An app declares its own

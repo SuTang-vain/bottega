@@ -1,6 +1,7 @@
 /** Everything that is true of the chat rather than said in it: where it is, what is answering, what it costs. */
 
 import { Chevron } from "@umwelt/ui/glyphs.tsx";
+import { tilde } from "../state.ts";
 import { tokens } from "./format.ts";
 
 export function Status({
@@ -34,7 +35,7 @@ export function Status({
 	return (
 		<footer className="status">
 			<span className="path" title={session.workdir}>
-				{session.workdir.replace(/^\/Users\/[^/]+/, "~")}
+				{tilde(session.workdir)}
 			</span>
 			<button type="button" className="chip" title="This chat's settings" onClick={onConfigure}>
 				{what}

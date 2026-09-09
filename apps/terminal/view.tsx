@@ -1,13 +1,8 @@
 /** The terminal's window, for a person: the command, its exit code, its output. */
 
-import type { AppView, WindowView } from "@umwelt/ui/view.ts";
+import { type AppView, inView } from "@umwelt/ui/view.ts";
 import "./view.css";
 import { isTerminalData, type TerminalData } from "./shape.ts";
-
-function inView(view: WindowView, index: number, collapsed: boolean): boolean {
-	if (collapsed) return false;
-	return index >= view.from - 1 && index < view.to;
-}
 
 export const view: AppView<TerminalData> = {
 	is: isTerminalData,

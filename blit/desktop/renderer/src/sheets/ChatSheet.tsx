@@ -16,7 +16,7 @@ import { Modal } from "@umwelt/ui/Dialog.tsx";
 import { Field, Fields } from "@umwelt/ui/Field.tsx";
 import { Select } from "@umwelt/ui/Select.tsx";
 import { useEffect, useState } from "react";
-import { EFFORT, SIZES, short, useShelf } from "../state.ts";
+import { EFFORT, SIZES, short, tilde, useShelf } from "../state.ts";
 import { ModelPicker, type Picked } from "../ui/ModelPicker.tsx";
 import type { Saved } from "./keys.ts";
 
@@ -115,9 +115,7 @@ export function ChatSheet({
 		<Modal
 			open={target !== null}
 			onClose={onClose}
-			title={
-				target && "workdir" in target ? `New chat in ${target.workdir.replace(/^\/Users\/[^/]+/, "~")}` : "This chat"
-			}
+			title={target && "workdir" in target ? `New chat in ${tilde(target.workdir)}` : "This chat"}
 			size="sheet"
 			start={
 				<Button kind="ghost" onClick={() => onSettings()}>

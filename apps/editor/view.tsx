@@ -1,14 +1,8 @@
 /** The editor's window, for a person: the file's regions, numbered, the lines the model saw in full. */
 
-import type { AppView, WindowView } from "@umwelt/ui/view.ts";
+import { type AppView, inView } from "@umwelt/ui/view.ts";
 import "./view.css";
 import { type EditorData, isEditorData } from "./shape.ts";
-
-/** Is buffer line `index` (0-based) in the slice that reached the model? */
-function inView(view: WindowView, index: number, collapsed: boolean): boolean {
-	if (collapsed) return false;
-	return index >= view.from - 1 && index < view.to;
-}
 
 export const view: AppView<EditorData> = {
 	is: isEditorData,

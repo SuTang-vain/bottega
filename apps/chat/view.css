@@ -167,10 +167,8 @@
 	white-space: pre-wrap;
 }
 
-/* The line above the composer. Named for what it says rather than for a state,
-   because `busy` is also what a working chat is called in the rail — and one
-   stylesheet with two meanings for a word gave a working row an extra ten
-   pixels of padding and pushed its title out of line with every other row. */
+/* The line above the composer: what the agent is doing. Named for what it
+   says, not `busy`, which is what a working chat is called in the rail. */
 .doing {
 	position: relative;
 	display: flex;
@@ -196,15 +194,6 @@
 	border-radius: 50%;
 	background: var(--focus);
 	animation: pulse 1.1s ease-in-out infinite;
-}
-@keyframes pulse {
-	0%,
-	100% {
-		opacity: 0.25;
-	}
-	50% {
-		opacity: 1;
-	}
 }
 /* The command can be long; the row must not grow because of it. */
 .doing .act {
@@ -243,8 +232,6 @@
 	padding: 8px 10px;
 	max-height: 180px;
 }
-/* An icon like every other icon: the circle it used to be drawn inside made it
-   a third kind of button, sitting between the ghost icons and the worded ones. */
 .composer .send {
 	margin-bottom: 4px;
 }
@@ -302,8 +289,7 @@
 .chat-line.rule .text {
 	color: var(--ink3);
 }
-/* The clip marks and the chrome, as the prompt carries them: what is above and
-   below the window, in the model's own words. */
+/* The chrome, as the prompt carries it: the buffer starts in the middle. */
 .chat-line.mark .handle,
 .chat-line.mark .who {
 	display: none;
@@ -312,8 +298,6 @@
 	color: var(--ink3);
 	font-style: italic;
 }
-
-/* -- code, highlighted in the page's own shades ------------------------------ */
 
 /* -- code, highlighted in the page's own shades ------------------------------ */
 

@@ -8,7 +8,11 @@
  * verbs by name — `${win.app}_add` — so it serves whichever tracker takes it.
  */
 
-import { Close, IconButton, Tag, TextInput, Tick } from "@umwelt/ui/index.ts";
+import { IconButton } from "@umwelt/ui/Button.tsx";
+import { Tick } from "@umwelt/ui/Checkbox.tsx";
+import { TextInput } from "@umwelt/ui/Field.tsx";
+import { Close } from "@umwelt/ui/glyphs.tsx";
+import { Tag } from "@umwelt/ui/Tag.tsx";
 import type { Act, PanelProps, WindowProps } from "@umwelt/ui/view.ts";
 import { useEffect, useRef, useState } from "react";
 import { type Item, MARK, type TrackerData } from "./model.ts";

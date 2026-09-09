@@ -35,6 +35,12 @@ export interface WindowFace {
 	view: WindowView;
 }
 
+/** Is buffer line `index` (0-based) in the slice that reached the model? */
+export function inView(view: WindowView, index: number, collapsed: boolean): boolean {
+	if (collapsed) return false;
+	return index >= view.from - 1 && index < view.to;
+}
+
 /** The person acts on an app: an action by name, as the agent would call it. */
 export type Act = (name: string, args?: Record<string, unknown>) => Promise<void>;
 
@@ -60,6 +66,8 @@ export interface Host {
 export interface WindowProps<Data> {
 	win: WindowFace;
 	data: Data;
+	/** The way out to a browser: a window is read-only, but a link in it still opens. */
+	host: Pick<Host, "openExternal">;
 }
 
 export interface PanelProps<Data> extends WindowProps<Data> {

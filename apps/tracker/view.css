@@ -91,19 +91,12 @@
 .tracker-text {
 	min-width: 0;
 	padding: 3px 6px;
-	border: 0;
-	border-radius: 0;
-	background: none;
-	font: inherit;
 	line-height: 1.45;
 	color: var(--ink);
 	text-align: left;
 	cursor: text;
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
-}
-.tracker-text:hover {
-	background: none;
 }
 .tracker-text:disabled {
 	cursor: default;

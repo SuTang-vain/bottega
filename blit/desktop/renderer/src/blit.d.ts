@@ -28,17 +28,6 @@ interface BlitView {
 /** A window's snapshot: the app's own shape, which its view knows; `{ lines }` when it has none. */
 type BlitWindowData = unknown;
 
-/** One thing said in the conversation, as the chat app's snapshot carries it and the page draws it. */
-interface BlitTurn {
-	id: string;
-	step: number;
-	who: "user" | "agent";
-	text: string;
-	at?: number;
-	/** The agent's markdown, rendered by the main process. */
-	html?: string;
-}
-
 interface BlitWindow {
 	id: string;
 	app: string;

@@ -1,6 +1,17 @@
 /* The components, drawn once for the page's chrome and for every app's view:
    the same button, field, checkbox and chip wherever a person meets one. */
 
+/* A button starts as nothing but its contents; `.btn` and `.icon` carry the
+   look, and everything else that is a button — a row, a tab, a segment — draws
+   its own without first undoing the platform's. */
+button {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	padding: 0;
+}
+
 /* Chrome is drawn, not written: a control that sits there all day is an icon,
    and the words are kept for the buttons that commit to something. */
 .icon {
@@ -8,16 +19,12 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	/* Square, so the hover reads as one hit area rather than as a box drawn round
-	   the glyph — the padding used to be 4 by 6, which made every one of these a
-	   slightly different rectangle depending on how wide its drawing was. */
+	/* Square, so the hover reads as one hit area rather than as a box drawn round the glyph. */
 	width: 26px;
 	height: 26px;
-	padding: 0;
 	border-radius: 7px;
-	background: none;
-	border-color: transparent;
 	color: var(--ink2);
+	cursor: pointer;
 }
 .icon:hover {
 	background: var(--sunk);
@@ -66,7 +73,6 @@
 	border-radius: 7px;
 	background: var(--panel);
 	color: var(--ink);
-	font: inherit;
 	font-size: 12.5px;
 	line-height: 1.5;
 	cursor: pointer;
@@ -192,6 +198,9 @@ textarea.control {
 	gap: 8px;
 	cursor: pointer;
 }
+.select-trigger:hover {
+	background: var(--sunk);
+}
 .select-trigger > span:first-child {
 	flex: 1;
 	min-width: 0;
@@ -230,8 +239,6 @@ textarea.control {
 	right: 0;
 	bottom: 0;
 	width: 28px;
-	border: 0;
-	background: none;
 	cursor: pointer;
 	align-items: center;
 	justify-content: center;
@@ -337,7 +344,6 @@ textarea.control {
 	border: 1px solid var(--line);
 	border-radius: 4px;
 	background: var(--bg);
-	padding: 0;
 	cursor: inherit;
 }
 .check-box[data-checked] {
@@ -375,7 +381,6 @@ textarea.control {
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	background: var(--panel);
-	font: inherit;
 	font-size: 12.5px;
 	color: var(--ink2);
 	cursor: pointer;
@@ -592,8 +597,6 @@ textarea.control {
 	padding: 6px 10px;
 	border: 1px solid transparent;
 	border-radius: 7px;
-	background: none;
-	font: inherit;
 	font-size: 13px;
 	color: var(--ink2);
 	cursor: pointer;
@@ -621,4 +624,27 @@ textarea.control {
 	margin-top: 2px;
 	font-size: 12.5px;
 	color: var(--ink3);
+}
+
+/* -- what a window's view is drawn with ------------------------------------ */
+
+/* A window with nothing in it yet: one quiet line where its contents will be. */
+.stub {
+	padding: 8px 11px;
+	color: var(--ink3);
+	font-size: 12.5px;
+}
+/* Content that is in the window but did not reach the model this turn. */
+.out {
+	opacity: 0.38;
+}
+/* Something is happening: the dot in the rail, the dot by the busy line. */
+@keyframes pulse {
+	0%,
+	100% {
+		opacity: 0.25;
+	}
+	50% {
+		opacity: 1;
+	}
 }
