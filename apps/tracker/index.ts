@@ -186,7 +186,7 @@ export function trackerApp(backend: Backend): AppDef<State> {
 					}
 					const item = await backend.update(ctx.ws, id, { status, ...(note ? { note } : {}) }, by);
 					await refresh();
-					return say(item, `${status}${item.note && status !== "todo" ? ` — ${item.note}` : ""}`);
+					return say(item, `${status}${note ? ` — ${note}` : ""}`);
 				}
 				case "edit": {
 					const id = idOf();

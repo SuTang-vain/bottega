@@ -166,8 +166,12 @@ export function activity(win: WindowState): Entry[] {
 export function appendEntries(win: WindowState, event: StepEvent): void {
 	const { step, text, actions } = event;
 	const all = entries(win);
-	let n = 0;
-	let u = 0;
+	// A step may be told about in pieces — a person's action arrives on its own,
+	// between the agent's steps — so numbering continues from what the step
+	// already holds, and no two entries share an id.
+	const before = all.filter((entry) => entry.step === step);
+	let n = before.filter((entry) => !entry.actor && entry.tool !== "think").length;
+	let u = before.filter((entry) => entry.actor === "user").length;
 	if (text.trim()) {
 		all.push({ id: `s${step}.0`, step, tool: "think", args: "", note: text.trim().split("\n")[0] ?? "" });
 	}
