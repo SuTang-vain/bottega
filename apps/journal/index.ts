@@ -29,61 +29,50 @@
  * throws away the cache of everything behind it, every turn.
  */
 
-import { type Tool, Type } from "@earendil-works/pi-ai";
-import { type AppDef, replaceBuffer, result, stateNumber, stateString, type WindowState } from "@umwelt/core/app.ts";
+import {
+	type ActCtx,
+	type AppDef,
+	appState,
+	replaceBuffer,
+	result,
+	type StepEvent,
+	Type,
+	type Verb,
+	type WindowState,
+} from "@umwelt/core/app.ts";
+import type { JournalEntry as Entry } from "./shape.ts";
 
-/**
- * Entries kept in storage. Search reaches all of them; only the view rolls, so
- * widening the view is always possible and never loses anything.
- */
 /** Characters of an entry's summary before it is elided. */
 const SUMMARY = 64;
-
-export /**
- * Nothing bounds how many of these are kept, on purpose.
- *
- * A cap on storage is a cap on memory: it decides, months before anybody asks,
- * which part of a session stops being answerable. Sessions here do not end when
- * the context fills — there is no compaction — so a project's record is meant to
- * outlast any one sitting, and throwing away the oldest is the one thing that
- * cannot be undone.
- *
- * What bounds cost is `maxContent`, which decides how much of it is *rendered*.
- * That is the right place: rendering is what is paid for every turn, and keeping
- * is not.
- *
- * TODO: this array lives in `workspace.json`, rewritten whole on every save, so
- * "keep everything" has a real ceiling in write cost rather than in policy. The
- * answer is a database — an append-only log or SQLite beside the session, read
- * by range — and not another number.
- */
 
 /** How many entries a snapshot hands a front end at most. */
 const SNAPSHOT_ENTRIES = 600;
 
-interface Entry {
-	/** `s12.3`: step twelve, third action. Stable, so it can be expanded by name. */
-	id: string;
-	step: number;
+type State = {
+	/**
+	 * Every entry, unbounded on purpose: a cap on storage decides months ahead
+	 * which part of a session stops being answerable, and a session here has no
+	 * compaction to end it. Cost is bounded where it is paid, by `maxContent` on
+	 * what is rendered. (It lives in `workspace.json`, rewritten whole on every
+	 * save; a log that outgrows that wants an append-only file, not a number.)
+	 */
+	entries: Entry[];
+	/** Ids currently shown in full. */
+	expanded: string[];
+};
+
+interface Filter {
+	query: string;
 	tool: string;
-	args: string;
-	note: string;
-	/** Set when the person did it, not the agent. */
-	actor?: "user";
+	since: number;
 }
 
 function entries(win: WindowState): Entry[] {
-	const value = win.state.entries;
-	if (!Array.isArray(value)) {
-		win.state.entries = [];
-		return win.state.entries as Entry[];
-	}
-	return value as Entry[];
+	return appState<Entry[]>(win, "entries", () => [], Array.isArray);
 }
 
 function expanded(win: WindowState): string[] {
-	const value = win.state.expanded;
-	return Array.isArray(value) ? (value as string[]) : [];
+	return appState<string[]>(win, "expanded", () => [], Array.isArray);
 }
 
 /**
@@ -122,51 +111,39 @@ function callForm(tool: string, args: string): string {
 	}
 }
 
-/** Entries matching the current filter, or the recent tail when there is none. */
-function view(win: WindowState): { rows: Entry[]; label: string; matched: number } {
-	const all = entries(win);
-	const query = stateString(win, "query").toLowerCase();
-	const tool = stateString(win, "tool");
-	const since = stateNumber(win, "since", 0);
-
-	if (!query && !tool && !since) return { rows: all, label: `${all.length}`, matched: all.length };
-	const rows = all.filter(
+function matching(all: Entry[], { query, tool, since }: Filter): Entry[] {
+	const needle = query.toLowerCase();
+	return all.filter(
 		(entry) =>
 			(!tool || entry.tool === tool) &&
 			(!since || entry.step >= since) &&
-			(!query || `${entry.tool} ${entry.args} ${entry.note}`.toLowerCase().includes(query)),
+			(!needle || `${entry.tool} ${entry.args} ${entry.note}`.toLowerCase().includes(needle)),
 	);
-	const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`].filter(Boolean);
-	return {
-		rows,
-		label: `${rows.length} of ${all.length} matching ${terms.join(" ")}`,
-		matched: rows.length,
-	};
 }
 
 /**
  * Rebuild the visible buffer: one line per entry, expanded ones in full.
  *
  * `follow` snaps back to the newest entry, which is what a new action should do
- * and what filtering or expanding should not — an agent that scrolled back to
- * read something would otherwise lose its place the moment it looked closer.
+ * and what expanding should not — an agent that scrolled back to read something
+ * would otherwise lose its place the moment it looked closer.
  */
 function redraw(win: WindowState, follow = false): void {
-	const { rows } = view(win);
-	if (!rows.length) {
-		replaceBuffer(win, "(nothing matches — `journal_find` with no arguments shows recent activity)");
+	const all = entries(win);
+	if (!all.length) {
+		replaceBuffer(win, "(nothing yet)");
 		return;
 	}
 	const open = new Set(expanded(win));
 	const lines: string[] = [];
-	for (const entry of rows) {
+	for (const entry of all) {
 		// Every action says whose it was. The agent's are marked as its own and as
 		// itself, so a line is never read as somebody else's, or as nobody's.
 		const who = entry.actor === "user" ? "[user] " : entry.tool === "think" ? "" : "[agent (you)] ";
 		const call =
 			entry.tool === "think" ? `think ${elide(entry.note, 72)}` : `${who}${callForm(entry.tool, entry.args)}`;
-		const result = entry.tool === "think" ? "" : ` → ${elide(entry.note, 44)}`;
-		lines.push(`${entry.id.padEnd(7)} ${call}${result}`);
+		const outcome = entry.tool === "think" ? "" : ` → ${elide(entry.note, 44)}`;
+		lines.push(`${entry.id.padEnd(7)} ${call}${outcome}`);
 		if (!open.has(entry.id)) continue;
 		if (entry.args && entry.args !== "{}") lines.push(`        args ${entry.args}`);
 		if (entry.note.length > SUMMARY) lines.push(`        ${entry.note}`);
@@ -176,25 +153,18 @@ function redraw(win: WindowState, follow = false): void {
 	if (!follow) win.scroll = scroll;
 }
 
-/** Record one step's actions. `text` is the agent's own line, kept as an entry. */
 /**
- * Everything the agent has done, in full.
- *
- * The window elides each entry to a line, because the agent is reading a log and
- * nobody reads a log line by line. A person watching the same log wants the same
- * entries without the eliding, and this is the other face of the same buffer —
- * not a second record kept alongside it.
+ * Everything the agent has done, in full. The window elides each entry to a
+ * line; a person watching wants the same entries unelided, and this is the
+ * other face of the same buffer, not a second record kept alongside it.
  */
 export function activity(win: WindowState): Entry[] {
 	return entries(win);
 }
 
-export function appendEntries(
-	win: WindowState,
-	step: number,
-	text: string,
-	actions: { name: string; arguments?: Record<string, unknown>; note: string; actor?: "agent" | "user" }[],
-): void {
+/** Record one step: the agent's own text as a `think` entry, then each action as `s12.3` (a person's, `s12.u1`). */
+export function appendEntries(win: WindowState, event: StepEvent): void {
+	const { step, text, actions } = event;
 	const all = entries(win);
 	let n = 0;
 	let u = 0;
@@ -216,64 +186,100 @@ export function appendEntries(
 	redraw(win, true);
 }
 
-const TOOLS: Tool[] = [
+/**
+ * The matches go into a window of their own. Filtering the journal in place
+ * replaced the recent activity with the matches — the thing the journal is read
+ * for — and getting it back meant remembering to search for nothing.
+ */
+async function find(win: WindowState, filter: Filter, ctx: ActCtx): Promise<string> {
+	const all = entries(win);
+	const { query, tool, since } = filter;
+	if (!query && !tool && !since) {
+		return `the journal window is already showing what fits of its ${all.length} operations`;
+	}
+	const rows = matching(all, filter);
+	const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`].filter(Boolean).join(" ");
+	const found = await result(ctx, "journal", `journal ${terms}`, `find:${terms}`);
+	replaceBuffer(
+		found,
+		rows.length
+			? rows.map((entry) => `${entry.id.padEnd(7)} ${callForm(entry.tool, entry.args)} → ${entry.note}`).join("\n")
+			: `(nothing matches ${terms})`,
+	);
+	found.scroll = 0;
+	return `${rows.length} of ${all.length} match ${terms} — in ${found.id}`;
+}
+
+function expand(win: WindowState, id: string): string {
+	if (!entries(win).some((row) => row.id === id)) throw new Error(`no journal entry '${id}' — ids look like 's12.3'`);
+	const open = new Set(expanded(win));
+	if (open.has(id)) open.delete(id);
+	else open.add(id);
+	win.state.expanded = [...open];
+	redraw(win);
+	return open.has(id) ? `expanded ${id}` : `collapsed ${id}`;
+}
+
+const verbs: Verb[] = [
 	{
-		name: "journal_find",
+		name: "find",
 		description:
 			"Search the journal. The matches open in a window of their own, so the recent activity stays where it " +
 			"was — use it to answer questions about your own past: which files you have already opened, whether you " +
 			"have tried something before. `close` the result when you are done with it.",
-		parameters: Type.Object({
+		params: Type.Object({
 			query: Type.Optional(Type.String({ description: "Text to match against the tool, arguments and result." })),
 			tool: Type.Optional(Type.String({ description: "Only this tool, e.g. 'editor_replace'." })),
 			since_step: Type.Optional(Type.Number({ description: "Only steps at or after this one." })),
 		}),
+		navigation: true,
 	},
 	{
-		name: "journal_expand",
+		name: "expand",
 		description:
 			"Show one journal entry in full — its arguments and its complete result. Entries are elided to one line " +
 			"each, so this is how you read the detail of something you did earlier.",
-		parameters: Type.Object({ entry: Type.String({ description: "Entry id, e.g. 's12.3'." }) }),
+		params: Type.Object({ entry: Type.String({ description: "Entry id, e.g. 's12.3'." }) }),
+		navigation: true,
 	},
 ];
 
-export const journal: AppDef = {
+export const journal: AppDef<State> = {
 	name: "journal",
 	label: "Journal",
 	about: "Everything the agent has done, one line per action.",
-
-	snapshot(win) {
-		const all = entries(win);
-		return { entries: all.slice(-SNAPSHOT_ENTRIES), dropped: Math.max(0, all.length - SNAPSHOT_ENTRIES) };
-	},
-
-	onStep(win, step, text, actions) {
-		appendEntries(win, step, text, actions);
-	},
 	summary:
 		"a searchable log of every action you have taken, one elided line each; always the last window on the screen",
-	// A log is the one window that grows without the agent deciding to grow it, so
-	// it has a ceiling where a file window does not. But the first number chosen
-	// for that ceiling — 1200 tokens, about 48 entries — was far under what a real
-	// run holds, and it did real damage: on a 43-step task the journal was cut on
-	// 20 screens and on an 89-step one it was cut on 68, hiding the first 52
-	// actions from an agent whose only memory this is. The prompt tells it to read
-	// the journal to notice it is repeating itself, and both of those runs took
-	// roughly twice the steps they had ever taken before.
-	//
-	// 12000 holds about 500 entries of the length real runs produce, which is well
-	// past anything this suite has done — the longest was 100. The screen it sits
-	// on spends 10K of 219K, so a tighter ceiling was never buying anything, and if
-	// this one ever does bite, `resize` pins the window and skips it entirely.
-	// Locked *and* volatile, which is the whole of what `dock` used to mean rolled
-	// into one app. It cannot be closed because it is the agent's memory, and it
-	// paints last because it grows on every step whatever the agent does — a
-	// window like that in the middle of the screen throws away everything behind
-	// it, every turn. The notes and the plan claim only the first half.
+	// Locked because it is the agent's memory; volatile because it grows on every
+	// step whatever the agent does, and belongs last for it. `maxContent` is the
+	// one ceiling a log needs: at 1,200 tokens (~48 entries) it was clipped on 20
+	// of 43 screens and 68 of 89, hiding the first 52 actions, and both runs took
+	// about twice their usual steps. 12,000 holds ~500 entries — the longest run
+	// was 100 — for 10K of a 219K screen; `resize` pins past it if it ever bites.
 	defaults: { budget: 450, anchor: "bottom", locked: true, volatile: true, maxContent: 12_000 },
 	openAtStart: "",
-	tools: TOOLS,
+	verbs,
+
+	async act(call, ctx) {
+		const win = await ctx.door();
+		const args = call.args;
+		switch (call.verb) {
+			case "find":
+				return find(
+					win,
+					{
+						query: String(args.query ?? "").trim(),
+						tool: String(args.tool ?? "").trim(),
+						since: Number(args.since_step ?? 0) || 0,
+					},
+					ctx,
+				);
+			case "expand":
+				return expand(win, String(args.entry ?? "").trim());
+			default:
+				throw new Error(`journal: no verb '${call.verb}'`);
+		}
+	},
 
 	open(_arg, win) {
 		win.state.entries = [];
@@ -285,24 +291,17 @@ export const journal: AppDef = {
 	},
 
 	/**
-	 * Where the agent is in its own history.
+	 * Where the agent is in its own history: the total, and the span in view.
 	 *
 	 * A log the agent cannot locate itself in is worse than none: it reads a
 	 * tail, assumes it is everything, and concludes it has done less than it has.
-	 * So this states the total, which entries are in view, and what is out of
-	 * view — separating "older than the view holds" from "filtered out by
-	 * something I asked for", because the way back differs.
+	 * Nothing here hides anything — what does not fit is clipped by the screen
+	 * budget, which says so on the line it clips at — so there is no hidden count.
 	 */
 	chrome(win) {
 		const all = entries(win);
-		const { rows } = view(win);
-		const span = rows.length ? `${rows[0]?.id}…${rows[rows.length - 1]?.id}` : "nothing";
-
-		// No count of "how many are hidden": nothing here hides anything any more.
-		// What does not fit is clipped by the screen budget, which says so itself on
-		// the line it clips at, and a search opens its own window rather than
-		// filtering this one.
-		const bits = [`${all.length} operation${all.length === 1 ? "" : "s"}`, `${span}`];
+		const span = all.length ? `${all[0]?.id}…${all[all.length - 1]?.id}` : "nothing";
+		const bits = [`${all.length} operation${all.length === 1 ? "" : "s"}`, span];
 		const open = expanded(win);
 		if (open.length) bits.push(`expanded ${open.join(" ")}`);
 		return [`── ${bits.join(" · ")} ──`];
@@ -312,53 +311,12 @@ export const journal: AppDef = {
 		return `${entries(win).length} ops`;
 	},
 
-	async run(name, args, ctx) {
-		const win = ctx.win;
+	snapshot(win) {
+		const all = entries(win);
+		return { entries: all.slice(-SNAPSHOT_ENTRIES), dropped: Math.max(0, all.length - SNAPSHOT_ENTRIES) };
+	},
 
-		if (name === "journal_find") {
-			const query = String(args.query ?? "").trim();
-			const tool = String(args.tool ?? "").trim();
-			const since = Number(args.since_step ?? 0);
-			if (!query && !tool && !since) {
-				return `the journal window is already showing what fits of its ${entries(win).length} operations`;
-			}
-			const all = entries(win);
-			const rows = all.filter(
-				(entry) =>
-					(!tool || entry.tool === tool) &&
-					(!since || entry.step >= since) &&
-					(!query || `${entry.tool} ${entry.args} ${entry.note}`.toLowerCase().includes(query.toLowerCase())),
-			);
-			const terms = [query && `"${query}"`, tool && `tool=${tool}`, since && `since s${since}`]
-				.filter(Boolean)
-				.join(" ");
-			// Into a window of its own. Filtering the journal in place replaced the
-			// recent activity with the matches — which is the thing the agent reads
-			// the journal for — and getting it back meant remembering to search for
-			// nothing. A result is its own object, like every other result here.
-			const found = await result(ctx, "journal", `journal ${terms}`, `find:${terms}`);
-			replaceBuffer(
-				found,
-				rows.length
-					? rows.map((entry) => `${entry.id.padEnd(7)} ${callForm(entry.tool, entry.args)} → ${entry.note}`).join("\n")
-					: `(nothing matches ${terms})`,
-			);
-			found.scroll = 0;
-			return `${rows.length} of ${all.length} match ${terms} — in ${found.id}`;
-		}
-
-		if (name === "journal_expand") {
-			const id = String(args.entry ?? "").trim();
-			const entry = entries(win).find((row) => row.id === id);
-			if (!entry) throw new Error(`no journal entry '${id}' — ids look like 's12.3'`);
-			const open = new Set(expanded(win));
-			if (open.has(id)) open.delete(id);
-			else open.add(id);
-			win.state.expanded = [...open];
-			redraw(win);
-			return open.has(id) ? `expanded ${id}` : `collapsed ${id}`;
-		}
-
-		throw new Error(`journal: unknown tool '${name}'`);
+	onStep(win, event) {
+		appendEntries(win, event);
 	},
 };

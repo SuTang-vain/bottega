@@ -4,51 +4,26 @@
  * to keep holding: a message costs one line and rewrites nothing, a session that
  * predates the log does not lose what was said, and a read never writes.
  *
- *     node --test src/conversation.test.ts
+ *     node --test conversation.test.ts
  */
 
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { append, conversation } from "@umwelt/app-chat/log.ts";
-import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { personSays } from "@umwelt/core/roles.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
-import { installStandardApps } from "./index.ts";
+import { Workspace } from "@umwelt/core/workspace.ts";
+import { act, fixture, windowOf } from "./testing.ts";
 
-installStandardApps();
-
-const roots: string[] = [];
-
-async function fixture(): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "blit-conv-"));
-	roots.push(root);
-	const workdir = join(root, "project");
-	mkdirSync(workdir, { recursive: true });
-	const config: WorkspaceConfig = {
-		provider: "faux",
-		model: "faux",
-		workdir,
-		apps: ["chat", "journal"],
-		order: "stable",
-		retries: 0,
-	};
-	return await bootstrapWorkspace(`conv-${roots.length}`, config, { store: envStore(root), cwd: root });
-}
+const APPS = ["chat", "journal"];
 
 const logOf = (ws: Workspace) => join(ws.root, "conversation.jsonl");
 
-after(() => {
-	for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
-
 describe("the conversation store", () => {
 	test("a message costs one appended line and rewrites nothing before it", async () => {
-		const ws = await fixture();
+		const { ws } = await fixture({ apps: APPS });
 		personSays(ws, "first", 1);
 		const afterOne = readFileSync(logOf(ws), "utf8");
 		append(ws, "agent", "second", 1);
@@ -59,11 +34,11 @@ describe("the conversation store", () => {
 	});
 
 	test("ids keep counting across a reopen, because they count the log", async () => {
-		const ws = await fixture();
+		const { ws, workdir } = await fixture({ apps: APPS });
 		personSays(ws, "one", 1);
 		append(ws, "agent", "two", 1);
 		ws.save();
-		const again = Workspace.open(ws.store, ws.name, join(ws.data.config.workdir, ".."));
+		const again = Workspace.open(ws.store, ws.name, workdir);
 		assert.deepEqual(
 			conversation(again).map((turn) => turn.id),
 			["m1", "m2"],
@@ -73,13 +48,13 @@ describe("the conversation store", () => {
 	});
 
 	test("reading never creates the log", async () => {
-		const ws = await fixture();
+		const { ws } = await fixture({ apps: APPS });
 		assert.deepEqual(conversation(ws), []);
 		assert.equal(existsSync(logOf(ws)), false, "`blit list` opens every session in a project to read one line");
 	});
 
 	test("a torn last line loses itself and nothing else", async () => {
-		const ws = await fixture();
+		const { ws } = await fixture({ apps: APPS });
 		personSays(ws, "survives", 1);
 		// A process killed mid-append. The bytes before it are still a record.
 		writeFileSync(logOf(ws), `${readFileSync(logOf(ws), "utf8")}{"id":"m2","who":"ag`);
@@ -90,13 +65,8 @@ describe("the conversation store", () => {
 	});
 
 	test("the window is a rendering of the log, not the place it is kept", async () => {
-		const ws = await fixture();
-		const ctx = { workdir: ws.data.config.workdir };
-		await applyAction(
-			ws,
-			{ type: "toolCall", id: "t", name: "app", arguments: { app: "chat", input: "post on it" } },
-			ctx,
-		);
+		const { ws } = await fixture({ apps: APPS });
+		await act(ws, "chat_post", { text: "on it" });
 		personSays(ws, "and you?", 1);
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /agent \(you\): on it/);
@@ -104,13 +74,12 @@ describe("the conversation store", () => {
 	});
 
 	test("the workspace file stops growing with the conversation", async () => {
-		const ws = await fixture();
+		const { ws } = await fixture({ apps: APPS });
 		const long = "x".repeat(2_000);
 		// Well past what the window can ever render, so the tail is doing the work.
 		for (let n = 0; n < 60; n += 1)
 			append(ws, n % 2 ? "agent" : "user", `turn-${String(n).padStart(3, "0")} ${long}`, n);
-		const chat = ws.windows.find((win) => win.app === "chat");
-		assert.ok(chat);
+		windowOf(ws, "chat");
 		personSays(ws, "the latest thing anyone said", 61);
 		ws.save();
 
@@ -126,6 +95,6 @@ describe("the conversation store", () => {
 		assert.match(screen, /the latest thing anyone said/);
 		// And the agent is told the conversation starts in the middle, rather than
 		// being left to think it started there.
-		assert.match(screen, /⋯ earlier messages before \[1\] — `find` reaches them/);
+		assert.match(screen, /⋯ earlier messages before \[1\] — `chat_find` reaches them/);
 	});
 });

@@ -1,0 +1,153 @@
+/* A tracker: as the agent's screen reads it, and on the person's screen with their hands on it. */
+
+.tracker {
+	padding: 8px 11px;
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+.tracker-item {
+	display: flex;
+	gap: 8px;
+	align-items: baseline;
+	padding: 2px 0;
+}
+.tracker-item .mark {
+	flex: none;
+	width: 1.2em;
+	text-align: center;
+	color: var(--ink3);
+}
+.tracker-item .what {
+	min-width: 0;
+}
+/* The check that decided it is not struck out with the item: it is the evidence,
+   and it is the thing worth reading after the fact. */
+.tracker-item.done .what {
+	color: var(--ink3);
+}
+.tracker-item.done .text {
+	text-decoration: line-through;
+}
+.tracker-item.doing .mark {
+	color: var(--focus);
+}
+.tracker-item.done .mark {
+	color: var(--good);
+}
+.tracker-item .acceptance,
+.tracker-item .outcome {
+	display: block;
+	color: var(--ink3);
+	font-size: 12px;
+}
+.tracker-item .acceptance::before,
+.tracker-item .outcome::before {
+	font-family: var(--mono);
+	font-size: 10.5px;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.tracker-item .acceptance::before {
+	content: "acceptance · ";
+}
+.tracker-item .outcome::before {
+	content: "outcome · ";
+	color: var(--good);
+}
+
+.tracker-item.dropped .text {
+	text-decoration: line-through;
+	color: var(--ink3);
+}
+
+/* The person's side: one row an item, the kit's box in front of it, the way
+   off at the end. The words are a button, since a click on them is how an
+   item is reworded. */
+.tracker-work {
+	padding: 5px 8px 7px;
+	font-size: 13px;
+}
+.tracker-row {
+	display: grid;
+	grid-template-columns: 15px 1fr auto;
+	align-items: center;
+	gap: 9px;
+	padding: 2px 6px;
+	border-radius: 6px;
+}
+.tracker-row:hover {
+	background: var(--sunk);
+}
+.tracker-row.is-done .tracker-words,
+.tracker-row.is-dropped .tracker-words {
+	color: var(--ink3);
+	text-decoration: line-through;
+}
+.tracker-row.is-done .tracker-note,
+.tracker-row.is-dropped .tracker-note {
+	text-decoration: none;
+}
+.tracker-text {
+	min-width: 0;
+	padding: 3px 6px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	font: inherit;
+	line-height: 1.45;
+	color: var(--ink);
+	text-align: left;
+	cursor: text;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.tracker-text:hover {
+	background: none;
+}
+.tracker-text:disabled {
+	cursor: default;
+}
+.tracker-words .tag {
+	margin-left: 7px;
+}
+.tracker-note {
+	display: block;
+	font-size: 12px;
+	color: var(--ink3);
+}
+/* The field an item is reworded in sits exactly where the words were, and is
+   drawn as a field only while it has the focus. */
+.tracker-row .tracker-edit {
+	padding: 3px 6px;
+	font-size: inherit;
+	line-height: 1.45;
+	background: none;
+	border-color: transparent;
+}
+.tracker-row .tracker-edit:focus {
+	background: var(--panel);
+	border-color: var(--accent);
+}
+.tracker-x {
+	width: 22px;
+	height: 22px;
+	opacity: 0;
+}
+.tracker-x svg {
+	width: 13px;
+	height: 13px;
+}
+.tracker-row:hover .tracker-x:not(:disabled) {
+	opacity: 1;
+}
+.tracker-x:hover {
+	color: var(--bad);
+}
+.tracker-blank {
+	width: 15px;
+	height: 15px;
+	border: 1px dashed var(--ink3);
+	border-radius: 4px;
+	opacity: 0.6;
+}

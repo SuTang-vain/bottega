@@ -52,9 +52,6 @@ function api(): string {
 	return process.env.SLACK_API_BASE ?? "https://slack.com/api";
 }
 
-/** How many messages one window's worth of history asks for. */
-export const PAGE = 50;
-
 /**
  * The token this session speaks with.
  *
@@ -161,7 +158,7 @@ function explain(code: string, json: Record<string, any>): string {
 		case "not_in_channel":
 			// The permission model working, not a failure — and for a public channel
 			// the holder of this token can lift it itself.
-			return "not_in_channel — join it first (`join #name`); a private channel has to invite you instead";
+			return 'not_in_channel — join it first (`app(slack, "join #name")`); a private channel has to invite you instead';
 		case "channel_not_found":
 			return "channel_not_found — no such channel, or this token is not allowed to see it";
 		case "missing_scope":
@@ -243,6 +240,7 @@ function readMessages(stdout: string, what: string): Message[] {
 export const slackBackend: Backend = {
 	name: "slack",
 	label: "Slack",
+	installable: true,
 	about: "The channels and threads of a Slack workspace, as an account of its own.",
 	description: "the team's chat: public and private channels, and the threads under them",
 

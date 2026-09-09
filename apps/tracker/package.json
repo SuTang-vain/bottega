@@ -21,10 +21,15 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*"
+		"@umwelt/core": "workspace:*",
+		"@umwelt/ui": "workspace:*"
+	},
+	"peerDependencies": {
+		"react": "^19"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",
+		"@types/react": "^19.2.18",
 		"typescript": "^7.0.2"
 	}
 }

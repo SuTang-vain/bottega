@@ -1,10 +1,7 @@
 /** What the board's snapshot looks like, and how to tell one. Plain TS, so a test can ask without a page. */
 
-import type { Item } from "@umwelt/tracker/model.ts";
+import { isTrackerData, type TrackerData } from "@umwelt/tracker/model.ts";
 
-export interface BoardData {
-	items: Item[];
-}
+export type BoardData = TrackerData;
 
-export const isBoardData = (data: unknown): data is BoardData =>
-	typeof data === "object" && data !== null && Array.isArray((data as BoardData).items);
+export const isBoardData = (data: unknown): data is BoardData => isTrackerData(data);

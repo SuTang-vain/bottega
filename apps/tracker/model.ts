@@ -20,3 +20,11 @@ export interface Item {
 }
 
 export const MARK: Record<Status, string> = { todo: "☐", doing: "●", done: "☑", dropped: "⊗" };
+
+/** A tracker window's snapshot: the list, as the front end draws it. */
+export interface TrackerData {
+	items: Item[];
+}
+
+export const isTrackerData = (data: unknown): data is TrackerData =>
+	typeof data === "object" && data !== null && Array.isArray((data as TrackerData).items);

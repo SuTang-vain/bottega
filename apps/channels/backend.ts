@@ -1,22 +1,14 @@
 /** The backend contract: the least a chat service has to be able to say.
  *
  * `channels` projects a service it does not own into windows, and every service
- * spells the same four questions differently. This is the seam: an adapter turns
- * each question into an **argv**, and turns the answer back into the shapes
- * below. Nothing above this line knows what Slack is, and nothing below it knows
- * what a window is.
+ * spells the same few questions differently. This is the seam: an adapter
+ * answers each question in the shapes below, and nothing above this line knows
+ * what Slack is, while nothing below it knows what a window is.
  *
- * Two properties are deliberate.
- *
- * An adapter returns argv, and never a shell string. The app spawns it directly,
- * so a message containing a backtick, a quote or a newline is an *argument* and
- * cannot become syntax. The alternative — building a command line and handing it
- * to bash — is a shell injection with the agent holding the pen.
- *
- * And an adapter is only ever a *translation*. It does not decide what a window
+ * An adapter is only ever a *translation*. It does not decide what a window
  * shows, when to refresh, or what a channel is called on screen. That way a
- * second service is a file of argv builders and JSON readers, and not a second
- * copy of the app.
+ * second service is a file of API calls and JSON readers, and not a second copy
+ * of the app.
  */
 
 import { spawn } from "node:child_process";
@@ -60,27 +52,18 @@ export interface Message {
 /**
  * What a chat service has to be able to do.
  *
- * These return *objects*, not argv, and that inversion is what makes a second
- * kind of service possible at all. The first version had every operation return
- * a command line for the app to spawn, which reads well while every service is
- * an HTTP API behind `curl` and stops working the moment one is not: the
- * conversation with the person is a log in this process, and asking it to
- * produce argv would be asking it to spawn a copy of the program it is inside.
- *
- * Nothing testable was given up. The seam the tests hold on to is `run` below —
- * the one function that starts a process — and Slack's adapter still builds argv
- * and still parses what comes back, so a wrong query parameter or a mis-sorted
- * history is still a failing test. What moved is where the argv *lives*: inside
- * the adapter, which is a fact about Slack's transport, rather than in the
- * interface, which is about what a chat service is.
+ * These return *objects*, never a command line, because not every service is an
+ * HTTP API behind `curl`: the conversation with the person is a log in this
+ * process. What an adapter spawns, if anything, is its own business — Slack's
+ * builds argv and hands it to `run` below, which is the seam the tests hold on
+ * to, so a wrong query parameter or a mis-sorted history is still a failing
+ * test.
  *
  * The `Workspace` argument is for a backend whose store is this session — the
- * local one. Slack ignores it. It is wider than it should be, for the same
- * reason `RunCtx` is: narrowing it is the work that has to happen before an app
- * can be a separately installed thing, and it has not happened yet.
+ * local one. Slack ignores it.
  */
 export interface Backend {
-	/** The app's name, which is the service's: `app(slack, "open #eng")`. */
+	/** The app's name, which is the service's: `slack`. */
 	name: string;
 	/** The service's name for a person: `Slack`. */
 	label?: string;
@@ -106,6 +89,13 @@ export interface Backend {
 	 * list to open.
 	 */
 	solo?: boolean;
+	/**
+	 * The app is installed into a session rather than part of the standard set,
+	 * so it is reached through the text tool — `app(slack, "open #eng")` —
+	 * and adds no tool schemas of its own. Its verbs are the same; only the
+	 * door differs, and the hints on its windows spell the door it has.
+	 */
+	installable?: boolean;
 	/** Anything that must be true before a call can be made: a token, a login. */
 	check?(at: Workspace): string | undefined;
 	/** How this app's windows behave in the layout, where the default is wrong. */

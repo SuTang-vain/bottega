@@ -9,7 +9,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Actor, projectDirOf, type Workspace } from "@umwelt/core/app.ts";
+import { type Actor, noSuch, projectDirOf, type Workspace } from "@umwelt/core/app.ts";
 import { type Backend, type Item, trackerApp } from "@umwelt/tracker/index.ts";
 
 interface File {
@@ -45,7 +45,12 @@ const now = () => Math.floor(Date.now() / 1000);
 
 function find(file: File, id: string): Item {
 	const item = file.items.find((entry) => entry.id === id);
-	if (!item) throw new Error(`no item '${id}' (have: ${file.items.map((entry) => entry.id).join(", ") || "none"})`);
+	if (!item)
+		throw noSuch(
+			"item",
+			id,
+			file.items.map((entry) => entry.id),
+		);
 	return item;
 }
 

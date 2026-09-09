@@ -89,9 +89,6 @@ importers:
 
   apps/editor:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
@@ -114,9 +111,6 @@ importers:
 
   apps/files:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
@@ -139,9 +133,6 @@ importers:
 
   apps/journal:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
@@ -164,9 +155,6 @@ importers:
 
   apps/notes:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
@@ -257,12 +245,12 @@ importers:
 
   apps/tasks:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
+      '@umwelt/tracker':
+        specifier: workspace:*
+        version: link:../tracker
       '@umwelt/ui':
         specifier: workspace:*
         version: link:../../ui
@@ -282,9 +270,6 @@ importers:
 
   apps/terminal:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(ws@8.21.3)
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
@@ -310,10 +295,19 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../../core
+      '@umwelt/ui':
+        specifier: workspace:*
+        version: link:../../ui
+      react:
+        specifier: ^19
+        version: 19.2.8
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
         version: 26.4.1
+      '@types/react':
+        specifier: ^19.2.18
+        version: 19.2.18
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

@@ -1,56 +1,43 @@
 /** terminal — one command, one window.
  *
  * `sh` runs a command and the output lands here rather than coming back as a
- * tool result. That difference is the whole design in one app: a transcript has
- * to keep every command's output forever, because it has nowhere else to put
- * it, while a window can be bounded, scrolled back through, and stood down when
- * the screen needs the room.
+ * tool result: a transcript has to keep every command's output forever, while
+ * a window can be bounded, scrolled back through, and stood down when the
+ * screen needs the room.
  *
- * There is one window per command, and no shell behind them. A command runs in
- * the working directory, every time — `cd` inside one affects that command and
- * nothing after it, so `cd build && make` is one command and not two.
+ * One window per command, and no shell behind them. A command runs in the
+ * working directory, every time — `cd` inside one affects that command and
+ * nothing after it, so `cd build && make` is one command and not two. A shell
+ * session carries a current directory that is nowhere on the screen, and this
+ * harness exists to put the agent's whole context on the screen; that hidden
+ * directory caused both failures this design has produced.
  *
- * That is a real departure from a terminal, and it is the point. A shell session
- * carries a current directory that is nowhere on the screen, and this harness
- * exists to put the agent's whole context on the screen. The hidden directory
- * caused both of the failures this design has produced: a `set -x` trace parsed
- * as a path, and a `cd` into a directory the agent later deleted, each of which
- * stopped every command that followed rather than the one that caused it. The scrollback used
- * to be a single window that appended, folded its own old commands to a line, and
- * decided for itself which of them to keep whole — a window manager inside a
- * window, doing badly what the one outside it does well. Worse, it changed as one
- * block on every step while being 55% of a typical screen, so a single appended
- * command dirtied everything in it: false sharing, in the cache-line sense.
+ * A window per command costs a title bar each and buys two things: only the
+ * new command's window is dirty, so the paint order can keep the rest
+ * byte-identical; and standing down under pressure is the same collapse every
+ * other window gets. Measured over 1209 recorded turns, splitting alone would
+ * have moved the median reusable prefix 13.4% → 16.6% and reordering alone
+ * 13.4% → 15.8%; together they move it to 54.8%. Neither half is worth
+ * anything without the other.
  *
- * Nothing retires a command window but the agent. An earlier version dropped the
- * fortieth-oldest, and that was the same overreach as the app folding its own
- * scrollback: a window manager knows how long ago something changed, which is
- * enough to decide what to shrink, and nothing at all about whether the agent is
- * done with it. `close terminal` puts the whole lot down in one call.
- *
- * Cut into one window per command it costs a title bar each and buys two things
- * the app could not do for itself. Only the new command's window is dirty, so the
- * paint order can sort the rest to the front and keep them byte-identical; and
- * standing down under pressure becomes the same collapse every other window gets,
- * with the same rule about staying down.
- *
- * Measured over 1209 recorded turns, splitting alone would have moved the median
- * reusable prefix 13.4% → 16.6%, and reordering alone 13.4% → 15.8%; together
- * they move it to 54.8%. Neither half is worth anything without the other, which
- * is why an earlier permutation-only test of this idea measured no gain and was
- * wrong to conclude there was none.
- *
- * The shell was removed from an earlier version as an experimental control —
- * with one available, a capable model would `cat` and patch its way around the
- * window system without ever opening an editor. That control was protecting a
- * mistaken premise. There is nothing to route around: using the shell *is*
- * using a window, and its state is managed exactly like any other.
+ * Nothing retires a command window but the agent: a window manager knows how
+ * long ago something changed, and nothing about whether the agent is done with
+ * it. `close terminal` puts the whole lot down in one call.
  */
 
 import { spawn } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { Type } from "@earendil-works/pi-ai";
-import { type AppDef, push, stateNumber, stateString, tailOf, type WindowState } from "@umwelt/core/app.ts";
+import {
+	type AppDef,
+	empty,
+	push,
+	stateNumber,
+	stateString,
+	Type,
+	tailOf,
+	type Verb,
+	type WindowState,
+} from "@umwelt/core/app.ts";
 
 const PWD_MARKER = "__umwelt_pwd__";
 /** How much of one command's output is held before the oldest of it is let go. */
@@ -59,6 +46,13 @@ const DEFAULT_TIMEOUT = 120;
 
 /** How much of a command fits in a title bar. */
 const TITLE_WIDTH = 60;
+
+/** What a command's window keeps. `command` and `code` are absent until one has run. */
+type State = {
+	cwd: string;
+	command?: string;
+	code?: number;
+};
 
 function tilde(path: string): string {
 	const home = process.env.HOME;
@@ -147,7 +141,7 @@ function runBash(
 }
 
 /** Run a command in its own window. */
-export async function runCommand(win: WindowState, command: string, seconds = DEFAULT_TIMEOUT): Promise<string> {
+export async function runCommand(win: WindowState<State>, command: string, seconds = DEFAULT_TIMEOUT): Promise<string> {
 	const cwd = stateString(win, "cwd", process.cwd());
 	win.state.command = command;
 	win.title = `$ ${command.split("\n")[0]?.slice(0, TITLE_WIDTH) ?? ""}`;
@@ -165,7 +159,26 @@ export async function runCommand(win: WindowState, command: string, seconds = DE
 	return `exit ${result.code}, ${lines} line(s) of output`;
 }
 
-export const terminal: AppDef = {
+// The bare name `sh`, not `terminal_sh`: the system prompt teaches it by the
+// name every agent already knows it by. Not navigation: a command changes things.
+const verbs: Verb[] = [
+	{
+		name: "sh",
+		tool: "sh",
+		description:
+			"Run a bash command. Its output goes to a terminal window of its own. Every command starts in the " +
+			"working directory, in a fresh shell: nothing carries from one command to the next, so `cd build && make` " +
+			"is one command. Long output is not lost — it scrolls. Several commands in one step are issued at " +
+			"once and cannot inform each other, so a command that might change what another is reading belongs in " +
+			"a step of its own.",
+		params: Type.Object({
+			command: Type.String({ description: "The command." }),
+			timeout_seconds: Type.Optional(Type.Number({ description: "Kill it after this long (default 120)." })),
+		}),
+	},
+];
+
+export const terminal: AppDef<State> = {
 	name: "terminal",
 	label: "Terminal",
 	about: "The commands the agent runs, one window each.",
@@ -174,58 +187,20 @@ export const terminal: AppDef = {
 	// rather than by circumstance, and a command's window is written once and then
 	// never again — which is the point of there being one per command.
 	defaults: { budget: 600, anchor: "bottom", minContent: 300 },
-
-	tools: [
-		{
-			name: "sh",
-			description:
-				"Run a bash command. Its output goes to the terminal window, which keeps its own working directory " +
-				"between commands. Long output is not lost — it scrolls. Several commands in one step are issued at " +
-				"once and cannot inform each other, so a command that might change what another is reading belongs in " +
-				"a step of its own.",
-			parameters: Type.Object({
-				command: Type.String({ description: "The command." }),
-				timeout_seconds: Type.Optional(Type.Number({ description: "Kill it after this long (default 120)." })),
-			}),
-		},
-	],
-
-	snapshot(win) {
-		const { lines, dropped } = tailOf(win.lines);
-		return {
-			command: stateString(win, "command"),
-			cwd: stateString(win, "cwd"),
-			code: typeof win.state.code === "number" ? win.state.code : null,
-			lines,
-			dropped,
-			total: win.lines.length,
-		};
-	},
+	verbs,
 
 	// A window each, and never an existing one: a command's output is written
 	// once and then finished with, so the only way it can dirty a screen is by
-	// sharing a window with the next command. And a working directory each:
-	// there is no session behind these windows carrying a current directory from
-	// one to the next — that directory was state the agent could not see, and
-	// both failures this design produced came from it. `cd build && make` is one
-	// command; `cd build` alone is a command that changes nothing.
-	async act(name, args, ctx) {
-		if (name !== "sh") throw new Error(`terminal has no action '${name}'`);
-		const win = await ctx.open(ctx.workdir);
-		const seconds = typeof args.timeout_seconds === "number" ? args.timeout_seconds : undefined;
-		const note = await runCommand(win, String(args.command ?? ""), seconds);
+	// sharing a window with the next command. And the working directory each
+	// time: there is no session behind these windows carrying a current
+	// directory from one to the next.
+	async act(call, ctx) {
+		// The context hands back a window of this app typed as any app's.
+		const win = (await ctx.open(ctx.workdir)) as WindowState<State>;
+		const seconds = typeof call.args.timeout_seconds === "number" ? call.args.timeout_seconds : undefined;
+		const note = await runCommand(win, String(call.args.command ?? ""), seconds);
 		ctx.focus(win);
 		return note;
-	},
-
-	collapsed(win) {
-		const command = stateString(win, "command");
-		if (!command) return "(no command yet)";
-		const lines = win.lines.length;
-		return (
-			`$ ${command.split("\n")[0]?.slice(0, TITLE_WIDTH) ?? ""} → exit ${stateNumber(win, "code")}, ` +
-			`${lines} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`
-		);
 	},
 
 	open(arg, win, ctx) {
@@ -239,16 +214,34 @@ export const terminal: AppDef = {
 
 	/**
 	 * Fixed the moment the command finishes, and never touched again — which is
-	 * what makes it free. The count of commands used to live in a title bar here
-	 * and moved on every one of them, in front of a scrollback that had not
-	 * changed at all, costing the whole window its cache entry.
-	 *
-	 * Where the command *ended up* is not shown, because it does not carry: the
-	 * next command starts in the working directory like this one did. Printing it
-	 * would suggest otherwise.
+	 * what makes it free. Where the command *ended up* is not shown, because it
+	 * does not carry: the next command starts in the working directory like this
+	 * one did, and printing it would suggest otherwise.
 	 */
 	status(win) {
 		if (win.state.command === undefined) return tilde(stateString(win, "cwd"));
 		return `exit ${stateNumber(win, "code")}`;
+	},
+
+	collapsed(win) {
+		const command = stateString(win, "command");
+		if (!command) return empty("no command yet");
+		const lines = win.lines.length;
+		return (
+			`$ ${command.split("\n")[0]?.slice(0, TITLE_WIDTH) ?? ""} → exit ${stateNumber(win, "code")}, ` +
+			`${lines} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`
+		);
+	},
+
+	snapshot(win) {
+		const { lines, dropped } = tailOf(win.lines);
+		return {
+			command: stateString(win, "command"),
+			cwd: stateString(win, "cwd"),
+			code: typeof win.state.code === "number" ? win.state.code : null,
+			lines,
+			dropped,
+			total: win.lines.length,
+		};
 	},
 };

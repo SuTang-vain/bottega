@@ -22,75 +22,31 @@
  * been shown. These tests hold that line, because it is invisible in a
  * screenshot and free to break.
  *
- *     node --test src/prefix.test.ts
+ *     node --test prefix.test.ts
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import type { AppCtx } from "@umwelt/core/app.ts";
+import { describe, test } from "node:test";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
 import { cacheMarks, commonPrefix, splitForCache } from "@umwelt/core/step.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import { push, type Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
-import { installStandardApps } from "./index.ts";
+import { push } from "@umwelt/core/workspace.ts";
+import { act, fixture as base, windowOf } from "./testing.ts";
 
-installStandardApps();
+/** The screen these measurements were taken on: no board, which is a window the layout would have to fit. */
+const APPS = ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"];
 
-const roots: string[] = [];
+/** Numbered lines, `count` of them, for a file whose every line names itself. */
+const numbered = (prefix: string, count: number) =>
+	Array.from({ length: count }, (_, n) => `${prefix} line ${n + 1}`).join("\n");
 
-// Sessions live under a home directory, and a test's must not be the person's:
-// without this every temporary workspace leaves a project directory behind in
-// ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
-
-async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx; workdir: string }> {
-	const root = mkdtempSync(join(tmpdir(), "viewport-prefix-"));
-	roots.push(root);
-	const workdir = join(root, "project");
-	mkdirSync(workdir, { recursive: true });
-	for (let i = 1; i <= 6; i += 1) {
-		writeFileSync(join(workdir, `f${i}.txt`), Array.from({ length: 40 }, (_, n) => `f${i} line ${n + 1}`).join("\n"));
-	}
-	const config: WorkspaceConfig = {
-		provider: "faux",
-		model: "faux",
-		workdir,
-		apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
-		order: "stable",
-		retries: 0,
-		contextBudget: 32_000,
-	};
+async function fixture() {
+	const files: Record<string, string> = {};
+	for (let i = 1; i <= 6; i += 1) files[`f${i}.txt`] = numbered(`f${i}`, 40);
 	// Roomy on purpose: these tests are about a window not rewriting what it has
 	// already shown, which is a different property from what it does when the
 	// budget runs out. Collapsing is exercised in its own block above.
-	const ws = await bootstrapWorkspace("prefix", config, { store: envStore(root), budget: 20_000, cwd: root });
-	return { ws, ctx: { workdir }, workdir };
+	return base({ apps: APPS, files, contextBudget: 32_000, budget: 20_000 });
 }
-
-async function act(ws: Workspace, ctx: AppCtx, name: string, args: Record<string, unknown> = {}): Promise<void> {
-	await applyAction(ws, { type: "toolCall", id: "t", name, arguments: args }, ctx);
-}
-
-/** Prefix share of each turn against the one before it. */
-async function _shares(ws: Workspace, _ctx: AppCtx, turns: (() => Promise<void>)[]): Promise<number[]> {
-	const out: number[] = [];
-	let previous = renderWorkspace(ws);
-	for (const turn of turns) {
-		await turn();
-		ws.data.step += 1;
-		const screen = renderWorkspace(ws);
-		out.push(commonPrefix(previous, screen) / Math.max(1, screen.length));
-		previous = screen;
-	}
-	return out;
-}
-
-after(() => {
-	for (const root of roots) rmSync(root, { recursive: true, force: true });
-});
 
 describe("where the cache breakpoints go", () => {
 	const BIG = 1_000_000;
@@ -123,44 +79,24 @@ describe("where the cache breakpoints go", () => {
 
 describe("a window collapses instead of starving", () => {
 	async function crowded(budget: number, lines = 3000) {
-		const root = mkdtempSync(join(tmpdir(), "viewport-collapse-"));
-		roots.push(root);
-		const workdir = join(root, "project");
-		mkdirSync(workdir, { recursive: true });
-		for (let i = 1; i <= 5; i += 1) {
-			writeFileSync(
-				join(workdir, `c${i}.py`),
-				Array.from({ length: 120 }, (_, n) => `# c${i} line ${n + 1}`).join("\n"),
-			);
-		}
-		const ws = await bootstrapWorkspace(
-			`collapse${budget}`,
-			{
-				provider: "faux",
-				model: "faux",
-				workdir,
-				apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
-				order: "stable",
-				retries: 0,
-			},
-			{ store: envStore(root), budget, cwd: root },
-		);
-		const ctx: AppCtx = { workdir };
-		for (let i = 1; i <= 5; i += 1) await act(ws, ctx, "read", { path: `c${i}.py` });
+		const files: Record<string, string> = {};
+		for (let i = 1; i <= 5; i += 1) files[`c${i}.py`] = numbered(`# c${i}`, 120);
+		const { ws } = await base({ apps: APPS, files, budget });
+		for (let i = 1; i <= 5; i += 1) await act(ws, "read", { path: `c${i}.py` });
 		// Big enough that the terminal wants far more than a tight screen can give
 		// it. A command that fits is not starved, and must not stand down however
 		// small it is — that distinction is the whole of the rule.
-		await act(ws, ctx, "sh", { command: `seq 1 ${lines}` });
-		return { ws, ctx };
+		await act(ws, "sh", { command: `seq 1 ${lines}` });
+		return ws;
 	}
 
 	test("with room, nothing collapses", async () => {
-		const { ws } = await crowded(20_000);
+		const ws = await crowded(20_000);
 		assert.doesNotMatch(renderWorkspace(ws), /no room to show/);
 	});
 
 	test("without room, the coldest window stands down first and says how to return", async () => {
-		const { ws } = await crowded(1200);
+		const ws = await crowded(1200);
 		const screen = renderWorkspace(ws);
 		// The editor holds five files it cannot show; a fifth of its budget each is
 		// five slivers nobody can read, at the same price as one whole file.
@@ -175,7 +111,7 @@ describe("a window collapses instead of starving", () => {
 
 	test("only as many stand down as it takes", async () => {
 		// A modest command, so what the editor frees is enough for the terminal.
-		const { ws } = await crowded(700, 200);
+		const ws = await crowded(700, 200);
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /c\d\.py, \d+ line\(s\) — no room/, "no starved window stood down");
 		assert.doesNotMatch(screen, /command\(s\), newest/, "more stood down than the budget required");
@@ -184,8 +120,8 @@ describe("a window collapses instead of starving", () => {
 	test("and when one is not enough, the next one goes too", async () => {
 		// The rule is "as many as it takes", which is neither one nor all — so a
 		// tighter screen stands more windows down than a looser one does.
-		const loose = renderWorkspace((await crowded(1600, 200)).ws);
-		const tight = renderWorkspace((await crowded(700, 3000)).ws);
+		const loose = renderWorkspace(await crowded(1600, 200));
+		const tight = renderWorkspace(await crowded(700, 3000));
 		const standing = (screen: string) => (screen.match(/no room to show/g) ?? []).length;
 		assert.ok(
 			standing(tight) > standing(loose),
@@ -198,7 +134,7 @@ describe("a window collapses instead of starving", () => {
 		// never touched, and prefix-only reuse makes everything behind it pay. The
 		// way back is going back to it, which puts it at the end of the paint order
 		// where a rewrite is free.
-		const { ws, ctx } = await crowded(700, 3000);
+		const ws = await crowded(700, 3000);
 		const collapsed = renderWorkspace(ws).match(/(c\d)\.py, \d+ line\(s\) — no room/);
 		assert.ok(collapsed, "nothing stood down, so there is nothing to test");
 		const file = `${collapsed[1]}.py`;
@@ -210,7 +146,7 @@ describe("a window collapses instead of starving", () => {
 			"a window sprang back open on its own, rewriting what the model was shown",
 		);
 
-		await act(ws, ctx, "read", { path: file });
+		await act(ws, "read", { path: file });
 		assert.match(renderWorkspace(ws), new RegExp(`# ${collapsed[1]} line 1$`, "m"), "reading it did not bring it back");
 	});
 
@@ -219,15 +155,8 @@ describe("a window collapses instead of starving", () => {
 		// its oldest entries is the one the agent is least able to notice — what it
 		// cannot see there is what it did, which is what it consults the log to find
 		// out — and a ceiling set too low once cost two tasks twice their usual steps.
-		const root = mkdtempSync(join(tmpdir(), "viewport-ceiling-"));
-		roots.push(root);
-		const ws = await bootstrapWorkspace(
-			"ceiling",
-			{ provider: "faux", model: "faux", workdir: root, apps: ["journal", "terminal"], order: "stable", retries: 0 },
-			{ store: envStore(root), cwd: root },
-		);
-		const journal = ws.windows.find((w) => w.app === "journal");
-		assert.ok(journal);
+		const { ws } = await base({ apps: ["journal", "terminal"] });
+		const journal = windowOf(ws, "journal");
 		// Long enough entries that 900 of them pass the ceiling, as a real run's do.
 		for (let i = 1; i <= 900; i += 1) {
 			push(journal, `s${i}.0 sh(command=cd /app && for s in ...; do cp ...; done) → exit 0, 12 line(s)`);
@@ -244,32 +173,16 @@ describe("a window collapses instead of starving", () => {
 		// that was a lie: focusing cleared the flag and the very next allocation set
 		// it again, because nothing stopped the window the agent had just named from
 		// being the cheapest thing to hide.
-		const { ws, ctx } = await crowded(700, 3000);
+		const ws = await crowded(700, 3000);
 		const hidden = renderWorkspace(ws).match(/(c\d)\.py, \d+ line\(s\) — no room/);
 		assert.ok(hidden, "nothing stood down, so there is nothing to test");
-		await act(ws, ctx, "focus", { window: ws.windows.find((w) => w.title === `${hidden[1]}.py`)?.id });
+		await act(ws, "focus", { window: ws.windows.find((w) => w.title === `${hidden[1]}.py`)?.id });
 		assert.match(renderWorkspace(ws), new RegExp(`# ${hidden[1]} line 1$`, "m"), "focus did not bring it back");
 	});
 
 	test("a window that fits is never collapsed, however little it needed", async () => {
-		const root = mkdtempSync(join(tmpdir(), "viewport-small-"));
-		roots.push(root);
-		const workdir = join(root, "project");
-		mkdirSync(workdir, { recursive: true });
-		writeFileSync(join(workdir, "tiny.py"), "def f():\n    return 1\n");
-		const ws = await bootstrapWorkspace(
-			"small",
-			{
-				provider: "faux",
-				model: "faux",
-				workdir,
-				apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
-				order: "stable",
-				retries: 0,
-			},
-			{ store: envStore(root), cwd: root },
-		);
-		await act(ws, { workdir }, "read", { path: "tiny.py" });
+		const { ws } = await base({ apps: APPS, files: { "tiny.py": "def f():\n    return 1\n" } });
+		await act(ws, "read", { path: "tiny.py" });
 		// Forty tokens is all this file wants. Reading "forty is below the minimum"
 		// as starvation hid a file that was rendering perfectly well — the bar is
 		// whichever is smaller, what it wants or what the app calls useful.
@@ -311,12 +224,12 @@ describe("cutting the screen into blocks does not change the screen", () => {
 
 describe("what the model has already been shown stays byte-identical", () => {
 	test("a new command does not rewrite the commands before it", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		let previous = renderWorkspace(ws);
 		const measured: number[] = [];
 
 		for (let n = 1; n <= 8; n += 1) {
-			await act(ws, ctx, "sh", { command: `seq 1 ${n * 6}` });
+			await act(ws, "sh", { command: `seq 1 ${n * 6}` });
 			ws.data.step += 1;
 			const screen = renderWorkspace(ws);
 			const kept = commonPrefix(previous, screen);
@@ -348,19 +261,19 @@ describe("what the model has already been shown stays byte-identical", () => {
 	});
 
 	test("folding one command does not unfold another", async () => {
-		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "sh", { command: "seq 1 80" });
-		await act(ws, ctx, "sh", { command: "echo small" });
+		const { ws } = await fixture();
+		await act(ws, "sh", { command: "seq 1 80" });
+		await act(ws, "sh", { command: "echo small" });
 		const before = renderWorkspace(ws);
 
 		// Something large enough to force the first command to fold.
-		await act(ws, ctx, "sh", { command: "seq 1 400" });
+		await act(ws, "sh", { command: "seq 1 400" });
 		const after = renderWorkspace(ws);
 
 		// The fold itself is a change, so the prefix ends there — but only once.
 		// Running again must not disturb what is now settled.
 		ws.data.step += 1;
-		await act(ws, ctx, "sh", { command: "echo tiny" });
+		await act(ws, "sh", { command: "echo tiny" });
 		const later = renderWorkspace(ws);
 		const share = commonPrefix(after, later) / Math.max(1, later.length);
 		assert.ok(share > 0.5, `a settled scrollback moved again: only ${(100 * share).toFixed(0)}% survived`);
@@ -368,11 +281,11 @@ describe("what the model has already been shown stays byte-identical", () => {
 	});
 
 	test("reading a second file leaves the first one's bytes alone", async () => {
-		const { ws, ctx } = await fixture();
-		await act(ws, ctx, "read", { path: "f1.txt" });
+		const { ws } = await fixture();
+		await act(ws, "read", { path: "f1.txt" });
 		const one = renderWorkspace(ws);
 		ws.data.step += 1;
-		await act(ws, ctx, "read", { path: "f2.txt" });
+		await act(ws, "read", { path: "f2.txt" });
 		const two = renderWorkspace(ws);
 
 		// The editor shares its budget between panes, so opening a second file may

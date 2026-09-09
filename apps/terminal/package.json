@@ -22,7 +22,6 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@earendil-works/pi-ai": "^0.84.3",
 		"@umwelt/core": "workspace:*",
 		"@umwelt/ui": "workspace:*"
 	},

@@ -14,15 +14,6 @@
  * next fetch, and costing tokens for both copies. The projection costs one
  * window per channel, forever.
  *
- * ## It contributes no tools
- *
- * Everything below is reached through the one `app` action — `app(channels,
- * "open #eng")` — the way everything on the machine is reached through `sh`. An
- * app that shipped its own tool schemas could not be installed at runtime,
- * because a tool set that changes underneath a session changes the system
- * prompt, the tool list and every cached prefix behind them. A verb is a string,
- * and a string costs nothing to add.
- *
  * ## The service is not in the workspace
  *
  * Channels, messages and user names are *cached* in window state and are always
@@ -34,32 +25,29 @@
  *
  * `channelsApp(backend)` builds an app; `slack` is what you get when you hand it
  * the Slack adapter, and a future `discord` is the same call with a different
- * one. They share every line below and differ only in the four questions the
- * adapter knows how to ask.
- *
- * It was briefly one app called `channels` with `BLIT_CHANNELS_BACKEND` choosing
- * the service, and that was wrong twice over. It made a *second* mechanism for
- * something `--apps` already decides — which capabilities a session has — and
- * because the switch was global it made "Slack and Discord at the same time"
- * impossible to express. Two apps say it by existing. It also put a level of
- * indirection in front of the agent for nothing: the window was titled `slack`
- * while the app answering to it was called `channels`.
+ * one. They share every line below and differ only in the questions the adapter
+ * knows how to ask. Two services at once is two apps, and `--apps` — which
+ * already decides what a session can do — is what says so.
  */
 
 import {
+	type ActCtx,
 	type AppDef,
 	appState,
-	type RunCtx,
+	type Ctx,
+	empty,
+	noSuch,
 	replaceBuffer,
 	result,
-	splitVerb,
 	stateString,
+	Type,
+	type Verb,
 	type WindowState,
 } from "@umwelt/core/app.ts";
 import type { Backend, Channel, Message } from "./backend.ts";
 
 /** How much of a channel one window asks for. An app-level policy, not a service's. */
-export const PAGE = 50;
+const PAGE = 50;
 
 /**
  * How far back `find` reaches.
@@ -75,6 +63,25 @@ const REACH = 500;
 /** A window is one of three things, and it says which in its own state. */
 type Kind = "list" | "channel" | "thread";
 
+/** What a window of this app keeps. Every field is optional: an older session may lack any of them. */
+export type State = {
+	kind?: Kind;
+	/** The service's id of the channel a channel or thread window shows. */
+	channel?: string;
+	/** The channel's name, kept from `open` so the title survives a directory that has not been fetched. */
+	name?: string;
+	/** The `ts` heading a thread window. */
+	root?: string;
+	/** The `ts` behind each `[n]` on screen, in order. */
+	ids?: string[];
+	/** Whether the window starts in the middle of the channel. */
+	more?: boolean;
+	/** On the home window: the directory, the user map, and whom the service declined to name. */
+	channels?: Channel[];
+	users?: Record<string, string>;
+	unnamed?: string[];
+};
+
 /**
  * Which of the three windows this is. A solo service has no list, so a window
  * of its that never said — one from before windows said — is the conversation.
@@ -87,19 +94,16 @@ function kindOf(backend: Backend, win: WindowState): Kind {
 /* ── the service ──────────────────────────────────────────────────────────── */
 
 /**
- * The app's front door: the channel list.
+ * The app's front door: the channel list, or in a solo service the one
+ * conversation, which then carries everything a list window would have.
  *
- * It also holds everything shared between windows — which service, the channel
- * directory, the user map — because that state belongs to the *connection* and
- * not to any one channel. `primary` is what tells the dispatcher this is
- * the window a bare verb addresses, when three channels are also open.
+ * It holds everything shared between windows — the channel directory, the user
+ * map — because that state belongs to the *connection* and not to any one
+ * channel. `primary` is what tells core this is the window a verb addresses
+ * when three channels are also open.
  */
-async function home(backend: Backend, ctx: RunCtx): Promise<WindowState> {
-	// In a solo service the front door *is* the conversation: there is no list to
-	// be the app's other window, so the one window carries both the messages and
-	// everything that belongs to the connection.
-	const found = ctx.ws.windows.find((win) => win.app === backend.name && win.primary === true);
-	return found ?? (await ctx.openWindow(backend.name, ""));
+function home(ctx: ActCtx): Promise<WindowState> {
+	return ctx.windowFor((win) => win.primary === true, "");
 }
 
 function directory(home: WindowState): Channel[] {
@@ -116,7 +120,7 @@ function names(home: WindowState): Record<string, string> {
 }
 
 /** Refresh the channel directory from the service. */
-async function fetchChannels(backend: Backend, ctx: RunCtx, home: WindowState): Promise<Channel[]> {
+async function fetchChannels(backend: Backend, ctx: Ctx, home: WindowState): Promise<Channel[]> {
 	const blocked = backend.check?.(ctx.ws);
 	if (blocked) throw new Error(`${backend.name}: ${blocked}`);
 	const channels = await backend.channels(ctx.ws);
@@ -131,9 +135,8 @@ async function fetchChannels(backend: Backend, ctx: RunCtx, home: WindowState): 
  * the third, and refusing either would make the agent guess which spelling this
  * app wanted. The directory is fetched once if it has never been.
  */
-async function find(backend: Backend, ctx: RunCtx, home: WindowState, named: string): Promise<Channel> {
+async function find(backend: Backend, ctx: Ctx, home: WindowState, named: string): Promise<Channel> {
 	const wanted = named.replace(/^#/, "").trim();
-	if (!wanted) throw new Error("which channel? — `open #eng`");
 	let known = directory(home);
 	const match = () => known.find((ch) => ch.name === wanted || ch.id === wanted);
 	let found = match();
@@ -149,7 +152,11 @@ async function find(backend: Backend, ctx: RunCtx, home: WindowState, named: str
 	// An id the directory does not list is still worth trying: a DM, or a channel
 	// outside the token's scopes to enumerate but not to read.
 	if (/^[A-Z][A-Z0-9]{6,}$/.test(wanted)) return { id: wanted, name: wanted };
-	throw new Error(`no channel called '${named}' — \`list\` to see them`);
+	throw noSuch(
+		"channel",
+		named,
+		known.map((ch) => `#${ch.name}`),
+	);
 }
 
 /**
@@ -160,7 +167,7 @@ async function find(backend: Backend, ctx: RunCtx, home: WindowState, named: str
  * to render one window would make the projection cost more than the transcript
  * it replaces.
  */
-async function resolveNames(backend: Backend, ctx: RunCtx, home: WindowState, messages: Message[]): Promise<void> {
+async function resolveNames(backend: Backend, ctx: Ctx, home: WindowState, messages: Message[]): Promise<void> {
 	if (!backend.users) return;
 	const known = names(home);
 	// Whom the service has already declined to name: a deactivated account, a bot
@@ -181,6 +188,19 @@ async function resolveNames(backend: Backend, ctx: RunCtx, home: WindowState, me
 /* ── rendering ────────────────────────────────────────────────────────────── */
 
 /**
+ * How a verb is spelled in a hint, for the model that reads the window.
+ *
+ * An installable app is reached through the text tool — `app(slack, "open
+ * #eng")` — so its hints show the line to type, argument and all. A standard
+ * app's verbs are named tools, and a tool is called by name with its parameters
+ * filled in from the schema, so its hint is the name alone.
+ */
+function hint(backend: Backend, verb: string, args = ""): string {
+	if (backend.installable) return `app(${backend.name}, "${args ? `${verb} ${args}` : verb}")`;
+	return `${backend.name}_${verb}`;
+}
+
+/**
  * The channel list, with the ones already on screen marked.
  *
  * The mark is the point. A directory of two hundred names is a phone book; what
@@ -188,7 +208,7 @@ async function resolveNames(backend: Backend, ctx: RunCtx, home: WindowState, me
  * paying to show, so the agent can see its own footprint and close what it is
  * done with without hunting through window ids.
  */
-function renderList(backend: Backend, ctx: RunCtx, home: WindowState): void {
+function renderList(backend: Backend, ctx: Ctx, home: WindowState): void {
 	// Nothing to list, and the window it would overwrite is the conversation.
 	if (backend.solo) return;
 	const channels = directory(home);
@@ -196,7 +216,7 @@ function renderList(backend: Backend, ctx: RunCtx, home: WindowState): void {
 	// `w1 slack · slack` says it twice.
 	home.title = "";
 	if (!channels.length) {
-		replaceBuffer(home, "(no channels — `list` to fetch them)");
+		replaceBuffer(home, empty("no channels", `${hint(backend, "list")} to fetch them`));
 		return;
 	}
 	const open = openChannels(backend, ctx);
@@ -220,7 +240,7 @@ function renderList(backend: Backend, ctx: RunCtx, home: WindowState): void {
 }
 
 /** `#eng → w7` for every channel this workspace is already showing. */
-function openChannels(backend: Backend, ctx: RunCtx): Map<string, string> {
+function openChannels(backend: Backend, ctx: Ctx): Map<string, string> {
 	const open = new Map<string, string>();
 	for (const win of ctx.ws.windows) {
 		if (win.app === backend.name && kindOf(backend, win) === "channel") open.set(stateString(win, "channel"), win.id);
@@ -248,10 +268,10 @@ function day(at?: number): string {
  * agent would have to copy exactly, once per message, at a cost of about a
  * hundred tokens a screen. The window keeps the mapping; the agent counts.
  */
-export function renderMessages(win: WindowState, messages: Message[], who: Record<string, string>, more = false): void {
+function render(win: WindowState, messages: Message[], who: Record<string, string>, more = false): void {
 	win.state.ids = messages.map((m) => m.ts);
 	if (!messages.length) {
-		replaceBuffer(win, "(nothing said here yet)");
+		replaceBuffer(win, empty("nothing said here yet"));
 		return;
 	}
 	const mention = (text: string) => text.replace(/<@([^>|]+)(?:\|[^>]*)?>/g, (_, id: string) => `@${who[id] ?? id}`);
@@ -275,12 +295,35 @@ export function renderMessages(win: WindowState, messages: Message[], who: Recor
 	replaceBuffer(win, lines.join("\n"));
 }
 
+/**
+ * Something was said in a solo service's one conversation by someone other than
+ * the agent — the person, through whatever front end — and the window has to
+ * show it before the agent's next look.
+ *
+ * The one door for that, so the app holding the conversation does not draw its
+ * own window: the line the person typed and the line the agent fetched are
+ * rendered by the same code and look identical. Synchronous, because the
+ * service whose conversation this is lives in this process and has the history
+ * to hand. Nothing to draw on is not an error: the history has it, and the
+ * window will show it when one is opened.
+ */
+export function redraw(backend: Backend, ctx: Ctx, history: Message[]): void {
+	const win = ctx.ws.windows.find((w) => w.app === backend.name && w.primary === true);
+	if (!win) return;
+	// A session from before this format titled the window with the channel's
+	// name; a solo service's one window is named by its app alone.
+	win.title = "";
+	const shown = history.slice(-PAGE);
+	render(win, shown, names(win), history.length > shown.length);
+	win.scroll = 0;
+}
+
 /* ── the windows a verb acts on ───────────────────────────────────────────── */
 
-async function channelWindow(backend: Backend, ctx: RunCtx, channel: Channel): Promise<WindowState> {
+async function channelWindow(backend: Backend, ctx: ActCtx, channel: Channel): Promise<WindowState> {
 	// One conversation, one window, and it is the one that was already there.
 	if (backend.solo) {
-		const win = await home(backend, ctx);
+		const win = await home(ctx);
 		win.state.kind = "channel";
 		win.state.channel = channel.id;
 		// A session from before this format titled the window with the channel's
@@ -288,17 +331,15 @@ async function channelWindow(backend: Backend, ctx: RunCtx, channel: Channel): P
 		win.title = "";
 		return win;
 	}
-	const found = ctx.ws.windows.find(
-		(win) =>
-			win.app === backend.name && kindOf(backend, win) === "channel" && stateString(win, "channel") === channel.id,
+	const win = await ctx.windowFor(
+		(win) => kindOf(backend, win) === "channel" && stateString(win, "channel") === channel.id,
+		`#${channel.name}`,
 	);
-	if (found) return found;
-	const win = await ctx.openWindow(backend.name, `#${channel.name}`);
 	win.state.channel = channel.id;
 	return win;
 }
 
-async function threadWindow(backend: Backend, ctx: RunCtx, channel: Channel, ts: string): Promise<WindowState> {
+async function threadWindow(backend: Backend, ctx: ActCtx, channel: Channel, ts: string): Promise<WindowState> {
 	const found = ctx.ws.windows.find(
 		(win) =>
 			win.app === backend.name &&
@@ -307,7 +348,7 @@ async function threadWindow(backend: Backend, ctx: RunCtx, channel: Channel, ts:
 			stateString(win, "root") === ts,
 	);
 	if (found) return found;
-	const win = await ctx.openWindow(backend.name, `#${channel.name}`);
+	const win = await ctx.open(`#${channel.name}`);
 	win.state.kind = "thread";
 	win.state.channel = channel.id;
 	win.state.root = ts;
@@ -326,7 +367,7 @@ async function threadWindow(backend: Backend, ctx: RunCtx, channel: Channel, ts:
  */
 async function fetchMessages(
 	backend: Backend,
-	ctx: RunCtx,
+	ctx: Ctx,
 	home: WindowState,
 	channel: string,
 	root?: string,
@@ -351,10 +392,10 @@ function moreBehind(messages: Message[]): boolean {
 }
 
 /** Re-read one channel or thread window that is already open. */
-async function project(backend: Backend, ctx: RunCtx, home: WindowState, win: WindowState): Promise<number> {
+async function project(backend: Backend, ctx: Ctx, home: WindowState, win: WindowState): Promise<number> {
 	const root = stateString(win, "root");
 	const messages = await fetchMessages(backend, ctx, home, stateString(win, "channel"), root || undefined);
-	renderMessages(win, messages, names(home), moreBehind(messages));
+	render(win, messages, names(home), moreBehind(messages));
 	win.scroll = 0;
 	return messages.length;
 }
@@ -364,7 +405,7 @@ async function project(backend: Backend, ctx: RunCtx, home: WindowState, win: Wi
  * its position in one. `[3]` means nothing without a screen to count on, so
  * these do not open a window on the way past: they say to open it.
  */
-function shown(backend: Backend, ctx: RunCtx, channel: Channel): WindowState {
+function shown(backend: Backend, ctx: Ctx, channel: Channel): WindowState {
 	if (backend.solo) {
 		const only = ctx.ws.windows.find((w) => w.app === backend.name && w.primary === true);
 		if (only) return only;
@@ -372,72 +413,136 @@ function shown(backend: Backend, ctx: RunCtx, channel: Channel): WindowState {
 	const win = ctx.ws.windows.find(
 		(w) => w.app === backend.name && kindOf(backend, w) === "channel" && stateString(w, "channel") === channel.id,
 	);
-	if (!win) throw new Error(`#${channel.name} is not open — \`open #${channel.name}\` first, then point at a message`);
+	if (!win) {
+		throw new Error(
+			`#${channel.name} is not open — ${hint(backend, "open", `#${channel.name}`)} first, then point at a message`,
+		);
+	}
 	return win;
 }
 
-/** The `ts` behind a `[n]` the agent typed. */
-function messageAt(win: WindowState, n: string): string {
+/** The `ts` behind a `[n]` the agent pointed at. */
+function messageAt(win: WindowState, n: number): string {
 	const ids = appState<string[]>(win, "ids", () => [], Array.isArray);
-	const index = Number(n);
-	if (!Number.isInteger(index) || index < 1 || index > ids.length) {
+	if (!Number.isInteger(n) || n < 1 || n > ids.length) {
 		throw new Error(`no message [${n}] in ${win.id} — it shows [1]..[${ids.length}]`);
 	}
-	return ids[index - 1] as string;
+	return ids[n - 1] as string;
 }
 
 /* ── the app ──────────────────────────────────────────────────────────────── */
 
-/** What the catalog lists under this app, which depends on whether it has channels. */
-function verbsFor(backend: Backend): string[] {
+const channelParam = Type.String({ description: "The channel: '#eng', 'eng', or the service's id for it." });
+const handleParam = Type.Number({ description: "A message by its handle on screen: 2 for the line marked [2]." });
+
+/**
+ * What the app can do, which depends on whether it has channels.
+ *
+ * A solo service has nothing to name, so nothing of its takes a channel — and
+ * that matters more than it looks: speaking to the person is the most frequent
+ * thing the agent does all session, and making it name a channel it has no
+ * choice about would be a tax on every turn plus a new way to fail.
+ */
+function verbsFor(backend: Backend): Verb[] {
 	if (backend.solo) {
 		return [
-			"post <text> — say it to them; this is the only thing they ever see",
-			"find <query> — search the conversation; the matches open in a window of their own",
-			"refresh — re-read the conversation",
+			{
+				name: "post",
+				description: "Say it to them; this is the only thing they ever see. The conversation window shows it.",
+				params: Type.Object({ text: Type.String({ description: "What to say." }) }),
+			},
+			{
+				name: "find",
+				description: "Search the conversation. The matches open in a window of their own.",
+				params: Type.Object({ query: Type.String({ description: "Text to look for, case-insensitively." }) }),
+				navigation: true,
+			},
+			{
+				name: "refresh",
+				description: "Re-read the conversation.",
+				params: Type.Object({}),
+				navigation: true,
+			},
 		];
 	}
 	return [
-		"list — fetch the channel list, or refresh it",
-		"open <channel> — show a channel's recent messages in a window of its own",
-		"join <channel> — become able to read and post in one marked `not joined`",
-		"post <channel> <text> — say something in a channel",
-		"find <channel> <query> — search a channel; the matches open in a window of their own",
-		"thread <channel> <n> — open the thread hanging off message [n]",
-		"reply <channel> <n> <text> — say something in that thread",
-		"refresh — re-read every channel window you have open",
+		{
+			name: "list",
+			description: "Fetch the channel list, or refresh it. The list window shows it.",
+			params: Type.Object({}),
+			navigation: true,
+		},
+		{
+			name: "open",
+			description: "Show a channel's recent messages in a window of its own.",
+			params: Type.Object({ channel: channelParam }),
+			navigation: true,
+		},
+		{
+			name: "join",
+			description: "Become able to read and post in a channel the list marks `not joined`.",
+			params: Type.Object({ channel: channelParam }),
+		},
+		{
+			name: "post",
+			description: "Say something in a channel. Its window shows the message as the service kept it.",
+			params: Type.Object({ channel: channelParam, text: Type.String({ description: "What to say." }) }),
+		},
+		{
+			name: "find",
+			description: "Search a channel's history. The matches open in a window of their own.",
+			params: Type.Object({
+				channel: channelParam,
+				query: Type.String({ description: "Text to look for, case-insensitively." }),
+			}),
+			navigation: true,
+		},
+		{
+			name: "thread",
+			description: "Open the thread hanging off a message, in a window of its own. The channel has to be open.",
+			params: Type.Object({ channel: channelParam, n: handleParam }),
+			navigation: true,
+		},
+		{
+			name: "reply",
+			description: "Say something in the thread under a message. The thread window shows it.",
+			params: Type.Object({
+				channel: channelParam,
+				n: handleParam,
+				text: Type.String({ description: "What to say." }),
+			}),
+		},
+		{
+			name: "refresh",
+			description: "Re-read every channel and thread window that is open, and the list.",
+			params: Type.Object({}),
+			navigation: true,
+		},
 	];
 }
 
-/**
- * Which channel a verb acts on, and what is left of the line.
- *
- * The one place the two shapes differ. A solo service has nothing to name, so
- * the whole line is the message — and that matters more than it looks: speaking
- * to the person is the most frequent thing the agent does all session, and
- * making it type a channel name it has no choice about would be a tax on every
- * turn plus a new way to fail.
- */
-async function target(
-	backend: Backend,
-	ctx: RunCtx,
-	home: WindowState,
-	rest: string,
-): Promise<{ channel: Channel; rest: string }> {
+/** The channel a verb acts on: the one named, or a solo service's only one. */
+async function target(backend: Backend, ctx: Ctx, home: WindowState, named: unknown): Promise<Channel> {
 	if (backend.solo) {
 		const only = (await fetchChannels(backend, ctx, home))[0];
 		if (!only) throw new Error(`${backend.name} has no conversation`);
-		return { channel: only, rest };
+		return only;
 	}
-	const { verb: named, rest: tail } = splitVerb(rest);
-	return { channel: await find(backend, ctx, home, named), rest: tail };
+	return find(backend, ctx, home, String(named ?? ""));
 }
 
-export function channelsApp(backend: Backend): AppDef {
+function textArg(value: unknown, what: string): string {
+	const text = String(value ?? "");
+	if (!text.trim()) throw new Error(`nothing to ${what}`);
+	return text;
+}
+
+export function channelsApp(backend: Backend): AppDef<State> {
 	return {
 		name: backend.name,
 		label: backend.label,
 		about: backend.about,
+		...(backend.installable ? { installable: true } : {}),
 		// The second half is about *channels*, so a service that has none does not get
 		// it. It read "one window lists them, one per channel you open" above a chat
 		// with exactly one conversation in it, which is the catalog describing a
@@ -446,8 +551,6 @@ export function channelsApp(backend: Backend): AppDef {
 			? backend.description
 			: `${backend.description}. One window lists them, one per channel you open, each a live view rather ` +
 				"than a copy of what you last fetched",
-		// Interactive for the same reason the conversation is: how often a channel
-		// changes is a fact about whether anyone is talking, not about the app.
 		defaults: {
 			budget: backend.defaults?.budget ?? 700,
 			anchor: "bottom",
@@ -460,165 +563,87 @@ export function channelsApp(backend: Backend): AppDef {
 		},
 		verbs: verbsFor(backend),
 
-		open(arg, win) {
-			const named = arg.trim();
-			if (backend.solo) {
-				// Both windows at once: the messages, and everything belonging to the
-				// connection that a list window would otherwise have held.
-				win.state.kind = "channel";
-				win.primary = true;
-				win.anchor = "bottom";
-				win.title = "";
-				replaceBuffer(win, "(nothing said yet)");
-				return;
-			}
-			if (!named) {
-				// The home window. Anchored to the top: a channel list is read from the
-				// top and does not grow at the bottom the way a conversation does.
-				win.state.kind = "list";
-				win.primary = true;
-				win.anchor = "top";
-				win.weight = 250;
-				win.title = "";
-				replaceBuffer(win, "(no channels — `list` to fetch them)");
-				return;
-			}
-			win.state.kind = "channel";
-			win.state.name = named.replace(/^#/, "");
-			win.title = `#${named.replace(/^#/, "")}`;
-			replaceBuffer(win, "(not read yet)");
-		},
+		async act(call, ctx) {
+			const { args } = call;
+			const at = await home(ctx);
 
-		/**
-		 * That the window starts in the middle, where it does.
-		 *
-		 * It has to be said, and it has to be said *here*: from the agent's side a
-		 * conversation shown from its middle is indistinguishable from one that began
-		 * there, and it will answer as though the earlier half does not exist.
-		 */
-		chrome(win) {
-			return win.state.more === true ? ["⋯ earlier messages before [1] — `find` reaches them"] : [];
-		},
-
-		/**
-		 * No count of messages. What a conversation window is about is what was
-		 * said, and how many things were said is not a fact the agent acts on: it
-		 * reads the lines, and the `[n]` handles, the clip marks and the chrome
-		 * already say whether there is more above or below than it can see. A
-		 * total in the title bar also changed on every message, which is a title
-		 * bar in front of its own content twitching for nothing.
-		 */
-		status(win) {
-			const kind = kindOf(backend, win);
-			if (kind === "list") return `${appState<Channel[]>(win, "channels", () => [], Array.isArray).length} channels`;
-			if (kind === "thread") return "thread";
-			return "";
-		},
-
-		collapsed(win) {
-			const kind = kindOf(backend, win);
-			const back = `\`focus ${win.id}\` to bring it back`;
-			if (kind === "list") return `the channel list — no room to show it; ${back}`;
-			const what = backend.solo ? "the conversation" : win.title;
-			return `${what} — no room to show it; ${back}`;
-		},
-
-		async input(text, ctx) {
-			const { verb, rest } = splitVerb(text);
-			const at = await home(backend, ctx);
-
-			switch (verb) {
-				case "": {
-					throw new Error(
-						`say what to do: ${verbsFor(backend)
-							.map((line) => line.split(" ")[0])
-							.join(", ")}`,
-					);
-				}
-
+			switch (call.verb) {
 				case "list": {
 					const channels = await fetchChannels(backend, ctx, at);
 					renderList(backend, ctx, at);
-					ctx.ws.focus(at.id);
+					ctx.focus(at);
 					return `${channels.length} channel(s) in ${at.id}`;
 				}
 
 				case "open": {
-					const channel = await find(backend, ctx, at, rest);
+					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
 					// Read first. Nothing is opened for a channel that refuses to be read.
 					const messages = await fetchMessages(backend, ctx, at, channel.id);
 					const win = await channelWindow(backend, ctx, channel);
-					renderMessages(win, messages, names(at), moreBehind(messages));
+					render(win, messages, names(at), moreBehind(messages));
 					win.scroll = 0;
 					renderList(backend, ctx, at);
-					ctx.ws.focus(win.id);
+					ctx.focus(win);
 					return `#${channel.name}: ${messages.length} message(s) in ${win.id}`;
 				}
 
 				case "join": {
-					const channel = await find(backend, ctx, at, rest);
+					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
 					if (!backend.join) throw new Error(`${backend.name} has no way to join a channel by itself`);
 					await backend.join(ctx.ws, channel.id);
 					// The directory holds `member`, and it just changed.
 					await fetchChannels(backend, ctx, at);
 					renderList(backend, ctx, at);
-					return `joined #${channel.name} — \`open #${channel.name}\` to read it`;
+					return `joined #${channel.name} — ${hint(backend, "open", `#${channel.name}`)} to read it`;
 				}
 
 				case "post": {
-					const { channel, rest: message } = await target(backend, ctx, at, rest);
-					if (!message.trim()) {
-						throw new Error(
-							backend.solo ? "post takes what to say" : 'post takes a channel and what to say — `post #eng "on it"`',
-						);
-					}
+					const channel = await target(backend, ctx, at, args.channel);
+					const message = textArg(args.text, "say");
 					await backend.post(ctx.ws, channel.id, message);
 					// Read it back rather than appending it. What the service accepted is
 					// the truth — it may have rewritten the text, and it certainly assigned
 					// the id a reply will need.
 					const win = await channelWindow(backend, ctx, channel);
 					await project(backend, ctx, at, win);
-					ctx.ws.focus(win.id);
+					ctx.focus(win);
 					const where = backend.solo ? "sent" : `sent to #${channel.name}`;
 					return `${where} (${message.length} chars) — ${win.id}`;
 				}
 
 				case "find": {
-					const { channel, rest: query } = await target(backend, ctx, at, rest);
-					const wanted = query.trim().toLowerCase();
-					if (!wanted) throw new Error("find takes something to look for");
+					const channel = await target(backend, ctx, at, args.channel);
+					const query = textArg(args.query, "look for").trim();
+					const wanted = query.toLowerCase();
 					const deep = await fetchMessages(backend, ctx, at, channel.id, undefined, REACH);
 					const hits = deep.filter((message) => message.text.toLowerCase().includes(wanted));
-					const label = backend.solo ? `${backend.name} "${query.trim()}"` : `#${channel.name} "${query.trim()}"`;
+					const label = backend.solo ? `${backend.name} "${query}"` : `#${channel.name} "${query}"`;
 					// A window of its own, so the conversation stays where it was.
 					// Filtering it in place would hide the last thing anyone said, which is
 					// usually the part being answered.
 					const win = await result(ctx, backend.name, label, `find:${channel.id}:${wanted}`);
-					renderMessages(win, hits, names(at));
+					render(win, hits, names(at));
 					if (!hits.length) replaceBuffer(win, `(nothing in the last ${deep.length} messages matches ${label})`);
 					win.scroll = 0;
-					ctx.ws.focus(win.id);
+					ctx.focus(win);
 					return `${hits.length} of the last ${deep.length} message(s) match ${label} — in ${win.id}`;
 				}
 
 				case "thread": {
-					const { verb: named, rest: which } = splitVerb(rest);
-					const channel = await find(backend, ctx, at, named);
-					const ts = messageAt(shown(backend, ctx, channel), which.trim());
+					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
+					const ts = messageAt(shown(backend, ctx, channel), Number(args.n));
 					const messages = await fetchMessages(backend, ctx, at, channel.id, ts);
 					const win = await threadWindow(backend, ctx, channel, ts);
-					renderMessages(win, messages, names(at), moreBehind(messages));
+					render(win, messages, names(at), moreBehind(messages));
 					win.scroll = 0;
-					ctx.ws.focus(win.id);
+					ctx.focus(win);
 					return `#${channel.name} thread: ${messages.length} message(s) in ${win.id}`;
 				}
 
 				case "reply": {
-					const { verb: named, rest: tail } = splitVerb(rest);
-					const { verb: which, rest: message } = splitVerb(tail);
-					if (!message.trim()) throw new Error("reply takes a channel, a message number and what to say");
-					const channel = await find(backend, ctx, at, named);
-					const ts = messageAt(shown(backend, ctx, channel), which.trim());
+					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
+					const message = textArg(args.text, "say");
+					const ts = messageAt(shown(backend, ctx, channel), Number(args.n));
 					await backend.post(ctx.ws, channel.id, message, ts);
 					const win = await threadWindow(backend, ctx, channel, ts);
 					const count = await project(backend, ctx, at, win);
@@ -628,8 +653,8 @@ export function channelsApp(backend: Backend): AppDef {
 					// number on screen that is quietly wrong, which is worse than stale —
 					// nothing about it looks stale.
 					await project(backend, ctx, at, shown(backend, ctx, channel));
-					ctx.ws.focus(win.id);
-					return `replied in #${channel.name} [${which}] — ${count} message(s) in ${win.id}`;
+					ctx.focus(win);
+					return `replied in #${channel.name} [${Number(args.n)}] — ${count} message(s) in ${win.id}`;
 				}
 
 				case "refresh": {
@@ -642,16 +667,77 @@ export function channelsApp(backend: Backend): AppDef {
 					}
 					return open.length
 						? `re-read ${open.length} window(s), ${total} message(s)`
-						: "nothing open to re-read — `open #channel`";
+						: `nothing open to re-read — ${hint(backend, "open", "#channel")}`;
 				}
 
 				default:
-					throw new Error(
-						`${backend.name} has no verb '${verb}' — ${verbsFor(backend)
-							.map((line) => line.split(" ")[0])
-							.join(", ")}`,
-					);
+					throw new Error(`${backend.name} has no verb '${call.verb}'`);
 			}
+		},
+
+		open(arg, win) {
+			const named = arg.trim();
+			if (backend.solo) {
+				// Both windows at once: the messages, and everything belonging to the
+				// connection that a list window would otherwise have held.
+				win.state.kind = "channel";
+				win.primary = true;
+				win.anchor = "bottom";
+				win.title = "";
+				replaceBuffer(win, empty("nothing said yet", `${hint(backend, "post")} to speak`));
+				return;
+			}
+			if (!named) {
+				// The home window. Anchored to the top: a channel list is read from the
+				// top and does not grow at the bottom the way a conversation does.
+				win.state.kind = "list";
+				win.primary = true;
+				win.anchor = "top";
+				win.weight = 250;
+				win.title = "";
+				replaceBuffer(win, empty("no channels", `${hint(backend, "list")} to fetch them`));
+				return;
+			}
+			win.state.kind = "channel";
+			win.state.name = named.replace(/^#/, "");
+			win.title = `#${named.replace(/^#/, "")}`;
+			replaceBuffer(win, empty("not read yet"));
+		},
+
+		/**
+		 * That the window starts in the middle, where it does.
+		 *
+		 * It has to be said, and it has to be said *here*: from the agent's side a
+		 * conversation shown from its middle is indistinguishable from one that began
+		 * there, and it will answer as though the earlier half does not exist.
+		 */
+		chrome(win) {
+			return win.state.more === true
+				? [`⋯ earlier messages before [1] — \`${hint(backend, "find", "…")}\` reaches them`]
+				: [];
+		},
+
+		/**
+		 * No count of messages. What a conversation window is about is what was
+		 * said, and how many things were said is not a fact the agent acts on: it
+		 * reads the lines, and the `[n]` handles, the clip marks and the chrome
+		 * already say whether there is more above or below than it can see. A
+		 * total in the title bar also changed on every message, which is a title
+		 * bar in front of its own content twitching for nothing.
+		 */
+		status(win) {
+			const kind = kindOf(backend, win);
+			if (kind === "list") return `${directory(win).length} channels`;
+			if (kind === "thread") return "thread";
+			return "";
+		},
+
+		collapsed(win) {
+			const kind = kindOf(backend, win);
+			const back = `\`focus ${win.id}\` to bring it back`;
+			if (kind === "list") return `the channel list — no room to show it; ${back}`;
+			const what = backend.solo ? "the conversation" : win.title;
+			return `${what} — no room to show it; ${back}`;
 		},
 	};
 }

@@ -1,4 +1,4 @@
-/* The agent's plan, as the tasks window draws it. */
+/* The plan's hue; the window is the tracker's. */
 
 :root {
 	--tasks: #e87ba4;
@@ -7,64 +7,4 @@
 	:root {
 		--tasks: #d55181;
 	}
-}
-.tasks {
-	padding: 8px 11px;
-	display: flex;
-	flex-direction: column;
-	gap: 9px;
-}
-.tasks .project > h4 {
-	margin: 0 0 5px;
-	font: 600 11px / 1.4 var(--mono);
-	color: var(--ink3);
-}
-.task {
-	display: flex;
-	gap: 8px;
-	align-items: baseline;
-	padding: 2px 0;
-}
-.task .mark {
-	flex: none;
-	width: 1.2em;
-	text-align: center;
-	color: var(--ink3);
-}
-.task .what {
-	min-width: 0;
-}
-/* The check that decided it is not struck out with the task: it is the evidence,
-   and it is the thing worth reading after the fact. */
-.task.done .what {
-	color: var(--ink3);
-}
-.task.done .text {
-	text-decoration: line-through;
-}
-.task.doing .mark {
-	color: var(--focus);
-}
-.task.done .mark {
-	color: var(--good);
-}
-.task .acceptance,
-.task .outcome {
-	display: block;
-	color: var(--ink3);
-	font-size: 12px;
-}
-.task .acceptance::before,
-.task .outcome::before {
-	font-family: var(--mono);
-	font-size: 10.5px;
-	text-transform: uppercase;
-	letter-spacing: 0.04em;
-}
-.task .acceptance::before {
-	content: "acceptance · ";
-}
-.task .outcome::before {
-	content: "outcome · ";
-	color: var(--good);
 }

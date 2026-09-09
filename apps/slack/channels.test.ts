@@ -2,8 +2,9 @@
  *
  * The only thing stubbed is `run`, the one function that spawns the backend's
  * argv. Everything above it is the real thing: the real dispatcher, the real
- * `app` action, the real Slack adapter parsing real Slack JSON, the real
- * windows, and assertions on what `renderWorkspace` actually prints.
+ * `app` text door an installed app is reached through, the real Slack adapter
+ * parsing real Slack JSON, the real windows, and assertions on what
+ * `renderWorkspace` actually prints.
  *
  * That seam is chosen deliberately. Faking at the *app* level would test a mock;
  * faking at the *process* level tests the adapter's argv and its parsers too, so
@@ -18,17 +19,14 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { installStandardApps } from "@umwelt/apps/index.ts";
 import { setExec } from "@umwelt/channels/backend.ts";
 import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
-import type { AppCtx } from "@umwelt/core/app.ts";
 import { registerApps } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { envStore } from "@umwelt/core/store.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { slack } from "./index.ts";
 
-installStandardApps();
 registerApps(slack);
 
 process.env.SLACK_BOT_TOKEN = "xoxb-test";
@@ -156,7 +154,7 @@ function service(argv: string[], _seconds?: number, input?: string): Promise<str
 
 const roots: string[] = [];
 
-async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
+async function fixture(): Promise<{ ws: Workspace }> {
 	const root = mkdtempSync(join(tmpdir(), "blit-channels-"));
 	roots.push(root);
 	const workdir = join(root, "project");
@@ -165,20 +163,37 @@ async function fixture(): Promise<{ ws: Workspace; ctx: AppCtx }> {
 		provider: "faux",
 		model: "faux",
 		workdir,
-		apps: ["slack", "journal"],
+		apps: ["slack"],
 		order: "stable",
 		retries: 0,
 	};
-	return { ws: Workspace.create(envStore(root), "channels", config, root), ctx: { workdir } };
+	return { ws: Workspace.create(envStore(root), "channels", config, root) };
 }
 
-/** Dispatch exactly what the model would emit. */
-async function verb(ws: Workspace, ctx: AppCtx, input: string): Promise<string> {
-	const result = await applyAction(
-		ws,
-		{ type: "toolCall", id: "t", name: "app", arguments: { app: "slack", input } },
-		ctx,
-	);
+/** Dispatch exactly what the model would emit: an installed app is reached through `app`. */
+async function verb(ws: Workspace, input: string): Promise<string> {
+	const result = await applyAction(ws, {
+		type: "toolCall",
+		id: "t",
+		name: "app",
+		arguments: { app: "slack", input },
+	});
+	return result.note;
+}
+
+/**
+ * Post through the verb's own tool, arguments and all. The text door is one
+ * line — it re-tokenizes what it is given, so quotes and newlines inside a
+ * message do not survive it — and the tests that use this are about the seam
+ * *below* the app: whether the message reaches `curl` as one argument.
+ */
+async function post(ws: Workspace, channel: string, text: string): Promise<string> {
+	const result = await applyAction(ws, {
+		type: "toolCall",
+		id: "t",
+		name: "slack_post",
+		arguments: { channel, text },
+	});
 	return result.note;
 }
 
@@ -218,25 +233,18 @@ after(() => {
 
 describe("the slack app", () => {
 	test("contributes no tools, and is reached through the one app action", async () => {
-		const named = toolsFor(["slack", "journal"]).map((tool) => tool.name);
-		assert.ok(named.includes("app"), "the app action should be offered when an app declares verbs");
+		const named = toolsFor(["slack"]).map((tool) => tool.name);
+		assert.ok(named.includes("app"), "the app action should be offered when an installed app declares verbs");
 		assert.equal(
 			named.filter((name) => name.startsWith("slack")).length,
 			0,
-			"channels must not add tool schemas: it has to be installable without moving the tool set",
-		);
-		// And the action disappears when nothing answers it.
-		assert.ok(
-			!toolsFor(["files", "journal"])
-				.map((tool) => tool.name)
-				.includes("app"),
-			"an action with no app behind it should not be offered",
+			"an installed app must not add tool schemas: it has to be installable without moving the tool set",
 		);
 	});
 
 	test("`list` opens one window holding the channel directory", async () => {
-		const { ws, ctx } = await fixture();
-		const note = await verb(ws, ctx, "list");
+		const { ws } = await fixture();
+		const note = await verb(ws, "list");
 		assert.match(note, /3 channel\(s\)/);
 		const screen = renderWorkspace(ws);
 		const home = block(screen, homeOf(ws));
@@ -246,8 +254,8 @@ describe("the slack app", () => {
 	});
 
 	test("`open` projects a channel into a window of its own, named and de-marked", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "open #eng");
+		const { ws } = await fixture();
+		await verb(ws, "open #eng");
 		const screen = renderWorkspace(ws);
 		const eng = block(screen, idOf(ws, "#eng"));
 		// Oldest first, however the service ordered it.
@@ -260,17 +268,17 @@ describe("the slack app", () => {
 	});
 
 	test("the directory says which channels are already on screen", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "list");
-		await verb(ws, ctx, "open #eng");
+		const { ws } = await fixture();
+		await verb(ws, "list");
+		await verb(ws, "open #eng");
 		const home = block(renderWorkspace(ws), homeOf(ws));
 		assert.match(home, new RegExp(`#eng — deploys & incidents → ${idOf(ws, "#eng")}`));
 		assert.doesNotMatch(home, /#general →/);
 	});
 
 	test("opening the same channel twice refreshes one window rather than making two", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "open #eng");
+		const { ws } = await fixture();
+		await verb(ws, "open #eng");
 		const first = idOf(ws, "#eng");
 		(HISTORY.C_ENG.messages as any[]).unshift({
 			type: "message",
@@ -278,16 +286,16 @@ describe("the slack app", () => {
 			text: "still broken",
 			ts: "1756300500.000400",
 		});
-		await verb(ws, ctx, "open eng");
+		await verb(ws, "open eng");
 		assert.equal(ws.windows.filter((w) => w.title === "#eng").length, 1, "one channel, one window");
 		const eng = block(renderWorkspace(ws), first);
 		assert.match(eng, /still broken/, "a window is a view of the channel, not a copy of one fetch");
 	});
 
 	test("`post` sends, then reads back what the service kept", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "open #eng");
-		const note = await verb(ws, ctx, "post #eng deploy is green");
+		const { ws } = await fixture();
+		await verb(ws, "open #eng");
+		const note = await verb(ws, "post #eng deploy is green");
 		assert.match(note, /sent to #eng/);
 		const sent = calls.find((argv) => argv[argv.length - 1]?.includes("chat.postMessage"));
 		assert.ok(sent, "nothing was posted");
@@ -299,21 +307,21 @@ describe("the slack app", () => {
 	});
 
 	test("a message with quotes and newlines is an argument, never syntax", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		const nasty = 'it said "$(rm -rf /)" and `date`';
-		await verb(ws, ctx, `post #eng ${nasty}`);
+		await post(ws, "#eng", nasty);
 		const sent = calls.find((argv) => argv[argv.length - 1]?.includes("chat.postMessage")) as string[];
 		assert.equal(JSON.parse(sent[sent.indexOf("-d") + 1] as string).text, nasty);
 	});
 
 	test("`thread` and `reply` address a message by its position on screen", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "open #eng");
-		await verb(ws, ctx, "thread #eng 1");
+		const { ws } = await fixture();
+		await verb(ws, "open #eng");
+		await verb(ws, "thread #eng 1");
 		const thread = block(renderWorkspace(ws), idOf(ws, "#eng thread"));
 		assert.match(thread, /it was the cache/);
 
-		await verb(ws, ctx, "reply #eng 1 fixed");
+		await verb(ws, "reply #eng 1 fixed");
 		const sent = calls.filter((argv) => argv[argv.length - 1]?.includes("chat.postMessage")).at(-1) as string[];
 		const body = JSON.parse(sent[sent.indexOf("-d") + 1] as string);
 		assert.equal(body.thread_ts, "1756299000.000100", "the reply hangs off the message the agent pointed at");
@@ -328,19 +336,19 @@ describe("the slack app", () => {
 	// that out one refused call at a time, leaving a window behind each time.
 
 	test("a channel the token cannot read is marked before anything is opened", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "list");
+		const { ws } = await fixture();
+		await verb(ws, "list");
 		const home = block(renderWorkspace(ws), homeOf(ws));
 		assert.match(home, /#locked · not joined/);
 		assert.doesNotMatch(home, /#eng[^\n]*not joined/, "a channel it can read is not marked");
 	});
 
 	test("a refused `open` leaves no window behind", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		// After the front door exists, so the count is about the *channel* window.
-		await verb(ws, ctx, "list");
+		await verb(ws, "list");
 		const before = ws.windows.length;
-		const note = await verb(ws, ctx, "open #locked");
+		const note = await verb(ws, "open #locked");
 		assert.match(note, /not_in_channel/);
 		assert.match(note, /join it first/, "the error has to say what to do next");
 		assert.equal(
@@ -352,55 +360,57 @@ describe("the slack app", () => {
 	});
 
 	test("`join` makes it readable, and the list says so without being asked again", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "list");
-		const note = await verb(ws, ctx, "join #locked");
+		const { ws } = await fixture();
+		await verb(ws, "list");
+		const note = await verb(ws, "join #locked");
 		assert.match(note, /joined #locked/);
 		assert.doesNotMatch(block(renderWorkspace(ws), homeOf(ws)), /not joined/);
-		assert.match(await verb(ws, ctx, "open #locked"), /#locked: 0 message\(s\)/);
+		assert.match(await verb(ws, "open #locked"), /#locked: 0 message\(s\)/);
 	});
 
 	test("pointing at [n] in a channel that is not open says to open it", async () => {
-		const { ws, ctx } = await fixture();
-		const note = await verb(ws, ctx, "thread #eng 1");
+		const { ws } = await fixture();
+		const note = await verb(ws, "thread #eng 1");
 		assert.match(note, /#eng is not open/, note);
 		assert.equal(ws.windows.filter((w) => w.title.startsWith("#eng")).length, 0);
 	});
 
 	test("a refused send is an error, never reported as sent", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "list");
-		const note = await verb(ws, ctx, "post #locked hello");
+		const { ws } = await fixture();
+		await verb(ws, "list");
+		const note = await verb(ws, "post #locked hello");
 		assert.match(note, /not_in_channel/, note);
 		assert.doesNotMatch(note, /sent to/, "believing it has spoken is the worst state this app can leave the agent in");
 	});
 
-	test("a bad verb is an error in the app's own window, not a lost turn", async () => {
-		const { ws, ctx } = await fixture();
-		const note = await verb(ws, ctx, "yell #eng hello");
+	test("a bad verb is refused by core, before the app is asked", async () => {
+		const { ws } = await fixture();
+		const note = await verb(ws, "yell #eng hello");
 		assert.match(note, /no verb 'yell'/);
-		assert.match(block(renderWorkspace(ws), homeOf(ws)), /\[error\] slack has no verb 'yell'/);
+		assert.equal(calls.length, 0, "a verb the app does not have should not reach the service");
 	});
 
-	test("naming a channel that does not exist says so, and says how to look", async () => {
-		const { ws, ctx } = await fixture();
-		const note = await verb(ws, ctx, "open #nope");
-		assert.match(note, /no channel called '#nope'/);
+	test("a refused verb is an error in the app's own window, not a lost turn", async () => {
+		const { ws } = await fixture();
+		await verb(ws, "list");
+		const note = await verb(ws, "open #nope");
+		assert.match(note, /no channel '#nope' \(have: #eng, #general, #locked\)/);
+		assert.match(block(renderWorkspace(ws), homeOf(ws)), /\[error\] .*no channel '#nope'/);
 	});
 
 	test("the service refusing is reported in the service's own words", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		setExec(async () => JSON.stringify({ ok: false, error: "invalid_auth" }));
-		const note = await verb(ws, ctx, "list");
+		const note = await verb(ws, "list");
 		assert.match(note, /invalid_auth/);
 	});
 
 	test("a missing token is caught before anything is spawned", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		const saved = process.env.SLACK_BOT_TOKEN;
 		delete process.env.SLACK_BOT_TOKEN;
 		try {
-			const note = await verb(ws, ctx, "list");
+			const note = await verb(ws, "list");
 			assert.match(note, /SLACK_BOT_TOKEN/);
 			assert.equal(calls.length, 0, "no call should be made without credentials");
 		} finally {
@@ -409,11 +419,11 @@ describe("the slack app", () => {
 	});
 
 	test("a verb still lands on the front door when four channel windows are open", async () => {
-		const { ws, ctx } = await fixture();
-		await verb(ws, ctx, "open #eng");
-		await verb(ws, ctx, "open #general");
+		const { ws } = await fixture();
+		await verb(ws, "open #eng");
+		await verb(ws, "open #general");
 		// The focused window is a channel, not the list; a bare `list` must still work.
-		const note = await verb(ws, ctx, "list");
+		const note = await verb(ws, "list");
 		assert.match(note, /3 channel\(s\)/, note);
 	});
 });
@@ -488,8 +498,8 @@ describe("the slack app, over a real process and a real socket", () => {
 	});
 
 	test("a channel is fetched by spawning curl, and arrives as a window", async () => {
-		const { ws, ctx } = await fixture();
-		const note = await verb(ws, ctx, "open #eng");
+		const { ws } = await fixture();
+		const note = await verb(ws, "open #eng");
 		assert.match(note, /#eng: 2 message\(s\)/, note);
 		assert.match(block(renderWorkspace(ws), idOf(ws, "#eng")), /Bob Loblaw: on it @alice/);
 
@@ -505,9 +515,9 @@ describe("the slack app, over a real process and a real socket", () => {
 	});
 
 	test("a posted message arrives as a JSON body, intact, however it is punctuated", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		const nasty = 'shipped "build 42" — `date`; $(whoami) & <@U_ALICE>\nsecond line';
-		await verb(ws, ctx, `post #eng ${nasty}`);
+		await post(ws, "#eng", nasty);
 		const sent = seen.find((call) => call.url.startsWith("/chat.postMessage"));
 		assert.ok(sent, "nothing reached chat.postMessage");
 		assert.equal(sent.method, "POST");
@@ -517,14 +527,14 @@ describe("the slack app, over a real process and a real socket", () => {
 	});
 
 	test("a dead endpoint is reported as a transport failure, not as a parse failure", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		const saved = process.env.SLACK_API_BASE;
 		// Nothing listens here. `curl` exits non-zero for it in the ordinary case
 		// and 0 with an empty body behind some proxies, and the agent must be told
 		// the same thing either way: the service did not answer.
 		process.env.SLACK_API_BASE = "http://127.0.0.1:1/api";
 		try {
-			const note = await verb(ws, ctx, "list");
+			const note = await verb(ws, "list");
 			assert.match(note, /no answer|connect|refused/i, note);
 			assert.doesNotMatch(note, /not JSON/, "a socket that did not answer is not a parsing problem");
 		} finally {
@@ -535,17 +545,17 @@ describe("the slack app, over a real process and a real socket", () => {
 
 describe("which Slack this session is", () => {
 	test("an unnamed session uses the shell's own variables", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		setExec(service);
-		assert.match(await verb(ws, ctx, "list"), /3 channel\(s\)/);
+		assert.match(await verb(ws, "list"), /3 channel\(s\)/);
 	});
 
 	test("a named identity reads its own key, and says which when it is missing", async () => {
-		const { ws, ctx } = await fixture();
+		const { ws } = await fixture();
 		ws.data.config.accounts = { slack: "botiverse" };
 		// The identity is named but nothing was put under its name, so nothing is
 		// spawned and the agent is told the variable to set rather than "no token".
-		const note = await verb(ws, ctx, "list");
+		const note = await verb(ws, "list");
 		assert.match(note, /UMWELT_KEY_SLACK_BOTIVERSE/, note);
 		assert.equal(calls.length, 0);
 
@@ -553,13 +563,13 @@ describe("which Slack this session is", () => {
 		// read from the environment cannot express and the desktop always has.
 		process.env.UMWELT_KEY_SLACK_BOTIVERSE = "xoxb-second-workspace";
 		try {
-			await verb(ws, ctx, "list");
+			await verb(ws, "list");
 			const asked = calls.find((argv) => argv[argv.length - 1]?.includes("conversations.list")) as string[];
 			assert.equal(inputs[calls.indexOf(asked)], "Authorization: Bearer xoxb-second-workspace");
 			// The token is on stdin and nowhere on the command line.
 			assert.ok(!asked.some((arg) => arg.includes("xoxb-")), asked.join(" "));
-			const { ws: other, ctx: otherCtx } = await fixture();
-			await verb(other, otherCtx, "list");
+			const { ws: other } = await fixture();
+			await verb(other, "list");
 			assert.equal(inputs.at(-1), "Authorization: Bearer xoxb-test");
 		} finally {
 			delete process.env.UMWELT_KEY_SLACK_BOTIVERSE;

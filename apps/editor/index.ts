@@ -1,25 +1,15 @@
 /** editor — one window per file the agent has touched.
  *
- * This app contributes no tools. The agent does not open tabs or switch between
- * them; it calls `read`, `write` or `edit` with a path, and the OS puts the
- * result in a window for that file. Cost control belongs in the *render*, not in
- * the interaction — an earlier version that made the agent navigate
- * (`files_select`, `files_open`, `editor_tab`, then finally an edit) measured at
- * twice the steps of a plain message-list agent.
+ * The agent does not open tabs or switch between them; it calls `read`, `write`
+ * or `edit` with a path, and the OS puts the result in a window for that file.
+ * Cost control belongs in the *render*, not in the interaction.
  *
- * The version before this one held every file in a single window as panes
- * sharing its budget, and panes turned out to be a second layout engine living
- * inside a window: their own water-fill, their own folding, their own idea of
- * what to do when the budget ran out, none of which the window manager could
- * see. The cost showed up somewhere less obvious. One window describing several
- * files needs a title that names *which* file and *how many*, and both change on
- * every read — and a title sits in front of its own content, so reading a sixth
- * file rewrote the five before it. Measured: the reusable prefix fell from 19% to
- * 5% as the agent worked.
- *
- * One file per window makes the header an immutable fact about one thing. That
- * is the property the whole screen wants, and not aggregating is the only way to
- * get it reliably rather than by remembering not to.
+ * One file per window, never several in one. A window describing several files
+ * needs a title that names *which* file and *how many*, and both change on every
+ * read — and a title sits in front of its own content, so reading a sixth file
+ * rewrote the five before it. Measured: the reusable prefix fell from 19% to 5%
+ * as the agent worked. One file per window makes the header an immutable fact
+ * about one thing, which is the property the whole screen wants.
  *
  *     ─── w4 editor · data.py · ln 34/40, 2 regions ───
  *      12│    return quantity * unit_price
@@ -29,17 +19,19 @@
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { Type } from "@earendil-works/pi-ai";
-import type { WindowState } from "@umwelt/core/app.ts";
 import {
 	type AppDef,
 	appState,
+	empty,
 	human,
 	relativeTo,
 	resolvePath,
 	SNAPSHOT_LINES,
 	stateString,
+	Type,
 	takeWithin,
+	type Verb,
+	type WindowState,
 } from "@umwelt/core/app.ts";
 
 /** Lines of context shown around the region an operation touched. */
@@ -73,6 +65,14 @@ interface FileState {
 	spans: Span[];
 }
 
+/** What an editor window keeps: the file, and where paths are shown from. */
+type State = {
+	/** The working directory, so a title is `src/utils.py` and not an absolute path or a basename naming two windows. */
+	home: string;
+	file: FileState;
+};
+
+/** The file state, made when missing: a workspace saved before this shape existed still opens. */
 function file(win: WindowState): FileState {
 	return appState<FileState>(
 		win,
@@ -85,6 +85,12 @@ function file(win: WindowState): FileState {
 /** Which file a window is showing, or "" if it is not an editor or is empty. */
 export function pathOf(win: WindowState): string {
 	return win.app === "editor" ? file(win).path : "";
+}
+
+/** The name a person knows the file by: relative to the working directory when it is under it. */
+function nameOf(win: WindowState, path: string): string {
+	const home = stateString(win, "home");
+	return home ? relativeTo(home, path) : basename(path);
 }
 
 /** Clamp to the file, drop the empty, merge what overlaps or nearly touches. */
@@ -135,25 +141,31 @@ function renderSpan(state: FileState, span: Span, budget: number): string[] {
 	return rest > 0 ? [...shown, `⋯ ${rest} line(s) below, not shown ⋯`] : shown;
 }
 
+/**
+ * Every region in order, each within `budget`, with the lines skipped between
+ * two of them marked so a jump is never mistaken for a cut. The first region is
+ * the one `scroll` slides.
+ */
+function renderRegions(state: FileState, budget: number, scroll = 0): string[] {
+	const total = state.lines.length;
+	return state.spans.flatMap((span, i) => {
+		const before = state.spans[i - 1];
+		const gap = before ? [`⋯ ${span.from - before.to} line(s) not shown ⋯`] : [];
+		return [...gap, ...renderSpan(state, i === 0 ? shifted(span, scroll, total) : span, budget)];
+	});
+}
+
 /** Settle the window after its content changed. */
 function refresh(win: WindowState): void {
 	const state = file(win);
 	state.spans = normalise(state.spans, state.lines.length);
 	// Set once, from the file this window was opened for, and never followed
-	// anywhere: a window is one file for its whole life.
-	//
-	// The path relative to the working directory, not the basename. Two windows
-	// showing `src/utils.py` and `tests/utils.py` had the same title, and `close`
-	// resolves a name against titles — so closing one by its path closed whichever
-	// happened to be first. A title has to name one window.
-	const home = stateString(win, "home");
-	win.title = state.path ? (home ? relativeTo(home, state.path) : basename(state.path)) : "(empty)";
+	// anywhere: a window is one file for its whole life. The path relative to
+	// the working directory, not the basename: `close` resolves a name against
+	// titles, and `src/utils.py` and `tests/utils.py` must not share one.
+	win.title = state.path ? nameOf(win, state.path) : "(empty)";
 	// The flat buffer is what `scroll_window` and the off-screen listing read.
-	win.lines = state.spans.flatMap((span, i) => {
-		const before = state.spans[i - 1];
-		const gap = before ? [`⋯ ${span.from - before.to} line(s) not shown ⋯`] : [];
-		return [...gap, ...renderSpan(state, span, Number.MAX_SAFE_INTEGER)];
-	});
+	win.lines = renderRegions(state, Number.MAX_SAFE_INTEGER);
 	// A read or an edit re-anchors the view on what it just touched.
 	win.scroll = 0;
 }
@@ -296,91 +308,69 @@ function nearestHint(body: string, wanted: string): string {
 	return `. Line ${best.at + 1} is the closest: ${JSON.stringify(shown)} — edit by line with offset/limit if that is the one`;
 }
 
-export const editor: AppDef = {
+const path = Type.String({ description: "Path, absolute or relative to the working directory." });
+
+// Bare tool names, not `editor_read`: the system prompt teaches these three by
+// the names every agent already knows them by.
+const verbs: Verb[] = [
+	{
+		name: "read",
+		tool: "read",
+		navigation: true,
+		description:
+			"Read a file, or part of one. It appears in the editor window and stays there. Reading a second part of " +
+			"the same file keeps both — the editor shows each region, with the skipped lines marked — so you never " +
+			"lose the first part by looking at the second, and never need to re-read what is already on screen.",
+		params: Type.Object({
+			path,
+			offset: Type.Optional(Type.Number({ description: "First line to read (1-based). Omit to read the whole file." })),
+			limit: Type.Optional(Type.Number({ description: "How many lines to read from `offset`." })),
+		}),
+	},
+	{
+		name: "write",
+		tool: "write",
+		description: "Write a file, creating or replacing it. The result appears in the editor window.",
+		params: Type.Object({
+			path,
+			content: Type.String({ description: "The complete file content." }),
+		}),
+	},
+	{
+		name: "edit",
+		tool: "edit",
+		description:
+			"Change part of a file, either by exact snippet (`old`) or by line range (`offset`/`limit`) — the line " +
+			"numbers are the ones shown in the editor. The window is left showing the region that changed, so no " +
+			"separate read is needed to confirm it. Costs the lines you are changing, where `write` costs the whole " +
+			"file, so it is the cheaper way to make a small change to a large one.",
+		params: Type.Object({
+			path,
+			new: Type.String({ description: "Replacement text." }),
+			old: Type.Optional(Type.String({ description: "Exact text to replace; must occur once unless `all` is set." })),
+			offset: Type.Optional(Type.Number({ description: "First line to replace (1-based), instead of `old`." })),
+			limit: Type.Optional(Type.Number({ description: "How many lines from `offset` to replace. Default 1." })),
+			all: Type.Optional(Type.Boolean({ description: "With `old`: replace every occurrence." })),
+		}),
+	},
+];
+
+export const editor: AppDef<State> = {
 	name: "editor",
 	label: "Editor",
 	about: "The files the agent reads and changes, one window each.",
 	summary: "one window per file you have read or changed; the OS opens them, you never do",
 	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
+	verbs,
 
-	tools: [
-		{
-			name: "read",
-			description:
-				"Read a file, or part of one. It appears in the editor window and stays there. Reading a second part of " +
-				"the same file keeps both — the editor shows each region, with the skipped lines marked — so you never " +
-				"lose the first part by looking at the second, and never need to re-read what is already on screen.",
-			parameters: Type.Object({
-				path: Type.String({ description: "Path, absolute or relative to the working directory." }),
-				offset: Type.Optional(
-					Type.Number({ description: "First line to read (1-based). Omit to read the whole file." }),
-				),
-				limit: Type.Optional(Type.Number({ description: "How many lines to read from `offset`." })),
-			}),
-		},
-		{
-			name: "write",
-			description: "Write a file, creating or replacing it. The result appears in the editor window.",
-			parameters: Type.Object({
-				path: Type.String({ description: "Path, absolute or relative to the working directory." }),
-				content: Type.String({ description: "The complete file content." }),
-			}),
-		},
-		{
-			name: "edit",
-			description:
-				"Change part of a file, either by exact snippet (`old`) or by line range (`offset`/`limit`) — the line " +
-				"numbers are the ones shown in the editor. The window is left showing the region that changed, so no " +
-				"separate read is needed to confirm it. Costs the lines you are changing, where `write` costs the whole " +
-				"file, so it is the cheaper way to make a small change to a large one.",
-			parameters: Type.Object({
-				path: Type.String({ description: "Path, absolute or relative to the working directory." }),
-				new: Type.String({ description: "Replacement text." }),
-				old: Type.Optional(Type.String({ description: "Exact text to replace; must occur once unless `all` is set." })),
-				offset: Type.Optional(Type.Number({ description: "First line to replace (1-based), instead of `old`." })),
-				limit: Type.Optional(Type.Number({ description: "How many lines from `offset` to replace. Default 1." })),
-				all: Type.Optional(Type.Boolean({ description: "With `old`: replace every occurrence." })),
-			}),
-		},
-	],
-
-	snapshot(win, view) {
-		const state = file(win);
-		const home = stateString(win, "home");
-		let cursor = 0;
-		const regions = state.spans.map((span, index) => {
-			const previous = state.spans[index - 1];
-			const gap = index > 0 && previous ? span.from - previous.to : 0;
-			if (index > 0) cursor += 1; // the `⋯ N line(s) not shown ⋯` marker
-			const start = cursor;
-			const body = state.lines.slice(span.from, span.to);
-			cursor += body.length;
-			return {
-				gap,
-				from: span.from,
-				to: span.to,
-				// Buffer indices, so `view.from`/`view.to` can be applied per line.
-				bufferFrom: start,
-				lines: body.slice(0, SNAPSHOT_LINES),
-				clipped: Math.max(0, body.length - SNAPSHOT_LINES),
-			};
-		});
-		return {
-			path: pathOf(win),
-			relative: home ? relativeTo(home, pathOf(win)) : pathOf(win),
-			total: state.lines.length,
-			regions,
-			view,
-		};
-	},
-
-	// Every action lands in the window showing that file, opened if there is
+	// Every verb lands in the window showing that file, opened if there is
 	// none: nobody opens an editor, they read a file and there is one.
-	async act(name, args, ctx) {
+	async act(call, ctx) {
+		const { args } = call;
 		const target = resolvePath(ctx, String(args.path));
 		const win = await ctx.windowFor((w) => pathOf(w) === target, target);
 		let note: string;
-		switch (name) {
+		switch (call.verb) {
 			case "read": {
 				const offset = typeof args.offset === "number" ? args.offset : undefined;
 				const limit = typeof args.limit === "number" ? args.limit : undefined;
@@ -406,25 +396,16 @@ export const editor: AppDef = {
 				break;
 			}
 			default:
-				throw new Error(`editor has no action '${name}'`);
+				throw new Error(`editor has no verb '${call.verb}'`);
 		}
 		ctx.focus(win);
 		return note;
 	},
 
 	open(arg, win, ctx) {
-		// Where paths are shown from, so a title can be `src/utils.py` rather than
-		// an absolute path nobody typed or a basename that names two windows.
 		win.state.home = ctx.workdir;
 		win.state.file = { path: "", lines: [], spans: [] };
 		win.title = arg ? relativeTo(ctx.workdir, arg) : "(empty)";
-	},
-
-	collapsed(win) {
-		const state = file(win);
-		const home = stateString(win, "home");
-		const name = state.path ? (home ? relativeTo(home, state.path) : basename(state.path)) : "a file";
-		return `${name}, ${state.lines.length} line(s) — no room to show it; \`read ${name}\` to bring it back`;
 	},
 
 	status(win) {
@@ -445,25 +426,51 @@ export const editor: AppDef = {
 	},
 
 	/**
-	 * The regions of this one file, sharing the window's budget.
-	 *
-	 * All the pane arithmetic is gone. One window is one file, so the only choice
-	 * left here is how to divide the budget between the regions the agent asked
-	 * for, and a gap between two of them is marked so a jump is never mistaken for
-	 * a cut. Whether this window is worth rendering at all is now the allocator's
-	 * decision, made against `minContent` like any other window's.
+	 * The regions of this one file, sharing the window's budget. Whether the
+	 * window is worth rendering at all is the allocator's decision, made against
+	 * `minContent` like any other window's.
 	 */
 	body(win) {
 		const state = file(win);
-		if (!state.path) return ["(no file open)"];
-		if (!state.spans.length) return ["(empty file)"];
+		if (!state.path) return [empty("no file open")];
+		if (!state.spans.length) return [empty("empty file")];
 		const budget = Math.max(8, win.budget - TITLE_ALLOWANCE);
 		const each = Math.max(4, Math.floor(budget / state.spans.length));
-		const total = state.lines.length;
-		return state.spans.flatMap((span, i) => {
-			const before = state.spans[i - 1];
-			const gap = before ? [`⋯ ${span.from - before.to} line(s) not shown ⋯`] : [];
-			return [...gap, ...renderSpan(state, i === 0 ? shifted(span, win.scroll, total) : span, each)];
+		return renderRegions(state, each, win.scroll);
+	},
+
+	collapsed(win) {
+		const state = file(win);
+		const name = state.path ? nameOf(win, state.path) : "a file";
+		return `${name}, ${state.lines.length} line(s) — no room to show it; \`read ${name}\` to bring it back`;
+	},
+
+	snapshot(win, ctx) {
+		const state = file(win);
+		let cursor = 0;
+		const regions = state.spans.map((span, index) => {
+			const previous = state.spans[index - 1];
+			const gap = index > 0 && previous ? span.from - previous.to : 0;
+			if (index > 0) cursor += 1; // the `⋯ N line(s) not shown ⋯` marker
+			const start = cursor;
+			const body = state.lines.slice(span.from, span.to);
+			cursor += body.length;
+			return {
+				gap,
+				from: span.from,
+				to: span.to,
+				// Buffer indices, so `view.from`/`view.to` can be applied per line.
+				bufferFrom: start,
+				lines: body.slice(0, SNAPSHOT_LINES),
+				clipped: Math.max(0, body.length - SNAPSHOT_LINES),
+			};
 		});
+		return {
+			path: state.path,
+			relative: state.path ? nameOf(win, state.path) : "",
+			total: state.lines.length,
+			regions,
+			view: ctx.view,
+		};
 	},
 };

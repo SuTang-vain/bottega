@@ -12,10 +12,10 @@
  * said it in the terminal, in the GUI, or in a channel — which is the thing an
  * agent that lives in more than one place has to have.
  *
- * It is `solo`, so nothing here is ever named: `post <text>`, not `post user
- * <text>`. Speaking to the person is the most frequent thing the agent does all
- * session, and a channel name it has no choice about would be a tax on every
- * turn and a new way to send a message nowhere.
+ * It is `solo`, so nothing here is ever named: `chat_post(text)`, not
+ * `chat_post(channel, text)`. Speaking to the person is the most frequent thing
+ * the agent does all session, and a channel name it has no choice about would be
+ * a tax on every turn and a new way to send a message nowhere.
  *
  * It is also the app that holds the session's conversation, which is a role
  * rather than a name: core asks whichever enabled app has one to take the
@@ -24,9 +24,9 @@
  */
 
 import type { Backend, Message } from "@umwelt/channels/backend.ts";
-import { channelsApp, PAGE, renderMessages } from "@umwelt/channels/index.ts";
+import { channelsApp, redraw, type State } from "@umwelt/channels/index.ts";
 import type { Workspace } from "@umwelt/core/app.ts";
-import { type AppDef, type Conversation, type Turn, tailOf } from "@umwelt/core/app.ts";
+import { type AppDef, type Conversation, type Ctx, type Turn, tailOf } from "@umwelt/core/app.ts";
 import { append, conversation } from "./log.ts";
 
 const NAME = "chat";
@@ -76,37 +76,20 @@ const localBackend: Backend = {
 	},
 };
 
-/**
- * The person said something.
- *
- * Into the log first, then onto the window the agent reads, drawn the way the
- * app draws it — the same render `post` and `refresh` use, so a line the person
- * typed and a line the agent fetched look identical, and the window's own
- * anchoring and scrolling apply to both. Nothing else writes into this window.
- * Nothing to draw on is not an error: the log has it, and the window will show
- * it when one is opened.
- */
-function hear(at: Workspace, text: string, step: number): void {
-	append(at, "user", text, step);
-	const win = at.windows.find((w) => w.app === NAME && w.primary === true);
-	if (!win) return;
-	// A session from before this format titled the window "user"; the window
-	// is named by its app alone.
-	win.title = "";
-	const turns = conversation(at);
-	const shown = turns.slice(-PAGE);
-	renderMessages(win, asMessages(shown), {}, turns.length > shown.length);
-	win.scroll = 0;
+/** The person said something: into the log first, then onto the window the agent reads. */
+function hear(text: string, ctx: Ctx): void {
+	append(ctx.ws, "user", text, ctx.step);
+	redraw(localBackend, ctx, asMessages(conversation(ctx.ws)));
 }
+
+const SPEAK = `${NAME}_post`;
 
 /** Whether an action is the agent posting to the person. */
 function said(action: { name: string; arguments?: Record<string, unknown> }): boolean {
-	if (action.name !== "app") return false;
-	const args = action.arguments ?? {};
-	return args.app === NAME && /^\s*post\b/.test(String(args.input ?? ""));
+	return action.name === SPEAK;
 }
 
-const role: Conversation = { speak: `\`app(${NAME}, "post …")\``, hear, said, turns: conversation };
+const role: Conversation = { speak: `\`${SPEAK}\``, hear, said, turns: conversation };
 
 export const chat = {
 	...channelsApp(localBackend),
@@ -114,22 +97,10 @@ export const chat = {
 	conversation: role,
 	// Two readings of one conversation. `turns` is the log, for the person's
 	// screen; `lines` is the buffer, for the agent's — the very lines the model
-	// reads, so that screen shows what was shown. A recorded frame carries the
-	// turns as they stood, put there by `record`; the live window reads the log.
-	snapshot(win, _view, ws) {
-		const lines = tailOf(win.lines).lines;
-		const more = win.state.more === true;
-		if (Array.isArray(win.state.turns)) return { turns: win.state.turns as Turn[], lines, more };
-		if (!ws) return { lines, more };
-		return { turns: conversation(ws), lines, more };
-	},
-	// The conversation goes into a recording, for this window only. It left
-	// window state so that `workspace.json` — rewritten whole on every save —
-	// would stop carrying it. A frame is the opposite kind of file: an
-	// append-only archive whose job is that a recorded step can be reconstructed
-	// exactly, and one that cannot show what was said is a recording of a
+	// reads, so that screen shows what was shown. A recording keeps this too,
+	// and one that could not show what was said would be a recording of a
 	// conversation with the conversation missing.
-	record(win, ws) {
-		return { ...structuredClone(win.state), turns: conversation(ws) };
+	snapshot(win, ctx) {
+		return { turns: conversation(ctx.ws), lines: tailOf(win.lines).lines, more: win.state.more === true };
 	},
-} satisfies AppDef;
+} satisfies AppDef<State>;

@@ -1,36 +1,24 @@
 /** The conversation: what the person and the agent have said to each other.
  *
- * It used to be an array in `win.state.turns`, which put it inside
- * `workspace.json` — a file rewritten *whole* on every save. So keeping a long
- * conversation cost a full re-serialisation of the entire workspace on every
- * message, and "keep everything" had a ceiling in write cost rather than in
- * policy. That is the wrong place for the ceiling: a project's record is meant
- * to outlast any one sitting, and throwing away the oldest is the one thing that
- * cannot be undone.
+ * An append-only log beside the session, like `usage.jsonl` and `frames.jsonl`.
+ * A message costs one line appended and nothing else is touched — where a
+ * transcript kept in window state cost a rewrite of the whole `workspace.json`
+ * per message, which put a ceiling on "keep everything" in write cost rather
+ * than in policy. A project's record is meant to outlast any one sitting, and
+ * throwing away the oldest is the one thing that cannot be undone.
  *
- * So it is an append-only log beside the session, like `usage.jsonl` and
- * `frames.jsonl` before it. A message costs one line appended and nothing else
- * is touched.
+ * ## It is not app state, and that is the point
  *
- * ## It is not app state any more, and that is the point
+ * The chat *window* is a rendering of this, the way a `channels` window is a
+ * rendering of a channel that lives in Slack: an app that projects something it
+ * does not own. Both faces read the same log — the agent through a window
+ * budgeted like any other, the person through their own scrollback — so no
+ * front end reaches into a window's private state for the transcript.
  *
- * The chat *window* is now a rendering of this, the way a `channels` window is a
- * rendering of a channel that lives in Slack. That makes the conversation the
- * first thing in this harness whose store is outside the workspace *and* inside
- * the machine, which is exactly the shape a local chat backend needs: an app
- * that projects something it does not own.
- *
- * It also un-crosses a wire. A front end used to reach into an app's private
- * window state to read the transcript — defensible while the window *was* the
- * conversation, and a layering violation the moment it is not. Both faces now
- * read the same log: the agent through a window budgeted like any other, the
- * person through their own scrollback.
- *
- * TODO: every read parses the whole file. That is a few milliseconds for a few
- * thousand turns and nothing to fix yet, but the shape that replaces it is a
- * tail read for `recent` and an index for `find`, not a cache — a cache here
- * would go stale exactly when a second writer appears, which is the case this
- * whole change exists to make possible.
+ * Every read parses the whole file: a few milliseconds for a few thousand
+ * turns. The shape that replaces it, if it ever needs replacing, is a tail read
+ * and an index — not a cache, which would go stale exactly when a second writer
+ * appears, and a second writer is what this log exists to allow.
  */
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
