@@ -21,6 +21,10 @@ using umwelt; the commit log says why.
   emits; the terminal front end's `/exit`, `/quit`, `/delete` and `/help`,
   which outlived the front end; and the `input-history.txt` a session kept
   for it. `blit --help` lists what is left.
+- **Scrubbing moves only the agent's screen.** Picking a past step shows what
+  the model saw then; the person's screen stays on now, so the board can be
+  ticked and the conversation continued while looking back. Panels no longer
+  take a `frozen` flag.
 - **blit goes through your proxy.** Node's `fetch` ignores `HTTPS_PROXY`
   unless told to, so from some networks blit connected directly and was
   refused where `curl` got through — OpenRouter answers a direct connection

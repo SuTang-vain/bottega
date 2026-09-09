@@ -19,18 +19,17 @@ type Entry =
 	| { id: string; at: number; turn: Turn; note: null }
 	| { id: string; at: number; turn: null; note: Host["notes"][number] };
 
-function Turns({ turns, host, frozen }: { turns: Turn[]; host: Host; frozen: boolean }) {
+function Turns({ turns, host }: { turns: Turn[]; host: Host }) {
 	const box = useRef<HTMLDivElement>(null);
 	// Follows the conversation only while the reader is at its end: somebody
 	// scrolled up to reread is not yanked back down by the next word.
 	const atBottom = useRef(true);
 	const entries = useMemo<Entry[]>(() => {
-		const notes = host.notes.filter((item) => !frozen || item.after <= turns.length);
 		return [
 			...turns.map((turn, index): Entry => ({ id: turn.id, at: index + 1, turn, note: null })),
-			...notes.map((note): Entry => ({ id: note.id, at: note.after + 0.5, turn: null, note })),
+			...host.notes.map((note): Entry => ({ id: note.id, at: note.after + 0.5, turn: null, note })),
 		].sort((a, b) => a.at - b.at);
-	}, [turns, host.notes, frozen]);
+	}, [turns, host.notes]);
 	useLayoutEffect(() => {
 		const el = box.current;
 		if (el && atBottom.current) el.scrollTop = el.scrollHeight;
@@ -133,11 +132,11 @@ function Composer({ host }: { host: Host }) {
 	);
 }
 
-function Panel({ data, host, frozen }: PanelProps<ChatData>) {
+function Panel({ data, host }: PanelProps<ChatData>) {
 	return (
 		<div className="chat">
-			<Turns turns={data.turns} host={host} frozen={frozen} />
-			{host.busy && !frozen ? <Busy busy={host.busy} host={host} /> : null}
+			<Turns turns={data.turns} host={host} />
+			{host.busy ? <Busy busy={host.busy} host={host} /> : null}
 			<Composer host={host} />
 		</div>
 	);

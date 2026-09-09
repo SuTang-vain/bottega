@@ -102,8 +102,12 @@ export function App() {
 
 	const frame = viewing != null && replay?.windows ? replay : null;
 	const windows = frame?.windows ?? state?.windows;
-	// Each window's view, looked up once and handed to both screens.
+	// Each window's view, looked up once. The agent's screen shows the step being
+	// looked at; the person's screen is always now — a person acts on the world
+	// as it is, and a frame is a record of what the model saw, not of them.
 	const drawn = useMemo(() => resolve(windows ?? []), [windows]);
+	const live = state?.windows;
+	const liveDrawn = useMemo(() => resolve(live ?? []), [live]);
 	const shown = frame?.screenView ?? state?.screen ?? { budget: 0, used: 0 };
 	const steps = state?.steps ?? replay?.steps ?? [];
 	// The chat's name is what was first said in it, as the rail knows it: the page
@@ -187,7 +191,7 @@ export function App() {
 								    among them. The agent's: what the model is looking at, drawn to read. */}
 								<section className="human">
 									<div className="screen-head">Your screen</div>
-									<HandScreen drawn={drawn} host={host} frozen={viewing != null} />
+									<HandScreen drawn={liveDrawn} host={host} />
 								</section>
 								<section className="agent">
 									<div className="screen-head">

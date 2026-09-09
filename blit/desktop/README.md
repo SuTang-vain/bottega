@@ -82,8 +82,10 @@ the agent to look.
 Everything you say goes through the conversation, which is the chat app's card.
 
 The strip of steps over the agent's screen scrubs back through what it saw:
-click a step, or press ← and → when nothing is taking typing, and both screens
-show that step's frame, with the person's controls frozen. A frame carries
+click a step, or press ← and → when nothing is taking typing, and the agent's
+screen shows that step's frame. The person's screen stays on now: a frame is
+a record of what the model saw, and the person acts on the world as it is. A
+frame carries
 each window as its app projected it, described by core's `describeWindows`
 the same way for a live window and a recorded one, so a past step is drawn by
 the code that draws now. `now` is the live

@@ -19,7 +19,7 @@ import { type Item, MARK, type TrackerData } from "./model.ts";
 import "./view.css";
 
 /** One item the person can work: tick it, reword it, take it off. */
-function Row({ item, app, frozen, act }: { item: Item; app: string; frozen: boolean; act: Act }) {
+function Row({ item, app, act }: { item: Item; app: string; act: Act }) {
 	const [editing, setEditing] = useState(false);
 	const [text, setText] = useState(item.text);
 	const field = useRef<HTMLInputElement>(null);
@@ -42,7 +42,7 @@ function Row({ item, app, frozen, act }: { item: Item; app: string; frozen: bool
 				label={done ? `Reopen ${item.text}` : `Mark ${item.text} done`}
 				title={done ? "Reopen" : "Done"}
 				checked={done}
-				disabled={frozen || gone}
+				disabled={gone}
 				onChange={() => void act(`${app}_set`, { id: item.id, status: done ? "todo" : "done" })}
 			/>
 			{editing ? (
@@ -61,13 +61,7 @@ function Row({ item, app, frozen, act }: { item: Item; app: string; frozen: bool
 					}}
 				/>
 			) : (
-				<button
-					type="button"
-					className="tracker-text"
-					title={frozen ? undefined : "Click to edit"}
-					disabled={frozen}
-					onClick={() => setEditing(true)}
-				>
+				<button type="button" className="tracker-text" title="Click to edit" onClick={() => setEditing(true)}>
 					<span className="tracker-words">
 						{item.text}
 						{item.status === "doing" ? <Tag>doing</Tag> : null}
@@ -80,19 +74,14 @@ function Row({ item, app, frozen, act }: { item: Item; app: string; frozen: bool
 					) : null}
 				</button>
 			)}
-			<IconButton
-				title="Remove"
-				className="tracker-x"
-				disabled={frozen}
-				onClick={() => void act(`${app}_remove`, { id: item.id })}
-			>
+			<IconButton title="Remove" className="tracker-x" onClick={() => void act(`${app}_remove`, { id: item.id })}>
 				<Close />
 			</IconButton>
 		</div>
 	);
 }
 
-export function Panel({ win, data, act, frozen }: PanelProps<TrackerData>) {
+export function Panel({ win, data, act }: PanelProps<TrackerData>) {
 	const [draft, setDraft] = useState("");
 	const add = () => {
 		const text = draft.trim();
@@ -103,15 +92,14 @@ export function Panel({ win, data, act, frozen }: PanelProps<TrackerData>) {
 	return (
 		<div className="tracker-work">
 			{data.items.map((item) => (
-				<Row key={item.id} item={item} app={win.app} frozen={frozen} act={act} />
+				<Row key={item.id} item={item} app={win.app} act={act} />
 			))}
 			<div className="tracker-row tracker-add">
 				<span className="tracker-blank" />
 				<TextInput
 					className="tracker-edit"
-					placeholder={frozen ? "" : "Add an item and press Enter"}
+					placeholder="Add an item and press Enter"
 					value={draft}
-					disabled={frozen}
 					onChange={(event) => setDraft(event.target.value)}
 					onKeyDown={(event) => {
 						if (event.key === "Enter") add();

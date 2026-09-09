@@ -73,8 +73,6 @@ export interface WindowProps<Data> {
 export interface PanelProps<Data> extends WindowProps<Data> {
 	act: Act;
 	host: Host;
-	/** A past frame is being looked at: nothing here can be changed. */
-	frozen: boolean;
 }
 
 export interface AppView<Data = unknown> {

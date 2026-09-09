@@ -8,8 +8,8 @@ What a window is drawn with for a person.
   `host`, which for it is only `openExternal`: read-only, but a link in it
   still opens. A panel gets the whole `host` (what only the runtime can do:
   speak, interrupt, say what the agent is doing), `act` (a tool by name —
-  `board_add {text}` — the call the agent would make) and `frozen` (a past
-  step is being looked at). `inView(view, index, collapsed)` says whether a
+  `board_add {text}` — the call the agent would make). `inView(view, index,
+  collapsed)` says whether a
   buffer line reached the model this turn, so a view marks `.out` the same
   way everywhere.
 - The components: `Button`, `IconButton`, `Checkbox`, `Chip`, `Tick`, `Tag`,

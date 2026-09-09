@@ -106,7 +106,7 @@ export function Screen({ drawn, step }: { drawn: Drawn[]; step: number }) {
  * conversation's card takes what the others leave, so the box you type into
  * stays at the bottom edge, where a chat keeps it.
  */
-export function HandScreen({ drawn, host, frozen }: { drawn: Drawn[]; host: Host; frozen: boolean }) {
+export function HandScreen({ drawn, host }: { drawn: Drawn[]; host: Host }) {
 	const act = async (name: string, args?: Record<string, unknown>) => {
 		await window.blit.act(name, args ?? {});
 	};
@@ -117,7 +117,7 @@ export function HandScreen({ drawn, host, frozen }: { drawn: Drawn[]; host: Host
 				.map(({ win, view }) =>
 					view?.Panel ? (
 						<WindowCard key={win.id} win={win} view={view} kind="hand">
-							<view.Panel win={win} data={win.data} frozen={frozen} host={host} act={act} />
+							<view.Panel win={win} data={win.data} host={host} act={act} />
 						</WindowCard>
 					) : null,
 				)}
