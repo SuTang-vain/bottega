@@ -183,6 +183,11 @@ export const terminal: AppDef<State> = {
 	label: "Terminal",
 	about: "The commands the agent runs, one window each.",
 	summary: "command output; `sh` runs here and each command gets a window of its own",
+	guidance: `\`sh\` is for *running* things — builds, tests, servers, git. **Every command
+starts in the working directory**, in a shell of its own: nothing carries from
+one command to the next, so \`cd build && make\` is one command, and \`cd build\`
+on its own does nothing at all. There is no current directory to keep track of.
+Each command gets a window; \`close terminal\` puts them all down at once.`,
 	// Not `volatile`. That flag exists for a window that changes by its nature
 	// rather than by circumstance, and a command's window is written once and then
 	// never again — which is the point of there being one per command.

@@ -248,6 +248,12 @@ export const journal: AppDef<State> = {
 	name: "journal",
 	label: "Journal",
 	about: "Everything the agent has done, one line per action.",
+	guidance: `The journal at the end of every screen is your record: every action you have
+taken, written as the call you made — \`edit(path=data.py old=…)\` — one elided
+line each. Read it before deciding what to do. If the same call appears three
+times you are repeating yourself; if the last entry that *changed* something is
+many steps ago, you have been looking rather than working. \`journal_find\`
+searches it and \`journal_expand\` opens one entry in full.`,
 	summary:
 		"a searchable log of every action you have taken, one elided line each; always the last window on the screen",
 	// Locked because it is the agent's memory; volatile because it grows on every

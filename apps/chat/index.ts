@@ -58,6 +58,12 @@ const localBackend: Backend = {
 	about: "Your conversation with the agent.",
 	description: "your conversation with the user — the `agent (you):` lines are what you have already said",
 	solo: true,
+	guidance: `The person can type while you are working. What they say lands in the chat
+window, so a correction, an answer or a new requirement may be waiting there —
+read it before carrying on with your plan. Not every message is work: a
+greeting, a question, an acknowledgement takes one \`chat_post\` and that is the
+whole of it — once your reply is the last line of the conversation and they
+have said nothing since, there is nothing to do.`,
 	// The conversation's layout was argued out long before this app existed and
 	// none of it changed: it cannot be closed, it is small by default, and it is
 	// capped because it grows without the agent choosing to grow it.

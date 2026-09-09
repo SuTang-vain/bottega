@@ -50,6 +50,18 @@ export const sessionBackend: Backend = {
 	label: "Tasks",
 	about: "The agent's plan, as a checklist.",
 	summary: "your plan: what you mean to do, each with how it will be verified done; cannot be closed",
+	guidance: `**Turn the request into tasks before you start — even a one-file job.** Read
+the instruction and \`tasks_add\` one task per *specific requirement* it states,
+each with an \`acceptance\` that quotes the requirement exactly: not "configure
+logging" but "log_format named \`detailed\` containing $time_local
+$request_method $status $http_user_agent". Named values, exact strings, every
+listed field — copy them verbatim, because the grader checks the letter, not
+the spirit. A task with no acceptance is a task you cannot verify.
+\`tasks_set(status=doing)\` when you take one on; \`done\` only when its acceptance
+has actually been checked, with a \`note\` on how it came out. The most common
+way to fail is to stop at the first sign of success — one HTTP 200, one passing
+case — when the requirement was stricter, named something specific, or is
+re-checked later.`,
 	title: "plan",
 	budget: 500,
 	async list(ws) {

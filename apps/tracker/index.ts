@@ -41,6 +41,8 @@ export interface Backend {
 	about?: string;
 	/** The line for the model's app catalog. */
 	summary: string;
+	/** A paragraph the system prompt carries while the app is enabled: how to use it well. */
+	guidance?: string;
 	/** The window's title. Absent, the label. */
 	title?: string;
 	/** The window's share of the screen. Absent, the tracker's usual. */
@@ -139,6 +141,7 @@ export function trackerApp(backend: Backend): AppDef<State> {
 		label: backend.label,
 		about: backend.about,
 		summary: backend.summary,
+		...(backend.guidance ? { guidance: backend.guidance } : {}),
 		// On screen from the start and never closed by the agent alone: it is the
 		// one window both sides are looking at, and a shared list the agent has
 		// put away is a list the person is still editing into the dark.

@@ -5,6 +5,12 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **The system prompt names no app.** What an app has to say about using it
+  well — how `read` keeps regions, that every `sh` starts fresh, how to plan
+  with `tasks_add` — is the app's own `guidance`, printed under its tools in
+  the catalog and only while the app is enabled. Swap the app set and the
+  prompt stays true; the fixed overhead for the default apps is 7,282 tokens
+  (3,051 prompt, 4,231 schemas).
 - **One action contract, and a tool for every verb.** An app declares
   `verbs` — a name, a description and a typed parameter schema each — and
   does them in one `act(call, ctx)`; core makes each verb of a standard app a
@@ -24,7 +30,7 @@ using umwelt; the commit log says why.
   fills it (`(nothing planned — tasks_add to start)`), the journal writes
   `[user] board_add(…)` for a tick on the board and `[user] app(app=board
   input=…)` for pi's `/act`, and the fixed overhead before any window is
-  drawn is 7,516 tokens for the default apps (3,333 prompt, 4,183 schemas;
+  drawn is 7,282 tokens for the default apps (3,051 prompt, 4,231 schemas;
   measured 2026-09-09), held under 8,000 by `blit/src/overhead.test.ts`.
 - **apps** — every app is a package of its own under `apps/`
   (`@umwelt/app-editor`, `@umwelt/app-chat`, …), built on the contract in

@@ -27,7 +27,7 @@ installStandardApps();
 /**
  * What the harness may spend before the agent has seen anything.
  *
- * Measured at 7,516 (3,333 prompt + 4,183 schemas) on 2026-09-09, when every
+ * Measured at 7,282 (3,051 prompt + 4,231 schemas) on 2026-09-09, when every
  * verb of the eight standard apps became a tool of its own so that a small
  * model is never asked to compose a line of text; 4,738 before that. The
  * headroom is deliberate but small — a few verbs' worth. Past that, something

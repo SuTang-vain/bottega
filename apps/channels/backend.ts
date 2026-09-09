@@ -79,6 +79,8 @@ export interface Backend {
 	 * identical for both, and the sentence introducing it is not.
 	 */
 	description: string;
+	/** A paragraph the system prompt carries while the app is enabled: how to use it well. */
+	guidance?: string;
 	/**
 	 * There is exactly one conversation here, so nothing has to name it.
 	 *

@@ -342,6 +342,9 @@ export const files: AppDef<State> = {
 	label: "Files",
 	about: "Listings and search results from the working directory.",
 	summary: "listings and search results; `ls`, `glob` and `grep` each open a window of their own",
+	guidance: `\`ls\`, \`glob\` and \`grep\` each answer in a window of their own that keeps the
+answer at the size you need; \`grep(context=N)\` answers in one call what a match
+plus a read takes two. \`close\` a result when you are done with it.`,
 	defaults: { budget: 300, anchor: "top" },
 	openAtStart: "",
 	verbs,

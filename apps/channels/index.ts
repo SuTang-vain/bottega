@@ -547,6 +547,7 @@ export function channelsApp(backend: Backend): AppDef<State> {
 		// it. It read "one window lists them, one per channel you open" above a chat
 		// with exactly one conversation in it, which is the catalog describing a
 		// screen the agent will never see.
+		...(backend.guidance ? { guidance: backend.guidance } : {}),
 		summary: backend.solo
 			? backend.description
 			: `${backend.description}. One window lists them, one per channel you open, each a live view rather ` +

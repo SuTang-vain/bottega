@@ -360,6 +360,13 @@ export const editor: AppDef<State> = {
 	label: "Editor",
 	about: "The files the agent reads and changes, one window each.",
 	summary: "one window per file you have read or changed; the OS opens them, you never do",
+	guidance: `\`read\` puts a file, or a region of it, in an editor window and keeps it
+there: reading a second region keeps the first, so both stay on screen and
+neither has to be read again. \`write\` and \`edit\` land the same way, and the
+window shows the region that changed, so you never need a read to check that an
+edit landed. \`edit\` re-emits only the lines it changes where \`write\` re-emits
+the whole file. An edit is written to disk the moment you make it; there is no
+save step.`,
 	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
 	verbs,
 

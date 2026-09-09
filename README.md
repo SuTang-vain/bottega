@@ -184,12 +184,13 @@ exists so far, and two more are planned:
 | umwelt in dsh | dsh's | dsh's | planned |
 | umwelt in Claude Code | Claude Code's | Claude Code's | planned |
 
-They honour one contract, so one benchmark measures both. A bench sets three
+They honour one contract, so one benchmark measures both. A bench sets a few
 environment variables and reads two files:
 
 ```
 UMWELT_RESULT_FILE   where to leave the run's summary — steps, tokens, cache, cost, outcome
 UMWELT_TRACE_DIR     where to leave the trajectory — every screen, response and action
+UMWELT_TRACE_GIT     `1` to also commit the trajectory once per step, for `git diff` between screens
 UMWELT_APPS          which apps the run gets — the bench's own set: the local ones, no board
 ```
 

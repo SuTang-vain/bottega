@@ -28,10 +28,10 @@ notes it took.
 
 `--context 32000` asks the request to cost about 32,000 tokens, and that is all
 it means. What is left for windows is that minus the fixed parts — the system
-prompt and every tool schema, 7,516 tokens between them for the default apps
-(3,333 prompt and 4,183 schemas, measured 2026-09-09; held under an 8,000
+prompt and every tool schema, 7,282 tokens between them for the default apps
+(3,051 prompt and 4,231 schemas, measured 2026-09-09; held under an 8,000
 ceiling by `src/overhead.test.ts`, which prints who is spending when it is
-breached) — so a 32k session gets a screen of 24,484.
+breached) — so a 32k session gets a screen of 24,718.
 
 It used to get about 18k. A quarter of the context was held back for the model's
 reply, and in a design with no transcript that is space kept against an

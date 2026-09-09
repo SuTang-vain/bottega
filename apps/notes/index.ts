@@ -117,7 +117,8 @@ export const notes_app: AppDef<State> = {
 after the window is gone — \`close(target=db.py, note="the schema is in
 migrations/, not models.py")\`. That is the last moment you can write it down,
 because afterwards you are no longer looking at it and have no other memory of
-it. \`notes_add\` does the same thing when you are not closing anything.`,
+it. \`notes_add\` does the same thing when you are not closing anything: to keep
+something for yourself instead of saying it, write a note.`,
 	verbs,
 
 	async act(call, ctx) {
