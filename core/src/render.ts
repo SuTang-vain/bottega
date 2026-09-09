@@ -14,7 +14,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { type Ctx, ctxOf, getApp } from "./app.ts";
+import { type Ctx, ctxOf, enabledApps, getApp, usageOf } from "./app.ts";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 
 /**
@@ -176,6 +176,24 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 	return out;
 }
 
+/**
+ * The installed apps and their verbs, as a block at the top of the screen.
+ *
+ * On the screen rather than in the system prompt because it changes when an
+ * app is installed, and the prompt must not: the catalog is a window's worth
+ * of text in front of the windows, and installing an app repaints it alone.
+ */
+export function appsBlock(ws: Workspace): string[] {
+	const installed = enabledApps(ws.data.config.apps).filter((app) => app.installable);
+	if (!installed.length) return [];
+	const lines = [`─── apps · ${installed.length} installed · \`app(name, "verb …")\` drives them ───`];
+	for (const app of installed) {
+		lines.push(`${app.name} — ${app.summary}`);
+		for (const verb of app.verbs) lines.push(`  ${usageOf(verb)} — ${verb.description.split(/(?<=\.)\s/)[0]}`);
+	}
+	return lines;
+}
+
 /** Windows in this turn's prompt: all of them. */
 export function composited(ws: Workspace): WindowState[] {
 	return ws.onScreen();
@@ -233,6 +251,8 @@ export function renderWorkspace(ws: Workspace): string {
 	// Everything above the windows must be invariant across steps, or the whole
 	// body misses the cache on line one.
 	const parts: string[] = [`WORKSPACE · workdir ${config.workdir}`];
+	const apps = appsBlock(ws);
+	if (apps.length) parts.push(apps.join("\n"));
 	if (visible.length) parts.push(visible.map((win) => renderWindow(ws, win).join("\n")).join("\n\n"));
 	else parts.push("(no windows — `open` one)");
 

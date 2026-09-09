@@ -141,3 +141,52 @@ describe("changing a workspace's apps", () => {
 		assert.deepEqual(ws.data.config.apps, ["other", "counter"], "a failed change still changed something");
 	});
 });
+
+describe("an installable app", () => {
+	test("is reached through the text door, and listed on the screen rather than in the prompt", async () => {
+		registerApps({ ...counter, name: "tally", installable: true });
+		const ws = await workspace(["counter", "tally"]);
+		const names = toolsFor(["counter", "tally"]).map((tool) => tool.name);
+		assert.ok(names.includes("counter_add") && names.includes("app"), "the standard app's tool and the door");
+		assert.ok(!names.includes("tally_add"), "an installed app's verb became a tool of its own");
+		assert.doesNotMatch(systemPrompt(["counter", "tally"]), /tally/);
+		const screen = renderWorkspace(ws);
+		assert.match(screen, /─── apps · 1 installed/);
+		assert.match(screen, /tally — a number, and a way to add to it\n {2}add \[by=…\] — Add to the count\./);
+		const done = await applyAction(ws, {
+			type: "toolCall",
+			id: "t",
+			name: "app",
+			arguments: { app: "tally", input: "add by=3" },
+		});
+		assert.match(done.note, /now 3/);
+		const wrong = await applyAction(ws, {
+			type: "toolCall",
+			id: "t",
+			name: "app",
+			arguments: { app: "tally", input: "sub 1" },
+		});
+		assert.equal(wrong.note, "app failed: tally has no verb 'sub' — it has: add");
+	});
+
+	test("positional text fills the required parameters in order, the last string taking the rest", () => {
+		registerApps({
+			...counter,
+			name: "post",
+			verbs: [
+				{
+					name: "say",
+					description: "Say something somewhere.",
+					params: Type.Object({
+						where: Type.String({ description: "Channel." }),
+						n: Type.Number({ description: "A number." }),
+						text: Type.String({ description: "What to say." }),
+						loud: Type.Optional(Type.Boolean({ description: "Shout." })),
+					}),
+				},
+			],
+		});
+		const call = callFromText(["post"], "post", 'say #eng 4 the deploy is "green" loud=true');
+		assert.deepEqual(call.arguments, { where: "#eng", n: 4, text: "the deploy is green", loud: true });
+	});
+});

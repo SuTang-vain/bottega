@@ -225,6 +225,14 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	defaults: AppDefaults;
 	/** The window every run opens at the start, as the argument to `open`. Absent, nothing opens until an action does. */
 	openAtStart?: string;
+	/**
+	 * Added to sessions rather than always there — a chat service, a tracker.
+	 * Its verbs are reached through the one text tool, `app(name, "verb …")`,
+	 * and listed on the screen instead of in the system prompt, so it can be
+	 * installed into a running session without moving a cached prefix: neither
+	 * the tool schemas nor the prompt change, only a window does.
+	 */
+	installable?: boolean;
 
 	/** What can be done to it. Each becomes a tool. */
 	verbs: Verb[];
@@ -292,6 +300,18 @@ export function signatureOf(verb: Verb): string {
 	return Object.keys(schema.properties ?? {})
 		.map((name) => (required.has(name) ? name : `${name}?`))
 		.join(", ");
+}
+
+/**
+ * A verb as text, for an installable app: `post <channel> <text> [key=…]`.
+ * Required parameters are positional, in order, the last string taking the
+ * rest of the line; optional ones are named.
+ */
+export function usageOf(verb: Verb): string {
+	const schema = verb.params as { properties?: Record<string, unknown>; required?: string[] };
+	const required = schema.required ?? [];
+	const optional = Object.keys(schema.properties ?? {}).filter((name) => !required.includes(name));
+	return [verb.name, ...required.map((name) => `<${name}>`), ...optional.map((name) => `[${name}=…]`)].join(" ");
 }
 
 /* ── the registry ────────────────────────────────────────────────────────── */

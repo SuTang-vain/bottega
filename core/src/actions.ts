@@ -126,6 +126,23 @@ export function wmTools(apps: string[] = []): Tool[] {
 
 const WM = new Set(["close", "open", "focus", "scroll_window", "resize"]);
 
+/**
+ * The one text door: how an installable app is reached. Its shape never
+ * changes when an app is added, so an app can be installed into a running
+ * session without rewriting the tool schemas a cached prefix sits behind.
+ */
+const APP_TOOL: Tool = {
+	name: "app",
+	description:
+		"Drive an installed app by name with one line of text: `app(app='slack', input='open #eng')`. " +
+		"The apps and the verbs each takes are listed in the `apps` block on your screen; the result appears " +
+		"in that app's window.",
+	parameters: Type.Object({
+		app: Type.String({ description: "App name, as the apps block spells it." }),
+		input: Type.String({ description: "A verb and its arguments, e.g. 'post #eng the deploy is green'." }),
+	}),
+};
+
 /** Which app and verb a tool name stands for, over the enabled apps. */
 function verbIndex(apps: string[]): Map<string, { app: ReturnType<typeof getApp>; verb: Verb }> {
 	const index = new Map<string, { app: ReturnType<typeof getApp>; verb: Verb }>();
@@ -133,22 +150,28 @@ function verbIndex(apps: string[]): Map<string, { app: ReturnType<typeof getApp>
 	return index;
 }
 
-/** The complete tool set: window controls, then every verb of every enabled app. */
+/**
+ * The complete tool set: window controls, every verb of every standard app as
+ * a tool of its own, and the text door when an installable app is enabled.
+ */
 export function toolsFor(apps: string[]): Tool[] {
 	const tools: Tool[] = [...wmTools(apps)];
-	for (const app of enabledApps(apps)) for (const verb of app.verbs) tools.push(toolOf(app, verb));
+	const enabled = enabledApps(apps);
+	if (enabled.some((app) => app.installable)) tools.push(APP_TOOL);
+	for (const app of enabled) if (!app.installable) for (const verb of app.verbs) tools.push(toolOf(app, verb));
 	return tools;
 }
 
 /**
- * A verb as a person typed it — `add "write the changelog" acceptance=…` —
- * as the call the model would make. `key=value` fills a named parameter;
- * what is left fills the first string parameter still empty. For the person's
- * hands on an app from a command line; the model never composes one.
+ * A verb as one line of text — `post #eng the deploy is green`, `add "write
+ * the changelog" acceptance=…` — as the call the verb's schema describes.
+ * Required parameters are positional in declared order and the last string
+ * among them takes the rest of the line; optional ones are `key=value`. The
+ * door for an installable app, and for a person's typed line.
  */
 export function callFromText(apps: string[], app: string, text: string): ToolCall {
-	const def = getApp(app);
 	if (!apps.includes(app)) throw new Error(`no app '${app}' (have: ${apps.join(", ")})`);
+	const def = getApp(app);
 	const tokens = text.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
 	const name = tokens.shift() ?? "";
 	const verb = def.verbs.find((v) => v.name === name);
@@ -156,7 +179,6 @@ export function callFromText(apps: string[], app: string, text: string): ToolCal
 	const schema = verb.params as { properties?: Record<string, { type?: string }>; required?: string[] };
 	const props = schema.properties ?? {};
 	const args: Record<string, unknown> = {};
-	const rest: string[] = [];
 	const unquote = (s: string) => (s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s);
 	const coerce = (key: string, raw: string): unknown => {
 		const type = props[key]?.type;
@@ -164,16 +186,18 @@ export function callFromText(apps: string[], app: string, text: string): ToolCal
 		if (type === "boolean") return raw !== "false";
 		return raw;
 	};
+	const positional: string[] = [];
 	for (const token of tokens) {
 		const m = /^([a-z_][a-z0-9_]*)=(.+)$/s.exec(token);
 		if (m?.[1] && m[1] in props) args[m[1]] = coerce(m[1], unquote(m[2] ?? ""));
-		else rest.push(unquote(token));
+		else positional.push(unquote(token));
 	}
-	if (rest.length) {
-		const order = [...(schema.required ?? []), ...Object.keys(props)];
-		const slot = order.find((key) => props[key]?.type === "string" && !(key in args));
-		if (slot) args[slot] = rest.join(" ");
-	}
+	const slots = (schema.required ?? []).filter((key) => !(key in args));
+	slots.forEach((key, i) => {
+		const last = i === slots.length - 1 && props[key]?.type === "string";
+		const raw = last ? positional.slice(i).join(" ") : positional[i];
+		if (raw !== undefined && raw !== "") args[key] = coerce(key, raw);
+	});
 	return { type: "toolCall", id: `u${Date.now()}`, name: toolName(def, verb), arguments: args };
 }
 
@@ -481,6 +505,16 @@ async function control(ws: Workspace, call: ToolCall, args: Record<string, unkno
 export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = "agent"): Promise<ActionResult> {
 	const args = (call.arguments ?? {}) as Record<string, unknown>;
 	const apps = ws.data.config.apps;
+	// The text door: the line becomes the call the verb's schema describes,
+	// and from there an installed app is any other app.
+	if (call.name === "app") {
+		try {
+			const inner = callFromText(apps, stringArg(args, "app") ?? "", stringArg(args, "input") ?? "");
+			return await applyAction(ws, inner, actor);
+		} catch (error) {
+			return { note: `app failed: ${error instanceof Error ? error.message : String(error)}` };
+		}
+	}
 	const found = verbIndex(apps).get(call.name);
 	if (found) {
 		const { app, verb } = found;
@@ -527,9 +561,14 @@ export async function personActs(ws: Workspace, call: ToolCall): Promise<ActionR
 const RECENT_KEPT = 40;
 
 /** Whether an action changed the world, or only what the agent was looking at. */
-function isConsequential(apps: string[], name: string): boolean {
-	if (WM.has(name)) return false;
-	return !verbIndex(apps).get(name)?.verb.navigation;
+function isConsequential(apps: string[], action: Action): boolean {
+	if (WM.has(action.name)) return false;
+	if (action.name === "app") {
+		const def = getApp(String(action.arguments?.app ?? ""));
+		const verb = String(action.arguments?.input ?? "").split(/\s/)[0];
+		return !def.verbs.find((v) => v.name === verb)?.navigation;
+	}
+	return !verbIndex(apps).get(action.name)?.verb.navigation;
 }
 
 /**
@@ -546,7 +585,7 @@ export function recordStep(ws: Workspace, step: number, text: string, actions: A
 	}
 	if (ws.data.recent.length > RECENT_KEPT) ws.data.recent.splice(0, ws.data.recent.length - RECENT_KEPT);
 	const apps = ws.data.config.apps;
-	if (actions.some((action) => isConsequential(apps, action.name))) ws.data.lastChangeStep = step;
+	if (actions.some((action) => isConsequential(apps, action))) ws.data.lastChangeStep = step;
 	const ctx = ctxOf(ws);
 	for (const win of ws.windows) {
 		if (win.result !== undefined) continue;

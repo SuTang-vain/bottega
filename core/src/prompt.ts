@@ -12,9 +12,14 @@ function gist(text: string): string {
 	return text.split(/(?<=\.)\s/)[0] ?? text;
 }
 
-/** Every app and every verb it has, one line each, so the map is in one place. */
+/**
+ * Every standard app and every tool it has, one line each. Installable apps
+ * are not here: their catalog is a block on the screen, so adding one to a
+ * running session leaves this prompt — and the cached prefix — untouched.
+ */
 function appCatalog(apps: string[]): string {
 	return enabledApps(apps)
+		.filter((app) => !app.installable)
 		.map((app) => {
 			const lines = [`  ${app.name} — ${app.summary}`];
 			for (const verb of app.verbs) {
@@ -155,7 +160,9 @@ ${keeping}
 # Apps
 
 Every app's tools are listed under it. A tool's result lands in that app's
-window, not in your reply.
+window, not in your reply. An app added to the session is not listed here: it
+is driven by one action, \`app(name, "verb and its arguments")\`, and the
+\`apps\` block at the top of your screen lists it and the verbs it takes.
 
 ${appCatalog(apps)}
 
