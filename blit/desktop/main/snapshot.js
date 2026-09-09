@@ -11,78 +11,45 @@
  * what it *holds*, and what of that **reached the model this turn** (`view`).
  * The second is invisible in any other agent GUI because no other harness has an
  * answer to it — a transcript is either in the context or it is not.
+ *
+ * A window is described by core, once, as the record a frame stores
+ * (`describeWindows`); this file only maps that record to the page's shape. So
+ * the live workspace and a step scrubbed back to go through the same code, and
+ * what the page shows for "now" is what it will show for this step later.
  */
 
-import { ctxOf, getApp } from "@umwelt/core/app.ts";
-import { composited, paintOrder, slice } from "@umwelt/core/render.ts";
+import { tailOf } from "@umwelt/core/app.ts";
+import { describeWindows } from "@umwelt/core/trajectory.ts";
 import { render } from "./markdown.js";
 
-/** Room enough to scroll through, without shipping a 20K-line file every step. */
-const MAX_LINES = 2000;
-
-function tail(lines, limit = MAX_LINES) {
-	if (lines.length <= limit) return { lines, dropped: 0 };
-	return { lines: lines.slice(-limit), dropped: lines.length - limit };
-}
-
 /**
- * What the page is handed for a window: the app's own projection of its
- * state, when it has one, or the buffer as lines. The one presentation step
- * taken here is the agent's half of a conversation, which is markdown and
- * arrives rendered; the person's half is their own words and is shown as typed.
+ * The one presentation step taken here: the agent's half of a conversation is
+ * markdown and arrives rendered; the person's half is their own words and is
+ * shown as typed. Everything else is the app's own projection, untouched.
  */
-function dataOf(app, win, view, ws) {
-	const data = app.snapshot?.(win, { ...ctxOf(ws), view }) ?? { lines: tail(win.lines).lines };
-	if (Array.isArray(data.turns)) {
-		return {
-			...data,
-			turns: data.turns.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)),
-		};
-	}
-	return data;
+function present(data) {
+	if (!Array.isArray(data?.turns)) return data;
+	return {
+		...data,
+		turns: data.turns.map((turn) => (turn.who === "agent" ? { ...turn, html: render(turn.text) } : turn)),
+	};
 }
 
 /**
- * One window, as much of it as is worth sending.
+ * One window for the page, from the record core keeps of it — the same
+ * function whether the record was made a moment ago for the live workspace or
+ * read back from `frames.jsonl`.
  *
  * `view` is the slice the renderer used for this turn's prompt: `from`/`to` are
  * indices into the window's flat buffer and `cost` is what it spent. A window
  * holding four hundred lines with `view.to - view.from` of forty is a window the
  * agent can only see a tenth of, and that fact belongs on the screen.
  *
- * @param {import("@umwelt/core/workspace.ts").Workspace} ws
- * @param {import("@umwelt/core/workspace.ts").WindowState} win
- * @param {{ onScreen?: boolean, paint?: number, view?: Pick<import("@umwelt/core/render.ts").Slice, "from" | "to" | "total" | "cost"> }} [options]
- */
-export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
-	const app = getApp(win.app);
-	const ctx = ctxOf(ws);
-	const sliced = given ?? slice(win, ctx);
-	const shown = { from: sliced.from, to: sliced.to, total: sliced.total, cost: sliced.cost };
-	return {
-		id: win.id,
-		app: win.app,
-		title: win.title,
-		status: app.status(win, ctx),
-		locked: win.locked,
-		focused: ws.data.focus === win.id,
-		collapsed: Boolean(win.collapsed),
-		onScreen,
-		paint: paint ?? -1,
-		budget: win.budget,
-		weight: win.weight,
-		fixed: win.fixed,
-		changedAt: win.changedAt,
-		view: shown,
-		data: dataOf(app, win, shown, ws),
-	};
-}
-
-/**
- * A recorded window, described the same way a live one is. A frame carries
- * the window as its app projected it at the time (`data`) and its buffer; a
- * frame from before that was recorded has only the prompt slice, and the
- * page draws that as text.
+ * A frame carries the window as its app projected it at the time (`data`) and
+ * its buffer; a frame from before that was recorded has only the prompt slice,
+ * and the page draws that as text.
+ *
+ * @param {import("@umwelt/core/trajectory.ts").FrameWindow} fw
  */
 export function windowFromFrame(fw) {
 	const buffer = Array.isArray(fw.buffer) && fw.buffer.length ? fw.buffer : (fw.lines ?? []);
@@ -106,25 +73,34 @@ export function windowFromFrame(fw) {
 			total: fw.buffered ?? buffer.length,
 			cost: fw.onScreen ? (fw.cost ?? 0) : 0,
 		},
-		data: fw.data ?? { lines: tail(buffer).lines },
+		data: present(fw.data ?? { lines: tailOf(buffer).lines }),
 	};
+}
+
+/**
+ * The windows as the page lists them: paint order first, then whatever is in
+ * the workspace but did not make it into this turn's prompt — which is a state
+ * a person watching should be able to see, since the agent cannot.
+ *
+ * @param {import("@umwelt/core/trajectory.ts").FrameWindow[]} described
+ */
+export function windowsOf(described) {
+	return described.map(windowFromFrame).sort((a, b) => Number(a.paint < 0) - Number(b.paint < 0) || a.paint - b.paint);
+}
+
+/**
+ * The screen's line: its budget, and what the windows in the prompt spent of it.
+ *
+ * @param {ReturnType<typeof windowFromFrame>[]} windows
+ * @param {number} budget
+ */
+export function screenOf(windows, budget) {
+	return { budget, used: windows.reduce((sum, win) => sum + (win.onScreen ? win.view.cost : 0), 0) };
 }
 
 /** Everything the page draws, in one object. */
 export function snapshot(ws, extra = {}) {
-	ws.allocateBudgets();
-	const onScreen = new Set(ws.onScreen().map((win) => win.id));
-	const order = paintOrder(ws, composited(ws), ws.data.config.order ?? "stable");
-	const painted = new Map(order.map((win, index) => [win.id, index]));
-
-	// Paint order first, then whatever is in the workspace but did not make it
-	// into this turn's prompt — which is a state a person watching should be able
-	// to see, since the agent cannot.
-	const windows = [...ws.windows]
-		.map((win) => windowState(ws, win, { onScreen: onScreen.has(win.id), paint: painted.get(win.id) ?? -1 }))
-		.sort((a, b) => Number(a.paint < 0) - Number(b.paint < 0) || a.paint - b.paint);
-
-	const used = windows.reduce((sum, win) => sum + (win.onScreen ? win.view.cost : 0), 0);
+	const windows = windowsOf(describeWindows(ws));
 	const config = ws.data.config;
 	return {
 		session: {
@@ -139,7 +115,7 @@ export function snapshot(ws, extra = {}) {
 			accounts: config.accounts ?? {},
 			instructions: config.instructions ?? "",
 		},
-		screen: { budget: ws.data.viewport.budget, used },
+		screen: screenOf(windows, ws.data.viewport.budget),
 		windows,
 		...extra,
 	};

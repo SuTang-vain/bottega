@@ -220,7 +220,7 @@ function draw(i) {
     const color = APP_COLOR[w.app] || "#9aa6bb";
     el.querySelector(".dot").style.background = color;
     const place = "#" + (w.column + 1);
-    el.querySelector(".ttl").textContent = w.id + " " + w.app + " " + place + (w.title ? " · " + w.title : "");
+    el.querySelector(".ttl").textContent = w.id + " " + w.app + " " + place + ((w.title || w.holding) ? " · " + (w.title || w.holding) : "");
     el.querySelector(".ttl").style.color = color;
     el.querySelector(".cost").textContent = w.onScreen
       ? "~" + w.cost + "/" + w.budget + " tok"

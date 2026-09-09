@@ -91,10 +91,6 @@ describe("what the page is handed", () => {
 	test("a window is the same data live and from a frame", () => {
 		const frame = captureFrame(ws, 1);
 		for (const live of state.windows) {
-			// The conversation is a log beside the workspace, not window state, so
-			// a frame — which carries what the model was shown — cannot hand it back
-			// as turns. Live, the page reads the log; from a frame, the buffer.
-			if (live.app === "chat") continue;
 			const recorded = frame.windows.find((win) => win.id === live.id);
 			assert.ok(recorded, `frame lost ${live.id}`);
 			const replayed = windowFromFrame(recorded);

@@ -11,12 +11,12 @@
 import { resolve } from "node:path";
 import { setApps } from "@umwelt/core/actions.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
+import { renderFrame, renderWorkspace } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { Session } from "../../src/session.ts";
 import { blitStore } from "../../src/store.ts";
-import { snapshot, windowFromFrame } from "./snapshot.js";
+import { screenOf, snapshot, windowsOf } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 
 /**
@@ -214,17 +214,19 @@ export class Agent {
 		}
 		const chosen = frames.find((frame) => frame.step === step);
 		if (!chosen) return null;
-		const used = (chosen.windows ?? []).reduce((sum, win) => sum + (win.onScreen ? win.cost : 0), 0);
+		const windows = windowsOf(chosen.windows ?? []);
 		return {
 			system,
 			steps,
 			step: chosen.step,
 			live: false,
 			pending,
-			screen: screenFromFrame(chosen),
+			// The same title bars and blocks the live screen is assembled from,
+			// minus the status line, which a frame does not record.
+			screen: renderFrame({ ...chosen, windows: chosen.windows ?? [] }),
 			output: outputOf(chosen),
-			windows: windowsFromFrame(chosen),
-			screenView: { budget: chosen.viewport?.budget ?? this.session.ws.data.viewport.budget, used },
+			windows,
+			screenView: screenOf(windows, chosen.viewport?.budget ?? this.session.ws.data.viewport.budget),
 		};
 	}
 
@@ -290,27 +292,6 @@ export class Agent {
 			this.notify(this.key);
 		}, 40);
 	}
-}
-
-/** The prompt that frame was looking at, rebuilt from the windows it stored. */
-function screenFromFrame(frame) {
-	const windows = [...(frame.windows ?? [])].filter((win) => win.onScreen).sort((a, b) => a.paint - b.paint);
-	if (!windows.length) return `(no windows — step ${frame.step})`;
-	const blocks = windows.map((win) => {
-		const bits = [`${win.id} ${win.app}`];
-		if (win.title) bits.push(win.title);
-		if (win.holding && win.holding !== win.title) bits.push(win.holding);
-		if (win.buffered) bits.push(`ln ${win.from}–${win.to}/${win.buffered}`);
-		if (win.locked) bits.push("locked");
-		return [`─── ${bits.join(" · ")} ───`, ...(win.lines ?? [])].join("\n");
-	});
-	return `WORKSPACE · step ${frame.step}\n\n${blocks.join("\n\n")}`;
-}
-
-function windowsFromFrame(frame) {
-	return [...(frame.windows ?? [])]
-		.sort((a, b) => Number(a.paint < 0) - Number(b.paint < 0) || a.paint - b.paint)
-		.map((win) => windowFromFrame(win));
 }
 
 function outputOf(frame) {

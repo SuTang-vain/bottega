@@ -10,12 +10,18 @@
  */
 
 import { type Action, ctxOf, getApp } from "./app.ts";
-import { composited, estimateTokens, paintOrder, slice } from "./render.ts";
+import { composited, estimateTokens, paintOrder, renderBlock } from "./render.ts";
 import type { Workspace } from "./workspace.ts";
 
 export interface FrameWindow {
 	id: string;
 	app: string;
+	/**
+	 * The window's own title, as `win.title`. Frames written before 2026-09-09
+	 * stored the title *or* the status here, whichever the bar showed, so in
+	 * those `title` may equal `holding`; a reader that hides one when they match
+	 * draws both generations right.
+	 */
 	title: string;
 	/** The window's declared token budget. */
 	budget: number;
@@ -32,7 +38,13 @@ export interface FrameWindow {
 	buffered: number;
 	from: number;
 	to: number;
-	/** Visible content — only for windows that are actually in the prompt. */
+	/**
+	 * The block under the title bar, as the model read it: the app's chrome,
+	 * the "⋮ N line(s) above" markers and the content between them, or the body
+	 * an app laid out for itself, or the one line a collapsed window stood down
+	 * to. Empty for a window that was not in the prompt. Frames from before
+	 * 2026-09-09 hold only the buffer slice — no chrome, no markers.
+	 */
 	lines: string[];
 	/** What this window contributed to this turn's prompt. */
 	tokens: number;
@@ -67,6 +79,10 @@ export interface Frame {
 	step: number;
 	at: number;
 	viewport: { budget: number };
+	/** What the screen's header named; older frames omit it. */
+	workdir?: string;
+	/** The apps enabled at the time, so the apps block can be drawn again; older frames omit it. */
+	apps?: string[];
 	windows: FrameWindow[];
 	promptTokens: number;
 	systemTokens: number;
@@ -80,11 +96,15 @@ export interface Frame {
 	usage?: { input: number; output: number; cacheRead: number; cost: number };
 }
 
-/** Snapshot the current screen. `step` is the step this screen led to. */
-export function captureFrame(
-	ws: Workspace,
-	step: number,
-): Omit<Frame, "thinking" | "text" | "actions" | "usage" | "damaged" | "reusablePrefixTokens" | "reusablePrefixShare"> {
+/**
+ * Every window of the workspace, described once and for all.
+ *
+ * This is the one place a window is turned into a record: the frame writer
+ * takes it as is, and a GUI drawing the live workspace maps the same record
+ * to its own shape — so a step scrubbed back to and the step under way are
+ * described by the same code, and cannot disagree about what the model saw.
+ */
+export function describeWindows(ws: Workspace): FrameWindow[] {
 	ws.allocateBudgets();
 	const onScreen = new Set(ws.onScreen().map((w) => w.id));
 	// Where each window actually landed in the prompt this turn. Recomputed here
@@ -93,16 +113,15 @@ export function captureFrame(
 		paintOrder(ws, composited(ws), ws.data.config.order ?? "stable").map((win, index) => [win.id, index]),
 	);
 	const ctx = ctxOf(ws);
-	const windows: FrameWindow[] = ws.windows.map((win) => {
-		const view = slice(win, ctx);
+	return ws.windows.map((win) => {
+		const { body, view } = renderBlock(ws, win);
 		// Must match `composited()`: every window is in the prompt.
 		const rendered = onScreen.has(win.id);
 		const app = getApp(win.app);
-		const status = app.status(win, ctx);
 		return {
 			id: win.id,
 			app: win.app,
-			title: win.title || (status !== win.title ? status : ""),
+			title: win.title,
 			budget: win.budget,
 			cost: rendered ? view.cost : 0,
 			column: ws.sequence.findIndex((w) => w.id === win.id),
@@ -113,22 +132,31 @@ export function captureFrame(
 			buffered: view.total,
 			from: view.from,
 			to: view.to,
-			lines: rendered ? view.lines : [],
-			tokens: rendered ? estimateTokens(view.lines.join("\n")) : 0,
+			lines: rendered ? body : [],
+			tokens: rendered ? estimateTokens(body.join("\n")) : 0,
 			weight: win.weight,
 			fixed: win.fixed,
 			changedAt: win.changedAt,
-			holding: status,
+			holding: app.status(win, ctx),
 			collapsed: Boolean(win.collapsed),
 			data: app.snapshot?.(win, { ...ctx, view: { from: view.from, to: view.to, total: view.total, cost: view.cost } }),
 			buffer: [...win.lines],
 		};
 	});
+}
+
+/** Snapshot the current screen. `step` is the step this screen led to. */
+export function captureFrame(
+	ws: Workspace,
+	step: number,
+): Omit<Frame, "thinking" | "text" | "actions" | "usage" | "damaged" | "reusablePrefixTokens" | "reusablePrefixShare"> {
 	return {
 		step,
 		at: Date.now(),
 		viewport: { ...ws.data.viewport },
-		windows,
+		workdir: ws.data.config.workdir,
+		apps: [...ws.data.config.apps],
+		windows: describeWindows(ws),
 		promptTokens: 0,
 		systemTokens: 0,
 	};

@@ -14,7 +14,8 @@
  */
 
 import { createHash } from "node:crypto";
-import { type Ctx, ctxOf, enabledApps, getApp, usageOf } from "./app.ts";
+import { type Ctx, ctxOf, enabledApps, getApp, knownApps, usageOf } from "./app.ts";
+import type { Frame, FrameWindow } from "./trajectory.ts";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 
 /**
@@ -101,24 +102,35 @@ const TITLE_BAR_ALLOWANCE = 20;
 /** However tight the budget, a window shows something. */
 const MIN_CONTENT_TOKENS = 12;
 
+/** What a title bar is made of, whichever side of the record it is read from. */
+export interface Bar {
+	id: string;
+	app: string;
+	title: string;
+	/** What the app says it is holding; left off the bar when it merely repeats the title. */
+	status: string;
+	locked: boolean;
+	/** The single-buffer "ln from-to/total" — absent for a collapsed window, or an app that owns its body. */
+	range?: Pick<Slice, "from" | "to" | "total">;
+}
+
 /**
- * The title bar. `range` is the single-buffer "ln from-to/total" — omitted for an
- * app that owns its body (the editor holds several files, so one line range is a
- * fiction); `cost` is what the body actually spent, whichever path produced it.
+ * The title bar. One function for the live render and the replay of a
+ * recorded frame, so "as the model saw it" is the same bytes the model saw.
+ * `range` is omitted for an app that owns its body (the editor holds several
+ * files, so one line range is a fiction).
  */
-function titleBar(ctx: Ctx, win: WindowState, range?: Slice): string {
-	const app = getApp(win.app);
+export function titleBar({ id, app, title, status, locked, range }: Bar): string {
 	// `w7` is the whole of a window's identity: assigned when it opens, never
 	// reused, never renumbered. The bar used to also carry `#N`, the window's
 	// current place in the sequence — which is a fact about *everything else*, so
 	// closing one window rewrote the title of every window after it, and a title
 	// sits in front of its own content. An immutable name costs nothing to keep
 	// still; a position cannot be kept still by anyone.
-	const bits = [`${win.id} ${win.app}`];
-	if (win.title) bits.push(win.title);
-	const status = app.status(win, ctx);
+	const bits = [`${id} ${app}`];
+	if (title) bits.push(title);
 	// Apps whose status *is* their title shouldn't say it twice.
-	if (status && status !== win.title) bits.push(status);
+	if (status && status !== title) bits.push(status);
 	if (range) bits.push(range.total ? `ln ${range.from}-${range.to}/${range.total}` : "empty");
 	// No token readout, and no focus marker.
 	//
@@ -134,11 +146,17 @@ function titleBar(ctx: Ctx, win: WindowState, range?: Slice): string {
 	// Locked says one thing and it is about `close`: this window will refuse. It
 	// used to read "docked", which also promised a position — and the position is
 	// no longer part of the promise.
-	if (win.locked) bits.push("locked");
+	if (locked) bits.push("locked");
 	return `─── ${bits.join(" · ")} ───`;
 }
 
-/** One window as a block of text: title bar, the app's chrome, then content. */
+/** Whether this window's bar carries a line range: not when collapsed, not for an app that owns its body. */
+function ranged(collapsed: boolean, app: string): boolean {
+	// A frame may name an app that is no longer registered; then the bar keeps
+	// the range, which is the common case.
+	return !collapsed && !(knownApps().includes(app) && getApp(app).body);
+}
+
 /**
  * What a window says for itself when it stands down to one line. It has to
  * name what is behind it and the way back, because from the agent's side a
@@ -151,17 +169,32 @@ export function collapsedLine(win: WindowState, ctx: Ctx): string {
 	return `${what} · ${win.lines.length} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`;
 }
 
-function renderWindow(ws: Workspace, win: WindowState): string[] {
+/**
+ * One window's block, split where a record splits it: the bar, and the body
+ * the model read under it. `view` is the buffer slice the body was cut from —
+ * also computed for an app that owns its body, because a snapshot still marks
+ * what of the buffer was on screen.
+ */
+export function renderBlock(ws: Workspace, win: WindowState): { bar: string; body: string[]; view: Slice } {
 	const app = getApp(win.app);
 	const ctx = ctxOf(ws);
+	const view = slice(win, ctx);
+	const collapsed = Boolean(win.collapsed);
+	const bar = titleBar({
+		id: win.id,
+		app: win.app,
+		title: win.title,
+		status: app.status(win, ctx),
+		locked: win.locked,
+		range: ranged(collapsed, win.app) ? view : undefined,
+	});
 	// Collapsed: the screen could not afford this window's full form.
-	if (win.collapsed) return [titleBar(ctx, win), collapsedLine(win, ctx)];
+	if (collapsed) return { bar, body: [collapsedLine(win, ctx)], view };
 	// An app may own its whole body given the now-known budget — the editor lays
 	// out several files this way, each with a share, rather than one file and a
 	// sliver of the rest.
-	if (app.body) return [titleBar(ctx, win), ...app.body(win, ctx)];
-	const view = slice(win, ctx);
-	const out = [titleBar(ctx, win, view), ...chromeOf(win, ctx)];
+	if (app.body) return { bar, body: app.body(win, ctx), view };
+	const out = [...chromeOf(win, ctx)];
 	// A window that is short of its own content because it hit its *ceiling* —
 	// rather than because the screen is crowded — has to say how to get past the
 	// ceiling. Every other hiding in this layout names its way back (a collapsed
@@ -173,7 +206,13 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
 	if (view.above) out.push(`⋮ ${view.above} line(s) above${capped ? ` — \`resize ${win.id}\` to see all of it` : ""}`);
 	out.push(...view.lines);
 	if (view.below) out.push(`⋮ ${view.below} line(s) below`);
-	return out;
+	return { bar, body: out, view };
+}
+
+/** One window as a block of text: title bar, the app's chrome, then content. */
+function renderWindow(ws: Workspace, win: WindowState): string[] {
+	const { bar, body } = renderBlock(ws, win);
+	return [bar, ...body];
 }
 
 /**
@@ -184,7 +223,12 @@ function renderWindow(ws: Workspace, win: WindowState): string[] {
  * of text in front of the windows, and installing an app repaints it alone.
  */
 export function appsBlock(ws: Workspace): string[] {
-	const installed = enabledApps(ws.data.config.apps).filter((app) => app.installable);
+	return appsBlockFor(ws.data.config.apps);
+}
+
+/** The apps block for a set of enabled app names — the live screen's, or a frame's. */
+export function appsBlockFor(names: string[]): string[] {
+	const installed = enabledApps(names).filter((app) => app.installable);
 	if (!installed.length) return [];
 	const lines = [`─── apps · ${installed.length} installed · \`app(name, "verb …")\` drives them ───`];
 	for (const app of installed) {
@@ -250,11 +294,11 @@ export function renderWorkspace(ws: Workspace): string {
 
 	// Everything above the windows must be invariant across steps, or the whole
 	// body misses the cache on line one.
-	const parts: string[] = [`WORKSPACE · workdir ${config.workdir}`];
-	const apps = appsBlock(ws);
-	if (apps.length) parts.push(apps.join("\n"));
-	if (visible.length) parts.push(visible.map((win) => renderWindow(ws, win).join("\n")).join("\n\n"));
-	else parts.push("(no windows — `open` one)");
+	const parts = screenBody(
+		config.workdir,
+		appsBlock(ws),
+		visible.map((win) => renderWindow(ws, win)),
+	);
 
 	// The volatile globals live after the stable window prefix.
 	const spent = visible.reduce((sum, win) => sum + win.budget, 0);
@@ -292,6 +336,50 @@ export function renderWorkspace(ws: Workspace): string {
 	// the reusable prefix no matter how still they held.
 	parts.push(status.join("\n"));
 	return `${parts.join("\n\n").trimEnd()}\n`;
+}
+
+/** The header, the apps and the windows: everything on the screen above the status line. */
+function screenBody(workdir: string | undefined, apps: string[], blocks: string[][]): string[] {
+	const parts: string[] = [workdir === undefined ? "WORKSPACE" : `WORKSPACE · workdir ${workdir}`];
+	if (apps.length) parts.push(apps.join("\n"));
+	if (blocks.length) parts.push(blocks.map((block) => block.join("\n")).join("\n\n"));
+	else parts.push("(no windows — `open` one)");
+	return parts;
+}
+
+/**
+ * The screen a recorded frame was looking at, assembled the way the live one
+ * was: the same header, the same apps block, the same title bars over the
+ * same bodies, in paint order.
+ *
+ * What is missing is the status line. It carries the step, the budget and the
+ * idle and stall warnings, and the warnings are read off the workspace's
+ * action history, which a frame does not record — so rather than invent a
+ * status line that says less than the real one did, the replay ends where
+ * the windows end. A frame from before `workdir` and `apps` were recorded
+ * renders a bare `WORKSPACE` header and no apps block, for the same reason.
+ */
+export function renderFrame(frame: Pick<Frame, "windows"> & Partial<Pick<Frame, "workdir" | "apps">>): string {
+	const visible = frame.windows.filter((win) => win.onScreen).sort((a, b) => a.paint - b.paint);
+	const blocks = visible.map((win) => [titleBar(barOfFrame(win)), ...win.lines]);
+	const parts = screenBody(frame.workdir, frame.apps ? appsBlockFor(frame.apps) : [], blocks);
+	return `${parts.join("\n\n").trimEnd()}\n`;
+}
+
+/**
+ * A recorded window's bar. Old frames stored `title` as the title *or* the
+ * status, whichever the bar showed; those read back as a title that equals
+ * `holding`, which `titleBar` prints once, as the live bar did.
+ */
+function barOfFrame(win: FrameWindow): Bar {
+	return {
+		id: win.id,
+		app: win.app,
+		title: win.title,
+		status: win.holding ?? "",
+		locked: win.locked,
+		range: ranged(Boolean(win.collapsed), win.app) ? { from: win.from, to: win.to, total: win.buffered } : undefined,
+	};
 }
 
 /** Steps since anything with consequences happened. */
