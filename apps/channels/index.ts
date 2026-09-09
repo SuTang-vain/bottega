@@ -283,6 +283,9 @@ async function channelWindow(backend: Backend, ctx: RunCtx, channel: Channel): P
 		const win = await home(backend, ctx);
 		win.state.kind = "channel";
 		win.state.channel = channel.id;
+		// A session from before this format titled the window with the channel's
+		// name; a solo service's one window is named by its app alone.
+		win.title = "";
 		return win;
 	}
 	const found = ctx.ws.windows.find(

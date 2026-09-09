@@ -90,6 +90,9 @@ function hear(at: Workspace, text: string, step: number): void {
 	append(at, "user", text, step);
 	const win = at.windows.find((w) => w.app === NAME && w.primary === true);
 	if (!win) return;
+	// A session from before this format titled the window "user"; the window
+	// is named by its app alone.
+	win.title = "";
 	const turns = conversation(at);
 	const shown = turns.slice(-PAGE);
 	renderMessages(win, asMessages(shown), {}, turns.length > shown.length);

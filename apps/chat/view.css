@@ -272,6 +272,14 @@
 .chat-line.cont .who {
 	width: 0;
 }
+/* No handles anywhere in the slice: no column for them, and a continuation
+   line hangs under the speaker instead. */
+.chat-lines.bare .handle {
+	display: none;
+}
+.chat-lines.bare .chat-line.cont .who {
+	width: 5ch;
+}
 .chat-line .handle {
 	flex: none;
 	color: var(--ink3);

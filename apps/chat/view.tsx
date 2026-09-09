@@ -143,6 +143,23 @@ function Panel({ data, host, frozen }: PanelProps<ChatData>) {
 
 /** A line of the buffer as the model reads it, with its handle, clock and speaker picked out. */
 const LINE = /^\[(\d+)\] (\d\d:\d\d) ([^:]+): (.*)$/;
+/** The same line before it carried a handle and a clock: a session from before this format. */
+const BARE = /^(user|you|agent|agent \(you\)): (.*)$/;
+
+/** The parts of a line, or nothing for a continuation line or a rule. */
+function parse(line: string): { handle: string; who: string; text: string } | null {
+	const m = LINE.exec(line);
+	if (m) {
+		const [, n, at, who = "", text = ""] = m;
+		return { handle: `[${n}] ${at}`, who, text };
+	}
+	const b = BARE.exec(line);
+	if (b) {
+		const [, who = "", text = ""] = b;
+		return { handle: "", who, text };
+	}
+	return null;
+}
 
 /**
  * The window on the agent's screen: the block as the prompt carries it — the
@@ -171,14 +188,16 @@ function Window({ win, data }: WindowProps<ChatData>) {
 			<span className="text">{text}</span>
 		</div>
 	);
+	// A buffer from before lines carried handles has no column for them.
+	const bare = !lines.some((line) => LINE.test(line));
 	return (
-		<div className="chat-lines">
+		<div className={`chat-lines${bare ? " bare" : ""}`}>
 			{data.more ? mark("⋯ earlier messages before [1]", "more") : null}
 			{above ? mark(`⋮ ${above} line(s) above`, "above") : null}
 			{lines.map((line, index) => {
-				const m = LINE.exec(line);
+				const part = parse(line);
 				const key = `${index}:${line}`;
-				if (!m) {
+				if (!part) {
 					// A message's second line, or the date rule: what the model reads
 					// in the same place, with no name of its own.
 					const rule = line.startsWith("──");
@@ -190,12 +209,12 @@ function Window({ win, data }: WindowProps<ChatData>) {
 						</div>
 					);
 				}
-				const [, n, at, who = "", text] = m;
+				const agent = part.who.startsWith("agent") || part.who === "you";
 				return (
-					<div className={`chat-line who-${who.startsWith("agent") ? "agent" : "user"}`} key={key}>
-						<span className="handle">{`[${n}] ${at}`}</span>
-						<span className="who">{`${who}:`}</span>
-						<span className="text">{text}</span>
+					<div className={`chat-line who-${agent ? "agent" : "user"}`} key={key}>
+						<span className="handle">{part.handle}</span>
+						<span className="who">{`${part.who}:`}</span>
+						<span className="text">{part.text}</span>
 					</div>
 				);
 			})}
