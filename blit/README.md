@@ -93,7 +93,10 @@ Sessions live under `~/.blit/projects/<project path>/`, one directory each —
 nothing to add to `.gitignore`, nothing to leak in a commit, and it still works
 in a directory you cannot write to. `BLIT_HOME` moves the lot.
 `BLIT_IDLE_TIMEOUT_MS` is how long a provider may stay silent mid-answer before
-the step is given up (90 s by default).
+the step is given up (90 s by default). Requests go through the proxy the
+environment names (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`), and the desktop,
+which has no shell environment when launched from the Dock, asks the system
+for its proxy instead — so a model reachable by `curl` is reachable by blit.
 
 Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
 (`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi). The

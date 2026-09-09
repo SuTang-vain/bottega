@@ -21,6 +21,14 @@ using umwelt; the commit log says why.
   emits; the terminal front end's `/exit`, `/quit`, `/delete` and `/help`,
   which outlived the front end; and the `input-history.txt` a session kept
   for it. `blit --help` lists what is left.
+- **blit goes through your proxy.** Node's `fetch` ignores `HTTPS_PROXY`
+  unless told to, so from some networks blit connected directly and was
+  refused where `curl` got through — OpenRouter answers a direct connection
+  from some regions with "not available in your region". The command line
+  now honours `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY`; the desktop asks the
+  system for its proxy when the environment names none. `blit solve` also
+  says so and exits 1 when the model never answered, instead of printing
+  nothing.
 - **The system prompt names no app.** What an app has to say about using it
   well — how `read` keeps regions, that every `sh` starts fresh, how to plan
   with `tasks_add` — is the app's own `guidance`, printed under its tools in

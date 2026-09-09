@@ -15,7 +15,7 @@ if (process.argv.includes("--dark")) nativeTheme.themeSource = "dark";
 if (process.argv.includes("--light")) nativeTheme.themeSource = "light";
 
 /** Flags that take a value, so the value is never mistaken for a positional. */
-const VALUED = new Set(["--out", "--say", "--click", "--scroll"]);
+const VALUED = new Set(["--out", "--say", "--click", "--scroll", "--wait"]);
 const positionals = [];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 1) {
@@ -105,7 +105,10 @@ app.whenReady().then(async () => {
 				document.getElementById("composer").requestSubmit();
 			})()
 		`);
-		await wait(3500);
+		// How long to give the model: a real provider answers in seconds, some in
+		// tens of them; `--wait <ms>` says which.
+		const waitAt = argv.indexOf("--wait");
+		await wait(waitAt >= 0 ? Number(argv[waitAt + 1]) || 3500 : 3500);
 	}
 
 	await clicks();

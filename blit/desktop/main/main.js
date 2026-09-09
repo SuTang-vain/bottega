@@ -14,10 +14,11 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Workspace } from "@umwelt/core/workspace.ts";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell } from "electron";
 import { catalogIsStale, refreshCatalog } from "../../src/catalog.ts";
 import { allModels } from "../../src/models.ts";
 import { APIS } from "../../src/providers.ts";
+import { envProxy, routeThroughEnvProxy } from "../../src/proxy.ts";
 import { updateSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 import { Agent } from "./agent.js";
@@ -351,6 +352,29 @@ handle("blit:act", (_event, { name, args }) => current()?.act(name, args ?? {}) 
 handle("blit:interrupt", () => ({ ok: current()?.interrupt() ?? false }));
 handle("blit:inspect", (_event, step) => current()?.inspect(step) ?? null);
 
+/**
+ * Reach a model the way the machine already reaches the web.
+ *
+ * Launched from the Dock, the app has none of a shell's environment; what it
+ * does have is the system proxy, which Chromium knows and Node's fetch does
+ * not. So the system's answer for an https URL is written into the
+ * environment and every fetch in this process goes through it — unless the
+ * environment already named a proxy, which wins.
+ */
+async function routeThroughSystemProxy() {
+	if (!envProxy()) {
+		try {
+			const answer = await session.defaultSession.resolveProxy("https://openrouter.ai/");
+			const m = /^PROXY\s+([^;\s]+)/.exec(answer);
+			if (m) process.env.HTTPS_PROXY = process.env.HTTP_PROXY = `http://${m[1]}`;
+		} catch {
+			// No answer is a direct connection, which is what happens anyway.
+		}
+	}
+	const proxy = routeThroughEnvProxy();
+	if (proxy) console.error(`proxy: ${proxy}`);
+}
+
 app.whenReady().then(async () => {
 	// Keys, before anything asks what this app can talk to.
 	//
@@ -373,6 +397,9 @@ app.whenReady().then(async () => {
 	}
 	Menu.setApplicationMenu(applicationMenu());
 	createWindow();
+	// After the window, so nothing waits on the network to see the page; long
+	// before the first model call, which is seconds away.
+	await routeThroughSystemProxy();
 	if (!app.isPackaged) {
 		const { watchSources } = await import("./dev.js");
 		watchSources({

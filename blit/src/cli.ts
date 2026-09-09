@@ -35,6 +35,7 @@ import { refreshCatalog } from "./catalog.ts";
 import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor, THINKING_LEVELS } from "./config.ts";
 import { runSession } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError } from "./models.ts";
+import { routeThroughEnvProxy } from "./proxy.ts";
 import { replayTrace } from "./replay.ts";
 import { readSettings } from "./settings.ts";
 import { blitStore } from "./store.ts";
@@ -234,6 +235,11 @@ const COMMANDS: Record<string, Command> = {
 			// on stdout that tells "the agent stopped" from "something stopped the
 			// agent". Both are core's, so a run under pi leaves the same two.
 			writeResult(summarize(ws, outcome, steps));
+			// A run the model never answered is a failed command, not a quiet one.
+			if (outcome.startsWith("inference_error")) {
+				console.error(outcome);
+				process.exitCode = 1;
+			}
 		},
 	},
 
@@ -611,6 +617,8 @@ function help(): void {
 }
 
 async function main(): Promise<void> {
+	// Before anything reaches a service: the way the shell's own tools go.
+	routeThroughEnvProxy();
 	const argv = process.argv.slice(2);
 	const name = argv[0];
 	if (name === "--help" || name === "-h" || name === "help") {
