@@ -238,9 +238,11 @@ def canonical(agent: str) -> str:
 #: to stop; absent means something else stopped it.
 #: `blit` accepts both spellings: the CLI printed `VIEWPORT_RESULT` for the first
 #: day after the rename, so logs from either side of it must read the same.
+#: `pi-umwelt` leaves core's marker now, the same line blit does; before it did,
+#: the only sign of a settled run was pi's own event in the JSON stream.
 FINISHED = {
     "blit": ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT"),
-    "pi-umwelt": ('"type":"agent_settled"',),
+    "pi-umwelt": ("UMWELT_RESULT", '"type":"agent_settled"'),
     "viewport": ("VIEWPORT_RESULT",),
     "claude-code": ("total_cost_usd",),
     "pi": ("usage",),

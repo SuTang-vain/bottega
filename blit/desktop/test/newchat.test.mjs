@@ -13,9 +13,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
-import { toolsFor } from "@umwelt/core/actions.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { estimateTokens } from "@umwelt/core/render.ts";
+import { overheadTokens } from "@umwelt/core/prompt.ts";
 import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-newchat-"));
@@ -26,9 +24,7 @@ process.env.BLIT_HOME = dir;
 // machine that happens to be configured, which is the opposite of a test.
 process.env.OPENROUTER_API_KEY ??= "not-a-real-key";
 
-const overheadFor = (config) =>
-	estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
-	estimateTokens(JSON.stringify(toolsFor(config.apps)));
+const overheadFor = (config) => overheadTokens(config.apps, config.instructions ?? undefined);
 
 describe("＋", () => {
 	/** @type {Awaited<ReturnType<typeof createWorkspace>>} */

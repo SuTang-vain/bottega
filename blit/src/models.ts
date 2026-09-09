@@ -26,10 +26,9 @@ import {
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { FauxTurn } from "@umwelt/core/faux.ts";
 import {
-	DEFAULT_CONTEXT_BUDGET,
-	MIN_WINDOW_BUDGET,
-	screenFromContext,
-	UNKNOWN_MODEL_RESERVE,
+	affordableScreen,
+	type ModelWindow,
+	screenBudget as screenBudgetOf,
 	type WorkspaceConfig,
 } from "@umwelt/core/workspace.ts";
 import { withLiveCatalogs } from "./catalog.ts";
@@ -67,58 +66,33 @@ export function allModels(): MutableModels {
 }
 
 /**
- * The screen budget this model can actually afford, or null if it is not known.
+ * What the catalog knows of a configuration's model, or null when it knows
+ * nothing worth trusting.
  *
- * A constant cannot be right for both a 200k model and a 1M one: 200k of window
- * content plus the system prompt and tool schemas *overflows* the smaller model,
- * and wastes four fifths of the larger. Both numbers are in the model's own
- * metadata, so the bound should be derived rather than picked.
- *
- * The reserve is the whole of `maxTokens`, because that is what the model may
- * emit — thinking included — and a prompt that leaves no room for the answer is
- * a prompt that fails at the last moment. Generous on purpose: the allocator
- * hands each window only what it can use, so a large ceiling costs nothing until
- * there is genuinely that much to show.
+ * A `baseUrl` points a catalogued name at a server nobody here has asked. The
+ * id may say `claude-opus-5` and the endpoint may be a proxy in front of a
+ * 32k model; the catalog is describing the provider's own service, not that
+ * one. Treat it as unknown, because the two mistakes are not symmetrical —
+ * keeping a reserve costs tokens, and trusting a window that is not there
+ * kills the run at the first crowded turn.
  */
+export function knownModel(config: WorkspaceConfig): ModelWindow | null {
+	if (config.provider === FAUX_PROVIDER || !config.model || config.baseUrl) return null;
+	return allModels().getModel(config.provider, config.model) ?? null;
+}
+
+/** The screen budget this model can actually afford, or null if it is not known. See `affordableScreen`. */
 export function screenBudgetFor(config: WorkspaceConfig, overheadTokens: number): number | null {
-	if (config.provider === FAUX_PROVIDER || !config.model) return null;
-	// A `baseUrl` points a catalogued name at a server nobody here has asked. The
-	// id may say `claude-opus-5` and the endpoint may be a proxy in front of a
-	// 32k model; the catalog is describing the provider's own service, not that
-	// one. Treat it as unknown, because the two mistakes are not symmetrical —
-	// keeping a reserve costs tokens, and trusting a window that is not there
-	// kills the run at the first crowded turn.
-	if (config.baseUrl) return null;
-	const model = allModels().getModel(config.provider, config.model);
-	const context = model?.contextWindow;
-	if (!context) return null;
-	const room = context - (model.maxTokens ?? 0) - overheadTokens;
-	// A model whose metadata leaves no room at all is metadata to distrust, not a
-	// reason to render nothing.
-	return room > 2000 ? Math.floor(room) : null;
+	return affordableScreen(knownModel(config), overheadTokens);
 }
 
 /**
  * The screen budget for a configuration: the smaller of what was asked for and
- * what the model can hold.
- *
- * Both halves existed already and every caller combined them by hand, three
- * times, which is three chances to disagree about what a context setting means.
- * The combination is the interesting part, so it lives in one place:
- *
- *   policy   what `--context` asked the request to cost, less the fixed parts
- *   physics  what the model can hold, less what it may emit
- *
- * When the model is unknown — `faux`, or metadata without a context window —
- * there is no physics to clamp against, and only then is anything held back for
- * the reply.
+ * what the model can hold, with the model read from blit's own catalog. The
+ * arithmetic is core's; this is only the lookup.
  */
 export function screenBudget(config: WorkspaceConfig, overheadTokens: number): number {
-	const policy = screenFromContext(config.contextBudget ?? DEFAULT_CONTEXT_BUDGET, overheadTokens);
-	const affordable = screenBudgetFor(config, overheadTokens);
-	if (affordable) return Math.min(policy, affordable);
-	const context = config.contextBudget ?? DEFAULT_CONTEXT_BUDGET;
-	return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
+	return screenBudgetOf({ contextBudget: config.contextBudget, model: knownModel(config) }, overheadTokens);
 }
 
 export function resolveTarget(config: WorkspaceConfig, script = ""): Target {

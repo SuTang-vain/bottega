@@ -11,35 +11,12 @@
  * a file manager is sitting in, the conversation in the chat window.
  */
 
-import {
-	type AssistantMessage,
-	type Context,
-	contentText,
-	isContextOverflow,
-	type RetryPolicy,
-	retryAssistantCall,
-	type ToolCall,
-} from "@earendil-works/pi-ai";
+import { type Context, isContextOverflow, type RetryPolicy, retryAssistantCall } from "@earendil-works/pi-ai";
 import { toolsFor } from "@umwelt/core/actions.ts";
 import type { Action } from "@umwelt/core/app.ts";
-import { STALL_STOP, stall } from "@umwelt/core/render.ts";
-import { isSpeaking } from "@umwelt/core/roles.ts";
-import { applyCall, beginStep, finishStep, type StepReport } from "@umwelt/core/step.ts";
+import { applyCall, beginStep, finishStep, runEnded, type StepReport, splitAssistant } from "@umwelt/core/step.ts";
 import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
-
-function blocks(content: AssistantMessage["content"]): { text: string; thinking: string; calls: ToolCall[] } {
-	const parts = Array.isArray(content) ? content : [];
-	return {
-		// pi already knows how to flatten its own content blocks.
-		text: contentText(content),
-		thinking: parts
-			.filter((block) => block.type === "thinking")
-			.map((block) => ("thinking" in block ? block.thinking : ""))
-			.join("\n"),
-		calls: parts.filter((block): block is ToolCall => block.type === "toolCall"),
-	};
-}
 
 export interface SessionResult {
 	/** The last step actually taken. */
@@ -52,20 +29,18 @@ export interface SessionResult {
  * Step until the agent yields, the budget runs out, or it starts circling.
  *
  * This lives here rather than in the CLI because *when a run ends* is a property
- * of the harness, not of one command — and because the two failure modes it
- * handles are the expensive ones. An inference error must not wedge the run: a
- * benchmark waits out its whole timeout on a dead process, so the loop exits
- * cleanly and lets the caller report. And a stalled agent must not spend its
- * remaining budget: the render has already warned it for several steps, so if it
- * is still repeating one call with one result, stop. Better a clean early stop
- * than a 60-step melt that fails anyway.
+ * of the harness, not of one command. The world says when the agent has ended
+ * a run — by yielding, or by circling — and names the ending (`runEnded`), so
+ * that a run under pi ends the same way and says the same word. What is this
+ * loop's own is the failure it alone can see: an inference error must not
+ * wedge the run, because a benchmark waits out its whole timeout on a dead
+ * process, so the loop exits cleanly and lets the caller report.
  */
 export async function runSession(
 	ws: Workspace,
 	options: { limit: number; onStep?: (report: StepReport) => void },
 ): Promise<SessionResult> {
 	let steps = 0;
-	let spoke = false;
 	let outcome = "steps_exhausted";
 	for (let i = 0; i < options.limit; i += 1) {
 		let report: StepReport;
@@ -77,19 +52,9 @@ export async function runSession(
 		}
 		steps = report.step;
 		options.onStep?.(report);
-		spoke ||= report.actions.some((action) => isSpeaking(ws.data.config.apps, action));
-		// One ending, two kinds of it, and the difference is worth keeping for a
-		// benchmark: an agent that reported before it stopped finished, and an
-		// agent that stopped without ever saying anything produced an empty turn.
-		// It used to be told apart by which of two paths ended the run; it is told
-		// apart now by whether the run ever spoke.
-		if (report.idle) {
-			outcome = spoke ? "done" : "idle";
-			break;
-		}
-		const loop = stall(ws);
-		if (loop.repeats >= STALL_STOP) {
-			outcome = `looping: ${loop.label} ×${loop.repeats}`;
+		const ended = runEnded(report);
+		if (ended) {
+			outcome = ended;
 			break;
 		}
 	}
@@ -242,8 +207,8 @@ export async function step(
 		// for what it is rather than reporting a generic provider error.
 		if (isContextOverflow(assistant, model.contextWindow)) {
 			throw new WorkspaceError(
-				`the screen no longer fits in ${model.contextWindow} tokens — lower the screen budget ` +
-					`(\`blit set ${ws.name} --screen N\`) or shrink a window`,
+				`the screen no longer fits in ${model.contextWindow} tokens — lower the context budget ` +
+					`(\`blit set ${ws.name} --context N\`) or shrink a window`,
 			);
 		}
 		// The workspace is untouched, so recovery is always: fix, then retry.
@@ -252,7 +217,7 @@ export async function step(
 		);
 	}
 
-	const { text, thinking, calls } = blocks(assistant.content);
+	const { text, thinking, calls } = splitAssistant(assistant.content);
 	const actions: Action[] = [];
 	for (const call of calls) {
 		// Said before the tool runs — the same sentence as while it was being

@@ -6,7 +6,9 @@
  * while the app is there. Swap the app set and the prompt stays true.
  */
 
+import { toolsFor } from "./actions.ts";
 import { enabledApps, signatureOf, toolName } from "./app.ts";
+import { estimateTokens } from "./render.ts";
 import { conversationApp } from "./roles.ts";
 
 /** The first sentence of a description: enough for a catalog line. */
@@ -155,4 +157,17 @@ asked them — rather than when you run out of ways to check.
 Say things as you go. Long work should not be silent work: say what you are
 about to do, do it, say how it came out.`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
+}
+
+/**
+ * What a request costs before the screen is on it: the system prompt and every
+ * tool schema, in estimated tokens.
+ *
+ * Paid on every step whatever the windows hold, and the number every screen
+ * budget is derived from — so it is worked out here, once, rather than by each
+ * runtime adding the same two estimates in its own words. The ceiling on it is
+ * blit's `overhead.test.ts`.
+ */
+export function overheadTokens(apps: string[], instructions?: string | null): number {
+	return estimateTokens(systemPrompt(apps, instructions ?? undefined)) + estimateTokens(JSON.stringify(toolsFor(apps)));
 }

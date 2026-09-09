@@ -13,12 +13,13 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
+import { type AssistantMessage, type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
 import { applyAction, recordStep, type toolsFor } from "./actions.ts";
 import type { Action } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { traceStep } from "./record.ts";
-import { estimateTokens, renderWorkspace, trackDamage } from "./render.ts";
+import { estimateTokens, renderWorkspace, STALL_STOP, stall, trackDamage } from "./render.ts";
+import { isSpeaking } from "./roles.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -38,6 +39,16 @@ export interface StepReport {
 	 * kind of ending a run had.
 	 */
 	idle: boolean;
+	/**
+	 * The agent has posted to the person, this step or any earlier one. What a
+	 * run's ending is called turns on it — see `runEnded`.
+	 */
+	spoke: boolean;
+	/**
+	 * The most-repeated recent action and how many times it recurred identically,
+	 * as `stall` counts it after this step's actions are on the record.
+	 */
+	stall: { repeats: number; label: string };
 	/** Windows whose rendered block moved since the previous prompt. */
 	damaged: string[];
 	/** Estimated tokens this prompt shares, byte for byte, with the previous one. */
@@ -45,6 +56,62 @@ export interface StepReport {
 	/** ... as a fraction of the whole prompt body. */
 	reusablePrefixShare: number;
 	usage?: Usage;
+}
+
+/**
+ * The word for a run that ended because the agent stopped calling tools.
+ *
+ * Two kinds of that ending, and the difference is worth keeping for a
+ * benchmark: an agent that reported before it stopped finished, and an agent
+ * that stopped without ever saying anything produced an empty turn. It used to
+ * be told apart by which of two paths ended the run; it is told apart now by
+ * whether the run ever spoke — and said here, once, so that every runtime says
+ * the same word for the same ending.
+ */
+export function settledOutcome(spoke: boolean): "done" | "idle" {
+	return spoke ? "done" : "idle";
+}
+
+/**
+ * Why a run is over after this step, or null while it goes on.
+ *
+ * Two ways for the world to end a run. The agent yields — a turn with no tool
+ * calls is the end of the turn, and the only end there is. Or the agent
+ * circles: the render has warned it for several steps, and if it is still
+ * repeating one call with one result, stopping is cheaper than the rest of the
+ * step budget — better a clean early stop than a 60-step melt that fails
+ * anyway. A runtime that owns its loop breaks on this; one that borrows a loop
+ * aborts it.
+ */
+export function runEnded(report: Pick<StepReport, "idle" | "spoke" | "stall">): string | null {
+	if (report.idle) return settledOutcome(report.spoke);
+	if (report.stall.repeats >= STALL_STOP) return `looping: ${report.stall.label} ×${report.stall.repeats}`;
+	return null;
+}
+
+/**
+ * What the model answered, in the three parts a step records.
+ *
+ * pi-ai's assistant content is a list of blocks of three kinds; every runtime
+ * that hands one to `finishStep` has to sort them, and two of them did, each
+ * in its own words. Text blocks join with a newline, as pi's own `contentText`
+ * joins them.
+ */
+export function splitAssistant(content: AssistantMessage["content"]): {
+	text: string;
+	thinking: string;
+	calls: ToolCall[];
+} {
+	const parts = Array.isArray(content) ? content : [];
+	const text: string[] = [];
+	const thinking: string[] = [];
+	const calls: ToolCall[] = [];
+	for (const block of parts) {
+		if (block.type === "text") text.push(block.text);
+		else if (block.type === "thinking") thinking.push(block.thinking);
+		else if (block.type === "toolCall") calls.push(block);
+	}
+	return { text: text.join("\n"), thinking: thinking.join("\n"), calls };
 }
 
 /**
@@ -222,6 +289,15 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
 	const { text, thinking, calls, actions, usage } = outcome;
 
 	recordStep(ws, stepNumber, text, actions);
+	// A rejected call spoke to nobody: the note is `applyCall`'s own, below.
+	if (
+		actions.some(
+			(action) => isSpeaking(ws.data.config.apps, action) && !action.note.startsWith(`${action.name} rejected:`),
+		)
+	) {
+		ws.data.spoke = true;
+	}
+	const spoke = ws.data.spoke ?? false;
 
 	ws.data.step = stepNumber;
 	ws.save();
@@ -284,6 +360,8 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
 		text,
 		actions,
 		idle: calls.length === 0,
+		spoke,
+		stall: stall(ws),
 		damaged,
 		reusablePrefixTokens,
 		reusablePrefixShare,

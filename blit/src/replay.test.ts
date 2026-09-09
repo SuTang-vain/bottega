@@ -90,18 +90,7 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 
 	process.env.UMWELT_TRACE_DIR = dir;
 	try {
-		traceMeta({
-			task: TASK,
-			provider: config.provider,
-			model: config.model,
-			thinking: null,
-			contextBudget: config.contextBudget ?? null,
-			apps: config.apps,
-			order: config.order,
-			screenBudget: ws.data.viewport.budget,
-			instructions: null,
-			workdir,
-		});
+		traceMeta(ws, TASK);
 		for (const turn of turns) ws.pushScript(turn);
 		for (let i = 0; i < turns.length; i += 1) {
 			const report = await step(ws);

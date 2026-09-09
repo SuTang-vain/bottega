@@ -25,27 +25,28 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { AssistantMessage, ToolCall, Usage } from "@earendil-works/pi-ai";
+import type { ToolCall, Usage } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
 import { type Action, registerApps } from "@umwelt/core/app.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
+import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
-import { applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
-import { envStore, type Store } from "@umwelt/core/store.ts";
 import {
-	DEFAULT_CONTEXT_BUDGET,
-	MIN_WINDOW_BUDGET,
-	screenFromContext,
-	UNKNOWN_MODEL_RESERVE,
-	Workspace,
-	type WorkspaceConfig,
-} from "@umwelt/core/workspace.ts";
+	applyCall,
+	type BegunStep,
+	beginStep,
+	finishStep,
+	runEnded,
+	settledOutcome,
+	splitAssistant,
+} from "@umwelt/core/step.ts";
+import { envStore, type Store } from "@umwelt/core/store.ts";
+import { DEFAULT_CONTEXT_BUDGET, screenBudget, Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 
 installStandardApps();
 registerApps(slack);
@@ -70,22 +71,13 @@ function appsFor(): string[] {
 }
 
 /**
- * How big a screen this session may draw.
- *
- * The same two bounds blit applies: what the model can physically hold,
- * less its output and this harness's overhead, and what pi's model metadata
- * says the context is. pi knows the model, so the physics comes from `ctx.model`
- * rather than from blit's own catalog.
+ * How big a screen this session may draw: core's two bounds, with the model
+ * pi is running rather than one looked up in a catalog. The policy is the
+ * model's whole window — this runtime has no `--context`, and a person using
+ * pi is not sweeping a hyperparameter — so the physics is what binds.
  */
-function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig, tools: unknown[]): number {
-	const overhead =
-		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) + estimateTokens(JSON.stringify(tools));
-	const context = ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
-	const policy = screenFromContext(context, overhead);
-	if (!ctx.model)
-		return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
-	const room = context - (ctx.model.maxTokens ?? 0) - overhead;
-	return room > 2000 ? Math.min(policy, Math.floor(room)) : policy;
+function screenFor(ctx: ExtensionContext, config: WorkspaceConfig): number {
+	return screenBudget({ ...config, model: ctx.model }, overheadTokens(config.apps, config.instructions));
 }
 
 /**
@@ -97,7 +89,7 @@ function store(): Store {
 }
 
 /** One workspace per pi session, in this extension's store. */
-async function openWorkspace(ctx: ExtensionContext, tools: unknown[]): Promise<Workspace> {
+async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 	const name = `pi-${ctx.sessionManager.getSessionId()}`;
 	// Open what exists; create only what does not. A workspace that exists and
 	// fails to open is a person's session with something wrong in it, and the
@@ -107,36 +99,21 @@ async function openWorkspace(ctx: ExtensionContext, tools: unknown[]): Promise<W
 		// The model may have changed since the session was last open; the screen
 		// budget follows it.
 		ws.data.config.model = ctx.model?.id ?? ws.data.config.model;
-		ws.data.viewport.budget = screenBudget(ctx, ws.data.config, tools);
+		ws.data.config.contextBudget = ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
+		ws.data.viewport.budget = screenFor(ctx, ws.data.config);
 		return ws;
 	}
-	{
-		const config: WorkspaceConfig = {
-			provider: PROVIDER,
-			model: ctx.model?.id ?? null,
-			workdir: ctx.cwd,
-			apps: appsFor(),
-			order: "stable",
-			retries: 0,
-			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
-			instructions: null,
-		};
-		return bootstrapWorkspace(name, config, { store: store(), budget: screenBudget(ctx, config, tools), cwd: ctx.cwd });
-	}
-}
-
-function blocks(message: AssistantMessage): { text: string; thinking: string } {
-	const parts = Array.isArray(message.content) ? message.content : [];
-	return {
-		text: parts
-			.filter((block) => block.type === "text")
-			.map((block) => ("text" in block ? block.text : ""))
-			.join("\n"),
-		thinking: parts
-			.filter((block) => block.type === "thinking")
-			.map((block) => ("thinking" in block ? block.thinking : ""))
-			.join("\n"),
+	const config: WorkspaceConfig = {
+		provider: PROVIDER,
+		model: ctx.model?.id ?? null,
+		workdir: ctx.cwd,
+		apps: appsFor(),
+		order: "stable",
+		retries: 0,
+		contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
+		instructions: null,
 	};
+	return bootstrapWorkspace(name, config, { store: store(), budget: screenFor(ctx, config), cwd: ctx.cwd });
 }
 
 /** What a chat post says, without the verb. */
@@ -166,8 +143,8 @@ export default function (pi: ExtensionAPI) {
 	let begun: BegunStep | undefined;
 	let calls: { name: string; arguments: Record<string, unknown> }[] = [];
 	let actions: Action[] = [];
-	/** Whether the agent has posted to the person this run: `done` rather than `idle`. */
-	let spoke = false;
+	/** Why the world says the run is over, once it does; what the summary reports. */
+	let ended: string | null = null;
 	let traced = false;
 	/** A turn started by the person acting on an app, not by their saying anything. */
 	let waking = false;
@@ -198,14 +175,15 @@ export default function (pi: ExtensionAPI) {
 				const args = (params ?? {}) as Record<string, unknown>;
 				const call: ToolCall = { type: "toolCall", id: toolCallId, name: tool.name, arguments: args };
 				calls.push({ name: tool.name, arguments: args });
+				// Applied now, saved at `turn_end`: `finishStep` writes the workspace
+				// once the step is whole, so a call that lands and a turn that then
+				// fails leave the file where the last finished step left it.
 				const applied = await applyCall(ws, tools, call);
 				actions.push(applied);
-				ws.save();
 				// Speaking is an action in the chat app, and the model's loose text is
 				// nobody's message — so what the person should read is the post, shown
 				// in pi's transcript as a message of its own rather than as a tool row.
 				if (isSpeaking(apps(), applied) && !applied.note.includes("rejected")) {
-					spoke = true;
 					pi.sendMessage({ customType: "umwelt-chat", content: spoken(args), display: true });
 				}
 				return { content: [{ type: "text", text: applied.note }], details: {} };
@@ -225,7 +203,7 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	pi.on("session_start", async (_event, ctx) => {
-		ws = await openWorkspace(ctx, tools);
+		ws = await openWorkspace(ctx);
 		begun = undefined;
 		calls = [];
 		actions = [];
@@ -245,10 +223,11 @@ export default function (pi: ExtensionAPI) {
 	// the turn was started by `/act`, which already put what they did where the
 	// agent will see it — the journal and the app's window — and said nothing.
 	pi.on("before_agent_start", async (event, ctx) => {
-		if (!ws) ws = await openWorkspace(ctx, tools);
+		if (!ws) ws = await openWorkspace(ctx);
 		// A new run is a new step: a screen rendered for a call that never came
 		// back — an abort — is not what the model should see now.
 		begun = undefined;
+		ended = null;
 		if (waking) waking = false;
 		else if (event.prompt.trim()) {
 			personSays(ws, event.prompt, ws.data.step);
@@ -257,53 +236,55 @@ export default function (pi: ExtensionAPI) {
 			// step — what `blit solve` does, so a trace from here replays the same.
 			if (!traced) {
 				traced = true;
-				const cfg = ws.data.config;
-				traceMeta({
-					task: event.prompt,
-					provider: cfg.provider,
-					model: cfg.model,
-					thinking: cfg.thinking ?? null,
-					apps: cfg.apps,
-					order: cfg.order,
-					contextBudget: cfg.contextBudget ?? null,
-					screenBudget: ws.data.viewport.budget,
-					instructions: cfg.instructions ?? null,
-					workdir: cfg.workdir,
-				});
+				traceMeta(ws, event.prompt);
 			}
 		}
 		return { systemPrompt: systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined) };
 	});
 
 	// Before every model call: one screen, and nothing else. A retry of the same
-	// step reuses the screen it already rendered.
+	// step reuses the screen it already rendered. The screen goes as core cut
+	// it — text blocks split at the cache marks, carrying a `cacheControl` flag
+	// pi-ai's message type does not declare; the patched converter reads it and
+	// the unpatched one ignores it.
 	pi.on("context", async (_event, ctx) => {
 		if (!ws) return;
 		if (!begun) begun = beginStep(ws);
 		status(ctx);
-		return { messages: [{ role: "user", content: begun.prompt, timestamp: Date.now() }] };
+		return { messages: [{ role: "user", content: begun.content as never, timestamp: Date.now() }] };
 	});
 
-	// The model answered and its tools ran: the step is over, record it.
+	// The model answered and its tools ran: the step is over, record it. pi
+	// ends the run itself when the agent yields; when the agent circles, the
+	// world says so and this is where the run is ended for it — the render has
+	// warned it for several steps already, and the rest of the budget is not
+	// worth spending on the same call with the same result.
 	pi.on("turn_end", async (event, ctx) => {
 		if (!ws || !begun) return;
 		const message = event.message;
 		if (message.role !== "assistant") return;
-		const { text, thinking } = blocks(message);
-		finishStep(ws, begun, { text, thinking, calls, actions, usage: message.usage as Usage | undefined });
+		const { text, thinking } = splitAssistant(message.content);
+		const report = finishStep(ws, begun, { text, thinking, calls, actions, usage: message.usage as Usage | undefined });
 		begun = undefined;
 		calls = [];
 		actions = [];
 		status(ctx);
+		ended = runEnded(report);
+		if (ended && !report.idle) {
+			ctx.ui.notify(`umwelt: ${ended} — stopping the run`, "warning");
+			ctx.abort();
+		}
 	});
 
 	// The run is over: leave the summary a bench reads, if one was asked for.
 	// `agent_end` may fire before a retry or a queued follow-up, and the file is
-	// rewritten each time, so what is left is the state at the last ending.
+	// rewritten each time, so what is left is the state at the last ending. A
+	// run the world did not end — the person did, or pi did — is reported by
+	// whether the agent ever spoke, the way a yielded one is.
 	pi.on("agent_end", async () => {
 		if (!ws) return;
 		ws.save();
-		writeResult(summarize(ws, spoke ? "done" : "idle", ws.data.step));
+		writeResult(summarize(ws, ended ?? settledOutcome(ws.data.spoke ?? false), ws.data.step));
 	});
 
 	// The person's hands on an app, from the terminal: `/act board add "ship 0.2"`.

@@ -16,12 +16,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
 import { slack } from "@umwelt/app-slack/index.ts";
-import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { accountId } from "@umwelt/channels/accounts.ts";
-import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { ctxOf, getApp, registerApps } from "@umwelt/core/app.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
+import { installStandardApps } from "@umwelt/apps/index.ts";
+import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
+import { ctxOf, registerApps } from "@umwelt/core/app.ts";
+import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
+import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
 import { personSays, transcript } from "@umwelt/core/roles.ts";
 import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
@@ -30,12 +29,12 @@ import {
 	type Order,
 	screenFromContext,
 	Workspace,
-	type WorkspaceConfig,
 	WorkspaceError,
 } from "@umwelt/core/workspace.ts";
 import { refreshCatalog } from "./catalog.ts";
+import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor, THINKING_LEVELS } from "./config.ts";
 import { runSession } from "./loop.ts";
-import { allModels, FAUX_PROVIDER, ModelError, screenBudget } from "./models.ts";
+import { allModels, FAUX_PROVIDER, ModelError } from "./models.ts";
 import { replayTrace } from "./replay.ts";
 import { readSettings } from "./settings.ts";
 import { blitStore } from "./store.ts";
@@ -47,7 +46,6 @@ installStandardApps();
 registerApps(slack);
 const store = blitStore();
 
-const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const ORDERS = ["stable", "spatial"] as const;
 
 class UsageError extends Error {}
@@ -141,9 +139,7 @@ function human(tokens: number): string {
 function budgetLine(ws: Workspace): string {
 	const asked = ws.data.config.contextBudget;
 	const screen = ws.data.viewport.budget;
-	const overhead =
-		estimateTokens(systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined)) +
-		estimateTokens(JSON.stringify(toolsFor(ws.data.config.apps)));
+	const overhead = overheadTokens(ws.data.config.apps, ws.data.config.instructions);
 	const capped = asked && screenFromContext(asked, overhead) > screen ? ", capped by the model" : "";
 	return (
 		`context=${asked ? human(asked) : "?"} → screen=~${screen.toLocaleString()} tok` +
@@ -153,68 +149,43 @@ function budgetLine(ws: Workspace): string {
 
 // -- commands -----------------------------------------------------------------
 
-/** Create a workspace and open the windows a session cannot start without. */
-async function createWorkspace(name: string, values: Values, cwd?: string): Promise<Workspace> {
-	const provider = str(values, "provider");
-	if (!provider) throw new UsageError("--provider is required (`blit models` lists what pi ships)");
-	const workdir = resolve(str(values, "workdir") ?? process.cwd());
-	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
+/**
+ * A workspace from the command line: the flags, over the settings, over the
+ * command's own defaults — the whole context, and no reasoning, because that
+ * is what a harness being measured is given.
+ *
+ * `--context` is the only size knob, because the context length is the thing
+ * anyone actually means ("run this at 256k") and the only figure comparable to
+ * another agent's ceiling. What is left for windows falls out of it, clamped by
+ * what the model can hold: asking for a screen the model cannot take is a run
+ * that dies at the first crowded turn. See `screenBudget` in core.
+ */
+async function workspaceFromFlags(name: string, values: Values): Promise<Workspace> {
 	const instructionsFile = str(values, "instructions-file");
-	const thinking = choice(values, "thinking", THINKING_LEVELS, "off");
-	// `--apps` beats the bench's `UMWELT_APPS`, which beats what the settings
-	// say, which beats the whole standard set.
-	const apps = (
-		str(values, "apps") ??
-		process.env.UMWELT_APPS ??
-		(readSettings().defaults.apps ?? DEFAULT_APPS).join(",")
-	)
-		.split(",")
-		.map((a) => a.trim())
-		.filter(Boolean);
-	// `--slack <name>` is one entry in the accounts map, not a field of its own:
-	// the core config should not learn the name of every chat service anyone
-	// installs. A second service adds a flag here and nothing else.
-	const accounts: Record<string, string> = {};
-	const slack = str(values, "slack")?.trim();
-	if (slack) accounts.slack = accountId(slack);
-	for (const app of apps) getApp(app); // fail early on a typo
-	const config: WorkspaceConfig = {
-		provider,
-		...(Object.keys(accounts).length ? { accounts } : {}),
-		model: str(values, "model") ?? (provider === FAUX_PROVIDER ? FAUX_PROVIDER : null),
-		baseUrl: str(values, "base-url") ?? null,
-		thinking: thinking === "off" ? null : thinking,
-		workdir,
-		apps,
-		order: choice<Order>(values, "order", ORDERS, "stable"),
-		retries: num(values, "retries", 3),
-		contextBudget: num(values, "context", DEFAULT_CONTEXT_BUDGET),
-		instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : (str(values, "instructions") ?? null),
-	};
-	// Two different bounds, and they are not the same question.
-	//
-	// What the model *can* take is physics: its context window, less what it may
-	// emit, less what this harness spends on itself. `screenBudgetFor` reads that
-	// from the model's own metadata, and nothing may exceed it.
-	//
-	// How much of that we *choose* to spend is policy — the hyperparameter this
-	// harness exists to study. A million-token window does not mean a million-token
-	// screen is the best screen: more context is not free in cost, in latency, or
-	// in the model's own attention, and the whole premise here is that a bounded
-	// screen forces useful choices.
-	//
-	// `--context` is the only knob, because the context length is the thing anyone
-	// actually means ("run this at 256k") and the only figure comparable to another
-	// agent's ceiling. What is left for windows falls out of it — nobody should
-	// have to work out the system prompt and tool schemas by hand to ask for 64k.
-	const overhead =
-		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
-		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	// Clamped by physics even when set by hand: asking for a screen the model
-	// cannot hold is a run that dies at the first crowded turn.
-	const budget = screenBudget(config, overhead);
-
-	return bootstrapWorkspace(name, config, { store, budget, cwd, bare: flag(values, "bare") });
+	const thinking =
+		str(values, "thinking") === undefined ? undefined : choice(values, "thinking", THINKING_LEVELS, "off");
+	const slack = str(values, "slack");
+	const config = newWorkspaceConfig(
+		{
+			provider: str(values, "provider"),
+			model: str(values, "model"),
+			baseUrl: str(values, "base-url"),
+			thinking,
+			workdir: str(values, "workdir") ?? process.cwd(),
+			apps: str(values, "apps")
+				?.split(",")
+				.map((a) => a.trim())
+				.filter(Boolean),
+			...(slack ? { accounts: { slack } } : {}),
+			order: str(values, "order") === undefined ? undefined : choice<Order>(values, "order", ORDERS, "stable"),
+			retries: str(values, "retries") === undefined ? undefined : num(values, "retries", 3),
+			contextBudget: str(values, "context") === undefined ? undefined : num(values, "context", DEFAULT_CONTEXT_BUDGET),
+			instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : str(values, "instructions"),
+		},
+		readSettings(),
+		{ contextBudget: DEFAULT_CONTEXT_BUDGET, thinking: "off" },
+	);
+	return createWorkspace(name, config, { bare: flag(values, "bare") });
 }
 
 const COMMANDS: Record<string, Command> = {
@@ -239,7 +210,7 @@ const COMMANDS: Record<string, Command> = {
 			if (!task) throw new UsageError("give the task as a positional argument");
 			// Sessions live under the home directory, so a benchmark task never sees
 			// the harness's own state among its files wherever it is run.
-			const ws = await createWorkspace(Workspace.newSessionId(), values);
+			const ws = await workspaceFromFlags(Workspace.newSessionId(), values);
 
 			// Through the conversation, not into a buffer. A `user: …` line pushed
 			// into the chat window was how this worked when the buffer was the
@@ -251,20 +222,7 @@ const COMMANDS: Record<string, Command> = {
 			// Stamp the recording with what this run is, before the first step, so
 			// `blit replay` can rebuild this workspace later. A no-op unless a
 			// trace directory is configured.
-			const cfg = ws.data.config;
-			traceMeta({
-				task,
-				provider: cfg.provider,
-				model: cfg.model,
-				thinking: cfg.thinking ?? null,
-				apps: cfg.apps,
-				order: cfg.order,
-				// Both: the setting a sweep groups by, and what it actually bought.
-				contextBudget: cfg.contextBudget ?? null,
-				screenBudget: ws.data.viewport.budget,
-				instructions: cfg.instructions ?? null,
-				workdir: cfg.workdir,
-			});
+			traceMeta(ws, task);
 
 			const quiet = flag(values, "quiet");
 			// What the agent said is whatever the conversation has gained, which is
@@ -291,15 +249,10 @@ const COMMANDS: Record<string, Command> = {
 				},
 			});
 
-			// One machine-readable line, always — a benchmark harness reads token
-			// counts and step counts off stdout, and a run that yielded no line at
-			// all (a crash, a silent exhaustion) is indistinguishable from a hang.
-			// The marker tells "the agent stopped" from "something stopped the
-			// agent"; `trials.py` still knows the older spellings, because jobs
-			// recorded before the renames carry them.
-			const result = summarize(ws, outcome, steps);
-			console.log(`\n${RESULT_MARKER} ${JSON.stringify(result)}`);
-			writeResult(result);
+			// The summary a bench reads: the file it asked for, and the marker line
+			// on stdout that tells "the agent stopped" from "something stopped the
+			// agent". Both are core's, so a run under pi leaves the same two.
+			writeResult(summarize(ws, outcome, steps));
 		},
 	},
 
@@ -394,11 +347,8 @@ const COMMANDS: Record<string, Command> = {
 			const config = ws.data.config;
 			if (values.order) config.order = choice<Order>(values, "order", ORDERS, "stable");
 			if (values.context) {
-				const overhead =
-					estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
-					estimateTokens(JSON.stringify(toolsFor(config.apps)));
 				config.contextBudget = num(values, "context", DEFAULT_CONTEXT_BUDGET);
-				ws.data.viewport.budget = screenBudget(config, overhead);
+				ws.data.viewport.budget = screenFor(config);
 			}
 			ws.save();
 			console.log(`order=${config.order} ${budgetLine(ws)}`);
@@ -778,7 +728,7 @@ try {
 	if (error instanceof UsageError) {
 		console.error(`usage: ${error.message}`);
 		process.exitCode = 2;
-	} else if (error instanceof WorkspaceError || error instanceof ModelError) {
+	} else if (error instanceof WorkspaceError || error instanceof ModelError || error instanceof ConfigError) {
 		console.error(`error: ${error.message}`);
 		process.exitCode = 1;
 	} else {

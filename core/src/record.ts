@@ -118,13 +118,32 @@ function harnessCommit(): string | null {
  * Record what this run *is*, once, before the first step. Without it a
  * recording is a pile of screens no one can re-run: replay needs the task, the
  * app set and the screen budget to rebuild the workspace that produced them.
+ *
+ * Read off the workspace rather than handed in field by field: every runtime
+ * spelled out the same ten fields, and a field added to `RunMeta` was a field
+ * one of them forgot.
  */
-export function traceMeta(meta: Omit<RunMeta, "started" | "commit">): void {
+export function traceMeta(ws: Workspace, task: string): void {
 	const dir = traceDir();
 	if (!dir) return;
 	try {
 		ensure(dir, traceGit());
-		const full: RunMeta = { ...meta, started: new Date().toISOString(), commit: harnessCommit() };
+		const cfg = ws.data.config;
+		const full: RunMeta = {
+			task,
+			provider: cfg.provider,
+			model: cfg.model,
+			thinking: cfg.thinking ?? null,
+			apps: cfg.apps,
+			order: cfg.order,
+			// Both: the setting a sweep groups by, and what it actually bought.
+			contextBudget: cfg.contextBudget ?? null,
+			screenBudget: ws.data.viewport.budget,
+			instructions: cfg.instructions ?? null,
+			workdir: cfg.workdir,
+			started: new Date().toISOString(),
+			commit: harnessCommit(),
+		};
 		writeFileSync(join(dir, TRACE_META), `${JSON.stringify(full, null, 2)}\n`);
 	} catch {
 		// Same contract as traceStep: a trajectory never fails a run.
@@ -234,7 +253,11 @@ export interface RunResult {
 	peak_prompt_tokens: number;
 }
 
-/** The line a runtime prints at the end so a log can tell "stopped" from "was stopped". */
+/**
+ * The word that opens the line a run leaves on stdout at its end, so a log can
+ * tell "stopped" from "was stopped". Printed by `writeResult`, so every runtime
+ * that leaves the file leaves the same line.
+ */
 export const RESULT_MARKER = "UMWELT_RESULT";
 
 /** Add up what the workspace recorded into a `RunResult`. */
@@ -254,14 +277,19 @@ export function summarize(ws: Workspace, outcome: string, steps: number): RunRes
 }
 
 /**
- * Persist the result where the run was asked to, if it was asked. stdout
- * reaches a bench through a terminal it captures by scrollback, which
- * truncates on a long or timed-out run; a file survives whatever the pane kept.
- * Never fails the run: the result is for analysis, the work is already done.
+ * Persist the result where the run was asked to, if it was asked — and say so
+ * on stdout, one machine-readable line. stdout reaches a bench through a
+ * terminal it captures by scrollback, which truncates on a long or timed-out
+ * run; a file survives whatever the pane kept. The line is for the other
+ * question, which the file cannot answer: a run that yielded no line at all — a
+ * crash, a silent exhaustion, a kill — is indistinguishable in a log from a
+ * hang, and the marker tells "the agent stopped" from "something stopped the
+ * agent". Never fails the run: the result is for analysis, the work is done.
  */
 export function writeResult(result: RunResult): void {
 	const file = process.env.UMWELT_RESULT_FILE;
 	if (!file) return;
+	console.log(`\n${RESULT_MARKER} ${JSON.stringify(result)}`);
 	try {
 		writeFileSync(file, JSON.stringify(result));
 	} catch {

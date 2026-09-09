@@ -38,7 +38,7 @@ import type { Store } from "./store.ts";
  * everything else in the request, which `screenFromContext` works out.
  *
  * What the model can physically hold is a different number, read from its own
- * metadata by `screenBudgetFor`; Claude Opus 5 reports a million. Spending all
+ * metadata by `affordableScreen`; Claude Opus 5 reports a million. Spending all
  * of it is not obviously right — context costs money and latency and dilutes
  * attention, and the premise here is that a bounded screen forces choices worth
  * making. Which bound is best is empirical, and this is the knob to sweep.
@@ -49,7 +49,7 @@ export const DEFAULT_CONTEXT_BUDGET = 256_000;
  * Room kept for the model's own turn when nothing is known about the model.
  *
  * It is a fallback and only a fallback. Where the model's real window *is*
- * known, `screenBudgetFor` subtracts what it may emit from what it can hold,
+ * known, `affordableScreen` subtracts what it may emit from what it can hold,
  * and that is the only place the reply needs paying for.
  */
 export const UNKNOWN_MODEL_RESERVE = 32_000;
@@ -63,7 +63,7 @@ export const UNKNOWN_MODEL_RESERVE = 32_000;
  * never enters another prompt — so prompt space set aside for output is space
  * set aside against an accumulation that cannot happen here. What output really
  * costs is room inside the *model's* window, and that is subtracted from the
- * model's window by `screenBudgetFor`, which is the bound that binds.
+ * model's window by `affordableScreen`, which is the bound that binds.
  *
  * The old rule took a quarter of the context, which fell hardest exactly where
  * it hurt: at 32k it spent 8,000 tokens guarding against a 32k model that does
@@ -72,6 +72,61 @@ export const UNKNOWN_MODEL_RESERVE = 32_000;
  */
 export function screenFromContext(contextTokens: number, overheadTokens: number): number {
 	return Math.max(MIN_WINDOW_BUDGET, Math.floor(contextTokens - overheadTokens));
+}
+
+/** What a runtime knows of the model's window, in the shape pi-ai's `Model` carries it. */
+export interface ModelWindow {
+	contextWindow?: number;
+	maxTokens?: number;
+}
+
+/**
+ * The screen budget the model can physically afford, or null when nothing is
+ * known about it.
+ *
+ * A constant cannot be right for both a 200k model and a 1M one: 200k of window
+ * content plus the system prompt and tool schemas *overflows* the smaller model,
+ * and wastes four fifths of the larger. Both numbers are in the model's own
+ * metadata, so the bound is derived rather than picked.
+ *
+ * The reserve is the whole of `maxTokens`, because that is what the model may
+ * emit — thinking included — and a prompt that leaves no room for the answer is
+ * a prompt that fails at the last moment. Generous on purpose: the allocator
+ * hands each window only what it can use, so a large ceiling costs nothing until
+ * there is genuinely that much to show.
+ */
+export function affordableScreen(model: ModelWindow | null | undefined, overheadTokens: number): number | null {
+	const context = model?.contextWindow;
+	if (!model || !context) return null;
+	const room = context - (model.maxTokens ?? 0) - overheadTokens;
+	// A model whose metadata leaves no room at all is metadata to distrust, not a
+	// reason to render nothing.
+	return room > 2000 ? Math.floor(room) : null;
+}
+
+/**
+ * The screen budget for a run: the smaller of what was asked for and what the
+ * model can hold.
+ *
+ *   policy   what `contextBudget` asked the request to cost, less the fixed parts
+ *   physics  what the model can hold, less what it may emit
+ *
+ * Every runtime combined the two by hand — blit from its catalog, pi from the
+ * model pi handed it — which is two chances to disagree about what a context
+ * setting means. The combination is the interesting part, so it lives here;
+ * a runtime passes what it knows of the model, and nothing when it knows
+ * nothing. Only then, with no physics to clamp against, is anything held back
+ * for the reply.
+ */
+export function screenBudget(
+	run: { contextBudget?: number | null; model?: ModelWindow | null },
+	overheadTokens: number,
+): number {
+	const context = run.contextBudget ?? DEFAULT_CONTEXT_BUDGET;
+	const policy = screenFromContext(context, overheadTokens);
+	const affordable = affordableScreen(run.model, overheadTokens);
+	if (affordable) return Math.min(policy, affordable);
+	return Math.max(MIN_WINDOW_BUDGET, policy - Math.min(UNKNOWN_MODEL_RESERVE, Math.floor(context * 0.25)));
 }
 
 /** Window content a screen shows when nothing has worked out a real budget. */
@@ -276,6 +331,15 @@ export interface WorkspaceData {
 	recent: ActionRecord[];
 	/** The last step on which something with consequences happened. */
 	lastChangeStep: number | null;
+	/**
+	 * The agent has posted to the person, at some step of this workspace.
+	 *
+	 * Kept by `finishStep` so that how a run ended is the world's to say and not
+	 * each runtime's to tally: an agent that reported before it stopped is `done`,
+	 * one that stopped without ever saying anything is `idle`. Persisted, because
+	 * a run that spans two processes is still one run.
+	 */
+	spoke?: boolean;
 }
 
 export class Workspace {
@@ -419,6 +483,7 @@ export class Workspace {
 				nextWindow: 1,
 				recent: [],
 				lastChangeStep: null,
+				spoke: false,
 			},
 			store,
 		);
@@ -441,6 +506,7 @@ export class Workspace {
 		data.config.retries ??= 3;
 		data.recent ??= [];
 		data.lastChangeStep ??= null;
+		data.spoke ??= false;
 		for (const win of data.windows) {
 			// `dock` until 2026-08-12, when it split into `locked` and `volatile`.
 			win.locked ??= (win as { dock?: boolean }).dock ?? false;

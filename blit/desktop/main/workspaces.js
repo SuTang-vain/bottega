@@ -7,17 +7,20 @@
  * doing four jobs, and the rail's listing kept being read as part of the loop.
  */
 
-import { existsSync, mkdirSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
 import { getApp, knownApps, registerApps } from "@umwelt/core/app.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { estimateTokens } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
-import { allModels, FAUX_PROVIDER, screenBudget } from "../../src/models.ts";
+import {
+	createWorkspace as newWorkspace,
+	newWorkspaceConfig,
+	screenFor as screenOf,
+	THINKING_LEVELS,
+} from "../../src/config.ts";
+import { allModels, FAUX_PROVIDER } from "../../src/models.ts";
 import { readSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 import { offered } from "./keys.js";
@@ -35,8 +38,9 @@ registerApps(slack);
  */
 export const DEFAULT_CONTEXT = 64_000;
 
-/** What `--thinking` takes. blit stores `null` for off. */
-export const THINKING = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+/** What the picker offers. blit stores `null` for off. */
+export const THINKING = THINKING_LEVELS;
+/** A person is waiting on the answer and wants it thought about; the bench's `off` is `config.ts`'s to explain. */
 export const DEFAULT_THINKING = "medium";
 
 /**
@@ -57,55 +61,37 @@ function defaultTarget() {
 }
 
 /**
- * How much screen a configuration affords: what was asked for, clamped by what
- * the model can hold. Recomputed whenever either changes, which is what makes
- * the context size something you can turn on a session that already exists — the
- * screen is a projection of the apps, not a record of them, so it can simply be
- * projected again at a different size.
+ * How much screen a configuration affords. A session made before contexts were
+ * recorded carries none, and gets this front end's default rather than blit's.
  */
 export function screenFor(config) {
-	const overhead =
-		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) +
-		estimateTokens(JSON.stringify(toolsFor(config.apps)));
-	return screenBudget({ ...config, contextBudget: config.contextBudget ?? DEFAULT_CONTEXT }, overhead);
+	return screenOf({ ...config, contextBudget: config.contextBudget ?? DEFAULT_CONTEXT });
 }
 
-/** A fresh session in `workdir`, with whatever was picked for it. */
+/**
+ * A fresh session in `workdir`, with whatever was picked for it — over the
+ * settings, over this front end's own defaults: a working desk of a context,
+ * and reasoning on. Without a provider picked anywhere, the keys on this
+ * machine choose one, because a person opening an app has not passed
+ * `--provider`, and asking them to before they can say anything is the kind of
+ * thing a harness does and an app does not.
+ */
 export async function createWorkspace(workdir, choice = {}) {
-	const defaults = readSettings().defaults;
-	const thinking = choice.thinking ?? defaults.thinking ?? DEFAULT_THINKING;
-	const apps =
-		choice.apps ??
-		(choice.slack ? [...(defaults.apps ?? DEFAULT_APPS), "slack"] : [...(defaults.apps ?? DEFAULT_APPS)]);
-	const accounts = { ...(choice.accounts ?? {}), ...(choice.slack ? { slack: choice.slack } : {}) };
-	const target = choice.provider ? { provider: choice.provider, model: choice.model } : defaultTarget();
-	if (!target) {
-		throw new Error("no API key yet — add one from the key panel, or export a provider's variable");
-	}
-	if (!existsSync(workdir)) mkdirSync(workdir, { recursive: true });
-	/** @type {import("@umwelt/core/workspace.ts").WorkspaceConfig} */
-	const config = {
-		provider: target.provider,
-		model: target.model ?? null,
-		baseUrl: null,
-		thinking: thinking !== "off" ? thinking : null,
-		workdir,
-		// A chat service is opt-in and per session: choosing an account is what
-		// enables the app, because an app with no account behind it is a capability
-		// the agent would find out it does not have by using it.
-		apps: [...new Set(apps)],
-		...(Object.keys(accounts).length ? { accounts } : {}),
-		order: "stable",
-		retries: 3,
-		contextBudget: choice.contextBudget ?? defaults.context ?? DEFAULT_CONTEXT,
-		instructions: choice.instructions?.trim() || null,
-	};
-	for (const app of config.apps) getApp(app);
-	return bootstrapWorkspace(Workspace.newSessionId(), config, {
-		store: blitStore(),
-		budget: screenFor(config),
-		cwd: workdir,
-	});
+	const config = newWorkspaceConfig(
+		{
+			provider: choice.provider,
+			model: choice.model,
+			thinking: choice.thinking,
+			workdir,
+			apps: choice.apps,
+			accounts: { ...(choice.accounts ?? {}), ...(choice.slack ? { slack: choice.slack } : {}) },
+			contextBudget: choice.contextBudget,
+			instructions: choice.instructions,
+		},
+		readSettings(),
+		{ contextBudget: DEFAULT_CONTEXT, thinking: DEFAULT_THINKING, suggest: defaultTarget },
+	);
+	return newWorkspace(Workspace.newSessionId(), config);
 }
 
 /**

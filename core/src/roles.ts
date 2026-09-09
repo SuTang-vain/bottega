@@ -30,6 +30,8 @@ export function personSays(ws: Workspace, text: string, step = ws.data.step): vo
 	const app = conversationApp(ws.data.config.apps);
 	if (!app?.conversation) throw new Error("this workspace has no conversation — enable an app that holds one");
 	app.conversation.hear(text, { ...ctxOf(ws, "user"), step });
+	// What the agent says next answers this; whether it has spoken starts over.
+	ws.data.spoke = false;
 }
 
 /** Whether an action was the agent speaking to the person. */

@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { toolsFor } from "@umwelt/core/actions.ts";
+import { STALL_STOP } from "@umwelt/core/render.ts";
 import extension from "./umwelt.ts";
 
 installStandardApps();
@@ -91,9 +92,21 @@ function fakeCtx(cwd: string, hasUI = false) {
 			},
 		},
 		waitForIdle: async () => {},
+		/** How many times the extension asked pi to end the run. `this`, because tests spread the ctx. */
+		aborted: 0,
+		abort() {
+			this.aborted += 1;
+		},
 		status,
 		notices,
 	};
+}
+
+/** The screen as the model reads it, whether it went as one string or as cut blocks. */
+type Content = string | { type: string; text: string; cacheControl?: true }[];
+function textOf(content: Content | undefined): string {
+	if (content === undefined) return "";
+	return typeof content === "string" ? content : content.map((block) => block.text).join("");
 }
 
 test("every tool of the world is registered, and pi is told to use only those", () => {
@@ -129,15 +142,16 @@ test("before a model call the context is exactly one user message: the screen", 
 		{ type: "context", messages: [{ role: "user" }, { role: "assistant" }] },
 		ctx,
 	)) as {
-		messages: { role: string; content: string }[];
+		messages: { role: string; content: Content }[];
 	};
 	assert.equal(result.messages.length, 1);
 	assert.equal(result.messages[0]?.role, "user");
 	// The screen carries the person's words, in the chat window, and nothing of
 	// pi's transcript.
-	assert.match(result.messages[0]?.content ?? "", /find out why the build is slow/);
-	assert.match(result.messages[0]?.content ?? "", /w1 chat/);
-	assert.doesNotMatch(result.messages[0]?.content ?? "", /assistant/);
+	const shown = textOf(result.messages[0]?.content);
+	assert.match(shown, /find out why the build is slow/);
+	assert.match(shown, /w1 chat/);
+	assert.doesNotMatch(shown, /assistant/);
 
 	// Compaction is refused: nothing accumulates, so there is nothing to compact.
 	const compact = (await fake.handlers.get("session_before_compact")?.({ type: "session_before_compact" }, ctx)) as {
@@ -154,12 +168,37 @@ async function call(fake: ReturnType<typeof fakePi>, name: string, params: Recor
 	return result.content[0]?.text ?? "";
 }
 
-/** The screen the next call would carry. */
-async function screen(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<string> {
+/** The screen the next call would carry, as pi is handed it. */
+async function content(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<Content | undefined> {
 	const result = (await fake.handlers.get("context")?.({ type: "context", messages: [] }, ctx)) as {
-		messages: { content: string }[];
+		messages: { content: Content }[];
 	};
-	return result.messages[0]?.content ?? "";
+	return result.messages[0]?.content;
+}
+
+/** The screen the next call would carry, as the model reads it. */
+async function screen(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<string> {
+	return textOf(await content(fake, ctx));
+}
+
+/** The model answered with no calls — pi would end the run here. */
+async function yields(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<void> {
+	await fake.handlers.get("turn_end")?.(
+		{ type: "turn_end", message: { role: "assistant", content: [{ type: "text", text: "" }] } },
+		ctx,
+	);
+}
+
+/** The summary the extension leaves for a bench when a run ends. */
+async function result(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<{ outcome: string; steps: number }> {
+	const file = join(mkdtempSync(join(tmpdir(), "umwelt-result-")), "result.json");
+	process.env.UMWELT_RESULT_FILE = file;
+	try {
+		await fake.handlers.get("agent_end")?.({ type: "agent_end", messages: [] }, ctx);
+	} finally {
+		delete process.env.UMWELT_RESULT_FILE;
+	}
+	return JSON.parse(readFileSync(file, "utf8"));
 }
 
 test("every standard app works under pi: the agent through its tools, the person through /act", async () => {
@@ -291,4 +330,86 @@ test("a bench names the apps, and gets exactly those", async () => {
 	} finally {
 		delete process.env.UMWELT_APPS;
 	}
+});
+
+test("the screen goes out cut at core's cache marks, so the settled prefix can be cached", async () => {
+	const fake = fakePi();
+	extension(fake.pi as never);
+	const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
+	const ctx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "cache" } };
+	await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
+	// A task long enough that the chat window alone is past the smallest block
+	// Anthropic will cache; it is painted first and never changes again.
+	const task = Array.from({ length: 200 }, (_, i) => `line ${i}: the build is slow and here is why, at length`).join(
+		"\n",
+	);
+	await fake.handlers.get("before_agent_start")?.({ type: "before_agent_start", prompt: task, systemPrompt: "" }, ctx);
+	// The first screen has nothing to share with: one string.
+	const first = await content(fake, ctx);
+	assert.equal(typeof first, "string");
+	await call(fake, "ls", { path: "." });
+	await yields(fake, ctx);
+	// The second shares the whole chat window with the first, so it is cut
+	// there: text blocks, the settled one flagged, and the same bytes end to end.
+	const second = await content(fake, ctx);
+	assert.ok(Array.isArray(second), "the screen went as one block, so no breakpoint can land inside it");
+	assert.ok(second.length >= 2);
+	assert.ok(
+		second.every((block) => block.type === "text"),
+		"every block is text",
+	);
+	assert.equal(second[0]?.cacheControl, true, "the settled prefix carries the breakpoint");
+	assert.ok((second[0]?.text.length ?? 0) >= 4800, "a block below Anthropic's minimum caches nothing");
+	assert.equal(second.at(-1)?.cacheControl, undefined, "the volatile tail carries none");
+	assert.match(textOf(second), /line 199: the build is slow/);
+});
+
+test("a run that spoke is done, and one that never did is idle — the world's words, not pi's", async () => {
+	const fake = fakePi();
+	extension(fake.pi as never);
+	const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
+	const ctx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "settled" } };
+	await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
+	await fake.handlers.get("before_agent_start")?.({ type: "before_agent_start", prompt: "go", systemPrompt: "" }, ctx);
+	await screen(fake, ctx);
+	await call(fake, "ls", { path: "." });
+	await yields(fake, ctx);
+	assert.equal((await result(fake, ctx)).outcome, "idle");
+
+	await fake.handlers.get("before_agent_start")?.(
+		{ type: "before_agent_start", prompt: "say something", systemPrompt: "" },
+		ctx,
+	);
+	await screen(fake, ctx);
+	await call(fake, "chat_post", { text: "there is nothing here" });
+	await yields(fake, ctx);
+	const done = await result(fake, ctx);
+	assert.equal(done.outcome, "done");
+	assert.equal(done.steps, 2);
+	assert.equal(ctx.aborted, 0, "a run that yields is pi's to end");
+});
+
+test("an agent repeating one call with one result is stopped, the way blit stops it", async () => {
+	const fake = fakePi();
+	extension(fake.pi as never);
+	const cwd = mkdtempSync(join(tmpdir(), "umwelt-work-"));
+	const ctx = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "circling" } };
+	await fake.handlers.get("session_start")?.({ type: "session_start", reason: "startup" }, ctx);
+	await fake.handlers.get("before_agent_start")?.({ type: "before_agent_start", prompt: "go", systemPrompt: "" }, ctx);
+	for (let step = 1; step <= STALL_STOP; step += 1) {
+		await screen(fake, ctx);
+		await call(fake, "ls", { path: "." });
+		await fake.handlers.get("turn_end")?.(
+			{
+				type: "turn_end",
+				message: { role: "assistant", content: [{ type: "toolCall", id: `ls-${step}`, name: "ls", arguments: {} }] },
+			},
+			ctx,
+		);
+		assert.equal(ctx.aborted, step < STALL_STOP ? 0 : 1, `after ${step} identical calls`);
+	}
+	assert.match(ctx.notices.at(-1) ?? "", /looping: ls\(/);
+	const stopped = await result(fake, ctx);
+	assert.match(stopped.outcome, /^looping: ls\(.*×6$/);
+	assert.equal(stopped.steps, STALL_STOP);
 });
