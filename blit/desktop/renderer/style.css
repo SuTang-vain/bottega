@@ -569,8 +569,8 @@ body.empty .status {
 		0 4px 18px -8px var(--focus);
 	border-color: var(--focus);
 }
-/* The person's screen: the same card, with the person's hands on it. Not
-   folded, not costed, never off screen; its header is tinted with its app,
+/* The person's screen: the same card, with the person's hands on it. Folds
+   the same way, not costed, never off screen; its header is tinted with its app,
    because this one is a thing to work rather than a thing to read. The card
    the conversation is in takes what the others leave. */
 .screen.mine {
@@ -582,7 +582,6 @@ body.empty .status {
 	border-color: color-mix(in srgb, var(--app) 42%, var(--line));
 }
 .win.hand > header {
-	cursor: default;
 	background: color-mix(in srgb, var(--app) 7%, var(--panel));
 }
 .win.hand .body {
@@ -594,6 +593,14 @@ body.empty .status {
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
+}
+/* Folded, the conversation's card gives the room back to the others. The body
+   rule below outweighs the plain `.win.shut .body`, so the fold is said again. */
+.win.hand.fills.shut {
+	flex: none;
+}
+.win.hand.fills.shut .body {
+	display: none;
 }
 .win.hand.fills .body {
 	flex: 1;

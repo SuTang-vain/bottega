@@ -126,6 +126,6 @@ describe("the conversation store", () => {
 		assert.match(screen, /the latest thing anyone said/);
 		// And the agent is told the conversation starts in the middle, rather than
 		// being left to think it started there.
-		assert.match(screen, /⋯ earlier messages — `find` reaches them/);
+		assert.match(screen, /⋯ earlier messages before \[1\] — `find` reaches them/);
 	});
 });

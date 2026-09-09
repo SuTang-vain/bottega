@@ -97,6 +97,45 @@ function typing(target: EventTarget | null): boolean {
 	);
 }
 
+/**
+ * A window on the person's screen: the app's panel, in the same card as the
+ * agent's screen draws, with the person's hands in it. It folds from its
+ * header the way a card on the agent's screen does, because two cards that
+ * look alike and answer a click differently is a page with two rules.
+ */
+function HandCard({ win, host, frozen }: { win: BlitWindow; host: Host; frozen: boolean }) {
+	const [shut, setShut] = useState(false);
+	const shelf = useShelf();
+	const view = viewFor(win.app, win.data);
+	if (!view?.Panel) return null;
+	const label = appLabel(shelf, win.app);
+	return (
+		<article
+			className={`win hand${view.fills ? " fills" : ""}${shut ? " shut" : ""}`}
+			id={`hand-${win.id}`}
+			style={{ "--app": `var(--${win.app}, var(--ink3))` } as React.CSSProperties}
+		>
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: folding a card is a mouse convenience */}
+			<header title="Click to fold" onClick={() => setShut((was) => !was)}>
+				<span className="app">{label}</span>
+				{win.title === label ? null : <span className="title">{win.title}</span>}
+				<span className="holding">{win.title === win.status ? "" : win.status}</span>
+			</header>
+			<div className="body">
+				<view.Panel
+					win={win}
+					data={win.data}
+					frozen={frozen}
+					host={host}
+					act={async (name, args) => {
+						await window.blit.act(name, args ?? {});
+					}}
+				/>
+			</div>
+		</article>
+	);
+}
+
 export function App() {
 	const state = useBlitState();
 	const shelf = useShelf();
@@ -301,37 +340,9 @@ export function App() {
 													Number(Boolean(viewFor(a.app, a.data)?.fills)) -
 													Number(Boolean(viewFor(b.app, b.data)?.fills)),
 											)
-											.map((win) => {
-												const view = viewFor(win.app, win.data);
-												if (!view?.Panel) return null;
-												return (
-													<article
-														className={`win hand${view.fills ? " fills" : ""}`}
-														key={win.id}
-														id={`hand-${win.id}`}
-														style={{ "--app": `var(--${win.app}, var(--ink3))` } as React.CSSProperties}
-													>
-														<header>
-															<span className="app">{appLabel(shelf, win.app)}</span>
-															{win.title === appLabel(shelf, win.app) ? null : (
-																<span className="title">{win.title}</span>
-															)}
-															<span className="holding">{win.title === win.status ? "" : win.status}</span>
-														</header>
-														<div className="body">
-															<view.Panel
-																win={win}
-																data={win.data}
-																frozen={viewing != null}
-																host={host}
-																act={async (name, args) => {
-																	await window.blit.act(name, args ?? {});
-																}}
-															/>
-														</div>
-													</article>
-												);
-											})}
+											.map((win) => (
+												<HandCard key={win.id} win={win} host={host} frozen={viewing != null} />
+											))}
 									</div>
 								</section>
 								<section className="agent">

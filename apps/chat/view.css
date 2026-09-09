@@ -294,6 +294,16 @@
 .chat-line.rule .text {
 	color: var(--ink3);
 }
+/* The clip marks and the chrome, as the prompt carries them: what is above and
+   below the window, in the model's own words. */
+.chat-line.mark .handle,
+.chat-line.mark .who {
+	display: none;
+}
+.chat-line.mark .text {
+	color: var(--ink3);
+	font-style: italic;
+}
 
 /* -- code, highlighted in the page's own shades ------------------------------ */
 

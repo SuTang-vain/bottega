@@ -15,7 +15,7 @@ if (process.argv.includes("--dark")) nativeTheme.themeSource = "dark";
 if (process.argv.includes("--light")) nativeTheme.themeSource = "light";
 
 /** Flags that take a value, so the value is never mistaken for a positional. */
-const VALUED = new Set(["--out", "--say", "--click"]);
+const VALUED = new Set(["--out", "--say", "--click", "--scroll"]);
 const positionals = [];
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i += 1) {
@@ -52,15 +52,24 @@ app.whenReady().then(async () => {
 	await new Promise((resolve) => win.webContents.once("did-finish-load", () => resolve(undefined)));
 	await wait(500);
 
-	// `--click <selector>`, as many times as it is given: what a person would
-	// press before the photo. More than one because some of this app is two
+	// `--click <selector>` and `--scroll <selector>`, as many times as they are
+	// given: what a person would press before the photo. More than one because some of this app is two
 	// presses deep — the key panel is reached from the model picker — and a rig
 	// that can only click once can only photograph the front of it.
 	const clicks = async () => {
 		for (let i = 0; i < argv.length; i += 1) {
-			if (argv[i] !== "--click") continue;
-			await win.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(argv[i + 1])}).click()`);
-			await wait(500);
+			if (argv[i] === "--click") {
+				await win.webContents.executeJavaScript(`document.querySelector(${JSON.stringify(argv[i + 1])}).click()`);
+				await wait(500);
+			}
+			// `--scroll <selector>`: bring a card into the photograph, for a screen
+			// taller than the window.
+			if (argv[i] === "--scroll") {
+				await win.webContents.executeJavaScript(
+					`document.querySelector(${JSON.stringify(argv[i + 1])}).scrollIntoView({ block: "start" })`,
+				);
+				await wait(300);
+			}
 		}
 	};
 

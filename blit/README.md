@@ -162,7 +162,7 @@ from earlier steps:
 ```text
 WORKSPACE · workdir /tmp/rd
 
-─── w1 chat · 1 message(s) · ln 1-2/2 · locked ───
+─── w1 chat · ln 1-2/2 · locked ───
 ── 2026-09-08 ──
 [1] 13:30 user: basket.py does not follow SPEC.md — find every disagreement and fix it.
 

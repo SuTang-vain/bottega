@@ -145,21 +145,36 @@ function Panel({ data, host, frozen }: PanelProps<ChatData>) {
 const LINE = /^\[(\d+)\] (\d\d:\d\d) ([^:]+): (.*)$/;
 
 /**
- * The window on the agent's screen: the buffer, a line a line, and only the
- * lines that reached the prompt. That is the point of this side. The person's
- * screen shows the whole conversation; the model sees a window onto it that
- * a tight budget trims from the top, and the card has to show the trim. A
- * line is drawn as one line — cut off, not wrapped — because the shape of
- * what the model reads matters more here than reading it.
+ * The window on the agent's screen: the block as the prompt carries it — the
+ * chrome, the clip marks, and the lines between them, a line a line. Only the
+ * lines that reached the prompt are drawn; that is the point of this side. The
+ * person's screen shows the whole conversation. The model sees a window onto
+ * it that a tight budget trims from the top, and the card has to show the
+ * trim the way the model reads it: a mark saying how much is above, another
+ * saying how much is below, and a line of chrome when the buffer itself
+ * starts in the middle. A line is drawn as one line — cut off, not wrapped —
+ * because the shape of what the model reads matters more here than reading
+ * it.
  */
 function Window({ win, data }: WindowProps<ChatData>) {
 	const all = data.lines ?? [];
-	if (!all.length) return <div className="stub">{`${data.turns.length} message(s), in the conversation`}</div>;
+	if (!all.length) return <div className="stub">Nothing in the window yet</div>;
 	// `view` counts from 1 into the whole buffer; the snapshot may hold only its tail.
 	const dropped = Math.max(0, win.view.total - all.length);
 	const lines = all.slice(Math.max(0, win.view.from - 1 - dropped), Math.max(0, win.view.to - dropped));
+	const above = Math.max(0, win.view.from - 1);
+	const below = Math.max(0, win.view.total - win.view.to);
+	const mark = (text: string, key: string) => (
+		<div className="chat-line mark" key={key}>
+			<span className="handle" />
+			<span className="who" />
+			<span className="text">{text}</span>
+		</div>
+	);
 	return (
 		<div className="chat-lines">
+			{data.more ? mark("⋯ earlier messages before [1]", "more") : null}
+			{above ? mark(`⋮ ${above} line(s) above`, "above") : null}
 			{lines.map((line, index) => {
 				const m = LINE.exec(line);
 				const key = `${index}:${line}`;
@@ -184,6 +199,7 @@ function Window({ win, data }: WindowProps<ChatData>) {
 					</div>
 				);
 			})}
+			{below ? mark(`⋮ ${below} line(s) below`, "below") : null}
 		</div>
 	);
 }

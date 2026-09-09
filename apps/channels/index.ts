@@ -75,8 +75,12 @@ const REACH = 500;
 /** A window is one of three things, and it says which in its own state. */
 type Kind = "list" | "channel" | "thread";
 
-function kindOf(win: WindowState): Kind {
-	const kind = stateString(win, "kind", "list");
+/**
+ * Which of the three windows this is. A solo service has no list, so a window
+ * of its that never said — one from before windows said — is the conversation.
+ */
+function kindOf(backend: Backend, win: WindowState): Kind {
+	const kind = stateString(win, "kind", backend.solo ? "channel" : "list");
 	return kind === "channel" || kind === "thread" ? kind : "list";
 }
 
@@ -219,7 +223,7 @@ function renderList(backend: Backend, ctx: RunCtx, home: WindowState): void {
 function openChannels(backend: Backend, ctx: RunCtx): Map<string, string> {
 	const open = new Map<string, string>();
 	for (const win of ctx.ws.windows) {
-		if (win.app === backend.name && kindOf(win) === "channel") open.set(stateString(win, "channel"), win.id);
+		if (win.app === backend.name && kindOf(backend, win) === "channel") open.set(stateString(win, "channel"), win.id);
 	}
 	return open;
 }
@@ -282,7 +286,8 @@ async function channelWindow(backend: Backend, ctx: RunCtx, channel: Channel): P
 		return win;
 	}
 	const found = ctx.ws.windows.find(
-		(win) => win.app === backend.name && kindOf(win) === "channel" && stateString(win, "channel") === channel.id,
+		(win) =>
+			win.app === backend.name && kindOf(backend, win) === "channel" && stateString(win, "channel") === channel.id,
 	);
 	if (found) return found;
 	const win = await ctx.openWindow(backend.name, `#${channel.name}`);
@@ -294,7 +299,7 @@ async function threadWindow(backend: Backend, ctx: RunCtx, channel: Channel, ts:
 	const found = ctx.ws.windows.find(
 		(win) =>
 			win.app === backend.name &&
-			kindOf(win) === "thread" &&
+			kindOf(backend, win) === "thread" &&
 			stateString(win, "channel") === channel.id &&
 			stateString(win, "root") === ts,
 	);
@@ -362,7 +367,7 @@ function shown(backend: Backend, ctx: RunCtx, channel: Channel): WindowState {
 		if (only) return only;
 	}
 	const win = ctx.ws.windows.find(
-		(w) => w.app === backend.name && kindOf(w) === "channel" && stateString(w, "channel") === channel.id,
+		(w) => w.app === backend.name && kindOf(backend, w) === "channel" && stateString(w, "channel") === channel.id,
 	);
 	if (!win) throw new Error(`#${channel.name} is not open — \`open #${channel.name}\` first, then point at a message`);
 	return win;
@@ -489,23 +494,30 @@ export function channelsApp(backend: Backend): AppDef {
 		 * there, and it will answer as though the earlier half does not exist.
 		 */
 		chrome(win) {
-			return win.state.more === true ? ["⋯ earlier messages — `find` reaches them"] : [];
+			return win.state.more === true ? ["⋯ earlier messages before [1] — `find` reaches them"] : [];
 		},
 
+		/**
+		 * No count of messages. What a conversation window is about is what was
+		 * said, and how many things were said is not a fact the agent acts on: it
+		 * reads the lines, and the `[n]` handles, the clip marks and the chrome
+		 * already say whether there is more above or below than it can see. A
+		 * total in the title bar also changed on every message, which is a title
+		 * bar in front of its own content twitching for nothing.
+		 */
 		status(win) {
-			const kind = kindOf(win);
-			if (backend.solo) return `${appState<string[]>(win, "ids", () => [], Array.isArray).length} message(s)`;
+			const kind = kindOf(backend, win);
 			if (kind === "list") return `${appState<Channel[]>(win, "channels", () => [], Array.isArray).length} channels`;
-			const count = appState<string[]>(win, "ids", () => [], Array.isArray).length;
-			return `${count} ${kind === "thread" ? "in thread" : "message(s)"}`;
+			if (kind === "thread") return "thread";
+			return "";
 		},
 
 		collapsed(win) {
-			const kind = kindOf(win);
+			const kind = kindOf(backend, win);
 			const back = `\`focus ${win.id}\` to bring it back`;
 			if (kind === "list") return `the channel list — no room to show it; ${back}`;
-			const count = appState<string[]>(win, "ids", () => [], Array.isArray).length;
-			return `${win.title} · ${count} message(s) — no room to show them; ${back}`;
+			const what = backend.solo ? "the conversation" : win.title;
+			return `${what} — no room to show it; ${back}`;
 		},
 
 		async input(text, ctx) {
@@ -618,7 +630,7 @@ export function channelsApp(backend: Backend): AppDef {
 				}
 
 				case "refresh": {
-					const open = ctx.ws.windows.filter((win) => win.app === backend.name && kindOf(win) !== "list");
+					const open = ctx.ws.windows.filter((win) => win.app === backend.name && kindOf(backend, win) !== "list");
 					let total = 0;
 					for (const win of open) total += await project(backend, ctx, at, win);
 					if (directory(at).length) {

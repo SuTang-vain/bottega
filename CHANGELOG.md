@@ -23,6 +23,13 @@ using umwelt; the commit log says why.
   through the same door as the agent's (`personActs`), lands in the journal
   as theirs, and wakes the agent to look. It is in the default set, since it
   is local and the agent alone can keep it; the bench's own set leaves it out.
+- **The chat window counts nothing.** Its title bar no longer says how many
+  messages there are, on the prompt or on either screen: what a conversation
+  is about is what was said, and whether there is more above or below than
+  fits is already in the `[n]` handles, the clip marks and the chrome line
+  that says the buffer starts in the middle. The chat card on the agent's
+  screen now carries those marks too, as the prompt does. The cards on the
+  person's screen fold from their header like the agent's.
 - **Every line says whose it is.** The chat window names the agent
   `agent (you)` and the person `user`; the journal marks each action
   `[agent (you)]` or `[user]`. The desktop's cards use the same words.

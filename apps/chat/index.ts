@@ -115,9 +115,10 @@ export const chat = {
 	// turns as they stood, put there by `record`; the live window reads the log.
 	snapshot(win, _view, ws) {
 		const lines = tailOf(win.lines).lines;
-		if (Array.isArray(win.state.turns)) return { turns: win.state.turns as Turn[], lines };
-		if (!ws) return { lines };
-		return { turns: conversation(ws), lines };
+		const more = win.state.more === true;
+		if (Array.isArray(win.state.turns)) return { turns: win.state.turns as Turn[], lines, more };
+		if (!ws) return { lines, more };
+		return { turns: conversation(ws), lines, more };
 	},
 	// The conversation goes into a recording, for this window only. It left
 	// window state so that `workspace.json` — rewritten whole on every save —

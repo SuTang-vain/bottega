@@ -14,6 +14,8 @@ export interface ChatData {
 	turns: Turn[];
 	/** The window's buffer: the conversation as the model reads it, `[n] hh:mm who: text` a line. */
 	lines?: string[];
+	/** Whether the buffer starts in the middle: messages before `[1]` that `find` reaches. */
+	more?: boolean;
 }
 
 export const isChatData = (data: unknown): data is ChatData =>
