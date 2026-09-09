@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { getApp, knownApps, registerApps } from "@umwelt/core/app.ts";
-import { transcript } from "@umwelt/core/roles.ts";
+import { openingLine } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import {
 	createWorkspace as newWorkspace,
@@ -39,9 +39,9 @@ registerApps(slack);
 export const DEFAULT_CONTEXT = 64_000;
 
 /** What the picker offers. blit stores `null` for off. */
-export const THINKING = THINKING_LEVELS;
+const THINKING = THINKING_LEVELS;
 /** A person is waiting on the answer and wants it thought about; the bench's `off` is `config.ts`'s to explain. */
-export const DEFAULT_THINKING = "medium";
+const DEFAULT_THINKING = "medium";
 
 /**
  * Whichever offered provider has a key, and the best model it has.
@@ -213,11 +213,7 @@ export function sessionsIn(workdir) {
 				// to live in that window and this read it directly; when it moved out,
 				// every chat in the rail was titled "New chat" — including the ones with
 				// a first message showing in the header two inches above.
-				opening =
-					transcript(ws)
-						.find((turn) => turn.who === "user")
-						?.text.replace(/\s+/g, " ")
-						.slice(0, 90) ?? "";
+				opening = openingLine(ws, 90);
 			} catch {
 				// A half-written session directory should not take the rail down with it.
 			}

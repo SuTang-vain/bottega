@@ -20,7 +20,8 @@ import { toolsFor, wmTools } from "@umwelt/core/actions.ts";
 import { getApp, toolOf } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
-import { screenBudget, screenBudgetFor } from "./models.ts";
+import { affordableScreen } from "@umwelt/core/workspace.ts";
+import { knownModel, screenBudget } from "./models.ts";
 
 installStandardApps();
 
@@ -84,13 +85,13 @@ describe("the harness pays for its own context too", () => {
 		// A 1M model should be given most of a million, not a constant picked when
 		// context windows were smaller — that constant is four fifths waste here
 		// and an overflow on a model with a 200k window.
-		const big = screenBudgetFor({ ...base, model: "anthropic/claude-opus-5" }, overhead);
+		const big = affordableScreen(knownModel({ ...base, model: "anthropic/claude-opus-5" }), overhead);
 		assert.ok(big && big > 500_000, `expected a 1M model to get a large screen, got ${big}`);
 		assert.ok(big < 1_000_000 - overhead, "the model's own output has to fit too");
 
 		// Unknown model, or the offline provider: fall back rather than guess.
-		assert.equal(screenBudgetFor({ ...base, provider: "faux", model: "faux" }, overhead), null);
-		assert.equal(screenBudgetFor({ ...base, model: "nothing/at-all" }, overhead), null);
+		assert.equal(knownModel({ ...base, provider: "faux", model: "faux" }), null);
+		assert.equal(knownModel({ ...base, model: "nothing/at-all" }), null);
 	});
 
 	test("a small context is a small screen, not a small screen minus a reserve", () => {

@@ -25,12 +25,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 import type { FauxTurn } from "@umwelt/core/faux.ts";
-import {
-	affordableScreen,
-	type ModelWindow,
-	screenBudget as screenBudgetOf,
-	type WorkspaceConfig,
-} from "@umwelt/core/workspace.ts";
+import { type ModelWindow, screenBudget as screenBudgetOf, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { withLiveCatalogs } from "./catalog.ts";
 import { registerCustom } from "./providers.ts";
 
@@ -79,11 +74,6 @@ export function allModels(): MutableModels {
 export function knownModel(config: WorkspaceConfig): ModelWindow | null {
 	if (config.provider === FAUX_PROVIDER || !config.model || config.baseUrl) return null;
 	return allModels().getModel(config.provider, config.model) ?? null;
-}
-
-/** The screen budget this model can actually afford, or null if it is not known. See `affordableScreen`. */
-export function screenBudgetFor(config: WorkspaceConfig, overheadTokens: number): number | null {
-	return affordableScreen(knownModel(config), overheadTokens);
 }
 
 /**

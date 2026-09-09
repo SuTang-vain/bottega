@@ -30,6 +30,7 @@ import { existsSync, statSync } from "node:fs";
 import {
 	type AppDef,
 	empty,
+	NO_ROOM,
 	push,
 	stateNumber,
 	stateString,
@@ -234,7 +235,7 @@ Each command gets a window; \`close terminal\` puts them all down at once.`,
 		const lines = win.lines.length;
 		return (
 			`$ ${command.split("\n")[0]?.slice(0, TITLE_WIDTH) ?? ""} → exit ${stateNumber(win, "code")}, ` +
-			`${lines} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`
+			`${lines} line(s) — ${NO_ROOM}; \`focus ${win.id}\` to bring it back`
 		);
 	},
 

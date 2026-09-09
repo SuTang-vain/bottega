@@ -1,11 +1,10 @@
-/** One live session: blit's `Presenter`, with an IPC channel where a terminal was.
+/** One live session: blit's `Presenter`, over an IPC channel to the page.
  *
- * `Session` already takes a `Presenter` — `turn`, `action`, `note`, `show`,
- * `busy`, `reset` — and the TUI is one implementation of it. This is another:
- * every callback becomes an event, and after each of them the workspace is
- * snapshotted and sent to the page. There is no second model of the agent's
- * state anywhere in this app; there is one workspace, and the page is a view of
- * it, exactly as the prompt is.
+ * `Session` takes a `Presenter` — `turn`, `action`, `note`, `show`, `busy`,
+ * `reset` — and this is the desktop's: every callback becomes an event, and
+ * after each of them the workspace is snapshotted and sent to the page. There
+ * is no second model of the agent's state anywhere in this app; there is one
+ * workspace, and the page is a view of it, exactly as the prompt is.
  */
 
 import { resolve } from "node:path";
@@ -68,7 +67,6 @@ export class Agent {
 			// many turns had been said when it was said, which is the only position
 			// it has and enough to sort by.
 			note: (text) => {
-				if (this.replaying) return;
 				this.said += 1;
 				this.feed.push({
 					kind: "note",
@@ -92,19 +90,11 @@ export class Agent {
 				this.emit();
 			},
 		};
-		// Verbose, because the page has somewhere to put actions that a transcript
-		// does not: they are the live ticker, not the reply.
-		this.session = new Session(ws, view, { maxSteps: 30, verbose: true, resumed: true });
-
-		// `resumed` primes the session's counters so a reopened chat does not
-		// re-announce its whole history — but it also makes `replay()` say
-		// "⋯ N earlier message(s)", which is true of a terminal that can only put
-		// the tail back and false here, where the page draws the whole
-		// conversation from the window. `run()` calls `replay()` synchronously
-		// before its first await, so this flag covers exactly that.
-		this.replaying = true;
+		// The page draws the conversation and the journal from the windows, so a
+		// reopened chat announces nothing: the session counts what is already
+		// there as shown, and only what happens from here on becomes an event.
+		this.session = new Session(ws, view, { maxSteps: 30 });
 		this.running = this.session.run();
-		this.replaying = false;
 	}
 
 	/**
@@ -139,13 +129,6 @@ export class Agent {
 	}
 
 	/**
-	 * Change what this chat is talking to, and how much screen it gets.
-	 *
-	 * Nothing has to be rebuilt: the workspace holds the apps and the screen is
-	 * drawn from them each turn, so a new budget is a different projection of the
-	 * same state and a new model simply answers the next one.
-	 */
-	/**
 	 * The person acts on an app from the page. The session applies it when it
 	 * is safe and wakes the agent to look.
 	 * @param {string} name
@@ -156,6 +139,13 @@ export class Agent {
 		return { ok: true };
 	}
 
+	/**
+	 * Change what this chat is talking to, and how much screen it gets.
+	 *
+	 * Nothing has to be rebuilt: the workspace holds the apps and the screen is
+	 * drawn from them each turn, so a new budget is a different projection of the
+	 * same state and a new model simply answers the next one.
+	 */
 	async configure(patch) {
 		const ws = this.session.ws;
 		const config = ws.data.config;
@@ -251,10 +241,10 @@ export class Agent {
 	/**
 	 * What this chat has spent, and how much of it the provider had cached.
 	 *
-	 * The same two numbers blit's terminal footer carries, by the same arithmetic
-	 * — they are what this harness is *for*, and a front end that drops them is
-	 * asking a person to open a second window to see whether the last change
-	 * helped. Read once per step rather than per repaint: it is a file.
+	 * The two numbers this harness is *for*, by the same arithmetic `blit budget`
+	 * uses — a front end that drops them is asking a person to open a second
+	 * window to see whether the last change helped. Read once per step rather
+	 * than per repaint: it is a file.
 	 */
 	spending() {
 		const step = this.session.ws.data.step;

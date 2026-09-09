@@ -1,7 +1,7 @@
 /** The key store: the other path a person cannot get past.
  *
  * Everything about a key is invisible until it is wrong — a line written in a
- * shape `env.ts` cannot read back, a file left world-readable, a removal that
+ * shape `store.ts` cannot read back, a file left world-readable, a removal that
  * takes the wrong variable with it — and none of it needs a window to check.
  * So this drives `keys.js` against a temporary home and reads the file back
  * with blit's own loader, which is the reader that has to agree.
@@ -40,9 +40,9 @@ let dir = "";
 
 beforeEach(() => {
 	dir = mkdtempSync(join(tmpdir(), "blit-keys-"));
-	// Both, because `keysFile()` prefers `BLIT_HOME` and blit's own `loadEnv` reads
-	// `HOME`: a test that set one and not the other would be reading one store and
-	// writing another.
+	// Both, because `keysFile()` prefers `BLIT_HOME` and falls back to `HOME`: a
+	// test that set one and not the other would be reading one store and writing
+	// another.
 	process.env.BLIT_HOME = dir;
 	process.env.HOME = dir;
 });

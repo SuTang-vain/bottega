@@ -186,10 +186,10 @@ export interface WorkspaceConfig {
 	 * `discord` tomorrow, and the core carrying a list of every chat app anyone
 	 * ever installs. The key is the app's name, which the app already owns.
 	 *
-	 * The value is a *name*, never a token. The secret lives in `~/.blit/.env`
-	 * under `keyVar()`, where every other credential already is — the same split
-	 * `provider` uses. A token here would be a token in a file whose whole design
-	 * is to be diffed and hand-edited.
+	 * The value is a *name*, never a token. The secret lives in the runtime's
+	 * store, under `Store.secret(keyVar(id))`, where every other credential
+	 * already is — the same split `provider` uses. A token here would be a token
+	 * in a file whose whole design is to be diffed and hand-edited.
 	 *
 	 * Per session, because identity is: one agent, one app, one token. A desktop
 	 * holding four conversations at once is four sessions in one process, and a
@@ -201,7 +201,7 @@ export interface WorkspaceConfig {
 	 * `spatial` follows the sequence.
 	 */
 	order: Order;
-	/** Attempts pi may make on a transient provider failure before a step fails. */
+	/** Attempts the runtime may make on a transient provider failure before a step fails. */
 	retries: number;
 	/**
 	 * The context length this run was asked to occupy, all in — what `--context`
@@ -352,16 +352,6 @@ export class Workspace {
 	readonly fauxPath: string;
 	readonly promptPath: string;
 	readonly framesPath: string;
-	/**
-	 * Lines the person has typed here, for the editor's arrow keys.
-	 *
-	 * Beside the workspace, so it is per project: the workspace is derived from
-	 * the working directory, and what you were saying in one repository is not
-	 * what you want back in another. Kept separately from the conversation
-	 * because a slash command never reaches the chat window, and `/screen` is
-	 * exactly the sort of thing worth recalling with one keystroke.
-	 */
-	readonly historyPath: string;
 	data: WorkspaceData;
 
 	private constructor(root: string, data: WorkspaceData, store: Store) {
@@ -373,7 +363,6 @@ export class Workspace {
 		this.fauxPath = join(root, "faux.jsonl");
 		this.promptPath = join(root, "last-prompt.txt");
 		this.framesPath = join(root, "frames.jsonl");
-		this.historyPath = join(root, "input-history.txt");
 		this.data = data;
 	}
 
@@ -508,31 +497,14 @@ export class Workspace {
 		data.lastChangeStep ??= null;
 		data.spoke ??= false;
 		for (const win of data.windows) {
-			// `dock` until 2026-08-12, when it split into `locked` and `volatile`.
-			win.locked ??= (win as { dock?: boolean }).dock ?? false;
+			win.locked ??= false;
 			// weight seeds from whatever fixed budget the window used to carry.
 			win.weight ??= (win as { budget?: number }).budget ?? 300;
 			win.fixed ??= null;
 			win.blockHash ??= "";
 			win.changedAt ??= 0;
-			// Until 2026-09-07 an app's front door and a result window's key lived
-			// inside the app's state, where the world had to read them. They are
-			// the window's now; lift what an older workspace still keeps there.
-			if (win.state.primary === true) {
-				win.primary = true;
-				delete win.state.primary;
-			}
-			if (win.state.result === true) {
-				win.result = typeof win.state.resultKey === "string" ? win.state.resultKey : "";
-				delete win.state.result;
-				delete win.state.resultKey;
-			}
 		}
 		return new Workspace(root, data, store);
-	}
-
-	static listAll(store: Store, cwd?: string): Workspace[] {
-		return Workspace.sessions(store, cwd).map((session) => Workspace.open(store, session.id, cwd));
 	}
 
 	save(): void {
@@ -649,18 +621,6 @@ export class Workspace {
 
 	// -- usage ---------------------------------------------------------------
 
-	/** What was typed here before, oldest first. */
-	inputHistory(): string[] {
-		if (!existsSync(this.historyPath)) return [];
-		return readFileSync(this.historyPath, "utf8")
-			.split("\n")
-			.filter((line) => line.trim());
-	}
-
-	rememberInput(line: string): void {
-		appendFileSync(this.historyPath, `${line.replace(/\n/g, " ")}\n`);
-	}
-
 	recordUsage(usage: Usage): void {
 		appendFileSync(this.usagePath, `${JSON.stringify({ step: this.data.step, ...usage })}\n`);
 	}
@@ -702,24 +662,6 @@ export class Workspace {
 			.map((line) => JSON.parse(line) as T);
 	}
 
-	/**
-	 * The last completed step, without loading the rest of the trajectory.
-	 *
-	 * Frames carry every window, so the file is not cheap to parse whole, and a
-	 * front end that only wants "what did it just write" should not have to.
-	 */
-	lastFrame<T>(): T | null {
-		if (!existsSync(this.framesPath)) return null;
-		const text = readFileSync(this.framesPath, "utf8");
-		let end = text.length;
-		while (end > 0 && (text[end - 1] === "\n" || text[end - 1] === "\r")) end -= 1;
-		if (end === 0) return null;
-		const start = text.lastIndexOf("\n", end - 1) + 1;
-		const line = text.slice(start, end).trim();
-		if (!line) return null;
-		return JSON.parse(line) as T;
-	}
-
 	// -- faux script queue ---------------------------------------------------
 
 	/** Enqueue one scripted turn for the offline `faux` provider. */
@@ -753,9 +695,8 @@ export function push(win: WindowState, text: string): void {
 	if (win.lines.length > MAX_BUFFER_LINES) {
 		win.lines.splice(0, win.lines.length - MAX_BUFFER_LINES);
 	}
-	// New content should be visible: a window that was scrolled back stays put,
-	// one that was following its anchor keeps following.
-	if (win.anchor === "bottom" && win.scroll === 0) win.scroll = 0;
+	// `scroll` is left alone: a window that was scrolled back stays put, one
+	// that was following its anchor keeps following.
 }
 
 /** Replace a window's whole buffer (editor reopening a file, browser navigating). */

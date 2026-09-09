@@ -1,4 +1,4 @@
-/** What a new session starts with, decided once for both front ends.
+/** What a new session starts with, decided once for the desktop and the command line.
  *
  * The desktop and the headless command each made a workspace of their own, and
  * the two drifted: the same setting spelled twice is two defaults, and the

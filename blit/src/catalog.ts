@@ -29,7 +29,7 @@
  *
  * `allModels()` is sync and is called from everywhere, including the model
  * lookup inside a step. Restoring through pi's store would make it async and
- * that would ripple into `resolveTarget` and both front ends. The file is a few
+ * that would ripple into `resolveTarget`, the desktop and the command. The file is a few
  * hundred kilobytes of JSON on local disk, so it is read on construction, and
  * the network is only ever touched by `refreshCatalog`, which callers await when
  * they have somewhere to await.
@@ -49,7 +49,7 @@ interface Cached {
 	etag?: string;
 }
 
-/** Beside `.env` and `providers.json`: what this machine knows, not what a build did. */
+/** Beside `.env` and `settings.json`: what this machine knows, not what a build did. */
 function cacheFile(provider: string): string {
 	return join(blitHome(), "catalog", `${provider}.json`);
 }

@@ -18,7 +18,7 @@
 import type { Frame } from "@umwelt/core/trajectory.ts";
 import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
 
-export interface TraceMeta {
+interface TraceMeta {
 	name: string;
 	config: WorkspaceConfig;
 }
@@ -136,8 +136,8 @@ input[type=range] { flex: 1; accent-color: var(--accent); }
 
 const SCRIPT = String.raw`
 const APP_COLOR = {
-  chat: "#6ea8ff", files: "#7ee0a8", editor: "#ffb454",
-  journal: "#d99bff", shell: "#74d8e6", notes: "#e6d074", web: "#74d8e6",
+  chat: "#6ea8ff", files: "#7ee0a8", editor: "#ffb454", terminal: "#74d8e6",
+  journal: "#d99bff", notes: "#e6d074", tasks: "#f0a0c0", board: "#b8c0ff", slack: "#8ad0a0",
 };
 const WIDTH = 620, LINE_H = 9.6, BAR = 15, GAP = 10, PAD = 26;
 

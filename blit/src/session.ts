@@ -12,8 +12,8 @@ import { newSession, personActs } from "@umwelt/core/actions.ts";
 import { ctxOf, getApp, type Turn } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { conversationApp, isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
-import { Workspace } from "@umwelt/core/workspace.ts";
-import { step } from "./loop.ts";
+import type { Workspace } from "@umwelt/core/workspace.ts";
+import { type Progress, step } from "./loop.ts";
 
 /** One line of the journal, as the app records it. */
 export interface Entry {
@@ -37,11 +37,10 @@ function asAction(entry: Entry): { name: string; arguments?: Record<string, unkn
  * Something long enough to want its own screen.
  *
  * `kind` rather than a rendered string, because how it is shown is the
- * presenter's business: the terminal application opens a pager on the alternate
- * screen, a pipe prints it and moves on.
+ * presenter's business: the desktop puts it up as a sheet over the chat.
  */
 export interface Doc {
-	kind: "screen" | "journal" | "help";
+	kind: "screen" | "journal";
 	title: string;
 	body: string;
 }
@@ -49,9 +48,9 @@ export interface Doc {
 /**
  * What it is doing right now, for a front end to say in its own words.
  *
- * `text` is the sentence a terminal prints. The rest is the same fact as
- * structure, because a graphical front end wants to write "Running pytest -q"
- * and should not have to parse that back out of a status line.
+ * `text` is the sentence as a status line would print it. The rest is the same
+ * fact as structure, because a graphical front end wants to write "Running
+ * pytest -q" and should not have to parse that back out of a status line.
  */
 export interface Doing {
 	text: string;
@@ -79,20 +78,13 @@ export interface Presenter {
 export interface SessionOptions {
 	/** Steps the agent may take per message before it has to come back. */
 	maxSteps: number;
-	/** Show every action, not just what the agent said. */
-	verbose?: boolean;
-	/** This session was resumed, so its conversation is put back first. */
-	resumed?: boolean;
-	/** A first message, so `blit "fix the build"` reads the way it looks. */
-	opening?: string;
 }
 
 /**
  * The front end's own verbs, which never reach the agent.
  *
- * A table rather than a switch, because it is read three ways: dispatched here,
- * offered by the editor's completion, and printed by `/help`. A command that
- * exists in only two of those is the bug this shape prevents.
+ * A table rather than a switch, because it is read two ways: dispatched here,
+ * and listed when a line names a verb that is not one of them.
  */
 export const COMMANDS: { name: string; description: string; run(session: Session): void | Promise<void> }[] = [
 	{
@@ -116,27 +108,7 @@ export const COMMANDS: { name: string; description: string; run(session: Session
 		description: "start a fresh session here (this one stays in `blit list`)",
 		run: (session) => session.startFresh(),
 	},
-	{
-		name: "delete",
-		description: "delete this session and leave",
-		run: (session) => session.deleteSelf(),
-	},
-	{
-		name: "help",
-		description: "keys and commands",
-		run: (session) => session.present({ kind: "help", title: "commands and keys", body: session.helpText() }),
-	},
-	{ name: "exit", description: "leave (the workspace is kept)", run: (session) => session.leave() },
 ];
-
-/**
- * How much of a resumed conversation to put back on the screen.
- *
- * Enough to remember where you were, not the whole session — a hundred replayed
- * messages is a wall to scroll past before you can type, and the part worth
- * seeing is always the end.
- */
-export const REPLAYED = 8;
 
 export class Session {
 	ws: Workspace;
@@ -164,6 +136,16 @@ export class Session {
 		this.view = view;
 		this.options = options;
 		Session.attach(ws);
+		// Whatever the workspace already holds has been seen: the front end draws
+		// the conversation and the journal from the windows themselves, so only
+		// what happens from here on is news.
+		this.caughtUp();
+	}
+
+	/** Everything said and done so far counts as shown. */
+	private caughtUp(): void {
+		this.lastTurn = transcript(this.ws).at(-1)?.id ?? "";
+		this.shownEntries = this.entries().length;
 	}
 
 	/**
@@ -261,12 +243,6 @@ export class Session {
 		void this.view.show(doc);
 	}
 
-	helpText(): string {
-		const width = Math.max(...COMMANDS.map((command) => command.name.length)) + 1;
-		const lines = COMMANDS.map((command) => `/${command.name.padEnd(width)} ${command.description}`);
-		return lines.join("\n");
-	}
-
 	/**
 	 * Another session here, and this one stays where `blit list` can find it.
 	 *
@@ -277,21 +253,9 @@ export class Session {
 		const fresh = await newSession(this.ws);
 		this.ws = fresh;
 		Session.attach(fresh);
-		this.lastTurn = "";
-		this.shownEntries = 0;
+		this.caughtUp();
 		this.view.reset?.(fresh);
 		this.view.note(`(new session ${fresh.name} — the last one is in \`blit list\`)`);
-	}
-
-	/**
-	 * Delete the session you are in, which has to end it too: what is on screen
-	 * stops existing, and staying would be talking to a directory that is gone.
-	 */
-	deleteSelf(): void {
-		const id = this.ws.name;
-		Workspace.remove(this.ws.store, id, this.ws.data.config.workdir);
-		this.view.note(`(deleted ${id})`);
-		this.leave();
 	}
 
 	/** Post a line into the chat window the agent reads. */
@@ -310,9 +274,7 @@ export class Session {
 	private async handle(line: string): Promise<boolean> {
 		if (!line.startsWith("/") || line.startsWith("//")) return false;
 		const [verb] = line.slice(1).split(/\s+/);
-		const command =
-			COMMANDS.find((entry) => entry.name === verb) ??
-			(verb === "quit" ? COMMANDS.find((e) => e.name === "exit") : undefined);
+		const command = COMMANDS.find((entry) => entry.name === verb);
 		if (!command) {
 			this.view.note(`unknown command '${line}' — ${COMMANDS.map((entry) => `/${entry.name}`).join(", ")}`);
 			return true;
@@ -338,7 +300,7 @@ export class Session {
 		this.lastTurn = turns[turns.length - 1]?.id ?? this.lastTurn;
 
 		const done = this.entries();
-		if (this.options.verbose && this.view.action) {
+		if (this.view.action) {
 			// Speaking is already in the conversation; saying it twice reads as the
 			// agent repeating itself.
 			for (const entry of done.slice(this.shownEntries)) {
@@ -357,17 +319,6 @@ export class Session {
 		return `${last.tool}${detail ? ` ${detail}` : ""}`;
 	}
 
-	/** Put back what a resumed session was in the middle of. */
-	replay(): void {
-		const history = this.options.resumed ? transcript(this.ws) : [];
-		if (!history.length) return;
-		const recent = history.slice(-REPLAYED);
-		if (recent.length < history.length) this.view.note(`⋯ ${history.length - recent.length} earlier message(s)`);
-		for (const turn of recent) this.view.turn(turn);
-		this.lastTurn = history[history.length - 1]?.id ?? "";
-		this.shownEntries = this.entries().length;
-	}
-
 	/**
 	 * The loop: a line, then steps until it yields, then back for the next line.
 	 *
@@ -376,9 +327,6 @@ export class Session {
 	 * stopping has already happened.
 	 */
 	async run(): Promise<void> {
-		this.replay();
-		if (this.options.opening) this.submit(this.options.opening);
-
 		for (;;) {
 			if (!this.queue.length && !this.acts.length) {
 				if (this.quit) break;
@@ -395,74 +343,87 @@ export class Session {
 				this.say(line);
 			} else if (!acted) continue;
 			if (this.running) continue;
-
-			this.running = true;
-			// "Did it say anything" is a question about the conversation, so ask the
-			// conversation rather than counting callbacks.
-			const before = transcript(this.ws).length;
-			let taken = 0;
-			try {
-				for (; taken < this.options.maxSteps; taken += 1) {
-					await this.perform();
-					for (const queued of this.queue.splice(0)) {
-						if (!(await this.handle(queued))) this.say(queued);
-					}
-					if (this.quit) break;
-					// While the call is in flight the journal holds only what the *last*
-					// step did, so showing it here reports finished work as work in
-					// progress — a stalled request read as an agent repeating its last
-					// action forever. Name the step instead, and let the front end say
-					// how long it has been.
-					this.view.busy?.({ text: `thinking · step ${this.ws.data.step + 1}` });
-					this.stopping = new AbortController();
-					// What it is producing, as it produces it. The status line used to
-					// show the last thing the *previous* step did, so a four-minute
-					// answer read as an agent repeating itself; a character count that
-					// climbs reads as an agent writing.
-					const report = await step(this.ws, this.stopping.signal, (progress) => {
-						const step = ` · step ${this.ws.data.step + 1}`;
-						// Once the call has a name, the name is the news — whether the model
-						// is still writing its arguments or the tool is already running.
-						if (progress.action) {
-							const detail = callArgs(JSON.stringify(progress.arguments ?? {}));
-							this.view.busy?.({
-								text: `${progress.action}${detail ? ` ${detail}` : ""}${step}`,
-								action: progress.action,
-								arguments: progress.arguments,
-							});
-							return;
-						}
-						const size = progress.chars > 999 ? `${(progress.chars / 1000).toFixed(1)}k` : `${progress.chars}`;
-						this.view.busy?.({ text: `thinking${step} · ${size} chars` });
-					});
-					this.drain();
-					this.view.busy?.({ text: this.doing() });
-					if (report.idle) break;
-					if (this.stopping.signal.aborted) break;
-				}
-			} catch (error) {
-				// A stop the person asked for is not an error to report back to them.
-				if (!this.stopping?.signal.aborted) {
-					this.view.note(`(the agent hit an error: ${error instanceof Error ? error.message : String(error)})`);
-				}
-			}
-			this.running = false;
-			// Both of these are the agent's doing, not the person's, so say them
-			// rather than letting the prompt come back in silence. Before the status
-			// goes idle, because they are the last thing the turn produced and a front
-			// end that takes "idle" as "the turn is over" would print them after it.
-			const spoke = transcript(this.ws).length > before;
-			if (!this.quit) {
-				if (!spoke && taken >= this.options.maxSteps) {
-					this.view.note(
-						`(still working after ${this.options.maxSteps} steps and hasn't said anything — ask it to continue)`,
-					);
-				} else if (!spoke) {
-					this.view.note("(the agent stopped without saying anything)");
-				}
-			}
-			this.view.busy?.(null);
+			await this.turn();
 		}
+	}
+
+	/**
+	 * The agent's turn: steps until it yields, is stopped, or runs out.
+	 *
+	 * Lines and acts that arrive during it are applied at each step boundary,
+	 * and what the turn amounted to is said at the end — before the status goes
+	 * idle, because a front end that takes "idle" as "the turn is over" would
+	 * print a note after it.
+	 */
+	private async turn(): Promise<void> {
+		this.running = true;
+		// "Did it say anything" is a question about the conversation, so ask the
+		// conversation rather than counting callbacks.
+		const before = transcript(this.ws).length;
+		let taken = 0;
+		try {
+			for (; taken < this.options.maxSteps; taken += 1) {
+				await this.perform();
+				for (const queued of this.queue.splice(0)) {
+					if (!(await this.handle(queued))) this.say(queued);
+				}
+				if (this.quit) break;
+				// While the call is in flight the journal holds only what the *last*
+				// step did, so showing it here reports finished work as work in
+				// progress — a stalled request read as an agent repeating its last
+				// action forever. Name the step instead, and let the front end say
+				// how long it has been.
+				this.view.busy?.({ text: `thinking · step ${this.ws.data.step + 1}` });
+				this.stopping = new AbortController();
+				const report = await step(this.ws, this.stopping.signal, (progress) => this.progressing(progress));
+				this.drain();
+				this.view.busy?.({ text: this.doing() });
+				if (report.idle) break;
+				if (this.stopping.signal.aborted) break;
+			}
+		} catch (error) {
+			// A stop the person asked for is not an error to report back to them.
+			if (!this.stopping?.signal.aborted) {
+				this.view.note(`(the agent hit an error: ${error instanceof Error ? error.message : String(error)})`);
+			}
+		}
+		this.running = false;
+		// Both of these are the agent's doing, not the person's, so say them
+		// rather than letting the prompt come back in silence.
+		const spoke = transcript(this.ws).length > before;
+		if (!this.quit) {
+			if (!spoke && taken >= this.options.maxSteps) {
+				this.view.note(
+					`(still working after ${this.options.maxSteps} steps and hasn't said anything — ask it to continue)`,
+				);
+			} else if (!spoke) {
+				this.view.note("(the agent stopped without saying anything)");
+			}
+		}
+		this.view.busy?.(null);
+	}
+
+	/**
+	 * What it is producing, as it produces it. The status line used to show the
+	 * last thing the *previous* step did, so a four-minute answer read as an
+	 * agent repeating itself; a character count that climbs reads as an agent
+	 * writing.
+	 */
+	private progressing(progress: Progress): void {
+		const step = ` · step ${this.ws.data.step + 1}`;
+		// Once the call has a name, the name is the news — whether the model is
+		// still writing its arguments or the tool is already running.
+		if (progress.action) {
+			const detail = callArgs(JSON.stringify(progress.arguments ?? {}));
+			this.view.busy?.({
+				text: `${progress.action}${detail ? ` ${detail}` : ""}${step}`,
+				action: progress.action,
+				arguments: progress.arguments,
+			});
+			return;
+		}
+		const size = progress.chars > 999 ? `${(progress.chars / 1000).toFixed(1)}k` : `${progress.chars}`;
+		this.view.busy?.({ text: `thinking${step} · ${size} chars` });
 	}
 }
 
@@ -474,7 +435,7 @@ export class Session {
  * already implies are dropped — `sh` takes a command, `read` takes a path — and
  * the rest keep theirs, because `to=74` means nothing without the `to`.
  */
-export function callArgs(raw: string): string {
+function callArgs(raw: string): string {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(raw || "{}");
@@ -496,15 +457,6 @@ export function callArgs(raw: string): string {
 const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summary", "note"]);
 
 /**
- * The agent's screen, with its structure picked out and nothing else changed.
- *
- * Drawing the windows as actual boxes was tried and put back: the question this
- * view answers is "what is it looking at", and the moment a frame is added the
- * answer is "something close to that". Colour is the most that can be done
- * without making it a different screen — title bars are where one window ends
- * and the next begins, and in one flat grey they are the hardest thing to find.
- */
-/**
  * The activity log, grouped by step.
  *
  * The grouping is the point. Everything in one step was issued at once and could
@@ -512,7 +464,7 @@ const OBVIOUS = new Set(["command", "text", "path", "pattern", "target", "summar
  * one a person is trying to check when they open this — and a flat list of calls
  * hides exactly that, since `s29.1` and `s29.2` differ by one character.
  */
-export function journalText(entries: Entry[]): string {
+function journalText(entries: Entry[]): string {
 	if (!entries.length) return "(nothing done yet)";
 	const out: string[] = [];
 	let step = -1;

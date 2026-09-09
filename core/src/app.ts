@@ -21,9 +21,9 @@ import { type Anchor, type WindowState, Workspace } from "./workspace.ts";
 
 class AppError extends Error {}
 
-export { StringEnum } from "@earendil-works/pi-ai";
 // The schema vocabulary a verb's parameters are written in. Re-exported so an
 // app depends on this contract and not on the model SDK core happens to use.
+export { StringEnum } from "@earendil-works/pi-ai";
 export { type Static, type TSchema as Schema, Type };
 
 /** Who is acting on the world: the agent, or the person it works for. */
@@ -454,6 +454,6 @@ export function projectDirOf(ws: Workspace): string {
 	return Workspace.projectDir(ws.store, ws.data.config.workdir);
 }
 
-export { takeWithin } from "./render.ts";
+export { NO_ROOM, takeWithin } from "./render.ts";
 export { keyVar, type Store } from "./store.ts";
 export { type Anchor, push, replaceBuffer, type WindowState, type Workspace } from "./workspace.ts";

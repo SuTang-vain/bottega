@@ -35,18 +35,23 @@ const NAME = "chat";
 const ONE = "user";
 
 /**
+ * How the agent is named in the window it reads: as what it is and as itself,
+ * so no line is ambiguous about either.
+ */
+export const AGENT = "agent (you)";
+
+/**
  * A turn, as a message.
  *
  * `who` is the backend's vocabulary, not the log's: a channels window shows
- * `agent (you):` for the agent — named as what it is and as itself, so no line
- * is ambiguous about either — and `user` for the person, and the log says
+ * `agent (you):` for the agent and `user` for the person, and the log says
  * `agent` and `user`. The id doubles as the timestamp because a turn has no
  * other stable name a reply could point at.
  */
 function asMessages(turns: Turn[]): Message[] {
 	return turns.map((turn) => ({
 		ts: turn.id,
-		who: turn.who === "agent" ? "agent (you)" : "user",
+		who: turn.who === "agent" ? AGENT : "user",
 		text: turn.text,
 		...(turn.at ? { at: turn.at } : {}),
 	}));

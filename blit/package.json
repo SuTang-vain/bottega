@@ -22,9 +22,6 @@
 	},
 	"type": "module",
 	"main": "desktop/main/main.js",
-	"bin": {
-		"blit": "src/cli.ts"
-	},
 	"exports": {
 		"./*": "./src/*"
 	},

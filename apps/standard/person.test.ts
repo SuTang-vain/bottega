@@ -7,6 +7,7 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { AGENT } from "@umwelt/app-chat/index.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
 import { act as agent, fixture as base, block, type FixtureOptions, person, windowOf } from "./testing.ts";
@@ -26,7 +27,7 @@ describe("the person and the agent on one world", () => {
 		);
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /what does a\.py do\?/);
-		assert.match(screen, /agent \(you\): it prints 1/);
+		assert.ok(screen.includes(`${AGENT}: it prints 1`), screen);
 	});
 
 	test("the person closes a window the agent opened, and the agent's journal says so", async () => {

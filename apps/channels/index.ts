@@ -36,6 +36,7 @@ import {
 	appState,
 	type Ctx,
 	empty,
+	NO_ROOM,
 	noSuch,
 	replaceBuffer,
 	result,
@@ -736,9 +737,9 @@ export function channelsApp(backend: Backend): AppDef<State> {
 		collapsed(win) {
 			const kind = kindOf(backend, win);
 			const back = `\`focus ${win.id}\` to bring it back`;
-			if (kind === "list") return `the channel list — no room to show it; ${back}`;
+			if (kind === "list") return `the channel list — ${NO_ROOM}; ${back}`;
 			const what = backend.solo ? "the conversation" : win.title;
-			return `${what} — no room to show it; ${back}`;
+			return `${what} — ${NO_ROOM}; ${back}`;
 		},
 	};
 }

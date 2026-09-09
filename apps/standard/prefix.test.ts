@@ -27,8 +27,8 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
-import { cacheMarks, commonPrefix, splitForCache } from "@umwelt/core/step.ts";
+import { estimateTokens, NO_ROOM, renderWorkspace } from "@umwelt/core/render.ts";
+import { commonPrefix } from "@umwelt/core/step.ts";
 import { push } from "@umwelt/core/workspace.ts";
 import { act, fixture as base, windowOf } from "./testing.ts";
 
@@ -44,38 +44,9 @@ async function fixture() {
 	for (let i = 1; i <= 6; i += 1) files[`f${i}.txt`] = numbered(`f${i}`, 40);
 	// Roomy on purpose: these tests are about a window not rewriting what it has
 	// already shown, which is a different property from what it does when the
-	// budget runs out. Collapsing is exercised in its own block above.
+	// budget runs out. Collapsing is exercised in its own block below.
 	return base({ apps: APPS, files, contextBudget: 32_000, budget: 20_000 });
 }
-
-describe("where the cache breakpoints go", () => {
-	const BIG = 1_000_000;
-
-	test("nothing is marked until there is a cacheable block", () => {
-		assert.deepEqual(cacheMarks(0, 4000, BIG), [], "a block Anthropic will not cache is a wasted breakpoint");
-		assert.deepEqual(cacheMarks(0, 9000, BIG), [9000]);
-	});
-
-	test("the deep mark holds what is already cached", () => {
-		// The screens still agree past the old mark, so it stays as the floor.
-		assert.equal(cacheMarks(6000, 6200, BIG)[0], 6000);
-		assert.equal(cacheMarks(6000, 20000, BIG)[0], 6000);
-	});
-
-	test("the near mark extends as far as the screens agree, when that is worth a block", () => {
-		assert.deepEqual(cacheMarks(6000, 20000, BIG), [6000, 20000], "an extension worth caching should be taken");
-		assert.deepEqual(cacheMarks(6000, 8000, BIG), [6000], "and a sliver should not spend a breakpoint");
-	});
-
-	test("a shrunken prefix drops to what still matches", () => {
-		assert.deepEqual(cacheMarks(20000, 9000, BIG), [9000]);
-		assert.deepEqual(cacheMarks(20000, 100, BIG), [20000], "too little in common to mark anything new");
-	});
-
-	test("a mark past the end of the screen is not a mark", () => {
-		assert.deepEqual(cacheMarks(0, 9000, 9000), []);
-	});
-});
 
 describe("a window collapses instead of starving", () => {
 	async function crowded(budget: number, lines = 3000) {
@@ -103,7 +74,7 @@ describe("a window collapses instead of starving", () => {
 		// One file per window, so two mechanisms share the work now: files opened
 		// long ago fall off the sequence entirely and cost nothing, and the ones
 		// still on screen collapse coldest-first. Either way the agent is told.
-		assert.match(screen, /c\d\.py, \d+ line\(s\) — no room to show it/, "no file stood down");
+		assert.match(screen, new RegExp(`c\\d\\.py, \\d+ line\\(s\\) — ${NO_ROOM}`), "no file stood down");
 		assert.match(screen, /`read c\d\.py` to bring it back/, "a collapsed window must name the way back");
 		// The terminal was the last thing touched, so it keeps its content.
 		assert.doesNotMatch(screen, /command\(s\), newest/, "the window just used was collapsed first");
@@ -187,38 +158,6 @@ describe("a window collapses instead of starving", () => {
 		// as starvation hid a file that was rendering perfectly well — the bar is
 		// whichever is smaller, what it wants or what the app calls useful.
 		assert.match(renderWorkspace(ws), /return 1/, "a satisfied window was collapsed");
-	});
-});
-
-describe("cutting the screen into blocks does not change the screen", () => {
-	// The model must see the same characters it would have seen as one block, and
-	// the block framing itself goes into the cache key — so a screen that renders
-	// differently depending on where it was cut is a screen whose prefix moves for
-	// reasons the window manager cannot see. This was verified by hand on the wire
-	// once and never held anywhere; now it is held here.
-	const screen = ["─── w1 chat ───", "hello", "", "─── w2 terminal ───", "$ ls", "a  b  c", ""].join("\n");
-
-	test("whatever the cuts, the blocks concatenate to exactly the input", () => {
-		for (const marks of [[], [1], [screen.length - 1], [10], [10, 25], [25, 10], [10, 10], [0, 10, screen.length]]) {
-			const joined = splitForCache(screen, marks)
-				.map((b) => b.text)
-				.join("");
-			assert.equal(joined, screen, `cuts at ${marks.join(",")} changed the screen`);
-		}
-	});
-
-	test("every cut point is a breakpoint, and the tail is not", () => {
-		const cut = splitForCache(screen, [10, 25]);
-		assert.deepEqual(
-			cut.map((b) => b.cacheControl ?? false),
-			[true, true, false],
-		);
-	});
-
-	test("a cut outside the text is dropped rather than producing an empty block", () => {
-		assert.equal(splitForCache(screen, [0]).length, 1, "a cut at zero is not a cut");
-		assert.equal(splitForCache(screen, [screen.length]).length, 1, "a cut at the end is not a cut");
-		assert.ok(splitForCache(screen, [10, 10, 10]).every((b) => b.text.length > 0));
 	});
 });
 

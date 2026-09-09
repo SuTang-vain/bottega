@@ -48,9 +48,9 @@ import { basename, join } from "node:path";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { type RunMeta, TRACE_META, TRACE_SCRIPT, TRACE_STEPS } from "@umwelt/core/record.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
-import { commonPrefix } from "@umwelt/core/step.ts";
+import { commonPrefix, type StepReport } from "@umwelt/core/step.ts";
 import { envStore } from "@umwelt/core/store.ts";
-import { type Order, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
+import { type Order, type Workspace, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
 
@@ -135,7 +135,7 @@ function firstDifferentLine(a: string, b: string): number | null {
 	return null;
 }
 
-export function readMeta(dir: string): RunMeta {
+function readMeta(dir: string): RunMeta {
 	const path = join(dir, TRACE_META);
 	if (!existsSync(path)) {
 		throw new WorkspaceError(
@@ -147,7 +147,7 @@ export function readMeta(dir: string): RunMeta {
 }
 
 /** The recorded turns, one faux-provider script per step. */
-export function readScript(dir: string): string[] {
+function readScript(dir: string): string[] {
 	const path = join(dir, TRACE_SCRIPT);
 	if (!existsSync(path)) throw new WorkspaceError(`${path} not found — nothing to replay`);
 	return readFileSync(path, "utf8")
@@ -161,31 +161,11 @@ function recordedPrompt(dir: string, stepNumber: number): string | undefined {
 	return existsSync(path) ? readFileSync(path, "utf8") : undefined;
 }
 
-export async function replayTrace(options: ReplayOptions): Promise<ReplayReport> {
-	const { dir } = options;
-	const meta = readMeta(dir);
-	const script = readScript(dir);
-	if (!options.workdir && !options.from) {
-		throw new WorkspaceError(
-			"replay needs a working directory: --from <dir> to copy a pristine tree into a " +
-				"scratch copy, or --workdir <dir> to run against one in place",
-		);
-	}
-
-	// Everything the replay touches lives under one scratch root, so a replay can
-	// never write into the recording it is being compared against.
-	const home = mkdtempSync(join(tmpdir(), "viewport-replay-"));
-	let workdir = options.workdir ?? "";
-	if (options.from) {
-		if (!existsSync(options.from)) throw new WorkspaceError(`--from ${options.from} does not exist`);
-		// Same name as the recorded directory: the files window renders it, so a
-		// copy called anything else diverges on the first screen for no reason.
-		workdir = join(home, basename(meta.workdir) || "workdir");
-		cpSync(options.from, workdir, { recursive: true });
-	}
-	const out = options.out ?? join(home, "trajectory");
-	mkdirSync(out, { recursive: true });
-
+/**
+ * The workspace a recording started from, rebuilt: the same config, the task
+ * posted the same way, and the recorded turns queued for the offline provider.
+ */
+async function replayWorkspace(meta: RunMeta, script: string[], workdir: string, home: string): Promise<Workspace> {
 	const config: WorkspaceConfig = {
 		provider: FAUX_PROVIDER,
 		model: FAUX_PROVIDER,
@@ -216,9 +196,74 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	// so a command the agent wrote as an absolute path still points at the files.
 	const rewrite = (text: string) => (workdir === meta.workdir ? text : text.split(meta.workdir).join(workdir));
 	for (const turn of script) ws.pushScript(rewrite(turn));
+	return ws;
+}
 
-	const recordedForms = pathForms(meta.workdir);
-	const replayForms = pathForms(workdir);
+/** The two sides of one step, each with its working directory collapsed to the same token. */
+interface Sides {
+	recorded: { dir: string; forms: string[] };
+	replayed: { out: string; forms: string[]; workdir: string };
+}
+
+/**
+ * One replayed step against the recorded one. Compared like for like: each
+ * side's own working directory, in every spelling it can appear in, collapses
+ * to the same token first. What survives that is a real difference.
+ */
+function compareStep(report: StepReport, sides: Sides): ReplayStep {
+	const replayed = canonical(report.prompt, sides.replayed.forms);
+	const recordedRaw = recordedPrompt(sides.recorded.dir, report.step);
+	const recorded = recordedRaw === undefined ? undefined : canonical(recordedRaw, sides.recorded.forms);
+	// The replay's own trajectory is written with the recorded path put back, so
+	// `diff -ru` between the two directories reads cleanly.
+	if (replayed !== report.prompt) {
+		const readable = replayed.split(WORKDIR_TOKEN).join(sides.replayed.workdir);
+		writeFileSync(
+			join(sides.replayed.out, TRACE_STEPS, `${String(report.step).padStart(4, "0")}.prompt.txt`),
+			readable,
+		);
+	}
+	const shared = recorded ? commonPrefix(recorded, replayed) : 0;
+	return {
+		step: report.step,
+		identical: recorded !== undefined && recorded === replayed,
+		unchecked: recorded === undefined,
+		sharedShare: recorded?.length ? shared / recorded.length : 0,
+		line: recorded === undefined || recorded === replayed ? null : firstDifferentLine(recorded, replayed),
+		actions: report.actions.map((action) => action.name),
+	};
+}
+
+export async function replayTrace(options: ReplayOptions): Promise<ReplayReport> {
+	const { dir } = options;
+	const meta = readMeta(dir);
+	const script = readScript(dir);
+	if (!options.workdir && !options.from) {
+		throw new WorkspaceError(
+			"replay needs a working directory: --from <dir> to copy a pristine tree into a " +
+				"scratch copy, or --workdir <dir> to run against one in place",
+		);
+	}
+
+	// Everything the replay touches lives under one scratch root, so a replay can
+	// never write into the recording it is being compared against.
+	const home = mkdtempSync(join(tmpdir(), "blit-replay-"));
+	let workdir = options.workdir ?? "";
+	if (options.from) {
+		if (!existsSync(options.from)) throw new WorkspaceError(`--from ${options.from} does not exist`);
+		// Same name as the recorded directory: the files window renders it, so a
+		// copy called anything else diverges on the first screen for no reason.
+		workdir = join(home, basename(meta.workdir) || "workdir");
+		cpSync(options.from, workdir, { recursive: true });
+	}
+	const out = options.out ?? join(home, "trajectory");
+	mkdirSync(out, { recursive: true });
+
+	const ws = await replayWorkspace(meta, script, workdir, home);
+	const sides: Sides = {
+		recorded: { dir, forms: pathForms(meta.workdir) },
+		replayed: { out, forms: pathForms(workdir), workdir: meta.workdir },
+	};
 
 	const limit = Math.min(options.steps ?? script.length, script.length);
 	const steps: ReplayStep[] = [];
@@ -236,27 +281,7 @@ export async function replayTrace(options: ReplayOptions): Promise<ReplayReport>
 	try {
 		for (let i = 0; i < limit; i += 1) {
 			const report = await step(ws);
-			// Compare like for like: each side's own working directory, in every
-			// spelling it can appear in, collapses to the same token first. What
-			// survives that is a real difference.
-			const replayed = canonical(report.prompt, replayForms);
-			const recordedRaw = recordedPrompt(dir, report.step);
-			const recorded = recordedRaw === undefined ? undefined : canonical(recordedRaw, recordedForms);
-			// The replay's own trajectory is written with the recorded path put
-			// back, so `diff -ru` between the two directories reads cleanly.
-			if (replayed !== report.prompt) {
-				const readable = canonical(report.prompt, replayForms).split(WORKDIR_TOKEN).join(meta.workdir);
-				writeFileSync(join(out, TRACE_STEPS, `${String(report.step).padStart(4, "0")}.prompt.txt`), readable);
-			}
-			const shared = recorded ? commonPrefix(recorded, replayed) : 0;
-			const result: ReplayStep = {
-				step: report.step,
-				identical: recorded !== undefined && recorded === replayed,
-				unchecked: recorded === undefined,
-				sharedShare: recorded?.length ? shared / recorded.length : 0,
-				line: recorded === undefined || recorded === replayed ? null : firstDifferentLine(recorded, replayed),
-				actions: report.actions.map((action) => action.name),
-			};
+			const result = compareStep(report, sides);
 			steps.push(result);
 			spoke ||= report.actions.some((action) => isSpeaking(ws.data.config.apps, action));
 			if (!result.identical && !result.unchecked && firstDivergence === null) firstDivergence = result.step;

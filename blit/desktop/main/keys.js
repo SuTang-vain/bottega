@@ -4,7 +4,7 @@
  * and the rest itself — so "adding a key" here is two things: writing a line to
  * `~/.blit/.env`, and setting the variable in this process so the change lands
  * without a relaunch. There is no second store and no format of our own; the
- * file is the same one `src/env.ts` already reads, which is what keeps the
+ * file is the same one `src/store.ts` already reads, which is what keeps the
  * CLI and this app talking to the same providers.
  *
  * The list is curated rather than pi's whole catalog. pi ships thirty-eight
@@ -22,7 +22,7 @@ import { keyVar } from "@umwelt/core/store.ts";
 import { allModels } from "../../src/models.ts";
 import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
 import { readSettings, updateSettings } from "../../src/settings.ts";
-import { keysFile, loadKeys } from "../../src/store.ts";
+import { keysFile, loadKeys, parseDotenv } from "../../src/store.ts";
 
 /**
  * The file keys are written to, and the loader that reads it back: blit's
@@ -248,7 +248,6 @@ export const PROVIDERS = [
 	},
 ];
 
-/** Where a brand's chosen service is remembered. Only needed when two share a key. */
 /**
  * Which of a brand's services this key is for.
  *
@@ -264,7 +263,7 @@ export const PROVIDERS = [
  * appears twice in the picker and answers on one of them, which from the outside
  * is an unexplainable 401.
  */
-export function serviceOf(brand) {
+function serviceOf(brand) {
 	const chosen = readSettings().services[brand.id];
 	const picked = brand.services.find((service) => service.id === chosen);
 	if (picked) return { service: picked, ambiguous: false };
@@ -352,29 +351,6 @@ export function offered() {
 
 const find = (id) => offered().find((provider) => provider.id === id);
 
-/** Parse `KEY=value` lines. Same shape `env.ts` accepts, so both read one file. */
-function parse(text) {
-	const out = new Map();
-	for (const raw of text.split(/\r?\n/)) {
-		const line = raw.trim();
-		if (!line || line.startsWith("#")) continue;
-		const eq = line.indexOf("=");
-		if (eq < 0) continue;
-		const key = line
-			.slice(0, eq)
-			.replace(/^export\s+/, "")
-			.trim();
-		if (!key) continue;
-		let value = line.slice(eq + 1).trim();
-		const quote = value[0];
-		if ((quote === '"' || quote === "'") && value.endsWith(quote) && value.length > 1) {
-			value = value.slice(1, -1);
-		}
-		out.set(key, value);
-	}
-	return out;
-}
-
 function readFile() {
 	try {
 		const file = keysFile();
@@ -383,20 +359,6 @@ function readFile() {
 		return ""; // an unreadable store means no stored keys, not a dead app
 	}
 }
-
-/**
- * Put the stored keys into this process's environment.
- *
- * Separate from blit's `loadEnv()`, and called before it, for one reason:
- * `loadEnv()` loads the *nearest* `.env`, walking up from the working
- * directory, and only falls back to `~/.blit/.env` when it finds none. That is
- * right for a CLI run inside one project and wrong for a window holding many —
- * launch this app from a directory that happens to have a `.env` and the keys
- * typed into it would be the ones not loaded.
- *
- * `??=`, so a variable exported in the shell still wins over the file. That is
- * the one case the panel cannot edit, and it says so.
- */
 
 /** `sk-or-…4f2c`: enough to recognise which key it is, not enough to use it. */
 function hint(key) {
@@ -419,10 +381,10 @@ function hint(key) {
  *   null    no key
  */
 export function keyStatus() {
-	const stored = parse(readFile());
+	const stored = parseDotenv(readFile());
 	return offered().map((provider) => {
 		const live = process.env[provider.env];
-		const saved = stored.get(provider.env);
+		const saved = stored[provider.env];
 		const source = !live ? null : saved && saved === live ? "file" : "env";
 		return {
 			id: provider.id,
@@ -451,7 +413,7 @@ export function anyKey() {
 	return offered().some((provider) => Boolean(process.env[provider.env]));
 }
 
-/** A value that survives a round trip through `parse` above. */
+/** A value that survives a round trip through `parseDotenv`. */
 function quote(value) {
 	return /[\s#'"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
 }
@@ -546,8 +508,8 @@ export function removeKey(id) {
  * Everything here is a fact pi cannot guess — what it is called, where it is,
  * which of the three protocols it speaks, what it will answer to — so all of it
  * is asked for, and none of it is inferred from a URL. The definition goes to
- * `~/.blit/providers.json` and the key to `~/.blit/.env` beside every other key;
- * from there it is a provider like any pi ships.
+ * `~/.blit/settings.json` under `endpoints` and the key to `~/.blit/.env`
+ * beside every other key; from there it is a provider like any pi ships.
  */
 export function addProvider({ name, api, baseUrl, key, models, context, reasoning = false }) {
 	const title = String(name ?? "").trim();

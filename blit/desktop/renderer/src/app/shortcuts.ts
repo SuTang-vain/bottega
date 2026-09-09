@@ -29,8 +29,8 @@ function typing(target: EventTarget | null): boolean {
 }
 
 /**
- * Esc closes what is up — or stops the agent, as it does in the terminal front
- * end. ← and → walk the steps, when nothing that takes typing has the focus.
+ * Esc closes what is up — or stops the agent, when nothing is up. ← and →
+ * walk the steps, when nothing that takes typing has the focus.
  * The listener is subscribed once and reads the page through a ref, so a tick
  * of the state does not tear it down and put it back.
  */

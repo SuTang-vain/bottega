@@ -17,9 +17,10 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { AGENT } from "@umwelt/app-chat/index.ts";
 import { conversation } from "@umwelt/app-chat/log.ts";
-import { recordStep } from "@umwelt/core/actions.ts";
-import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
+import { KEPT_LOCKED, recordStep } from "@umwelt/core/actions.ts";
+import { estimateTokens, NO_ROOM, renderWorkspace } from "@umwelt/core/render.ts";
 import { personSays } from "@umwelt/core/roles.ts";
 import type { Workspace } from "@umwelt/core/workspace.ts";
 import { act, fixture as base, block, windowOf } from "./testing.ts";
@@ -432,7 +433,7 @@ describe("chat", () => {
 		// `you:`, in the one voice the whole screen speaks — the OS addressing the
 		// agent. "agent:" was not recognised as the reader itself, and a model with
 		// no history greeted the same greeting six times.
-		assert.match(block(renderWorkspace(ws), "w1"), /agent \(you\): the total was wrong/);
+		assert.ok(block(renderWorkspace(ws), "w1").includes(`${AGENT}: the total was wrong`));
 	});
 });
 
@@ -737,7 +738,7 @@ describe("window controls", () => {
 		const jrn = windowOf(ws, "journal").id;
 		const note = await act(ws, "close", { target: ["data.py", jrn] });
 		assert.match(note, /closed w\d+ editor/);
-		assert.match(note, /cannot be closed and was kept/);
+		assert.ok(note.includes(KEPT_LOCKED), note);
 		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`));
 	});
 
@@ -809,7 +810,7 @@ describe("window controls", () => {
 
 		const jrn = windowOf(ws, "journal").id;
 		const note = await act(ws, "close", { target: jrn });
-		assert.match(note, /cannot be closed and was kept/);
+		assert.ok(note.includes(KEPT_LOCKED), note);
 		assert.match(renderWorkspace(ws), new RegExp(`${jrn} journal`), "the journal must survive being closed");
 	});
 
@@ -847,7 +848,7 @@ describe("window controls", () => {
 		// scrollback; it is now the same standing-down every window does.
 		assert.match(
 			screen,
-			/\$ seq 1 400 → exit 0, \d+ line\(s\) — no room to show it/,
+			new RegExp(`\\$ seq 1 400 → exit 0, \\d+ line\\(s\\) — ${NO_ROOM}`),
 			"the older command was dropped, not stood down",
 		);
 		assert.doesNotMatch(screen, /^ *200$/m, "a window that stood down should not still render its content");
@@ -908,44 +909,5 @@ describe("window controls", () => {
 		// window was closable, closing it dropped the task on the floor and the
 		// agent carried on with no record of what it had been asked to do.
 		assert.match(renderWorkspace(ws), /port the parser/);
-	});
-
-	test("the idle warning appears only after nothing has changed for a while", async () => {
-		const { ws } = await fixture();
-		recordStep(ws, 1, "", [{ name: "edit", arguments: {}, note: "edited data.py" }]);
-		ws.data.step = 2;
-		assert.doesNotMatch(renderWorkspace(ws), /nothing has changed/);
-
-		// Reading and scrolling do not count as something changing.
-		for (let i = 2; i <= 6; i += 1) {
-			recordStep(ws, i, "", [{ name: "read", arguments: { path: "x" }, note: "read x" }]);
-		}
-		ws.data.step = 6;
-		assert.match(renderWorkspace(ws), /nothing has changed in 5 steps/);
-	});
-
-	test("the stall warning catches a call repeated with the same result", async () => {
-		const { ws } = await fixture();
-		// A busy loop: each step runs a command and it *does* something (idle stays
-		// quiet), but it is the same command with the same output every time.
-		for (let i = 1; i <= 2; i += 1) {
-			recordStep(ws, i, "", [{ name: "sh", arguments: { cmd: "git push" }, note: "sh: fatal: auth failed" }]);
-		}
-		ws.data.step = 2;
-		assert.doesNotMatch(renderWorkspace(ws), /same result/);
-
-		recordStep(ws, 3, "", [{ name: "sh", arguments: { cmd: "git push" }, note: "sh: fatal: auth failed" }]);
-		ws.data.step = 3;
-		const warned = renderWorkspace(ws);
-		assert.match(warned, /has run 3 times with the same result/);
-		assert.match(warned, /git push/);
-
-		// A repeat that produces a *different* result is progress, not a stall.
-		const { ws: ws2 } = await fixture();
-		for (let i = 1; i <= 4; i += 1) {
-			recordStep(ws2, i, "", [{ name: "sh", arguments: { cmd: "pytest" }, note: `sh: ${i} passed` }]);
-		}
-		ws2.data.step = 4;
-		assert.doesNotMatch(renderWorkspace(ws2), /same result/);
 	});
 });

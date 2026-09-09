@@ -92,6 +92,8 @@ the bench and scripts drive.
 Sessions live under `~/.blit/projects/<project path>/`, one directory each —
 nothing to add to `.gitignore`, nothing to leak in a commit, and it still works
 in a directory you cannot write to. `BLIT_HOME` moves the lot.
+`BLIT_IDLE_TIMEOUT_MS` is how long a provider may stay silent mid-answer before
+the step is given up (90 s by default).
 
 Providers, models and auth come from [pi](https://github.com/earendil-works/pi)
 (`@earendil-works/pi-ai`); see [what comes from pi](#what-comes-from-pi). The
@@ -147,7 +149,6 @@ wm        run any window-manager action by hand (focus, close, resize, ...)
 set       change a workspace's rendering knobs: --order, --context
 script    queue one scripted turn for the offline `faux` provider
 trace     render the trajectory as an animated window manager (HTML)
-watch     replay recorded runs as the window manager, step by step, in a browser
 replay    re-run a recorded trajectory offline and diff it against the recording
 ```
 
@@ -835,7 +836,6 @@ src/
   store.ts      # ~/.blit: the sessions, and the key file loaded into the environment
   replay.ts     # run a recorded trajectory back through the loop
   trace.ts      # frames -> a self-contained animated HTML window manager
-  watch.ts      # what a benchmark run left behind, and watch-html.ts to draw it
 desktop/        # the Electron front end: main/, renderer/, test/, build/
 ```
 

@@ -54,7 +54,7 @@ export function App() {
 	// A different chat is a different everything: a document from the last one goes.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs when the chat changes, and only then
 	useEffect(() => setDoc(null), [key]);
-	// A document the agent's commands produced (`/screen`, `/journal`, `/help`).
+	// A document the agent's commands produced (`/screen`, `/journal`).
 	const stateDoc = state?.doc ?? null;
 	useEffect(() => {
 		if (stateDoc) setDoc(stateDoc);

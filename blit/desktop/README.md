@@ -83,8 +83,8 @@ Everything you say goes through the conversation, which is the chat app's card.
 The strip of steps over the agent's screen scrubs back through what it saw:
 click a step, or press ← and → when nothing is taking typing, and both screens
 show that step's frame, with the person's controls frozen. `now` is the live
-workspace. What a benchmark run left behind is looked at with `blit watch` and
-`blit trace` instead, since this app opens sessions, not trajectory
+workspace. What a benchmark run left behind is looked at with `blit trace` and
+`blit replay` instead, since this app opens sessions, not trajectory
 directories.
 
 ## Install and run

@@ -15,6 +15,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, shell } from "electron";
+import { catalogIsStale, refreshCatalog } from "../../src/catalog.ts";
+import { allModels } from "../../src/models.ts";
 import { APIS } from "../../src/providers.ts";
 import { updateSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
@@ -180,7 +182,43 @@ function changed(key) {
 
 handle("blit:chats", () => ({ projects: projects(), working: working(), active, keyed: anyKey() }));
 
-handle("blit:catalog", () => catalog());
+/**
+ * What a new chat can be pointed at. Asked of the services first when the
+ * cached list is old enough to be worth a round trip — the command line does
+ * this in `blit models`, and a picker that never asked would offer whatever
+ * the pinned dependency knew. Bounded and caught: a slow or absent network
+ * costs the picker a few seconds at most, and then it lists what is on disk.
+ */
+handle("blit:catalog", async () => {
+	if (catalogIsStale()) {
+		try {
+			const refresh = refreshCatalog(allModels());
+			const patience = new Promise((resolve) => setTimeout(() => resolve(new Map()), 4000));
+			for (const [id, error] of await Promise.race([refresh, patience])) {
+				console.error(`${id}: could not refresh the model list — ${error.message}`);
+			}
+		} catch (error) {
+			console.error("could not refresh the model list:", error);
+		}
+	}
+	return catalog();
+});
+
+/**
+ * A verb the page calls for its result, never for its rejection: what went
+ * wrong comes back as a sentence, with whatever the panel needs to redraw
+ * from what is true rather than from what it just asked for.
+ * @template T
+ * @param {() => T | Promise<T>} fn
+ * @param {() => Record<string, unknown>} [also] what to send back alongside a failure
+ */
+async function reply(fn, also) {
+	try {
+		return { ok: true, ...(await fn()) };
+	} catch (error) {
+		return { ok: false, error: error instanceof Error ? error.message : String(error), ...(also?.() ?? {}) };
+	}
+}
 
 /**
  * The keys, and the two things that can be done to one.
@@ -189,55 +227,25 @@ handle("blit:catalog", () => catalog());
  * told a key. It has no use for one — every request is made in this process —
  * and a secret that does not cross the bridge cannot escape through the page.
  *
- * Both writes answer with the whole status, so the panel redraws from what is
+ * Every write answers with the whole status, so the panel redraws from what is
  * true rather than from what it just asked for.
  */
+const withKeys = () => ({ keys: keyStatus() });
 handle("blit:keys", () => keyStatus());
-handle("blit:setKey", (_event, { provider, key, service }) => {
-	try {
-		return { ok: true, keys: setKey(provider, key, service) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
-	}
-});
-/**
- * Adding an endpoint, and asking one what it serves.
- *
- * Same shape as the key writes: answer with the whole status so the panel
- * redraws from what is true, and carry a failure back as a sentence rather than
- * as a rejected promise the page has to catch.
- */
-handle("blit:addProvider", (_event, spec) => {
-	try {
-		return { ok: true, keys: addProvider(spec) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
-	}
-});
+handle("blit:setKey", (_event, { provider, key, service }) =>
+	reply(() => ({ keys: setKey(provider, key, service) }), withKeys),
+);
+handle("blit:removeKey", (_event, provider) => reply(() => ({ keys: removeKey(provider) }), withKeys));
 /** Which of a brand's endpoints a key is for. Remembered, because pi cannot tell. */
-handle("blit:setService", (_event, { provider, service }) => {
-	try {
-		return { ok: true, keys: setService(provider, service) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
-	}
-});
-handle("blit:removeProvider", (_event, provider) => {
-	try {
-		return { ok: true, keys: removeProvider(provider) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
-	}
-});
+handle("blit:setService", (_event, { provider, service }) =>
+	reply(() => ({ keys: setService(provider, service) }), withKeys),
+);
+/** Adding an endpoint, and asking one what it serves. */
+handle("blit:addProvider", (_event, spec) => reply(() => ({ keys: addProvider(spec) }), withKeys));
+handle("blit:removeProvider", (_event, provider) => reply(() => ({ keys: removeProvider(provider) }), withKeys));
 /** The protocols an endpoint can speak, as the form has to spell them. */
 handle("blit:apis", () => Object.entries(APIS).map(([id, shape]) => ({ id, label: shape.label, hint: shape.hint })));
-handle("blit:probeModels", async (_event, spec) => {
-	try {
-		return { ok: true, models: await probeModels(spec) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error) };
-	}
-});
+handle("blit:probeModels", (_event, spec) => reply(async () => ({ models: await probeModels(spec) })));
 
 // -- slack accounts ----------------------------------------------------------
 //
@@ -245,22 +253,8 @@ handle("blit:probeModels", async (_event, spec) => {
 // provider, but it is a credential this machine holds and a name a new chat can
 // be pointed at, so it belongs in the same panel and the same file.
 handle("blit:slackAccounts", () => slackAccounts());
-handle("blit:addSlackAccount", async (_event, token) => {
-	try {
-		return { ok: true, ...(await addSlackAccount(token)) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error) };
-	}
-});
+handle("blit:addSlackAccount", (_event, token) => reply(() => addSlackAccount(token)));
 handle("blit:removeSlackAccount", (_event, name) => ({ ok: true, accounts: removeSlackAccount(name) }));
-
-handle("blit:removeKey", (_event, provider) => {
-	try {
-		return { ok: true, keys: removeKey(provider) };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error), keys: keyStatus() };
-	}
-});
 
 /**
  * The menu on a chat, and the one thing in it.
@@ -319,24 +313,22 @@ handle("blit:pickFolder", async () => {
 	return { workdir: picked.filePaths[0], sessions: sessionsIn(picked.filePaths[0]) };
 });
 
-handle("blit:open", async (_event, what) => {
-	try {
+handle("blit:open", (_event, what) =>
+	reply(async () => {
 		const existing = what.session ? agents.get(Agent.keyFor(what.workdir, what.session)) : null;
 		if (existing) {
 			active = existing.key;
 			sendState();
-			return { ok: true, key: active };
+			return { key: active };
 		}
 		const ws = await Agent.open(what);
 		const agent = new Agent(ws, changed);
 		agents.set(agent.key, agent);
 		active = agent.key;
 		sendState();
-		return { ok: true, key: active };
-	} catch (error) {
-		return { ok: false, error: error instanceof Error ? error.message : String(error) };
-	}
-});
+		return { key: active };
+	}),
+);
 
 const current = () => (active ? agents.get(active) : null);
 
@@ -371,10 +363,6 @@ app.whenReady().then(async () => {
 	// One environment per process, so a project-local `.env` cannot override this
 	// once it is set. That is a limitation of holding many projects in one window
 	// rather than a choice: `~/.blit/.env` is the place a key belongs.
-	// `~/.blit/.env` first, then whatever `loadEnv` finds nearby. Order, because
-	// `loadEnv` loads the *nearest* `.env` and only falls back to `~/.blit/.env`
-	// when there is none: launched from a directory that happens to have one, the
-	// keys typed into this app would be the keys not read.
 	loadKeys();
 
 	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take

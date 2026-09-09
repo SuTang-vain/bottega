@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
+import { AGENT } from "@umwelt/app-chat/index.ts";
 import { append, conversation } from "@umwelt/app-chat/log.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { personSays } from "@umwelt/core/roles.ts";
@@ -69,7 +70,7 @@ describe("the conversation store", () => {
 		await act(ws, "chat_post", { text: "on it" });
 		personSays(ws, "and you?", 1);
 		const screen = renderWorkspace(ws);
-		assert.match(screen, /agent \(you\): on it/);
+		assert.ok(screen.includes(`${AGENT}: on it`), screen);
 		assert.match(screen, /user: and you\?/);
 	});
 

@@ -11,14 +11,21 @@
  * a file manager is sitting in, the conversation in the chat window.
  */
 
-import { type Context, isContextOverflow, type RetryPolicy, retryAssistantCall } from "@earendil-works/pi-ai";
+import {
+	type AssistantMessage,
+	type AssistantMessageEventStream,
+	type Context,
+	isContextOverflow,
+	type RetryPolicy,
+	retryAssistantCall,
+} from "@earendil-works/pi-ai";
 import { toolsFor } from "@umwelt/core/actions.ts";
 import type { Action } from "@umwelt/core/app.ts";
 import { applyCall, beginStep, finishStep, runEnded, type StepReport, splitAssistant } from "@umwelt/core/step.ts";
 import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 
-export interface SessionResult {
+interface SessionResult {
 	/** The last step actually taken. */
 	steps: number;
 	/** Why the session ended: `done`, `idle`, `steps_exhausted`, `looping: …`, `inference_error: …`. */
@@ -73,7 +80,7 @@ export async function runSession(
  *
  * `BLIT_IDLE_TIMEOUT_MS` overrides it.
  */
-export function idleTimeoutMs(): number {
+function idleTimeoutMs(): number {
 	// Read per call, not once at import: a constant frozen at module load cannot be
 	// overridden by anything that happens afterwards, which includes every test
 	// that would like this to fire in two seconds rather than ninety.
@@ -103,14 +110,6 @@ export interface Progress {
 }
 
 /**
- * What the stream has produced so far, counted from the deltas themselves.
- *
- * Not from `partial`, which was the first version and reported 53 characters for
- * two and a half minutes: the growing text of a tool call lives on the event's
- * `delta` and lands in `partial` only when the block closes. A progress line that
- * does not move is worse than none — it says "stuck" rather than "working".
- */
-/**
  * What the stream has got to, named as early as the provider names it.
  *
  * A tool call is *mostly* the wait for the model to write it: the arguments of
@@ -118,6 +117,12 @@ export interface Progress {
  * end takes milliseconds. So the moment the partial message says which tool this
  * is, that is what the step is doing — reporting a character count until the
  * call lands describes the typing rather than the work.
+ *
+ * The count comes from the deltas themselves, not from `partial`, which
+ * reported 53 characters for two and a half minutes: the growing text of a tool
+ * call lives on the event's `delta` and lands in `partial` only when the block
+ * closes. A progress line that does not move is worse than none — it says
+ * "stuck" rather than "working".
  */
 function progressOf(
 	event: { type: string; delta?: string; contentIndex?: number; partial?: { content?: unknown[] } },
@@ -129,6 +134,44 @@ function progressOf(
 		| { name?: string; arguments?: Record<string, unknown> }
 		| undefined;
 	return { chars, action: block?.name, arguments: block?.arguments };
+}
+
+/**
+ * One model call, streamed, with a watchdog on the gaps between events.
+ *
+ * Streamed, though only the finished message is used. Two things need the
+ * events: a watchdog that can tell a working call from a dead one, and a
+ * caller that would like to say which it is while it happens. Neither is
+ * possible from a promise that resolves once, at the end. `starved` says the
+ * watchdog ended the call, which the message itself cannot: it only says
+ * `aborted`, and a person's stop looks the same.
+ */
+async function streamWithWatchdog(
+	open: (watchdog: AbortSignal) => AssistantMessageEventStream,
+	onProgress?: (progress: Progress) => void,
+): Promise<{ message: AssistantMessage; starved: boolean }> {
+	const watchdog = new AbortController();
+	let starved = false;
+	const stream = open(watchdog.signal);
+	const bark = () =>
+		setTimeout(() => {
+			starved = true;
+			watchdog.abort();
+		}, idleTimeoutMs());
+	let timer = bark();
+	let chars = 0;
+	try {
+		for await (const event of stream) {
+			clearTimeout(timer);
+			timer = bark();
+			const progress = progressOf(event, chars);
+			chars = progress.chars;
+			onProgress?.(progress);
+		}
+		return { message: await stream.result(), starved };
+	} finally {
+		clearTimeout(timer);
+	}
 }
 
 export async function step(
@@ -153,42 +196,23 @@ export async function step(
 	// A rate limit or a dropped connection should not end a conversation. pi
 	// classifies which failures are worth repeating and owns the backoff.
 	const retry: RetryPolicy = { enabled: config.retries > 0, maxRetries: config.retries, baseDelayMs: 1000 };
-	// Streamed, though only the finished message is used. Two things need the
-	// events: a watchdog that can tell a working call from a dead one, and a
-	// caller that would like to say which it is while it happens. Neither is
-	// possible from a promise that resolves once, at the end.
 	let starved = false;
 	const assistant = await retryAssistantCall(
 		async () => {
-			const watchdog = new AbortController();
-			const stream = models.streamSimple(model, context, {
-				sessionId: `blit:${ws.name}`,
-				...(config.thinking ? { reasoning: config.thinking } : {}),
-				// So a person can stop a turn that is already in flight. Waiting for the
-				// model to finish before noticing is not an interrupt, it is a promise to
-				// interrupt later.
-				signal: signal ? AbortSignal.any([signal, watchdog.signal]) : watchdog.signal,
-			});
-			let timer = setTimeout(() => {
-				starved = true;
-				watchdog.abort();
-			}, idleTimeoutMs());
-			let chars = 0;
-			try {
-				for await (const event of stream) {
-					clearTimeout(timer);
-					timer = setTimeout(() => {
-						starved = true;
-						watchdog.abort();
-					}, idleTimeoutMs());
-					const progress = progressOf(event, chars);
-					chars = progress.chars;
-					if (onProgress) onProgress(progress);
-				}
-				return await stream.result();
-			} finally {
-				clearTimeout(timer);
-			}
+			const streamed = await streamWithWatchdog(
+				(watchdog) =>
+					models.streamSimple(model, context, {
+						sessionId: `blit:${ws.name}`,
+						...(config.thinking ? { reasoning: config.thinking } : {}),
+						// So a person can stop a turn that is already in flight. Waiting for
+						// the model to finish before noticing is not an interrupt, it is a
+						// promise to interrupt later.
+						signal: signal ? AbortSignal.any([signal, watchdog]) : watchdog,
+					}),
+				onProgress,
+			);
+			starved = streamed.starved;
+			return streamed.message;
 		},
 		retry,
 		undefined,

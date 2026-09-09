@@ -1,10 +1,8 @@
 /** The session loop, with a presenter that only writes things down.
  *
- * Both front ends are this loop plus a way of drawing it, so this is where the
- * behaviour they share is checked: what a typed line does, what the slash
- * commands do, and what the person is told when the agent says nothing. It
- * needs no terminal, which is the point — the version of these tests that
- * existed before drove `readline` and could only ever cover one of the two.
+ * The desktop is this loop plus a way of drawing it, so this is where the
+ * behaviour is checked without a window: what a typed line does, what the
+ * slash commands do, and what the person is told when the agent says nothing.
  */
 
 import assert from "node:assert/strict";
@@ -135,7 +133,8 @@ describe("a model call that never answers", () => {
 		// it again waits eight seconds for the red, not two minutes.
 		process.env.BLIT_IDLE_TIMEOUT_MS = "8000";
 
-		const session = new Session(ws, view, { maxSteps: 1, opening: "hello" });
+		const session = new Session(ws, view, { maxSteps: 1 });
+		session.submit("hello");
 		const running = session.run();
 		// Not "a moment later" — until the request is provably open, or this would
 		// be measuring a session that had not started one.
@@ -171,8 +170,9 @@ describe("session", () => {
 			'think: read it first\naction: read {"path": "data.py"}',
 			'action: chat_post {"text": "it adds where it should multiply"}',
 		]);
-		const session = new Session(ws, view, { maxSteps: 4, verbose: true, opening: "what is wrong with data.py?" });
-		// A front end leaves when its input ends; a test leaves when the turn does.
+		const session = new Session(ws, view, { maxSteps: 4 });
+		session.submit("what is wrong with data.py?");
+		// A front end leaves when its window closes; a test leaves when the turn does.
 		view.onIdle = () => session.leave();
 		await session.run();
 
@@ -187,7 +187,7 @@ describe("session", () => {
 		const chat = ws.windows.find((win) => win.app === "chat");
 		assert.ok(chat);
 		assert.equal(transcript(ws).length, 2);
-		// Verbose shows what it did, minus the reply, which is already above.
+		// Actions are shown as they happen, minus the reply, which is already above.
 		assert.ok(view.actions.some((entry) => entry.tool === "read"));
 		assert.ok(!view.actions.some((entry) => entry.tool === "chat_post"));
 		// Busy goes back to idle at the end of the turn, or the status line lies.
@@ -213,26 +213,26 @@ describe("session", () => {
 
 		session.submit("/screen");
 		session.submit("/journal");
-		session.submit("/help");
 		session.submit("/nope");
-		session.submit("/exit");
+		session.leave();
 		await running;
 
 		assert.deepEqual(
 			view.docs.map((doc) => doc.kind),
-			["screen", "journal", "help"],
+			["screen", "journal"],
 		);
 		// `/screen` is the actual prompt body, not a description of it.
 		assert.match(view.docs[0]?.body ?? "", /WORKSPACE · workdir/);
-		// `/help` is generated from the same table that dispatches, so a command
-		// cannot exist without being listed.
-		for (const command of COMMANDS) assert.match(view.docs[2]?.body ?? "", new RegExp(`/${command.name}\\b`));
-		assert.ok(view.notes.some((note) => note.includes("unknown command '/nope'")));
+		// An unknown command lists the real ones, from the same table that dispatches.
+		const unknown = view.notes.find((note) => note.includes("unknown command '/nope'"));
+		assert.ok(unknown, "an unknown command should be refused by name");
+		for (const command of COMMANDS) assert.match(unknown, new RegExp(`/${command.name}\\b`));
 	});
 
 	test("a line beginning with // is a message, not a command", async () => {
 		const { ws, view } = await fixture();
-		const session = new Session(ws, view, { maxSteps: 1, opening: "//screen is a filename, not the command" });
+		const session = new Session(ws, view, { maxSteps: 1 });
+		session.submit("//screen is a filename, not the command");
 		view.onIdle = () => session.leave();
 		await session.run();
 
@@ -242,10 +242,11 @@ describe("session", () => {
 
 	test("/new starts another session and the last one stays on disk", async () => {
 		const { ws, view } = await fixture();
-		const session = new Session(ws, view, { maxSteps: 1, opening: "remember this" });
+		const session = new Session(ws, view, { maxSteps: 1 });
+		session.submit("remember this");
 		view.onIdle = () => {
 			session.submit("/new");
-			session.submit("/exit");
+			session.leave();
 		};
 		await session.run();
 
@@ -259,7 +260,8 @@ describe("session", () => {
 	test("silence is reported, because a prompt coming back in silence is not an answer", async () => {
 		// One scripted turn that does something and says nothing at all.
 		const { ws, view } = await fixture(['action: read {"path": "data.py"}']);
-		const session = new Session(ws, view, { maxSteps: 1, opening: "look at data.py" });
+		const session = new Session(ws, view, { maxSteps: 1 });
+		session.submit("look at data.py");
 		view.onIdle = () => session.leave();
 		await session.run();
 

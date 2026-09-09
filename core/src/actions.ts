@@ -412,6 +412,9 @@ function scrollWindow(ws: Workspace, win: WindowState, by: number | undefined, t
 	return `${win.id} scrolled (offset ${win.scroll})`;
 }
 
+/** What `close` says of a locked window it was asked for. */
+export const KEPT_LOCKED = "cannot be closed and was kept";
+
 async function closeWindows(ws: Workspace, args: Record<string, unknown>, actor: Actor): Promise<string> {
 	// A list, or one name; never a name that gets split, because a filename may
 	// contain a space. Splitting is a parser, and a parser here closes the wrong file.
@@ -451,7 +454,7 @@ async function closeWindows(ws: Workspace, args: Record<string, unknown>, actor:
 	for (const win of closing) ws.remove(win.id);
 
 	const also = [
-		locked.length ? `${locked.map((w) => w.id).join(", ")} cannot be closed and was kept` : "",
+		locked.length ? `${locked.map((w) => w.id).join(", ")} ${KEPT_LOCKED}` : "",
 		unknown.length ? `nothing called '${unknown.join("', '")}'` : "",
 	].filter(Boolean);
 	const tail = `${also.length ? `; ${also.join("; ")}` : ""}${kept}`;
@@ -536,8 +539,8 @@ export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = 
 			return { note: await app.act({ verb: verb.name, args }, actCtx(ws, app.name, actor)) };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
-			// An app prints its errors in its own window, the way a TUI does, so a
-			// refused call is visible next turn and not only in the journal. Only
+			// An app prints its errors in its own window, the way a shell does, so
+			// a refused call is visible next turn and not only in the journal. Only
 			// into a window that is already open: an error opens nothing.
 			const own = ws.windows.filter((win) => win.app === app.name && win.result === undefined);
 			const shown = own.find((win) => win.primary) ?? (own.length === 1 ? own[0] : undefined);

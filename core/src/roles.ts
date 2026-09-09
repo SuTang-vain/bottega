@@ -43,3 +43,12 @@ export function isSpeaking(apps: string[], action: Pick<Action, "name" | "argume
 export function transcript(ws: Workspace): Turn[] {
 	return conversationApp(ws.data.config.apps)?.conversation?.turns(ws) ?? [];
 }
+
+/**
+ * The first thing the person said, on one line and cut to `limit` characters:
+ * what a session is listed as, wherever sessions are listed.
+ */
+export function openingLine(ws: Workspace, limit: number): string {
+	const said = transcript(ws).find((turn) => turn.who === "user")?.text ?? "";
+	return said.replace(/\s+/g, " ").slice(0, limit);
+}

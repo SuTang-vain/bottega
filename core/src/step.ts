@@ -13,8 +13,8 @@
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { type AssistantMessage, type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
-import { applyAction, recordStep, type toolsFor } from "./actions.ts";
+import { type AssistantMessage, type Tool, type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
+import { applyAction, recordStep } from "./actions.ts";
 import type { Action } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { traceStep } from "./record.ts";
@@ -123,6 +123,33 @@ export function splitAssistant(content: AssistantMessage["content"]): {
 const MIN_CACHE_BLOCK = 4800;
 
 /**
+ * Cut the screen into text blocks at the given offsets, marking each cut point.
+ *
+ * The invariant is that the blocks concatenate to exactly what was passed in.
+ * Nothing may be inserted between them — not a newline, not a separator — and
+ * nothing may be dropped, because the model must see the same characters it
+ * would have seen as one block, and because the block framing itself goes into
+ * the cache key. A screen that renders differently depending on how it was cut
+ * is a screen whose prefix moves for reasons the window manager cannot see.
+ *
+ * Offsets are sorted, de-duplicated, and any that fall outside the text are
+ * dropped, so a caller may pass candidates without having to reason about which
+ * of them survived.
+ */
+export function splitForCache(prompt: string, marks: number[]): { text: string; cacheControl?: true }[] {
+	const cuts = [...new Set(marks.filter((at) => at > 0 && at < prompt.length))].sort((a, b) => a - b);
+	if (!cuts.length) return [{ text: prompt }];
+	const blocks: { text: string; cacheControl?: true }[] = [];
+	let from = 0;
+	for (const at of cuts) {
+		blocks.push({ text: prompt.slice(from, at), cacheControl: true });
+		from = at;
+	}
+	blocks.push({ text: prompt.slice(from) });
+	return blocks;
+}
+
+/**
  * Where this turn's cache breakpoints go, given where the last one went.
  *
  * `shared` is the byte prefix this screen has in common with the previous one —
@@ -150,33 +177,6 @@ const MIN_CACHE_BLOCK = 4800;
  * because Anthropic will not cache anything smaller and the breakpoint is one of
  * four.
  */
-/**
- * Cut the screen into text blocks at the given offsets, marking each cut point.
- *
- * The invariant is that the blocks concatenate to exactly what was passed in.
- * Nothing may be inserted between them — not a newline, not a separator — and
- * nothing may be dropped, because the model must see the same characters it
- * would have seen as one block, and because the block framing itself goes into
- * the cache key. A screen that renders differently depending on how it was cut
- * is a screen whose prefix moves for reasons the window manager cannot see.
- *
- * Offsets are sorted, de-duplicated, and any that fall outside the text are
- * dropped, so a caller may pass candidates without having to reason about which
- * of them survived.
- */
-export function splitForCache(prompt: string, marks: number[]): { text: string; cacheControl?: true }[] {
-	const cuts = [...new Set(marks.filter((at) => at > 0 && at < prompt.length))].sort((a, b) => a - b);
-	if (!cuts.length) return [{ text: prompt }];
-	const blocks: { text: string; cacheControl?: true }[] = [];
-	let from = 0;
-	for (const at of cuts) {
-		blocks.push({ text: prompt.slice(from, at), cacheControl: true });
-		from = at;
-	}
-	blocks.push({ text: prompt.slice(from) });
-	return blocks;
-}
-
 export function cacheMarks(previous: number, shared: number, promptLength: number): number[] {
 	// Nothing worth caching yet.
 	if (shared < MIN_CACHE_BLOCK || shared >= promptLength) return previous && previous < promptLength ? [previous] : [];
@@ -199,17 +199,7 @@ export function commonPrefix(a: string, b: string): number {
 	return i;
 }
 
-/**
- * The first half of a step: everything that happens before the model is asked.
- *
- * Split out from `step` so that a harness which does its own asking — a pi
- * extension, say, where pi owns the model call — takes a step the same way this
- * loop does. The two halves share one record of what a step is: the screen the
- * model saw, what changed since the last one, where the cache marks went, and
- * the frame the trajectory keeps. Mutates the workspace (damage stamps, the cache
- * mark) but does not save it; `finishStep` does, so an inference that fails
- * leaves the workspace exactly where it was.
- */
+/** What `beginStep` produced, and `finishStep` completes: the screen and its bookkeeping. */
 export interface BegunStep {
 	step: number;
 	prompt: string;
@@ -223,6 +213,17 @@ export interface BegunStep {
 	startedAt: number;
 }
 
+/**
+ * The first half of a step: everything that happens before the model is asked.
+ *
+ * Split out from `step` so that a harness which does its own asking — a pi
+ * extension, say, where pi owns the model call — takes a step the same way this
+ * loop does. The two halves share one record of what a step is: the screen the
+ * model saw, what changed since the last one, where the cache marks went, and
+ * the frame the trajectory keeps. Mutates the workspace (damage stamps, the cache
+ * mark) but does not save it; `finishStep` does, so an inference that fails
+ * leaves the workspace exactly where it was.
+ */
 export function beginStep(ws: Workspace): BegunStep {
 	const config = ws.data.config;
 	// How much of this prompt is byte-identical to the last one is the whole
@@ -376,7 +377,7 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
  * schema is still a step the agent took: it is recorded as a rejection, in the
  * journal and the report, rather than thrown away.
  */
-export async function applyCall(ws: Workspace, tools: ReturnType<typeof toolsFor>, call: ToolCall): Promise<Action> {
+export async function applyCall(ws: Workspace, tools: Tool[], call: ToolCall): Promise<Action> {
 	let args: Record<string, unknown>;
 	try {
 		args = validateToolCall(tools, call) as Record<string, unknown>;

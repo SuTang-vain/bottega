@@ -19,7 +19,7 @@ import { blitStore } from "../../src/store.ts";
 import { writeKeyVar } from "./keys.js";
 
 /** Ask Slack who this token is. Throws with Slack's own word for the refusal. */
-export async function identify(token) {
+async function identify(token) {
 	const value = String(token ?? "").trim();
 	if (!value) throw new Error("that is an empty token");
 	if (/[\r\n]/.test(value)) throw new Error("that token has a line break in it");

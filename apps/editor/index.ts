@@ -24,6 +24,7 @@ import {
 	appState,
 	empty,
 	human,
+	NO_ROOM,
 	relativeTo,
 	resolvePath,
 	SNAPSHOT_LINES,
@@ -449,7 +450,7 @@ save step.`,
 	collapsed(win) {
 		const state = file(win);
 		const name = state.path ? nameOf(win, state.path) : "a file";
-		return `${name}, ${state.lines.length} line(s) — no room to show it; \`read ${name}\` to bring it back`;
+		return `${name}, ${state.lines.length} line(s) — ${NO_ROOM}; \`read ${name}\` to bring it back`;
 	},
 
 	snapshot(win, ctx) {

@@ -33,6 +33,17 @@ export function setMaxContentSource(fn: (win: WindowState) => number): void {
 }
 
 /**
+ * Tokens a window would need to render its whole buffer — its demand in the
+ * budget water-fill. Approximate (buffer only, ignoring app chrome) and kept in
+ * this module so allocation does not have to reach into rendering, plus a little
+ * headroom so a window that just fits is not left one line short.
+ */
+function demand(win: WindowState): number {
+	const content = win.lines.reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length + 1) / 4)), 0);
+	return content + 40;
+}
+
+/**
  * Share the context budget across the visible windows, writing each one's
  * effective `budget`. Called before every render, so the numbers on the
  * title bars are always the ones actually in force.
@@ -44,16 +55,6 @@ export function setMaxContentSource(fn: (win: WindowState) => number): void {
  * the context window itself: the same window is small when the screen is crowded
  * and as large as the whole budget when nothing else competes.
  */
-/**
- * Tokens a window would need to render its whole buffer — its demand in the
- * budget water-fill. Approximate (buffer only, ignoring app chrome) and kept in
- * this module so allocation does not have to reach into rendering, plus a little
- * headroom so a window that just fits is not left one line short.*/
-function demand(win: WindowState): number {
-	const content = win.lines.reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length + 1) / 4)), 0);
-	return content + 40;
-}
-
 export function allocateBudgets(ws: Workspace): void {
 	const visible = ws.onScreen();
 	const fixed = visible.filter((win) => win.fixed != null);

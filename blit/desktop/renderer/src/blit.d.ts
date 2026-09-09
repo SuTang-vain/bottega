@@ -81,7 +81,7 @@ interface BlitDoing {
 }
 
 interface BlitDoc {
-	kind: "screen" | "journal" | "help";
+	kind: "screen" | "journal";
 	title: string;
 	body: string;
 }

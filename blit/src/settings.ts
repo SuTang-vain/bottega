@@ -102,7 +102,7 @@ export function readSettings(): Settings {
 	}
 }
 
-export function writeSettings(settings: Settings): void {
+function writeSettings(settings: Settings): void {
 	const file = settingsFile();
 	mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
 	writeFileSync(file, `${JSON.stringify(settings, null, "\t")}\n`);

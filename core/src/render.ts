@@ -15,6 +15,9 @@
 
 import { createHash } from "node:crypto";
 import { type Ctx, ctxOf, enabledApps, getApp, knownApps, usageOf } from "./app.ts";
+
+type AnyApp = ReturnType<typeof getApp>;
+
 import type { Frame, FrameWindow } from "./trajectory.ts";
 import type { Order, WindowState, Workspace } from "./workspace.ts";
 
@@ -143,9 +146,7 @@ export function titleBar({ id, app, title, status, locked, range }: Bar): string
 	// window behind it. In the terminal, which is 55% of a typical screen and
 	// appends on nearly every step, that one line was costing the entire
 	// scrollback below it.
-	// Locked says one thing and it is about `close`: this window will refuse. It
-	// used to read "docked", which also promised a position — and the position is
-	// no longer part of the promise.
+	// Locked says one thing and it is about `close`: this window will refuse.
 	if (locked) bits.push("locked");
 	return `─── ${bits.join(" · ")} ───`;
 }
@@ -157,16 +158,18 @@ function ranged(collapsed: boolean, app: string): boolean {
 	return !collapsed && !(knownApps().includes(app) && getApp(app).body);
 }
 
+/** Why a window is one line: the words every collapsed line carries, so an app's own reads the same. */
+export const NO_ROOM = "no room to show it";
+
 /**
  * What a window says for itself when it stands down to one line. It has to
  * name what is behind it and the way back, because from the agent's side a
  * collapsed window and a lost one look the same.
  */
-export function collapsedLine(win: WindowState, ctx: Ctx): string {
-	const app = getApp(win.app);
+function collapsedLine(app: AnyApp, win: WindowState, ctx: Ctx): string {
 	if (app.collapsed) return app.collapsed(win, ctx);
 	const what = win.title || app.name;
-	return `${what} · ${win.lines.length} line(s) — no room to show it; \`focus ${win.id}\` to bring it back`;
+	return `${what} · ${win.lines.length} line(s) — ${NO_ROOM}; \`focus ${win.id}\` to bring it back`;
 }
 
 /**
@@ -189,7 +192,7 @@ export function renderBlock(ws: Workspace, win: WindowState): { bar: string; bod
 		range: ranged(collapsed, win.app) ? view : undefined,
 	});
 	// Collapsed: the screen could not afford this window's full form.
-	if (collapsed) return { bar, body: [collapsedLine(win, ctx)], view };
+	if (collapsed) return { bar, body: [collapsedLine(app, win, ctx)], view };
 	// An app may own its whole body given the now-known budget — the editor lays
 	// out several files this way, each with a share, rather than one file and a
 	// sliver of the rest.
