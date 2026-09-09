@@ -115,18 +115,17 @@ const TURNS = [
 	{
 		calls: [
 			{
-				name: "task_add",
+				name: "tasks_add",
 				arguments: {
-					project: "spec agreement",
 					text: "line_total must multiply, not add",
 					acceptance: "the checks in test_basket.py pass when run directly",
 				},
 			},
 			{
-				name: "note_add",
+				name: "notes_add",
 				arguments: { text: "SPEC says a line total is quantity × price", source: "SPEC.md" },
 			},
-			{ name: "task_update", arguments: { task: "t1", status: "doing" } },
+			{ name: "tasks_set", arguments: { id: "t1", status: "doing" } },
 		],
 	},
 	{
@@ -153,13 +152,12 @@ const TURNS = [
 	},
 	{
 		calls: [
-			{ name: "task_update", arguments: { task: "t1", status: "done", note: "both checks pass" } },
+			{ name: "tasks_set", arguments: { id: "t1", status: "done", note: "both checks pass" } },
 			{
-				name: "app",
+				name: "chat_post",
 				arguments: {
-					app: "chat",
-					input:
-						"post Found one disagreement with the spec and fixed it.\n\n" +
+					text:
+						"Found one disagreement with the spec and fixed it.\n\n" +
 						"`line_total` in `basket.py` was **adding** quantity and price where SPEC.md says a line total is " +
 						"quantity *times* price:\n\n" +
 						"```python\n-    return quantity + price\n+    return quantity * price\n```\n\n" +

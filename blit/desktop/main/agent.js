@@ -164,7 +164,6 @@ export class Agent {
 		if ("thinking" in patch) config.thinking = patch.thinking && patch.thinking !== "off" ? patch.thinking : null;
 		if (patch.contextBudget) config.contextBudget = patch.contextBudget;
 		if ("instructions" in patch) config.instructions = patch.instructions?.trim() || null;
-		const ctx = { workdir: config.workdir };
 		// An account is what an app's windows are views of, so changing one closes
 		// them: a channel list fetched as one workspace is not a list of another.
 		for (const [app, account] of Object.entries(patch.accounts ?? {})) {
@@ -177,7 +176,7 @@ export class Agent {
 		}
 		if (patch.apps) {
 			try {
-				await setApps(ws, patch.apps, ctx);
+				await setApps(ws, patch.apps);
 			} catch (error) {
 				return { ok: false, error: error instanceof Error ? error.message : String(error) };
 			}

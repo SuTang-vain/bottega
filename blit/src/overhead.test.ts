@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { toolsFor, wmTools } from "@umwelt/core/actions.ts";
-import { getApp } from "@umwelt/core/app.ts";
+import { getApp, toolOf } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { estimateTokens } from "@umwelt/core/render.ts";
 import { screenBudget, screenBudgetFor } from "./models.ts";
@@ -27,11 +27,13 @@ installStandardApps();
 /**
  * What the harness may spend before the agent has seen anything.
  *
- * Measured at 4,738 when this was written (1,874 prompt + 2,864 schemas). The
- * headroom is deliberate but finite: roughly two more apps' worth. Past that,
- * something has to earn its place by displacing something else.
+ * Measured at 7,516 (3,333 prompt + 4,183 schemas) on 2026-09-09, when every
+ * verb of the eight standard apps became a tool of its own so that a small
+ * model is never asked to compose a line of text; 4,738 before that. The
+ * headroom is deliberate but small — a few verbs' worth. Past that, something
+ * has to earn its place by displacing something else.
  */
-const CEILING = 6000;
+const CEILING = 8000;
 
 function schemaTokens(tools: readonly unknown[]): number {
 	return estimateTokens(JSON.stringify(tools));
@@ -44,7 +46,9 @@ function breakdown(apps: string[]): string {
 		["window controls", schemaTokens(wmTools(apps))],
 	];
 	for (const name of apps) {
-		const tools = getApp(name).tools ?? [];
+		const app = getApp(name);
+		if (app.installable) continue;
+		const tools = app.verbs.map((verb) => toolOf(app, verb));
 		if (tools.length) rows.push([`${name} tools`, schemaTokens(tools)]);
 	}
 	rows.sort((a, b) => b[1] - a[1]);
@@ -146,7 +150,7 @@ describe("the harness pays for its own context too", () => {
 		// leaks into the prompt of a workspace that disabled it is a feature the
 		// A/B arm cannot actually remove — and then the experiment measures nothing.
 		assert.ok(cost(without) < cost(withNotes), "disabling notes did not make the prompt any cheaper");
-		assert.doesNotMatch(systemPrompt(without), /note_add/);
+		assert.doesNotMatch(systemPrompt(without), /notes_add/);
 		const close = toolsFor(without).find((tool) => tool.name === "close");
 		assert.ok(close, "close should exist regardless");
 		assert.deepEqual(Object.keys((close.parameters as { properties: object }).properties), ["target"]);

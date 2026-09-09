@@ -54,15 +54,14 @@ describe("what the page is handed", () => {
 			{ store: blitStore(), budget: 6000, cwd: dir },
 		);
 
-		const ctx = { workdir: dir };
-		const call = (name, args) => applyAction(ws, { type: "toolCall", id: "t", name, arguments: args }, ctx);
+		const call = (name, args) => applyAction(ws, { type: "toolCall", id: "t", name, arguments: args });
 
 		await call("read", { path: join(dir, "solver.py") });
 		await call("grep", { pattern: "add", path: dir });
 		await call("sh", { command: "echo hello && echo world" });
-		await call("note_add", { text: "add() lives in solver.py", source: "solver.py" });
-		await call("task_add", { project: "floats", text: "make add() handle floats", acceptance: "pytest passes" });
-		await call("task_update", { task: "t1", status: "doing" });
+		await call("notes_add", { text: "add() lives in solver.py", source: "solver.py" });
+		await call("tasks_add", { text: "make add() handle floats", acceptance: "pytest passes" });
+		await call("tasks_set", { id: "t1", status: "doing" });
 
 		state = snapshot(ws, { busy: null, feed: [], doc: null });
 	});
@@ -82,7 +81,7 @@ describe("what the page is handed", () => {
 
 	test("the tasks window keeps its plan", () => {
 		const tasks = state.windows.find((win) => win.app === "tasks");
-		assert.ok(tasks?.data.projects.length, "tasks lost its plan");
+		assert.ok(tasks?.data.items.length, "tasks lost its plan");
 	});
 
 	test("every window on screen has a place in the paint order", () => {

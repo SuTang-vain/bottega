@@ -19,7 +19,7 @@ import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { accountId } from "@umwelt/channels/accounts.ts";
 import { applyAction, bootstrapWorkspace, toolsFor } from "@umwelt/core/actions.ts";
-import { type AppCtx, getApp, registerApps } from "@umwelt/core/app.ts";
+import { ctxOf, getApp, registerApps } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { RESULT_MARKER, summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
@@ -149,10 +149,6 @@ function budgetLine(ws: Workspace): string {
 		`context=${asked ? human(asked) : "?"} → screen=~${screen.toLocaleString()} tok` +
 		` (after ~${overhead.toLocaleString()} tok of prompt + schemas${capped})`
 	);
-}
-
-function ctxOf(ws: Workspace): AppCtx {
-	return { workdir: ws.data.config.workdir };
 }
 
 // -- commands -----------------------------------------------------------------
@@ -583,7 +579,7 @@ const COMMANDS: Record<string, Command> = {
 			// the only order that explains a cache number.
 			const painted = paintOrder(ws, composited(ws), ws.data.config.order ?? "stable");
 			painted.forEach((win, index) => {
-				const view = slice(win);
+				const view = slice(win, ctxOf(ws));
 				const marks = [
 					win.locked ? "locked" : "",
 					win.collapsed ? "stood down" : "",
@@ -605,7 +601,7 @@ const COMMANDS: Record<string, Command> = {
 
 	wm: {
 		summary: "run any window-manager action by hand (focus, close, resize, ...)",
-		usage: 'blit wm <workspace> <action> \'{"window": "w3", "rows": 30}\'',
+		usage: 'blit wm <workspace> <action> \'{"window": "w3", "tokens": 3000}\'',
 		async run(_values, positionals) {
 			const ws = requireWorkspace(positionals);
 			const action = positionals[1];
@@ -622,11 +618,7 @@ const COMMANDS: Record<string, Command> = {
 			} catch (error) {
 				throw new UsageError(`arguments must be JSON: ${raw} (${String(error)})`);
 			}
-			const result = await applyAction(
-				ws,
-				{ type: "toolCall", id: "manual", name: action, arguments: args },
-				ctxOf(ws),
-			);
+			const result = await applyAction(ws, { type: "toolCall", id: "manual", name: action, arguments: args });
 			ws.save();
 			console.log(result.note);
 		},

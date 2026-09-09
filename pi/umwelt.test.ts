@@ -184,13 +184,10 @@ test("every standard app works under pi: the agent through its tools, the person
 	assert.match(await call(fake, "write", { path: "hello.txt", content: "hi\n" }), /hello\.txt/);
 	assert.equal(readFileSync(join(cwd, "hello.txt"), "utf8"), "hi\n", "the editor writes the real file");
 	assert.match(await call(fake, "sh", { command: "echo from-the-terminal" }), /from-the-terminal|exit|\$/);
-	assert.match(await call(fake, "note_add", { text: "the build is slow because of the tests" }), /n1|note/);
-	assert.match(
-		await call(fake, "task_add", { project: "0.2", text: "write the changelog", acceptance: "it lists every PR" }),
-		/t1/,
-	);
-	assert.match(await call(fake, "app", { app: "board", input: 'add "tag the release" | the tag exists' }), /b1 added/);
-	assert.match(await call(fake, "app", { app: "chat", input: "post on it" }), /posted|sent|said/i);
+	assert.match(await call(fake, "notes_add", { text: "the build is slow because of the tests" }), /n1|note/);
+	assert.match(await call(fake, "tasks_add", { text: "write the changelog", acceptance: "it lists every PR" }), /t1/);
+	assert.match(await call(fake, "board_add", { text: "tag the release", acceptance: "the tag exists" }), /b1 added/);
+	assert.match(await call(fake, "chat_post", { text: "on it" }), /posted|sent|said/i);
 	assert.equal(fake.messages.length, 1, "what the agent posts is shown to the person as a message of its own");
 
 	await fake.handlers.get("turn_end")?.(
@@ -212,7 +209,7 @@ test("every standard app works under pi: the agent through its tools, the person
 	// so as theirs, and a turn is started for the agent to look.
 	const act = fake.commands.get("act");
 	assert.ok(act, "the person has /act");
-	await act.handler('board add "write the announcement" | it is on the blog', ctx);
+	await act.handler('board add acceptance="it is on the blog" write the announcement', ctx);
 	assert.match(ctx.notices.at(-1) ?? "", /b2 added/);
 	assert.equal(fake.userMessages.length, 1, "a person's act wakes the agent");
 	// The turn it starts is not the person speaking: nothing lands in the chat.
@@ -227,7 +224,7 @@ test("every standard app works under pi: the agent through its tools, the person
 
 	// A refused act is a line in the board's own window, told to the person
 	// too, and still a change the agent is woken to see.
-	await act.handler("board done b9", ctx);
+	await act.handler("board set b9 done", ctx);
 	assert.match(ctx.notices.at(-1) ?? "", /no item 'b9'/);
 	assert.equal(fake.userMessages.length, 2);
 	// The wrong shape is told what the right one is, and wakes nobody.
@@ -250,6 +247,7 @@ test("Slack is on exactly when the environment has a token for it, and nothing i
 			ctx,
 		)) as { systemPrompt: string };
 		assert.doesNotMatch(plain.systemPrompt, /slack/);
+		assert.doesNotMatch(await screen(without, ctx), /slack/);
 
 		process.env.SLACK_BOT_TOKEN = "xoxb-test";
 		const withToken = fakePi();
@@ -260,7 +258,15 @@ test("Slack is on exactly when the environment has a token for it, and nothing i
 			{ type: "before_agent_start", prompt: "go", systemPrompt: "" },
 			ctx2,
 		)) as { systemPrompt: string };
-		assert.match(slack.systemPrompt, /slack/);
+		// Installed, not standard: reached through the text door, listed on the
+		// screen, and absent from the prompt so the cached prefix does not move.
+		assert.doesNotMatch(slack.systemPrompt, /slack/);
+		assert.ok(
+			withToken.tools.some((tool) => tool.name === "app"),
+			"no text door for the installed app",
+		);
+		assert.ok(!withToken.tools.some((tool) => tool.name.startsWith("slack_")), "an installed app's verbs became tools");
+		assert.match(await screen(withToken, ctx2), /─── apps · 1 installed[\s\S]*slack — /);
 	} finally {
 		if (saved === undefined) delete process.env.SLACK_BOT_TOKEN;
 		else process.env.SLACK_BOT_TOKEN = saved;

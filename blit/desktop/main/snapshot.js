@@ -13,7 +13,7 @@
  * answer to it — a transcript is either in the context or it is not.
  */
 
-import { getApp } from "@umwelt/core/app.ts";
+import { ctxOf, getApp } from "@umwelt/core/app.ts";
 import { composited, paintOrder, slice } from "@umwelt/core/render.ts";
 import { render } from "./markdown.js";
 
@@ -32,7 +32,7 @@ function tail(lines, limit = MAX_LINES) {
  * arrives rendered; the person's half is their own words and is shown as typed.
  */
 function dataOf(app, win, view, ws) {
-	const data = app.snapshot?.(win, view, ws) ?? { lines: tail(win.lines).lines };
+	const data = app.snapshot?.(win, { ...ctxOf(ws), view }) ?? { lines: tail(win.lines).lines };
 	if (Array.isArray(data.turns)) {
 		return {
 			...data,
@@ -50,19 +50,20 @@ function dataOf(app, win, view, ws) {
  * holding four hundred lines with `view.to - view.from` of forty is a window the
  * agent can only see a tenth of, and that fact belongs on the screen.
  *
- * @param {{ data: { focus: string | null } }} ws — only the focus is read, so a frame can stand in for a workspace
+ * @param {import("@umwelt/core/workspace.ts").Workspace} ws
  * @param {import("@umwelt/core/workspace.ts").WindowState} win
  * @param {{ onScreen?: boolean, paint?: number, view?: Pick<import("@umwelt/core/render.ts").Slice, "from" | "to" | "total" | "cost"> }} [options]
  */
 export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 	const app = getApp(win.app);
-	const sliced = given ?? slice(win);
+	const ctx = ctxOf(ws);
+	const sliced = given ?? slice(win, ctx);
 	const shown = { from: sliced.from, to: sliced.to, total: sliced.total, cost: sliced.cost };
 	return {
 		id: win.id,
 		app: win.app,
 		title: win.title,
-		status: app.status(win),
+		status: app.status(win, ctx),
 		locked: win.locked,
 		focused: ws.data.focus === win.id,
 		collapsed: Boolean(win.collapsed),
@@ -78,42 +79,35 @@ export function windowState(ws, win, { onScreen, paint, view: given } = {}) {
 }
 
 /**
- * A recorded window, described the same way a live one is.
- *
- * Frames captured before `state`/`buffer` were stored have only the prompt
- * slice; those fall back to `{ lines }`, and the page draws that as text.
+ * A recorded window, described the same way a live one is. A frame carries
+ * the window as its app projected it at the time (`data`) and its buffer; a
+ * frame from before that was recorded has only the prompt slice, and the
+ * page draws that as text.
  */
 export function windowFromFrame(fw) {
 	const buffer = Array.isArray(fw.buffer) && fw.buffer.length ? fw.buffer : (fw.lines ?? []);
-	/** @type {import("@umwelt/core/workspace.ts").WindowState} */
-	const win = {
+	return {
 		id: fw.id,
 		app: fw.app,
 		title: fw.title || "",
+		status: fw.holding ?? "",
+		locked: Boolean(fw.locked),
+		focused: Boolean(fw.focused),
+		collapsed: Boolean(fw.collapsed),
+		onScreen: Boolean(fw.onScreen),
+		paint: typeof fw.paint === "number" ? fw.paint : -1,
 		budget: fw.budget ?? 0,
 		weight: fw.weight ?? 1,
 		fixed: fw.fixed ?? null,
-		locked: Boolean(fw.locked),
 		changedAt: fw.changedAt ?? 0,
-		collapsed: Boolean(fw.collapsed),
-		anchor: "top",
-		scroll: 0,
-		lines: [...buffer],
-		state: fw.state && typeof fw.state === "object" ? structuredClone(fw.state) : {},
-		blockHash: "",
-	};
-	const described = windowState({ data: { focus: fw.focused ? fw.id : null } }, win, {
-		onScreen: Boolean(fw.onScreen),
-		paint: typeof fw.paint === "number" ? fw.paint : -1,
 		view: {
 			from: fw.from ?? (buffer.length ? 1 : 0),
 			to: fw.to ?? buffer.length,
 			total: fw.buffered ?? buffer.length,
 			cost: fw.onScreen ? (fw.cost ?? 0) : 0,
 		},
-	});
-	if (fw.state && typeof fw.state === "object") return described;
-	return { ...described, data: { lines: fw.lines ?? [] } };
+		data: fw.data ?? { lines: tail(buffer).lines },
+	};
 }
 
 /** Everything the page draws, in one object. */

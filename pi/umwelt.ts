@@ -31,12 +31,12 @@ import { Text } from "@earendil-works/pi-tui";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
-import { registerApps } from "@umwelt/core/app.ts";
+import { type Action, registerApps } from "@umwelt/core/app.ts";
 import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
-import { type AppliedAction, applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
+import { applyCall, type BegunStep, beginStep, finishStep } from "@umwelt/core/step.ts";
 import { envStore, type Store } from "@umwelt/core/store.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -58,8 +58,8 @@ const PROVIDER = "pi";
  * holds a token for it — or exactly what `UMWELT_APPS` names, which is how a
  * bench hands every runtime the same set. Nothing else is configured; this
  * runtime exists to show the apps run anywhere and to run the local ones on a
- * bench. The tools are the same either way: an app's verbs are data in the
- * catalog, not tools.
+ * bench. The tools are core's, one per verb of every standard app, fixed at
+ * load from the same app set the workspace gets.
  */
 function appsFor(): string[] {
 	const named = process.env.UMWELT_APPS?.split(",")
@@ -68,8 +68,6 @@ function appsFor(): string[] {
 	if (named?.length) return named;
 	return process.env.SLACK_BOT_TOKEN || process.env.SLACK_TOKEN ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS];
 }
-const tools = toolsFor(DEFAULT_APPS);
-const toolNames = tools.map((tool) => tool.name);
 
 /**
  * How big a screen this session may draw.
@@ -79,7 +77,7 @@ const toolNames = tools.map((tool) => tool.name);
  * says the context is. pi knows the model, so the physics comes from `ctx.model`
  * rather than from blit's own catalog.
  */
-function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig): number {
+function screenBudget(ctx: ExtensionContext, config: WorkspaceConfig, tools: unknown[]): number {
 	const overhead =
 		estimateTokens(systemPrompt(config.apps, config.instructions ?? undefined)) + estimateTokens(JSON.stringify(tools));
 	const context = ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
@@ -99,7 +97,7 @@ function store(): Store {
 }
 
 /** One workspace per pi session, in this extension's store. */
-async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
+async function openWorkspace(ctx: ExtensionContext, tools: unknown[]): Promise<Workspace> {
 	const name = `pi-${ctx.sessionManager.getSessionId()}`;
 	// Open what exists; create only what does not. A workspace that exists and
 	// fails to open is a person's session with something wrong in it, and the
@@ -109,7 +107,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 		// The model may have changed since the session was last open; the screen
 		// budget follows it.
 		ws.data.config.model = ctx.model?.id ?? ws.data.config.model;
-		ws.data.viewport.budget = screenBudget(ctx, ws.data.config);
+		ws.data.viewport.budget = screenBudget(ctx, ws.data.config, tools);
 		return ws;
 	}
 	{
@@ -123,7 +121,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 			contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
 			instructions: null,
 		};
-		return bootstrapWorkspace(name, config, { store: store(), budget: screenBudget(ctx, config), cwd: ctx.cwd });
+		return bootstrapWorkspace(name, config, { store: store(), budget: screenBudget(ctx, config, tools), cwd: ctx.cwd });
 	}
 }
 
@@ -158,11 +156,16 @@ function argsLine(args: Record<string, unknown>): string {
 }
 
 export default function (pi: ExtensionAPI) {
+	// The app set is the environment's to name, read when the extension is
+	// loaded into pi; the tools follow it, so a bench that names three apps
+	// hands the model three apps' tools.
+	const tools = toolsFor(appsFor());
+	const toolNames = tools.map((tool) => tool.name);
 	let ws: Workspace | undefined;
 	/** The step in flight: begun at the last `context`, finished at `turn_end`. */
 	let begun: BegunStep | undefined;
 	let calls: { name: string; arguments: Record<string, unknown> }[] = [];
-	let actions: AppliedAction[] = [];
+	let actions: Action[] = [];
 	/** Whether the agent has posted to the person this run: `done` rather than `idle`. */
 	let spoke = false;
 	let traced = false;
@@ -222,7 +225,7 @@ export default function (pi: ExtensionAPI) {
 	}
 
 	pi.on("session_start", async (_event, ctx) => {
-		ws = await openWorkspace(ctx);
+		ws = await openWorkspace(ctx, tools);
 		begun = undefined;
 		calls = [];
 		actions = [];
@@ -242,7 +245,7 @@ export default function (pi: ExtensionAPI) {
 	// the turn was started by `/act`, which already put what they did where the
 	// agent will see it — the journal and the app's window — and said nothing.
 	pi.on("before_agent_start", async (event, ctx) => {
-		if (!ws) ws = await openWorkspace(ctx);
+		if (!ws) ws = await openWorkspace(ctx, tools);
 		// A new run is a new step: a screen rendered for a call that never came
 		// back — an abort — is not what the model should see now.
 		begun = undefined;
@@ -328,7 +331,7 @@ export default function (pi: ExtensionAPI) {
 			// A refusal is a line in the app's own window, as it is for the agent,
 			// and the journal has the act either way — so the world changed, and
 			// the agent is woken to look, refusal included, as on the desktop.
-			const result = await personActs(ws, call, { workdir: ws.data.config.workdir });
+			const result = await personActs(ws, call);
 			ws.save();
 			ctx.ui.notify(result.note, "info");
 			waking = true;

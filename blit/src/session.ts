@@ -9,7 +9,7 @@
 
 import type { ToolCall } from "@earendil-works/pi-ai";
 import { newSession, personActs } from "@umwelt/core/actions.ts";
-import { getApp, type Turn } from "@umwelt/core/app.ts";
+import { ctxOf, getApp, type Turn } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { conversationApp, isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
@@ -189,7 +189,8 @@ export class Session {
 	entries(): Entry[] {
 		const journal = this.ws.windows.find((win) => win.app === "journal");
 		if (!journal) return [];
-		const shown = (getApp(journal.app).snapshot?.(journal, { from: 0, to: 0, total: 0, cost: 0 }) ?? {}) as {
+		const view = { from: 0, to: 0, total: 0, cost: 0 };
+		const shown = (getApp(journal.app).snapshot?.(journal, { ...ctxOf(this.ws), view }) ?? {}) as {
 			entries?: Entry[];
 		};
 		return shown.entries ?? [];
@@ -220,7 +221,7 @@ export class Session {
 	private async perform(): Promise<boolean> {
 		let any = false;
 		for (const call of this.acts.splice(0)) {
-			const result = await personActs(this.ws, call, { workdir: this.ws.data.config.workdir });
+			const result = await personActs(this.ws, call);
 			this.ws.save();
 			this.view.note(`(user · ${call.name} → ${result.note.replace(/^w\d+: /, "")})`);
 			any = true;

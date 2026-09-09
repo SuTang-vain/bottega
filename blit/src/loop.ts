@@ -21,9 +21,10 @@ import {
 	type ToolCall,
 } from "@earendil-works/pi-ai";
 import { toolsFor } from "@umwelt/core/actions.ts";
+import type { Action } from "@umwelt/core/app.ts";
 import { STALL_STOP, stall } from "@umwelt/core/render.ts";
 import { isSpeaking } from "@umwelt/core/roles.ts";
-import { type AppliedAction, applyCall, beginStep, finishStep, type StepReport } from "@umwelt/core/step.ts";
+import { applyCall, beginStep, finishStep, type StepReport } from "@umwelt/core/step.ts";
 import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
 
@@ -252,7 +253,7 @@ export async function step(
 	}
 
 	const { text, thinking, calls } = blocks(assistant.content);
-	const actions: AppliedAction[] = [];
+	const actions: Action[] = [];
 	for (const call of calls) {
 		// Said before the tool runs — the same sentence as while it was being
 		// written, because from the outside it is the same thing still happening.

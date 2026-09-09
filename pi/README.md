@@ -5,7 +5,8 @@ umwelt as a [pi](https://github.com/earendil-works/pi-mono) extension.
 pi owns the loop: the model call, the TUI, the session file, retries. This
 extension owns what the model sees. Before every call it discards pi's
 transcript and hands over one rendered screen of the workspace's windows, the
-way blit's own loop does; the tools are core's, registered under their own
+way blit's own loop does; the tools are core's — one per verb of every
+standard app, and `app` for an installed one — registered under their own
 names; each turn is recorded into the same workspace, frames and journal
 included.
 
@@ -16,9 +17,12 @@ pi -e pi/umwelt.ts      # from the workspace root
 `/umwelt` says where the workspace is and how big the screen is. `/screen`
 puts the agent's screen — the prompt the next call would carry — into the
 transcript. `/act <app> <input>` is the person's hands on an app, through the
-same door the agent's actions go through: `/act board add "write the
-changelog" | it lists every PR` lands on the board as theirs, in the journal
-as theirs, and starts a turn for the agent to look.
+same door the agent's actions go through: `/act board add
+acceptance="it lists every PR" write the changelog` is parsed as the verb's
+tool call is — required parameters in order, the last taking the rest of the
+line, optional ones `key=value` before it — lands on the board as theirs, in
+the journal as `[user] app(app=board input=…)`, and starts a turn for the
+agent to look.
 
 Every standard app is on, and Slack too when `SLACK_BOT_TOKEN` (or
 `SLACK_TOKEN`) is in the environment; `UMWELT_APPS`, when set, names the set

@@ -33,7 +33,7 @@ const TURNS = [
 	'think: start by reading it\naction: read {"path": "data.py"}',
 	'text: the operator is wrong\naction: edit {"path": "data.py", "old": "return q + p", "new": "return q * p"}',
 	'action: sh {"command": "grep -c return data.py"}',
-	'action: app {"app": "chat", "input": "post multiplied instead of added"}',
+	'action: chat_post {"text": "multiplied instead of added"}',
 	// A turn ends with a step that calls nothing. Speaking is not that step —
 	// saying something and carrying on is the point of it being an action.
 	"text: nothing left to do",

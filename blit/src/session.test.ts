@@ -169,7 +169,7 @@ describe("session", () => {
 	test("a typed line reaches the agent, and what it says comes back", async () => {
 		const { ws, view } = await fixture([
 			'think: read it first\naction: read {"path": "data.py"}',
-			'action: app {"app": "chat", "input": "post it adds where it should multiply"}',
+			'action: chat_post {"text": "it adds where it should multiply"}',
 		]);
 		const session = new Session(ws, view, { maxSteps: 4, verbose: true, opening: "what is wrong with data.py?" });
 		// A front end leaves when its input ends; a test leaves when the turn does.
@@ -189,7 +189,7 @@ describe("session", () => {
 		assert.equal(transcript(ws).length, 2);
 		// Verbose shows what it did, minus the reply, which is already above.
 		assert.ok(view.actions.some((entry) => entry.tool === "read"));
-		assert.ok(!view.actions.some((entry) => entry.tool === "app" && /post/.test(entry.args ?? "")));
+		assert.ok(!view.actions.some((entry) => entry.tool === "chat_post"));
 		// Busy goes back to idle at the end of the turn, or the status line lies.
 		assert.equal(view.busyStates.at(-1), null);
 	});

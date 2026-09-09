@@ -74,9 +74,10 @@ Both screens are made of the same card, and a click on either header folds
 it. On the agent's it carries the window's cost and is read-only: those
 windows belong to the agent, and this is the pane you watch it work in. On the
 person's it is tinted with its app and has your hands in it: tick an item on
-the board, reword it, add one, and the change goes through the same door the
-agent's actions go through (`personActs`), lands in the journal as yours, and
-wakes the agent to look.
+the board, reword it, add one, and the change is the tool the agent would
+call — `board_set`, `board_edit`, `board_add` — through the same door
+(`personActs`), landing in the journal as `[user] board_add(…)` and waking
+the agent to look.
 Everything you say goes through the conversation, which is the chat app's card.
 
 The strip of steps over the agent's screen scrubs back through what it saw:

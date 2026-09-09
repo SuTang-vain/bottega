@@ -28,9 +28,10 @@ notes it took.
 
 `--context 32000` asks the request to cost about 32,000 tokens, and that is all
 it means. What is left for windows is that minus the fixed parts — the system
-prompt and every tool schema, about 5.7k tokens between them (measured, and held
-under a 6k ceiling by `src/overhead.test.ts`, which prints who is spending when
-it is breached) — so a 32k session gets a screen of about 26k.
+prompt and every tool schema, 7,516 tokens between them for the default apps
+(3,333 prompt and 4,183 schemas, measured 2026-09-09; held under an 8,000
+ceiling by `src/overhead.test.ts`, which prints who is spending when it is
+breached) — so a 32k session gets a screen of 24,484.
 
 It used to get about 18k. A quarter of the context was held back for the model's
 reply, and in a design with no transcript that is space kept against an
@@ -189,10 +190,10 @@ SPEC.md                        46 B
 3.75
 
 ─── w3 notes · what you have learned · empty · ln 1-1/1 · locked ───
-(nothing noted yet)
+(nothing noted yet — notes_add to keep one)
 
 ─── w4 tasks · plan · empty · ln 1-1/1 · locked ───
-(no tasks yet — `task_add` to plan the work, with an `acceptance` for how each is done)
+(nothing planned — tasks_add to start)
 
 ─── w5 journal · what you have done · 5 ops · ln 1-5/5 · locked ───
 ── 5 operations · s1.0…s2.2 ──
@@ -203,7 +204,7 @@ s2.1    [agent (you)] edit(path=basket.py old=q + p new=q * p) → edited basket
 s2.2    [agent (you)] sh(command=python3 -c 'import basket; pr…+31 chars) → exit 0, 1 line(s) of output
 
 ─── w6 board · Board · empty · ln 1-1/1 · locked ───
-(nothing planned — `add <text> | <how it will be checked>` puts an item on the list; the person can too)
+(nothing planned — board_add to start)
 
 ─── screen · step 2 · 9 window(s) · ~2700/3000 tok budgeted ───
 (windows above are ordered least-recently-changed first, not by when they opened)
@@ -219,9 +220,10 @@ budget to spare there is nothing to say about them.
 The agent's tools are the ordinary ones — `read`, `write`, `edit`, `ls`, `glob`,
 `grep`, `sh`. What differs is where the result goes: **every action opens the
 window its output belongs in**, and the window stays. Each of those actions
-belongs to an app — `read` to the editor, `grep` to files, `sh` to the
-terminal — so the agent's picture of the machine is a set of apps, not a list
-of tools. Two files read are two
+is a verb of an app — `read` of the editor, `grep` of files, `sh` of the
+terminal — offered under the bare name the prompt teaches; every other verb
+is a tool named `<app>_<verb>`, `tasks_add`, `chat_post`. So the agent's
+picture of the machine is a set of apps, not a list of tools. Two files read are two
 editor windows; the same file read twice is the same window, refreshed. The
 agent never opens a window on purpose and never names an app.
 
@@ -232,10 +234,10 @@ agent never opens a window on purpose and never names an app.
 | `files` | one window per listing or search — `ls`, `glob` and `grep` each get their own |
 | `chat` | the conversation with the user — the same app as `slack`, over a service with one conversation in it and no network under it; locked, painted last when a person is attached |
 | `notes` | what it has learned, in its own words; locked, painted last |
-| `tasks` | its plan, each task with an `acceptance` for how it is known done; locked, painted last |
+| `tasks` | its plan for the session — the same app as `board`, over a list kept in its window; each item with an `acceptance` for how it is known done; locked, painted last |
 | `journal` | every action taken, one elided line each, searchable; locked, painted last |
 | `board` | a list of work the person and the agent both act on, kept with the project so every session in a directory shares it; locked |
-| `slack` | a chat service — one window listing the channels, one per channel open, each a live view rather than a copy of a fetch; off by default, `--apps ...,slack` |
+| `slack` | a chat service — one window listing the channels, one per channel open, each a live view rather than a copy of a fetch; installable, driven through `app`; off by default, `--apps ...,slack` |
 
 Notes, tasks, the journal, the board and the chat are the only copy of what
 they hold, so they are **locked**: `close` refuses them and there is only ever
@@ -254,43 +256,65 @@ directory — so closing it costs nothing but the tokens to look again.
 control rather than a convenience: it is how "does this window get used" is
 asked.
 
-### One action for every app
+### A verb, and the two doors to it
 
-`slack` contributes **no tools**. It declares verbs, and they are reached
-through a single action that never changes shape:
+An app declares `verbs` — a name, a description, a typed parameter schema —
+and does all of them in one `act`. No app registers a tool; core decides how
+each verb is reached, and there are two ways.
+
+A **standard** app's verbs are tools of their own, `<app>_<verb>` with the
+schema the verb declared, so a small model is never asked to compose a line
+of text: `tasks_set(id="t1", status="done", note="ran in 40s")`. They are
+listed under the app in the system prompt, and the prompt teaches seven by
+the bare names every agent already knows — `read write edit ls glob grep sh`.
+
+An **installable** app — `slack` — is reached through one tool that never
+changes shape:
 
 ```text
-app(app="slack", input="open #eng")
+app(app="slack", input="post #eng the deploy is green")
 ```
 
 `sh` is the one door to every program on the machine and this is the one door to
-every app, for the same reason: a fixed schema is what makes the thing behind it
-*installable*. A tool set that grows when an app is added rewrites the system
-prompt and the tool schemas, and every cached prefix sits behind those — so an
-app that ships its own tools cannot be added to a running session, and two
-sessions with different apps installed cannot share a cache entry. A verb is a
-line in the app catalog:
+an installed app, for the same reason: a fixed schema is what makes the thing
+behind it *installable*. A tool set that grows when an app is added rewrites
+the tool schemas and the system prompt, and every cached prefix sits behind
+those — so an app that shipped tools of its own could not be added to a running
+session. The line is parsed against the verb's own schema — required
+parameters positional in declared order, the last taking the rest of
+the line verbatim, optional ones `key=value` before it — and dispatched to
+the same `act` a tool call reaches. Its catalog is a block at the top of the
+screen, not the prompt:
 
 ```text
-  slack — the team's chat: public and private channels, and the threads under them. One window …
-    app(slack, "list") — fetch the channel list, or refresh it
-    app(slack, "open <channel>") — show a channel's recent messages in a window of its own
-    app(slack, "post <channel> <text>") — say something in a channel
+─── apps · 1 installed · `app(name, "verb …")` drives them ───
+slack — the team's chat: public and private channels, and the threads under them. One window lists them, one per channel you open, each a live view rather than a copy of what you last fetched
+  list — Fetch the channel list, or refresh it.
+  open <channel> — Show a channel's recent messages in a window of its own.
+  join <channel> — Become able to read and post in a channel the list marks `not joined`.
+  post <channel> <text> — Say something in a channel.
+  find <channel> <query> — Search a channel's history.
+  thread <channel> <n> — Open the thread hanging off a message, in a window of its own.
+  reply <channel> <n> <text> — Say something in the thread under a message.
+  refresh — Re-read every channel and thread window that is open, and the list.
 ```
 
-The action itself is only offered when an enabled app answers it, so a workspace
-without one pays nothing for it. Enabling `slack` adds exactly one tool
-schema — `app` — and no channel-shaped ones.
+The `app` tool is only offered when an enabled app is installable, so a
+workspace without one pays nothing for it. Enabling `slack` adds exactly one
+tool schema and repaints one block of the screen.
 
-The built-in apps predate this and still own tools. Anything shipped separately
-should not.
+The person's door is the same one. A panel on their screen calls the tool by
+name — `board_add {text}` — and pi's `/act board add …` goes through the text
+parser; either is applied as theirs and written into the journal as
+`[user] board_add(…)` or `[user] app(app=board input=…)`.
 
 ### The conversation is a chat service with one conversation in it
 
 `chat` is `channelsApp(localBackend)`. The same app as `slack`, over a backend
 whose store is `conversation.jsonl` beside the session rather than somebody
-else's API, so the two are one verb: `app(chat, "post …")` and
-`app(slack, "post #eng …")`. A real run used both in the same step, first try.
+else's API, so the two are one verb, `post`: `chat_post(text)` as a tool,
+and `app(slack, "post #eng …")` as a line, because one app is standard and
+the other installed. A real run used both in the same step, first try.
 
 The point is not the code that saves, which is little. It is that **"somebody
 said something to you" becomes one kind of event with one shape**, whether they
@@ -298,7 +322,7 @@ said it in the terminal, in the GUI, or in a channel — which is what an agent
 living in more than one place has to have, and the thing step three needs.
 
 A solo backend says `solo: true` and the app drops every place a channel would
-have been named: `post <text>`, no `list`, no channel window to open. Speaking
+have been named: `chat_post(text)`, no `list`, no channel window to open. Speaking
 to the person is the most frequent thing the agent does all session, and a
 channel name it has no choice about would be a tax on every turn plus a new way
 to send a message nowhere. It also drops the catalog's second sentence, which
@@ -548,7 +572,7 @@ is tested through the DOM — dispatch a real tool call, then assert on what
 `renderWorkspace` produced.
 
 ```sh
-pnpm -r test               # node --test, no framework: 199 across the packages, 56 of them here
+pnpm -r test               # node --test, no framework: 204 across the packages, 56 of them here
 ```
 
 Every assertion is about **rendered output**, never internal state. An action
@@ -826,8 +850,8 @@ agentic tasks with machine checks.
   render.ts     # workspace -> prompt text, paint order, damage, token accounting
   layout.ts     # how the screen budget is shared among the windows
   step.ts       # beginStep / finishStep / applyCall, and the cache marks
-  actions.ts    # window controls, app dispatch, the person's actions, window placement
-  app.ts        # the app contract and the registry
+  actions.ts    # tools from verbs, the `app` text door, window controls, the person's actions, window placement
+  app.ts        # the app contract — verbs, act, the hooks and their contexts — and the registry
   roles.ts      # the conversation and the memory, found by role rather than by name
   store.ts      # the Store a runtime hands a workspace: sessions, secrets
   prompt.ts     # the system prompt (app catalog generated from the registry)
