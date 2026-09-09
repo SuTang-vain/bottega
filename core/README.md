@@ -15,9 +15,14 @@ for the seven the prompt teaches) and offers one text tool, `app(app,
 input)`, for the verbs of an installable app, which `callFromText` turns
 into the same call. `applyAction` applies one to the workspace, `personActs`
 applies the person's, and `beginStep` / `finishStep` are the two halves of a
-step around the model call that is *not* here. Every hook an app implements
-takes its subject first and a context last — `Ctx`, `ViewCtx`, `ActCtx` —
-and the contract, with its helpers, is `src/app.ts`.
+step around the model call that is *not* here. What every runtime does around
+those halves is here too: `overheadTokens` and `screenBudget` size the screen
+from the context setting and the model's window, `traceMeta(ws, task)` stamps
+a recording, `splitAssistant` sorts the model's answer into text, thinking
+and calls, and `runEnded` names the ending — `done` or `idle` from
+`settledOutcome`, or `looping` from the `StepReport`'s `stall`. Every hook an
+app implements takes its subject first and a context last — `Ctx`, `ViewCtx`,
+`ActCtx` — and the contract, with its helpers, is `src/app.ts`.
 
 Nothing in this package knows how a model is reached. That is what makes it a
 package: `blit/` puts its own inference between the two halves, and a runtime
@@ -30,12 +35,12 @@ the package exports its `src/` as is; the workspace link keeps the real path
 outside `node_modules`, which is where Node draws the line.
 
 ```sh
-pnpm test        # core alone: the registry with no apps in it
+pnpm test        # core alone: the contract, a step's two halves, a recorded frame rendered as the screen was
 pnpm check       # or, from the workspace root, `pnpm -r test` and `pnpm -r check`
 ```
 
-Most of what core does — the render, the paint order, the cache marks, the
-conversation — is only visible with apps to render, so those tests live in
-[`../apps/standard/`](../apps/standard/) beside the apps.
+What needs an app to render — the paint order, the cache marks, the
+conversation — is tested in [`../apps/standard/`](../apps/standard/) beside
+the apps.
 
 The ideas behind it are argued, with numbers, in [`../blit/README.md`](../blit/README.md).

@@ -111,24 +111,30 @@ some tasks cut network egress before the agent runs. `BlitAgent` then runs one
 command:
 
 ```sh
-blit solve --provider openrouter --model <model> --steps 60 --workdir . '<instruction>'
+blit solve --provider openrouter --model <model> --steps 1000 --workdir . -- '<instruction>'
 ```
 
 `solve` creates a workspace, posts the instruction into the chat window, and
-steps until the agent yields. The workspace itself lives in a temp directory, so
+steps until the agent yields. The step cap is a backstop against a runaway
+process, not a budget; an arm's `steps=` lowers it. The `--` is there because
+an instruction is markdown and one of them opens with a bullet, which the
+argument parser would otherwise read as an unknown option. The session lives
+under the agent user's home, keyed by `--workdir` as every blit session is, so
 a task never sees the harness's own state among its files.
 
-The runtime is told where to leave its record through two variables,
-`UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`, both pointing under `/logs/agent`,
-and which apps to run through a third, `UMWELT_APPS` — the bench's own set,
+The bench's half of the runtime contract — the variables it sets and the
+files it reads — is the table in the root README's
+[Runtimes](../../README.md#runtimes) section. Here `UMWELT_RESULT_FILE` and
+`UMWELT_TRACE_DIR` point under `/logs/agent`, and `UMWELT_APPS` is
 `BENCH_APPS`: the local apps, without the board, since nobody is there to
-share it. That is the whole contract between the bench and a runtime, and
-`PiUmweltAgent` satisfies it with a different command line and the same
-reader; an arm's `apps=` overrides the set for either. Everything
+share it; an arm's `apps=` overrides the set. `PiUmweltAgent` satisfies the
+same contract with a different command line and the same reader. Everything
 written to `/logs/agent` is synced back to the host after the run, so
 `umwelt-result.json` (the token/cost/outcome summary) and `trajectory/` (every
 step's screen, response, actions and cost — replayable with `blit replay`)
-survive the container, including when the trial times out.
+survive the container, including when the trial times out. The `UMWELT_RESULT`
+line both runtimes print at the end is how `trials.py` tells a run that
+stopped from one that was stopped.
 
 ## First pilot (2026-08-09)
 
@@ -263,11 +269,12 @@ On normal tasks blit processes ~half the cumulative prompt volume at parity
 cost — the rendered-window context is genuinely leaner per turn.
 
 **The failure mode is termination, not context bloat.** Both configure-git
-trials ended `steps_exhausted` at the 60-step cap with peak prompt still ~8K:
-the per-turn context never grew — the agent simply spun without progress and
-never called `done`. Cost ballooned ($3.60/$4.21) because a task where every
-window changes each step shatters the cacheable prefix, so usage went to
-expensive cache-*writes* (521K) over cheap cache-reads (273K). The lever is a
-progress/loop guard that makes the agent change strategy or give up cleanly,
-turning a 60-step melt into an early stop — which lifts aggregate token
-efficiency without touching pass rate (the task is unwinnable for both).
+trials ended `steps_exhausted` at the 60-step cap that run used, with peak
+prompt still ~8K: the per-turn context never grew — the agent simply spun
+without progress and never yielded. Cost ballooned ($3.60/$4.21) because a
+task where every window changes each step shatters the cacheable prefix, so
+usage went to expensive cache-*writes* (521K) over cheap cache-reads (273K).
+The lever is a loop guard that ends such a run early instead of letting it
+melt — which lifts aggregate token efficiency without touching pass rate (the
+task is unwinnable for both). Core has one now: a run repeating one call with
+one result past the stall guard ends `looping: …` under both runtimes.

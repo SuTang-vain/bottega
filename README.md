@@ -13,9 +13,6 @@ The screen is a projection of the whole world; the world is never the screen.
 
 So there is no transcript. Nothing accumulates between turns and nothing is
 compacted, because the context is redrawn from state rather than appended to.
-A window under pressure shows less of itself, then stands down to a line
-naming what is behind it; the state behind it is intact, and the agent can
-bring it back.
 
 > **This is an agent that runs shell commands and edits files on your
 > machine, as you, without asking.** Run it in a container or a disposable
@@ -86,7 +83,7 @@ version). The benchmarks additionally want Python 3.12+, Docker and
 git clone https://github.com/botiverse/umwelt.git
 cd umwelt
 pnpm install        # links the packages, applies patches/, installs the git hooks
-pnpm -r test        # 204 tests, all offline
+pnpm -r test        # 221 tests, all offline
 ```
 
 API keys are read from the environment or from `~/.blit/.env`, never from a
@@ -114,7 +111,7 @@ the agent stops calling things:
 cd blit
 node src/cli.ts solve --provider openrouter --model anthropic/claude-sonnet-4.5 \
   --workdir ~/some/project -- "make the failing test pass, then tell me what was wrong"
-node src/cli.ts --help      # list, render, trace, replay, watch, …
+node src/cli.ts --help      # list, render, budget, trace, replay, …
 ```
 
 **Inside pi** — the same world, pi's loop:
@@ -175,7 +172,7 @@ Two kinds. **blit** is the app: a desktop with its own loop inside, owning
 every part of a turn — the reference, and the ceiling the others are measured
 against. Everything else is **umwelt inside an existing harness**: the same
 world, the same screen, with the host's loop and the host's front end. One
-exists so far, and two more are planned:
+exists so far:
 
 | | loop | front end | what it owns |
 | --- | --- | --- | --- |
@@ -195,7 +192,10 @@ UMWELT_APPS          which apps the run gets — the bench's own set: the local 
 ```
 
 A runtime that takes its steps through core's `beginStep` and `finishStep`
-leaves both files without writing either itself. Adding a runtime is a subclass of
+leaves the trajectory without writing it itself. The summary is one call when
+the run ends, `writeResult(summarize(ws, outcome, steps))`, which writes the
+file and prints a `UMWELT_RESULT` line on stdout, so a log tells a run that
+stopped from one that was stopped. Adding a runtime is a subclass of
 `UmweltAgent` in `bench/terminal_bench/umwelt_agent.py` that says what to
 install beside the workspace and what command line to type.
 

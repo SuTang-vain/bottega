@@ -277,8 +277,9 @@ all of them:
   The way back is `focus`, not damage: a collapsed window renders one line, so
   its hash stops changing, and anything keyed on damage would leave it collapsed
   forever while its own line promised otherwise.
-- **retiring** — the fortieth-oldest command window is dropped rather than kept
-  as a summary. Only ever from the front, where the prefix pays once.
+- **retiring** — nothing but the agent: a window manager knows how long ago
+  a window changed and nothing about whether the agent is done with it, so
+  `close terminal` puts the lot down and no count does it silently.
 
 The title bars are the price and they are also part of the payment. `w7 terminal
 · $ pytest -q · exit 1` is written when the command finishes and never rewritten;

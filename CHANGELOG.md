@@ -5,6 +5,22 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **Both runtimes end a run in the same words, and leave the same line.** How
+  a run ended is the world's to say: `done` when the agent stopped after
+  speaking, `idle` when it stopped without a word, `looping: …` when it
+  repeated one call with one result past the stall guard — and the pi
+  extension now stops such a run through pi's abort, as blit's own loop
+  breaks. Both print one `UMWELT_RESULT {…}` line on stdout beside the
+  result file, so a log tells a run that stopped from one that was stopped.
+  Under pi the screen goes to the model cut at core's cache marks, so the
+  settled prefix is cached there as it is under blit.
+- **A provider that goes quiet mid-answer is given up on** after 90 seconds
+  of silence — silence between chunks, not total time, so a long answer that
+  keeps arriving is never cut off. `BLIT_IDLE_TIMEOUT_MS` sets it.
+- **Gone:** `blit watch`, which parsed a title-bar format core no longer
+  emits; the terminal front end's `/exit`, `/quit`, `/delete` and `/help`,
+  which outlived the front end; and the `input-history.txt` a session kept
+  for it. `blit --help` lists what is left.
 - **The system prompt names no app.** What an app has to say about using it
   well — how `read` keeps regions, that every `sh` starts fresh, how to plan
   with `tasks_add` — is the app's own `guidance`, printed under its tools in
@@ -54,9 +70,10 @@ using umwelt; the commit log says why.
   messages there are, on the prompt or on either screen: what a conversation
   is about is what was said, and whether there is more above or below than
   fits is already in the `[n]` handles, the clip marks and the chrome line
-  that says the buffer starts in the middle. The chat card on the agent's
-  screen now carries those marks too, as the prompt does. The cards on the
-  person's screen fold from their header like the agent's.
+  that says the buffer starts in the middle. Every card on the agent's screen
+  carries the prompt's clip marks, `⋮ N line(s) above` and `below`, drawn by
+  the page in the prompt's words, so an app's view draws only content. The
+  cards on the person's screen fold from their header like the agent's.
 - **Every line says whose it is.** The chat window names the agent
   `agent (you)` and the person `user`; the journal marks each action
   `[agent (you)]` or `[user]`. The desktop's cards use the same words.
@@ -75,7 +92,9 @@ using umwelt; the commit log says why.
   panel (`view.tsx` and `view.css`, on the contract in `@umwelt/ui`); the conversation is
   the chat app's panel, and the desktop draws no app itself. Both screens are
   made of the same card: on the person's it is tinted with its app and has
-  their hands in it, on the agent's it carries its cost and folds.
+  their hands in it, on the agent's it carries its cost and folds. A step
+  scrubbed back is drawn from its frame by the same code that draws now, so
+  "as the model saw it" is what the model saw.
 - **One kit, `@umwelt/ui`.** The button, field, checkbox, chip and tag the
   desktop's own pages are drawn with are a package, with the palette, and an
   app's view draws with the same ones — a box to tick on the board is the box
@@ -96,12 +115,16 @@ using umwelt; the commit log says why.
 - **The desktop has a settings page** (the gear, or ⌘,): providers and keys,
   accounts, what a new chat starts with, which apps it gets. The chat sheet
   asks for the apps and the accounts too, on a new chat and
-  on a running one, where changing them takes effect on the next screen.
+  on a running one, where changing them takes effect on the next screen. Its
+  model list is asked of the services again when the cached catalog is six
+  hours old or more, as `blit models` asks every time.
 - **blit has a settings file.** `~/.blit/settings.json` holds what is not a
   secret: the endpoints you added (was `providers.json`), which of a brand's
   services a shared key is for (was `BLIT_SERVICE_*` in the key file), and
   what a new session starts with — provider, model, reasoning effort, context
-  budget, apps. The key file holds keys and nothing else.
+  budget, apps. The default provider and model are honoured by the desktop
+  and by `blit solve` alike, from one `config.ts`; a `solve` session is keyed
+  by `--workdir` like every other. The key file holds keys and nothing else.
 - **The store belongs to the runtime.** Core owns no directory and reads no
   environment: a runtime hands each workspace a `Store` (its root, and how to
   answer for a secret). blit's is `~/.blit` — `BLIT_HOME` now names that

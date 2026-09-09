@@ -41,8 +41,14 @@ extension's own store; secrets come from the environment.
 - `before_agent_start` carries the person's prompt into the chat window and
   swaps in core's system prompt.
 - `turn_end` closes the step: the model's text and the actions its tools
-  applied go to the journal and the frame.
+  applied go to the journal and the frame. When the world says the run is
+  circling — one call with one result, repeated past core's stall guard — the
+  extension aborts pi's run and says why.
 - Compaction is cancelled. Nothing accumulates.
+
+The screen goes to the model as core cut it: text blocks split at the cache
+marks, each carrying the `cacheControl` flag the patched pi-ai converter
+reads, so the settled prefix is cached under pi as it is under blit.
 
 What pi keeps in its own session file is a transcript for a person: prompts,
 replies, tool rows. The model never sees it again. `ctx.getContextUsage()` and
@@ -67,8 +73,9 @@ pi -p --model openrouter/anthropic/claude-haiku-4.5 -e pi/umwelt.ts "make hello.
 ## On the bench
 
 With `UMWELT_TRACE_DIR` set every step is traced, and with
-`UMWELT_RESULT_FILE` set the run's summary is written when the agent settles —
-the same files a `blit solve` leaves, so the same reader measures both. On the
+`UMWELT_RESULT_FILE` set the run's summary is written when the agent settles,
+with the same `UMWELT_RESULT` line on stdout — the same files and the same
+line a `blit solve` leaves, so the same reader measures both. On the
 bench that is `--agents pi-umwelt` in
 [`bench/terminal_bench`](../bench/terminal_bench/), where the `PiUmweltAgent`
 adapter drives `pi -p -e pi/umwelt.ts` inside the task container.

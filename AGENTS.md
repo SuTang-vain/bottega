@@ -49,32 +49,17 @@ was measured, and what was deliberately not done.
   build step, `erasableSyntaxOnly`. The one exception is the desktop's page,
   React and TSX under `blit/desktop/renderer/src/`, which esbuild bundles into
   `renderer/dist/` (`pnpm --filter blit build:renderer`; `start`, `dev` and
-  `app` run it first). Its components are `@umwelt/ui` — Base UI under the
-  page's own CSS, with the palette — and an app's view draws with the same
-  kit rather than its own controls. The page draws no app: each app ships
-  `view.tsx` (a `Window` for the agent's screen, a `Panel` for the person's)
-  and `view.css` (its hue included) on the `@umwelt/ui` contract, with its
-  data shape in a plain `shape.ts` the tests can load; the page looks views up
-  by app id. A change that teaches `blit/desktop` an app's
-  name is in the wrong place. Packages import each other by name
-  (`@umwelt/core/workspace.ts`, `blit/loop.ts`), never by relative path across
-  package boundaries.
-- `core/` must not know how a model is reached, and must not import from
-  `blit/`, `pi/` or `bench/`. If a change needs core to learn a runtime's
-  name, the change is in the wrong place.
-- `core/` ships no apps. It defines the contract in `core/src/app.ts`, and a
-  runtime registers what it wants — the standard set from `@umwelt/apps`, or
-  its own. An app is `verbs` — each a name, a description and a
-  `Type.Object` schema from `@umwelt/core/app.ts` — and one `act(call, ctx)`;
-  every hook takes its subject first and a context last. Core makes the verbs
-  tools (`<app>_<verb>`), or reaches them through `app(app, input)` when the
-  app is `installable`; an app registers no tool of its own. An app under
-  `apps/` imports nothing of core but
-  `@umwelt/core/app.ts` and nothing of another app; its core side
-  (`index.ts`) imports nothing of React or `@umwelt/ui`, and its view side
-  (`view.tsx`, `shape.ts`) imports nothing of core or Node. Biome enforces
-  all of it. What two apps share goes in a library (`@umwelt/channels`,
-  `@umwelt/tracker`) or into the contract.
+  `app` run it first). Its components are `@umwelt/ui`, and an app's view
+  draws with the same kit rather than its own controls. Packages import each
+  other by name (`@umwelt/core/workspace.ts`, `blit/loop.ts`), never by
+  relative path across package boundaries.
+- Where a change belongs follows from the boundaries in
+  `docs/architecture.md`: `core/` knows no model, no runtime and no app; an
+  app is `verbs` and one `act`, reaches core only through
+  `@umwelt/core/app.ts`, and keeps its core side and its view side apart; the
+  desktop's page looks a view up by app id and never names an app. Biome
+  enforces the import fence. A change that teaches core a runtime's name, or
+  `blit/desktop` an app's, is in the wrong place.
 - Biome formats and lints TypeScript, JavaScript, JSON and CSS; ruff does the
   bench's Python. Do not hand-format.
 - Tests assert on what the model would see — the rendered screen — and on

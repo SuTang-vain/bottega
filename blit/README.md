@@ -136,24 +136,43 @@ agent yields:
 blit solve --provider openrouter --model anthropic/claude-opus-5 --workdir . "make the tests pass"
 ```
 
-The rest look at a workspace, or at what a run left behind:
+The rest look at a workspace, or at what a run left behind. `blit --help`:
 
 ```text
-list      sessions here, newest first
-delete    delete sessions here
-models    list the providers and models pi offers
-render    print the exact prompt the model would see this turn
-windows   list the windows, in the order they are painted
-budget    what each window costs this turn, and what a message list would have cost
-wm        run any window-manager action by hand (focus, close, resize, ...)
-set       change a workspace's rendering knobs: --order, --context
-script    queue one scripted turn for the offline `faux` provider
-trace     render the trajectory as an animated window manager (HTML)
-replay    re-run a recorded trajectory offline and diff it against the recording
+blit — an agent whose context is a screen of windows, not a message list
+
+  pnpm --filter blit start   the desktop: talk to an agent about a project
+  blit <command>             the headless half, for the bench and for scripts
+
+sessions and models
+  list     sessions here, newest first
+  delete   delete sessions here
+  models   list the providers and models pi offers
+
+running it in batch
+  solve    one-shot: create a workspace, give it a task, run until it yields
+
+looking inside
+  render   print the exact prompt the model would see this turn
+  windows  list the windows, in the order they are painted
+  budget   what each window costs this turn, and what a message list would have cost
+  wm       run any window-manager action by hand (focus, close, resize, ...)
+  set      change a workspace's rendering knobs
+  script   queue one scripted turn for the offline `faux` provider
+
+what a run left behind
+  trace    render the trajectory as an animated window manager (HTML)
+  replay   re-run a recorded trajectory offline and diff it against the recording
+
+run `blit <command> --help` for usage
 ```
 
-`blit <command> --help` prints the usage. For offline work there is the `faux`
-provider: apps run for real, the model's turns come from a queue (`blit script`).
+For offline work there is the `faux` provider: apps run for real, the model's
+turns come from a queue (`blit script`). A `solve` session is keyed by
+`--workdir`, as every session is: one directory per project under the home,
+so a task never finds the harness's state among its own files. The provider
+and model come from the flags, then from `defaults` in `~/.blit/settings.json`,
+then from whichever key the machine has.
 
 ## What the model sees
 
@@ -573,7 +592,7 @@ is tested through the DOM — dispatch a real tool call, then assert on what
 `renderWorkspace` produced.
 
 ```sh
-pnpm -r test               # node --test, no framework: 204 across the packages, 56 of them here
+pnpm -r test               # node --test, no framework: 221 across the packages, 60 of them here
 ```
 
 Every assertion is about **rendered output**, never internal state. An action
@@ -801,22 +820,23 @@ One of pi's packages is used, for the part that is not this experiment. (A
 second, `pi-tui`, drew the terminal front end until that front end was retired
 in favour of the desktop.)
 
-**`pi-ai`** does the model layer: provider catalogs
-and auth (`builtinModels`, `checkAuth`), the wire protocols (`completeSimple`),
-tool schemas (`Type`, `StringEnum`) and their validation (`validateToolCall`),
-content flattening (`contentText`), JSON repair (`parseJsonWithRepair`), the
-offline `faux` provider, and — added after a review of what was being
-hand-rolled — **retry** (`retryAssistantCall`, which classifies which failures
-are worth repeating and owns the backoff; there was none before) and **context
-overflow detection** (`isContextOverflow`, so the one failure this design exists
-to prevent is reported as itself rather than as a generic provider error).
+**`pi-ai`** does the model layer: provider catalogs and auth
+(`builtinModels`, `checkAuth`), the wire protocols (`streamSimple`), tool
+schemas (`Type`, `StringEnum`) and their validation (`validateToolCall`), JSON
+repair for the `faux` provider's scripted turns (`parseJsonWithRepair`),
+**retry** (`retryAssistantCall`, which classifies which failures are worth
+repeating and owns the backoff) and **context overflow detection**
+(`isContextOverflow`, so the one failure this design exists to prevent is
+reported as itself rather than as a generic provider error).
+
+The call is streamed even though only the finished message is used, because
+two things need the events: a watchdog that tells a working call from a dead
+one by the gaps between them (`BLIT_IDLE_TIMEOUT_MS`), and the desktop's busy
+line, which names the tool as soon as the provider does. A call that
+resolves once, at the end, would give neither.
 
 Deliberately not used: `pi-agent-core`, which is an agent loop with state
-management — the one thing this experiment exists to replace. Also not used:
-`findEnvKeys`, which would replace a small local table of legacy env
-var names, but is neither re-exported from the package root nor in the exports
-map. pi's streaming (`streamSimple`, `EventStream`) is unused — the loop is one
-inference per step, so streaming would only improve the chat display.
+management — the one thing this experiment exists to replace.
 
 ## Layout
 
@@ -827,8 +847,9 @@ is here is the part that asks a model and the part that shows a person:
 ```text
 src/
   cli.ts        # the headless commands: solve, and what a run left behind
-  loop.ts       # the step: core's beginStep -> one inference -> apply -> core's finishStep
+  loop.ts       # the step: core's beginStep -> one streamed inference -> apply -> core's finishStep
   session.ts    # one live conversation as an event stream, which the desktop presents
+  config.ts     # what a new session starts with: the choice, then settings.json, then the front end's own defaults
   models.ts     # pi model resolution + the offline `faux` provider
   providers.ts  # endpoints of your own: settings.json endpoints -> pi providers
   catalog.ts    # the model list, asked of the services rather than read from a build
@@ -846,22 +867,26 @@ agentic tasks with machine checks.
 `../core/src/`:
 
 ```text
-  workspace.ts  # windows, the screen budget, sessions on disk
-  render.ts     # workspace -> prompt text, paint order, damage, token accounting
+  workspace.ts  # windows, the screen budget (`screenBudget`), sessions on disk
+  render.ts     # workspace -> prompt text, paint order, damage, token accounting; `renderFrame` draws a recorded step the same way
   layout.ts     # how the screen budget is shared among the windows
-  step.ts       # beginStep / finishStep / applyCall, and the cache marks
+  step.ts       # beginStep / finishStep / applyCall, the cache marks, `splitAssistant`, `runEnded`
   actions.ts    # tools from verbs, the `app` text door, window controls, the person's actions, window placement
   app.ts        # the app contract — verbs, act, the hooks and their contexts — and the registry
-  roles.ts      # the conversation and the memory, found by role rather than by name
+  roles.ts      # the conversation and the memory, found by role rather than by name; `openingLine`
   store.ts      # the Store a runtime hands a workspace: sessions, secrets
-  prompt.ts     # the system prompt (app catalog generated from the registry)
-  trajectory.ts # per-step frames: geometry + content + damage + cost
-  record.ts     # the trace a run writes, one file per step
+  prompt.ts     # the system prompt, which names no app; `overheadTokens`
+  trajectory.ts # `describeWindows`, the one description of a window, and per-step frames
+  record.ts     # the trace a run writes (`traceMeta`, one file per step) and the result a bench reads (`writeResult`)
+  faux.ts       # the one line a scripted turn is written as
 ```
 
 The apps are the sibling [`../apps/`](../apps/), one package each.
 
 A session is `~/.blit/projects/<project>/<id>/`: `workspace.json` (the whole
-workspace, diffable and hand-editable), `conversation.jsonl` (the chat, appended
-to), `frames.jsonl` (the trajectory `trace` replays), `usage.jsonl`, and
-`last-prompt.txt`.
+workspace, diffable and hand-editable), `conversation.jsonl` (the chat app's
+log, appended to), `frames.jsonl` (the frames `trace` draws), `usage.jsonl`,
+`last-prompt.txt` (the screen of the last step, which the next one is
+compared against), and `faux.jsonl` while the offline provider has turns
+queued. The board's `board.json` sits one level up, in the project directory
+every session of that working directory shares.

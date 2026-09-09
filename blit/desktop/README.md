@@ -70,9 +70,10 @@ watching. Widths are remembered.
 
 ## Two screens, one kind of card
 
-Both screens are made of the same card, and a click on either header folds
-it. On the agent's it carries the window's cost and is read-only: those
-windows belong to the agent, and this is the pane you watch it work in. On the
+Both screens are made of the same card, `WindowCard`, and a click on either
+header folds it. On the agent's it carries the window's cost and is read-only —
+those windows belong to the agent, and this is the pane you watch it work in —
+though a link in one still opens in the browser. On the
 person's it is tinted with its app and has your hands in it: tick an item on
 the board, reword it, add one, and the change is the tool the agent would
 call — `board_set`, `board_edit`, `board_add` — through the same door
@@ -82,7 +83,10 @@ Everything you say goes through the conversation, which is the chat app's card.
 
 The strip of steps over the agent's screen scrubs back through what it saw:
 click a step, or press ← and → when nothing is taking typing, and both screens
-show that step's frame, with the person's controls frozen. `now` is the live
+show that step's frame, with the person's controls frozen. A frame carries
+each window as its app projected it, described by core's `describeWindows`
+the same way for a live window and a recorded one, so a past step is drawn by
+the code that draws now. `now` is the live
 workspace. What a benchmark run left behind is looked at with `blit trace` and
 `blit replay` instead, since this app opens sessions, not trajectory
 directories.
@@ -110,11 +114,15 @@ The same sheet opens from the status bar on a chat that already exists, and
 everything on it can change under a running agent: an app that leaves takes its
 windows, one that arrives opens its first.
 
-Nothing on either screen is drawn by this app: each app ships a `view.tsx`
-with a `Window` for the agent's screen and, when it has a person-side, a
-`Panel` for the person's, on the `@umwelt/ui` contract, drawn with the same
-components as the settings and the sheets, with its own CSS for its layout
-and its hue.
+What is inside a card is drawn by its app: each ships a `view.tsx` with a
+`Window` for the agent's screen and, when it has a person-side, a `Panel` for
+the person's, on the `@umwelt/ui` contract, drawn with the same components as
+the settings and the sheets, with its own CSS for its layout and its hue. The
+page draws the card around it — the header, the fold, the cost, the line
+under a window that stood down or fell off the screen — and, on the agent's
+screen, the prompt's clip marks on every card, `⋮ N line(s) above` and
+`below`, in the prompt's own words. When an app projects a snapshot the page
+has no view for, the window's lines are shown as plain text instead.
 
 **Settings** (the gear in the rail, or ⌘,) is everything about this machine:
 the providers and their keys, the accounts the apps speak through, what a new
@@ -122,7 +130,7 @@ chat starts with, and which apps it gets. Keys land in `~/.blit/.env`, the rest
 in `~/.blit/settings.json`; blit's command line reads both. A key exported in a shell wins over the file at every launch, so
 the panel shows those as read-only rather than pretending to edit them.
 
-Thirteen providers are offered by name, and **a row is a brand rather than an
+Eleven providers are offered by name, and **a row is a brand rather than an
 endpoint**. Five of them run more than one service — typically a mainland-China
 one and an international one, on separate hosts with separate consoles and
 separate accounts:
@@ -163,7 +171,9 @@ have to look for the end of.
 Starting a chat asks for the **model**, the **context size** and the
 **reasoning effort**, then which apps and accounts. The model box lists the
 providers there is a key for, followed by the offered ones there is not; typing
-filters both. Choosing one of the latter
+filters both. The list is asked of the services again when what is cached
+under `~/.blit/catalog/` is six hours old or more, with a few seconds'
+patience before the picker falls back to what is on disk. Choosing one of the latter
 asks for the key, then comes back with that provider chosen. A provider missing from the list reads as one blit cannot
 talk to, and the only thing missing was ever a key. The default context is
 **64k**: blit's own default is 256k because a harness being measured should be
@@ -171,8 +181,9 @@ given the whole window, but somebody talking to an agent wants the cheaper,
 faster, sharper screen, and a bounded screen forcing useful choices is the
 premise of the experiment.
 
-All of it can be changed on a chat that already exists — click the model or the
-token readout in the status bar. That is a stranger thing than it sounds:
+All of it can be changed on a chat that already exists — click the model in
+the status bar, the chip that also says the context size and the reasoning
+effort. That is a stranger thing than it sounds:
 **changing the context size of a running chat is meaningless in a transcript
 harness**, where the history *is* the context and shrinking the budget can only
 mean throwing some of it away. Here the screen is drawn from the apps every turn,
@@ -218,24 +229,38 @@ the source; it is drawn by the same code that takes this app's screenshots.
 ## Shape
 
 ```text
-main/main.js       the window, and the verbs the page is allowed
-main/agent.js      one live session: blit's `Presenter`, as an event stream
-main/workspaces.js workspaces as files: make one, configure one, list them
-main/snapshot.js   workspace -> the structure the page draws
-main/markdown.js   what the agent said, as HTML (GFM, highlighted)
-main/preload.cjs   contextBridge — the renderer's only door to Node
-renderer/          index.html, style.css; src/ is bundled by esbuild into dist/
-renderer/src/app/  the page: the frame, the rail, the two screens and the cards, the pager
+main/main.js        the window, the menu, and the verbs the page is allowed
+main/agent.js       one live session: blit's `Presenter`, as an event stream
+main/workspaces.js  workspaces as files: make one, configure one, list them; the catalog
+main/snapshot.js    core's description of a window -> the shape the page draws
+main/keys.js        the providers offered, and the key file the panel writes
+main/slack.js       Slack accounts: a token pasted, named by the workspace it answers for
+main/markdown.js    what the agent said, as HTML (GFM, highlighted)
+main/dev.js         file watching for an unpackaged run: the page reloads, the process does not
+main/preload.cjs    contextBridge — the renderer's only door to Node
+renderer/           index.html, style.css; src/ is bundled by esbuild into dist/
+renderer/src/main.tsx      mounts the page; imports @umwelt/ui once, which brings the stylesheets
+renderer/src/state.ts      what the page knows and how it learns it: the live state, the rail, the catalog
+renderer/src/blit.d.ts     the bridge's types: what `window.blit` offers and the shapes it sends
+renderer/src/app/App.tsx   the frame: wiring over the four hooks below
+renderer/src/app/frames.ts    which step is being looked at, and the frame that is
+renderer/src/app/layout.ts    the column widths and the rail, remembered
+renderer/src/app/shortcuts.ts the keyboard and the menu bar
+renderer/src/app/views.ts     which view draws which app, looked up by id
+renderer/src/app/Rail.tsx, Toolbar.tsx, Status.tsx     the chat list, the bar over the chat, the footer
+renderer/src/app/Meter.tsx, FrameStrip.tsx             the context bar; the steps, one button each
+renderer/src/app/Screen.tsx, Card.tsx                  the two screens, and the one card both are made of
+renderer/src/app/Doc.tsx                               the pager: "as the model saw it"
+renderer/src/app/saying.ts, format.ts                  what the agent is doing, in words; numbers as the page says them
 renderer/src/sheets/  the chat sheet and the settings page, with their providers and accounts panes
-renderer/src/ui/   ModelPicker, the one component that is this app's; the rest are @umwelt/ui
-renderer/src/state.ts  what the page knows and how it learns it: the live state, the rail, the catalog
+renderer/src/ui/      ModelPicker, the one component that is this app's; the rest are @umwelt/ui
 (each app's `view.tsx`, in its own package, draws its window and its panel; the page only looks them up)
 test/snapshot.test.mjs the wire format, without a window or a model
 test/keys.test.mjs     the key file and the settings, as the panels write them
 test/newchat.test.mjs  what a new chat starts with
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
-build/icon.html        the icon, as markup; make-icon.js photographs it
+build/icon.html        the icon, as markup; make-icon.js photographs it, make-icns.sh packs it
 build/make-app.sh      Blit.app — a Dock icon pointed at this working tree
 ```
 

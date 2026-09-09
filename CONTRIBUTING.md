@@ -25,8 +25,9 @@ Open a pull request against `main`. Pull requests are squash-merged, so the
 title becomes the commit subject and is checked like one. Keep a pull request
 to one change; a refactor and the feature that needed it are two.
 
-CI runs the same three commands as the hooks, plus ruff for the bench's
-Python and commitlint over every commit in the range.
+CI runs the same three commands as the hooks, plus ruff and the unit tests
+for the bench's Python, and commitlint over the pull request's title and
+every commit in the range.
 
 ## Commit messages
 
@@ -59,20 +60,10 @@ which are stable.
 
 ## Where things go
 
-| package | owns |
-| --- | --- |
-| `core/` | the world: windows, the app contract and registry, the render, a step's two halves. Knows no model and no app. |
-| `ui/` | what a window is drawn with for a person: the view contract, the components, the palette |
-| `apps/` | the apps, one package each, and the `channels` and `tracker` libraries. Each declares `verbs` with typed parameters and one `act(call, ctx)` — core makes the tools — and reaches core only through `@umwelt/core/app.ts`; `@umwelt/apps` is the standard set. |
-| `blit/` | the app: an Electron desktop with its own loop inside, and the headless CLI |
-| `pi/` | umwelt inside pi |
-| `bench/` | how the runtimes are measured |
-
-A change that makes `core/` aware of a runtime, or of a particular app, is in
-the wrong place; so is one that makes an app import anything of core but
-`@umwelt/core/app.ts`, or another app, or one that puts React on an app's
-core side or core on its view side. Biome refuses all of them;
-[`docs/architecture.md`](docs/architecture.md) has the rules in one place.
+The packages, what each owns, the direction their dependencies run and the
+import fence between an app's two sides are in
+[`docs/architecture.md`](docs/architecture.md). Biome refuses a change that
+crosses a boundary; read that file before moving anything between packages.
 
 ## Tests
 
