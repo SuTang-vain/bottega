@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace, callFromText, personActs, setApps, toolsFor } from "./actions.ts";
-import { type AppDef, getApp, knownApps, registerApps, Type } from "./app.ts";
+import { type AppDef, getApp, knownApps, registerApps, StringEnum, Type } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
@@ -143,6 +143,26 @@ describe("changing a workspace's apps", () => {
 });
 
 describe("an installable app", () => {
+	test("a word from a fixed set is one token, so what follows it is still parsed", () => {
+		registerApps({
+			...counter,
+			name: "list",
+			verbs: [
+				{
+					name: "set",
+					description: "Move an item.",
+					params: Type.Object({
+						id: Type.String({ description: "Id." }),
+						status: StringEnum(["todo", "done"], { description: "Where." }),
+						note: Type.Optional(Type.String({ description: "How." })),
+					}),
+				},
+			],
+		});
+		const call = callFromText(["list"], "list", 'set t1 done note="ran clean"');
+		assert.deepEqual(call.arguments, { id: "t1", status: "done", note: "ran clean" });
+	});
+
 	test("is reached through the text door, and listed on the screen rather than in the prompt", async () => {
 		registerApps({ ...counter, name: "tally", installable: true });
 		const ws = await workspace(["counter", "tally"]);
@@ -186,7 +206,12 @@ describe("an installable app", () => {
 				},
 			],
 		});
-		const call = callFromText(["post"], "post", 'say #eng 4 the deploy is "green" loud=true');
-		assert.deepEqual(call.arguments, { where: "#eng", n: 4, text: "the deploy is green", loud: true });
+		const call = callFromText(["post"], "post", 'say loud=true #eng 4 the deploy is "green"\n  and so is\n  the build');
+		assert.deepEqual(call.arguments, {
+			where: "#eng",
+			n: 4,
+			text: 'the deploy is "green"\n  and so is\n  the build',
+			loud: true,
+		});
 	});
 });

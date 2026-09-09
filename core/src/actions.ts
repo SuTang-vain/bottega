@@ -165,39 +165,53 @@ export function toolsFor(apps: string[]): Tool[] {
 /**
  * A verb as one line of text — `post #eng the deploy is green`, `add "write
  * the changelog" acceptance=…` — as the call the verb's schema describes.
- * Required parameters are positional in declared order and the last string
- * among them takes the rest of the line; optional ones are `key=value`. The
- * door for an installable app, and for a person's typed line.
+ * Required parameters are positional in declared order; the last of them,
+ * when it is free text, takes the rest of the line verbatim, quotes and
+ * newlines included, so a message survives the trip. Optional parameters are
+ * `key=value`, before that text. The door for an installable app, and for a
+ * person's typed line.
  */
 export function callFromText(apps: string[], app: string, text: string): ToolCall {
 	if (!apps.includes(app)) throw new Error(`no app '${app}' (have: ${apps.join(", ")})`);
 	const def = getApp(app);
-	const tokens = text.match(/(?:[^\s"]+|"[^"]*")+/g) ?? [];
-	const name = tokens.shift() ?? "";
+	const tokens = [...text.matchAll(/(?:[^\s"]+|"[^"]*")+/g)].map((m) => ({ raw: m[0], at: m.index }));
+	const name = tokens.shift()?.raw ?? "";
 	const verb = def.verbs.find((v) => v.name === name);
 	if (!verb) throw new Error(`${app} has no verb '${name}' — it has: ${def.verbs.map((v) => v.name).join(", ")}`);
-	const schema = verb.params as { properties?: Record<string, { type?: string }>; required?: string[] };
+	const schema = verb.params as {
+		properties?: Record<string, { type?: string; enum?: unknown[] }>;
+		required?: string[];
+	};
 	const props = schema.properties ?? {};
 	const args: Record<string, unknown> = {};
-	const unquote = (s: string) => (s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s);
+	const unquote = (s: string) => (s.startsWith('"') && s.endsWith('"') && s.length > 1 ? s.slice(1, -1) : s);
 	const coerce = (key: string, raw: string): unknown => {
 		const type = props[key]?.type;
 		if (type === "number" || type === "integer") return Number(raw);
 		if (type === "boolean") return raw !== "false";
 		return raw;
 	};
-	const positional: string[] = [];
-	for (const token of tokens) {
-		const m = /^([a-z_][a-z0-9_]*)=(.+)$/s.exec(token);
-		if (m?.[1] && m[1] in props) args[m[1]] = coerce(m[1], unquote(m[2] ?? ""));
-		else positional.push(unquote(token));
+	const slots = schema.required ?? [];
+	let slot = 0;
+	for (let i = 0; i < tokens.length; i += 1) {
+		const token = tokens[i] as { raw: string; at: number };
+		const m = /^([a-z_][a-z0-9_]*)=(.+)$/s.exec(token.raw);
+		if (m?.[1] && m[1] in props && !(m[1] in args)) {
+			args[m[1]] = coerce(m[1], unquote(m[2] ?? ""));
+			continue;
+		}
+		while (slot < slots.length && (slots[slot] as string) in args) slot += 1;
+		const key = slots[slot];
+		if (key === undefined) break;
+		// Free text — a message, a wording — is the rest of the line as written.
+		// A word from a fixed set is one token, so a `key=value` may still follow.
+		if (slot === slots.length - 1 && props[key]?.type === "string" && !props[key]?.enum) {
+			args[key] = unquote(text.slice(token.at).trim());
+			break;
+		}
+		args[key] = coerce(key, unquote(token.raw));
+		slot += 1;
 	}
-	const slots = (schema.required ?? []).filter((key) => !(key in args));
-	slots.forEach((key, i) => {
-		const last = i === slots.length - 1 && props[key]?.type === "string";
-		const raw = last ? positional.slice(i).join(" ") : positional[i];
-		if (raw !== undefined && raw !== "") args[key] = coerce(key, raw);
-	});
 	return { type: "toolCall", id: `u${Date.now()}`, name: toolName(def, verb), arguments: args };
 }
 

@@ -384,7 +384,7 @@ export function tailOf(lines: string[], limit = SNAPSHOT_LINES): { lines: string
 	return { lines: lines.slice(-limit), dropped: lines.length - limit };
 }
 
-/** What an empty window says, and what to do about it: `(nothing noted yet — note_add to keep one)`. */
+/** What an empty window says, and what to do about it: `(nothing noted yet — notes_add to keep one)`. */
 export function empty(what: string, hint?: string): string {
 	return `(${what}${hint ? ` — ${hint}` : ""})`;
 }

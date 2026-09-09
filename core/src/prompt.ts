@@ -184,7 +184,7 @@ ${appCatalog(apps)}
   last line of the conversation and they have said nothing since, there is
   nothing to do.
 - **Turn the request into \`tasks\` before you start — even a one-file job.** Read
-  the instruction and \`task_add\` one task per *specific requirement* it states,
+  the instruction and \`tasks_add\` one task per *specific requirement* it states,
   each with an \`acceptance\` that quotes the requirement exactly: not "configure
   logging" but "log_format named \`detailed\` containing $time_local
   $request_method $status $http_user_agent". Named values, exact strings,

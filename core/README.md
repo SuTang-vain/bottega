@@ -7,10 +7,17 @@ themselves live in [`../apps/`](../apps/); this package defines what one is
 and ships none — and holds a view of state the app does not own: a file on
 disk, a command's output, a channel on a chat service. The render turns the visible windows into one screen of text against
 a token budget, painting the least recently changed first so that as much of
-the screen as possible is the same bytes as last time. Each app's actions and the window
-controls are what a model can do; `applyCall` applies one to the
-workspace, and `beginStep` / `finishStep` are the two halves of a step around
-the model call that is *not* here.
+the screen as possible is the same bytes as last time. What a model can do is
+every verb of every app, and the window controls: an app declares `verbs`,
+each with a typed `params` schema, and one `act(call, ctx)`; `toolsFor`
+makes each verb of a standard app a tool named `<app>_<verb>` (bare names
+for the seven the prompt teaches) and offers one text tool, `app(app,
+input)`, for the verbs of an installable app, which `callFromText` turns
+into the same call. `applyAction` applies one to the workspace, `personActs`
+applies the person's, and `beginStep` / `finishStep` are the two halves of a
+step around the model call that is *not* here. Every hook an app implements
+takes its subject first and a context last — `Ctx`, `ViewCtx`, `ActCtx` —
+and the contract, with its helpers, is `src/app.ts`.
 
 Nothing in this package knows how a model is reached. That is what makes it a
 package: `blit/` puts its own inference between the two halves, and a runtime
