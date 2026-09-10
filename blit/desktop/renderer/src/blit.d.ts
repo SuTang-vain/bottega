@@ -5,7 +5,8 @@
  * it either resolves to JSON the main process built, or is a subscription to
  * JSON it will send. These are those shapes, transcribed from the code that
  * builds them — `snapshot.js` for the state, `agent.js` for `inspect`, `keys.js`
- * and `slack.js` for the credential panel, `workspaces.js` for the rail — so
+ * for the key panel, `appsettings.js` for the apps' own, `workspaces.js` for
+ * the rail — so
  * that a field the page reads has to exist on the other side of the wire.
  *
  * Nothing here is imported. This is a script declaration and every name in it is
@@ -59,7 +60,6 @@ interface BlitSession {
 	apps: string[];
 	contextBudget: number | null;
 	thinking: string;
-	accounts: Record<string, string>;
 	instructions: string;
 }
 
@@ -185,11 +185,11 @@ interface BlitAppChoice {
 	about: string;
 	/** Cannot be turned off: the conversation lives in it. */
 	required: boolean;
-	/** Takes an account, chosen per chat. */
-	account: boolean;
+	/** The settings it declared required and does not have; empty when it can be added. */
+	missing: string[];
 }
 
-/* -- credentials: `keys.js` and `slack.js` ----------------------------------- */
+/* -- credentials: `keys.js` -------------------------------------------------- */
 
 interface BlitKeyService {
 	id: string;
@@ -223,15 +223,6 @@ interface BlitKey {
 /** Every write to the key store answers with the whole status. */
 type BlitKeysResult = { ok: true; keys: BlitKey[] } | { ok: false; error: string; keys: BlitKey[] };
 
-interface BlitSlackAccount {
-	id: string;
-	env: string;
-}
-
-type BlitSlackAdded =
-	| { ok: true; team: string; user: string; id: string; accounts: BlitSlackAccount[] }
-	| { ok: false; error: string };
-
 interface BlitApi {
 	id: string;
 	label: string;
@@ -249,6 +240,42 @@ interface BlitEndpointSpec {
 	reasoning: boolean;
 }
 
+/* -- an app's own settings: `appsettings.js` --------------------------------- */
+
+/** One property of an app's `config` schema, as far as a form cares. */
+interface BlitSettingField {
+	type?: string;
+	title?: string;
+	description?: string;
+	default?: unknown;
+	enum?: unknown[];
+	/** Kept in the key file and never shown again; the page only learns whether it is set. */
+	secret?: boolean;
+}
+
+interface BlitSettingSchema {
+	properties?: Record<string, BlitSettingField>;
+	required?: string[];
+}
+
+/** An app that declares settings: what it asks for, what it has, what it lacks. */
+interface BlitAppSettings {
+	app: string;
+	label: string;
+	about: string;
+	schema: BlitSettingSchema;
+	/** A plain field as resolved; a secret as `{ set }` only. */
+	values: Record<string, unknown>;
+	missing: string[];
+	/** Whether the app can be asked to check a candidate before it is kept. */
+	verifiable: boolean;
+}
+
+/** What the form sends: a blank secret keeps the stored one, `null` forgets a value. */
+type BlitSettingValues = Record<string, string | number | boolean | null>;
+
+type BlitAppSettingsResult = { ok: true; apps: BlitAppSettings[] } | { ok: false; error: string };
+
 /* -- what the page can ask for ----------------------------------------------- */
 
 /** What a chat is talking to, and how much screen it gets. */
@@ -258,8 +285,6 @@ interface BlitConfigPatch {
 	contextBudget?: number;
 	thinking?: string;
 	apps?: string[];
-	/** App id → account id, for the apps that speak as somebody. */
-	accounts?: Record<string, string>;
 	instructions?: string;
 }
 
@@ -296,11 +321,15 @@ interface BlitBridge {
 	/** Save a key to `~/.blit/.env`. Answers with the whole status. */
 	setKey(provider: string, key: string, service?: string | null): Promise<BlitKeysResult>;
 	removeKey(provider: string): Promise<BlitKeysResult>;
-	/** The Slack workspaces this machine has a token for. */
-	slackAccounts(): Promise<BlitSlackAccount[]>;
-	/** Verify a bot token and keep it under the name Slack gives its workspace. */
-	addSlackAccount(token: string): Promise<BlitSlackAdded>;
-	removeSlackAccount(name: string): Promise<{ ok: true; accounts: BlitSlackAccount[] }>;
+	/** Every app that declares settings, with what is set and what is missing. Never a secret. */
+	appSettings(): Promise<BlitAppSettings[]>;
+	/** Keep an app's settings. Answers with the whole listing. */
+	setAppSettings(app: string, values: BlitSettingValues): Promise<BlitAppSettingsResult>;
+	/** Ask the app whether these settings would work, before keeping them. */
+	verifyAppSettings(
+		app: string,
+		values: BlitSettingValues,
+	): Promise<{ ok: true; note: string } | { ok: false; error: string }>;
 	/** Add a compatible endpoint. */
 	addProvider(spec: BlitEndpointSpec): Promise<BlitKeysResult>;
 	removeProvider(provider: string): Promise<BlitKeysResult>;

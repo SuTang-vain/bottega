@@ -146,7 +146,6 @@ async function workspaceFromFlags(name: string, values: Values): Promise<Workspa
 	const instructionsFile = str(values, "instructions-file");
 	const thinking =
 		str(values, "thinking") === undefined ? undefined : choice(values, "thinking", THINKING_LEVELS, "off");
-	const slack = str(values, "slack");
 	const config = newWorkspaceConfig(
 		{
 			provider: str(values, "provider"),
@@ -158,7 +157,6 @@ async function workspaceFromFlags(name: string, values: Values): Promise<Workspa
 				?.split(",")
 				.map((a) => a.trim())
 				.filter(Boolean),
-			...(slack ? { accounts: { slack } } : {}),
 			order: str(values, "order") === undefined ? undefined : choice<Order>(values, "order", ORDERS, "stable"),
 			retries: str(values, "retries") === undefined ? undefined : num(values, "retries", 3),
 			contextBudget: str(values, "context") === undefined ? undefined : num(values, "context", DEFAULT_CONTEXT_BUDGET),
@@ -181,7 +179,6 @@ const COMMANDS: Record<string, Command> = {
 			thinking: { type: "string" },
 			workdir: { type: "string" },
 			apps: { type: "string" },
-			slack: { type: "string" },
 			context: { type: "string" },
 			retries: { type: "string" },
 			steps: { type: "string" },

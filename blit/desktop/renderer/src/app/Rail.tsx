@@ -68,7 +68,7 @@ export function Rail({
 				))}
 			</div>
 			<div className="rail-foot">
-				<IconButton title="Settings (⌘,)" onClick={onSettings}>
+				<IconButton id="settings" title="Settings (⌘,)" onClick={onSettings}>
 					<Gear />
 				</IconButton>
 			</div>

@@ -11,7 +11,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { getApp, knownApps, registerApps } from "@umwelt/core/app.ts";
+import { getApp, knownApps, missingConfig, registerApps } from "@umwelt/core/app.ts";
 import { openingLine } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import {
@@ -84,7 +84,6 @@ export async function createWorkspace(workdir, choice = {}) {
 			thinking: choice.thinking,
 			workdir,
 			apps: choice.apps,
-			accounts: { ...(choice.accounts ?? {}), ...(choice.slack ? { slack: choice.slack } : {}) },
 			contextBudget: choice.contextBudget,
 			instructions: choice.instructions,
 		},
@@ -160,7 +159,9 @@ export async function catalog() {
 			apps: defaults.apps ?? [...DEFAULT_APPS],
 		},
 		// Every app this build knows, as the sheet offers them. The conversation
-		// cannot be dropped: a session nobody can talk to is not a session.
+		// cannot be dropped: a session nobody can talk to is not a session. One
+		// still missing a setting it declared required cannot be added until it
+		// has it, and the sheet says which.
 		apps: knownApps().map((name) => {
 			const app = getApp(name);
 			return {
@@ -168,7 +169,7 @@ export async function catalog() {
 				label: app.label ?? name.charAt(0).toUpperCase() + name.slice(1),
 				about: app.about ?? app.summary,
 				required: Boolean(app.conversation),
-				account: name === "slack",
+				missing: missingConfig(blitStore(), app),
 			};
 		}),
 	};

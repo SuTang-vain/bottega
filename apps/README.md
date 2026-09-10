@@ -22,6 +22,7 @@ window for the model, and draws it for a person.
 render a screen.
 
 An app package has two sides — `index.ts` for core, `view.tsx` for a page —
-and a `shape.ts` both share. The files, the import fence between them and how
-a verb is reached are in [`docs/architecture.md`](../docs/architecture.md);
-the contract a view meets is `@umwelt/ui/view.ts`.
+and a `shape.ts` both share. The files, the import fence between them, how a
+verb is reached and how an app's settings reach it are in
+[`docs/architecture.md`](../docs/architecture.md); the contract a view meets
+is `@umwelt/ui/view.ts`.

@@ -111,7 +111,7 @@ one build step in the repository.
 The rail lists every chat blit has, grouped by the directory it is about; `＋`
 starts one, and `Open a folder…` adds a directory blit has not been run in
 before. Either way a sheet asks what the chat is about — the model, how hard it
-thinks, how much screen it gets, which apps it has and as whom — starting from what **Settings › New chats** says.
+thinks, how much screen it gets, which apps it has — starting from what **Settings › New chats** says.
 The same sheet opens from the status bar on a chat that already exists, and
 everything on it can change under a running agent: an app that leaves takes its
 windows, one that arrives opens its first.
@@ -126,11 +126,14 @@ screen, the prompt's clip marks on every card, `⋮ N line(s) above` and
 `below`, in the prompt's own words. When an app projects a snapshot the page
 has no view for, the window's lines are shown as plain text instead.
 
-**Settings** (the gear in the rail, or ⌘,) is everything about this machine:
-the providers and their keys, the accounts the apps speak through, what a new
-chat starts with, and which apps it gets. Keys land in `~/.blit/.env`, the rest
-in `~/.blit/settings.json`; blit's command line reads both. A key exported in a shell wins over the file at every launch, so
-the panel shows those as read-only rather than pretending to edit them.
+**Settings** (the gear in the rail, or ⌘,) is everything about this machine,
+in three panes. **Providers**: the services and their keys, and the endpoints
+of your own. **New chats**: what a chat starts with — the model, the context,
+the reasoning effort. **Apps**: which apps a new chat gets, and what each of
+them needs from you. Keys land in `~/.blit/.env`, preferences in
+`~/.blit/settings.json`; blit's command line reads both. A key exported in a
+shell wins over the file at every launch, so the panel shows those as
+read-only rather than pretending to edit them.
 
 Eleven providers are offered by name, and **a row is a brand rather than an
 endpoint**. Five of them run more than one service — typically a mainland-China
@@ -165,13 +168,29 @@ and under `--provider` in the CLI. The definitions live in
 `~/.blit/settings.json`; the context window is asked for because the screen is
 sized from it and nothing on the wire says what it is.
 
+**Settings › Apps** holds, under each app that declared settings, a form
+drawn from that declaration: an app's `config` schema names its fields, each
+with a title and a line of description, and the page makes a text field of a
+string, a number field of a number, a checkbox of a flag, a list of an enum,
+and a password field of anything marked secret — which shows only whether one
+is set, never what it is. Slack, say, asks for a bot token and an API base.
+`Save` puts a secret in `~/.blit/.env` as `UMWELT_KEY_<APP>_<FIELD>` and the
+rest in `~/.blit/apps.json`, where a chat already running sees them on its
+next turn; `Check`, on an app that offers it, asks the service who the
+settings belong to before anything is kept. An app still missing a required
+setting says so on its row, and the chat sheet lists it greyed with the same
+words — `Slack needs token — Settings › Apps` — rather than adding a
+capability the agent would find out it does not have by using it. The command
+line reads the same files, and `UMWELT_<APP>_<FIELD>` in the environment wins
+over `apps.json` as a key in the shell wins over `.env`.
+
 Both dialogs are decided in the footer — what else you could do on the left, what
 happens if you commit on the right — and their bodies hold only actions that
 belong to one row. A form whose button floats in the middle of it is a form you
 have to look for the end of.
 
 Starting a chat asks for the **model**, the **context size** and the
-**reasoning effort**, then which apps and accounts. The model box lists the
+**reasoning effort**, then which apps. The model box lists the
 providers there is a key for, followed by the offered ones there is not; typing
 filters both. The list is asked of the services again when what is cached
 under `~/.blit/catalog/` is six hours old or more, with a few seconds'
@@ -235,8 +254,8 @@ main/main.js        the window, the menu, and the verbs the page is allowed
 main/agent.js       one live session: blit's `Presenter`, as an event stream
 main/workspaces.js  workspaces as files: make one, configure one, list them; the catalog
 main/snapshot.js    core's description of a window -> the shape the page draws
-main/keys.js        the providers offered, and the key file the panel writes
-main/slack.js       Slack accounts: a token pasted, named by the workspace it answers for
+main/keys.js        the providers offered, and the key panel's view of the key file
+main/appsettings.js an app's settings, drawn from its declaration: listed, checked, kept
 main/markdown.js    what the agent said, as HTML (GFM, highlighted)
 main/dev.js         file watching for an unpackaged run: the page reloads, the process does not
 main/preload.cjs    contextBridge — the renderer's only door to Node
@@ -254,12 +273,13 @@ renderer/src/app/Meter.tsx, FrameStrip.tsx             the context bar; the step
 renderer/src/app/Screen.tsx, Card.tsx                  the two screens, and the one card both are made of
 renderer/src/app/Doc.tsx                               the pager: "as the model saw it"
 renderer/src/app/saying.ts, format.ts                  what the agent is doing, in words; numbers as the page says them
-renderer/src/sheets/  the chat sheet and the settings page, with their providers and accounts panes
+renderer/src/sheets/  the chat sheet and the settings page, with its providers pane
 renderer/src/ui/      ModelPicker, the one component that is this app's; the rest are @umwelt/ui
 (each app's `view.tsx`, in its own package, draws its window and its panel; the page only looks them up)
 test/snapshot.test.mjs the wire format, without a window or a model
 test/keys.test.mjs     the key file and the settings, as the panels write them
-test/newchat.test.mjs  what a new chat starts with
+test/appsettings.test.mjs  an app's settings: listed from its schema, checked against it, kept in two files
+test/newchat.test.mjs  what a new chat starts with, and which apps it is refused
 test/fixture.mjs       a scripted chat with something in every window
 test/shot.js           opens a chat in the real app and photographs it
 build/icon.html        the icon, as markup; make-icon.js photographs it, make-icns.sh packs it

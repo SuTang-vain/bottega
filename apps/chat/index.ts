@@ -25,7 +25,6 @@
 
 import type { Backend, Message } from "@umwelt/channels/backend.ts";
 import { channelsApp, redraw, type State } from "@umwelt/channels/index.ts";
-import type { Workspace } from "@umwelt/core/app.ts";
 import { type AppDef, type Conversation, type Ctx, type Turn, tailOf } from "@umwelt/core/app.ts";
 import { append, conversation } from "./log.ts";
 
@@ -76,12 +75,13 @@ have said nothing since, there is nothing to do.`,
 	async channels() {
 		return [{ id: ONE, name: ONE, member: true }];
 	},
-	async history(at: Workspace, _channel, limit) {
-		const turns = conversation(at);
+	// No `config`: the service is this session, and the context says which.
+	async history({ ws }, _channel, limit) {
+		const turns = conversation(ws);
 		return asMessages(limit > 0 ? turns.slice(-limit) : turns);
 	},
-	async post(at: Workspace, _channel, text) {
-		append(at, "agent", text, at.data.step);
+	async post({ ws, step }, _channel, text) {
+		append(ws, "agent", text, step);
 		// Nothing to warn about: there is no service to drop anything on the way.
 		return undefined;
 	},

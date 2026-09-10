@@ -1,10 +1,10 @@
 /** API keys: the providers this app offers, and the one file it keeps them in.
  *
  * blit resolves keys from the process environment — pi reads `OPENROUTER_API_KEY`
- * and the rest itself — so "adding a key" here is two things: writing a line to
- * `~/.blit/.env`, and setting the variable in this process so the change lands
- * without a relaunch. There is no second store and no format of our own; the
- * file is the same one `src/store.ts` already reads, which is what keeps the
+ * and the rest itself — so "adding a key" here is writing a line to
+ * `~/.blit/.env` and setting the variable in this process, which the store
+ * does in one call. There is no second store and no format of our own; the
+ * file is the same one `src/store.ts` reads and writes, which is what keeps the
  * CLI and this app talking to the same providers.
  *
  * The list is curated rather than pi's whole catalog. pi ships thirty-eight
@@ -16,17 +16,19 @@
  * not by this table.
  */
 
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
 import { keyVar } from "@umwelt/core/store.ts";
 import { allModels } from "../../src/models.ts";
 import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
 import { readSettings, updateSettings } from "../../src/settings.ts";
-import { keysFile, loadKeys, parseDotenv } from "../../src/store.ts";
+import { keysFile, loadKeys, parseDotenv, writeKeyVar } from "../../src/store.ts";
 
 /**
- * The file keys are written to, and the loader that reads it back: blit's
- * store, shared with the command line, which is why both live in `src/store.ts`.
+ * The file keys are written to, the loader that reads it back and the writer
+ * that puts a line in it: blit's store, shared with the command line, which is
+ * why all of it lives in `src/store.ts`. Writing a key here is two things —
+ * a line in `~/.blit/.env`, and the variable set in this process so the change
+ * lands without a relaunch — and `writeKeyVar` is both.
  */
 export { keysFile, loadKeys };
 
@@ -413,59 +415,6 @@ export function anyKey() {
 	return offered().some((provider) => Boolean(process.env[provider.env]));
 }
 
-/** A value that survives a round trip through `parseDotenv`. */
-function quote(value) {
-	return /[\s#'"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value;
-}
-
-/**
- * Write `VAR=value` into the store, replacing the line if it is already there.
- *
- * Line-wise rather than rewriting the file from a parsed map: this file is
- * hand-editable and somebody's comments and ordering are theirs to keep. A
- * fresh file gets a header saying what it is, because a bare list of secrets in
- * a dotfile should say who put it there.
- */
-function write(variable, value) {
-	const file = keysFile();
-	mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-	const existing = readFile();
-	const pattern = new RegExp(`^\\s*(export\\s+)?${variable}\\s*=.*$`, "m");
-	let next;
-	if (value === null) {
-		// The newline goes with the line. Left behind, it is a blank line that
-		// accumulates one per key anybody ever removed.
-		next = existing.replace(new RegExp(`^\\s*(export\\s+)?${variable}\\s*=.*\\n?`, "m"), "");
-	} else {
-		const line = `${variable}=${quote(value)}`;
-		next = pattern.test(existing)
-			? existing.replace(pattern, line)
-			: `${existing || "# API keys, written by Blit. blit reads this file too.\n"}${existing && !existing.endsWith("\n") ? "\n" : ""}${line}\n`;
-	}
-	writeFileSync(file, next, { mode: 0o600 });
-	// `writeFileSync`'s mode applies only when it creates the file, and this one
-	// usually exists already. A file of API keys the rest of the machine can read
-	// is worth one action to prevent.
-	try {
-		chmodSync(file, 0o600);
-	} catch {
-		// A store on a filesystem without modes is still a store.
-	}
-}
-
-/**
- * Write one variable into the store and into this process.
- *
- * Exported because the store is not only for model providers: a Slack account's
- * token lives in the same file under the same rules, and giving it its own
- * writer would give it its own idea of file permissions.
- */
-export function writeKeyVar(name, value) {
-	write(name, value);
-	if (value === null) delete process.env[name];
-	else process.env[name] = value;
-}
-
 /** Save a key, and make it true of this process as well as of the file. */
 export function setKey(id, key, service) {
 	// Which service, before which variable: for a brand whose endpoints share a
@@ -479,8 +428,7 @@ export function setKey(id, key, service) {
 	// A pasted key with a newline in it is a paste that went wrong, and it would
 	// be written as a line the file cannot read back.
 	if (/[\r\n]/.test(value)) throw new Error("that key has a line break in it");
-	write(provider.env, value);
-	process.env[provider.env] = value;
+	writeKeyVar(provider.env, value);
 	return keyStatus();
 }
 
@@ -488,8 +436,7 @@ export function setKey(id, key, service) {
 export function removeKey(id) {
 	const provider = find(id);
 	if (!provider) throw new Error(`unknown provider '${id}'`);
-	write(provider.env, null);
-	delete process.env[provider.env];
+	writeKeyVar(provider.env, null);
 	// The service it was for goes with it: a remembered choice about a key that is
 	// gone is a fact about nothing, and it would outlive the next key.
 	if (PROVIDERS.some((brand) => brand.id === id)) {
@@ -557,8 +504,7 @@ export function removeProvider(id) {
 	const provider = customProviders().find((entry) => entry.id === id);
 	if (!provider) throw new Error(`no custom provider '${id}'`);
 	writeCustomProviders(customProviders().filter((entry) => entry.id !== id));
-	write(keyVar(id), null);
-	delete process.env[keyVar(id)];
+	writeKeyVar(keyVar(id), null);
 	return keyStatus();
 }
 

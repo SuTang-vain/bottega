@@ -15,9 +15,11 @@
  * nothing else — which is the same amount of work a from-scratch adapter for
  * that wrapper would have been, minus the parsers.
  *
- * Auth is `SLACK_BOT_TOKEN`, or `SLACK_TOKEN`. It is read at call time, never
- * stored in the workspace, and never rendered: a token in `win.state` would be
- * written to `workspace.json` and then shown on screen in the next `read` of it.
+ * Auth is the bot token the app declares in `config`: the runtime keeps it as a
+ * secret and hands it to every call as `ctx.config.token`, alongside the API
+ * base, so nothing here reads the environment or a file. It is never put in
+ * `win.state` either, which would write it to `workspace.json` and then show it
+ * on screen in the next `read` of it.
  *
  * Messages go out as whatever app the token belongs to, and there is no way to
  * say otherwise. `chat.postMessage` will take a `username` and an `icon_url` and
@@ -29,51 +31,45 @@
  * scope this no longer asks for.
  */
 
-import { accountFor, tokenOf, tokenVar } from "@umwelt/channels/accounts.ts";
 import { type Backend, BackendError, type Channel, type Message, run } from "@umwelt/channels/backend.ts";
-import type { Workspace } from "@umwelt/core/app.ts";
+import { type Static, Type } from "@umwelt/core/app.ts";
+
+const DEFAULT_API = "https://slack.com/api";
 
 /**
- * Where the calls go.
+ * What Slack needs from the person, as the runtime asks for it.
  *
- * Overridable so the whole stack — the argv, the spawn, `curl` itself, the query
- * string surviving a shell-less exec — can be run against a stand-in that speaks
- * Slack's JSON. Stubbing `run()` tests the adapter's *intent*; only this tests
- * whether `curl` accepts what the adapter actually builds, and that is where the
- * bugs in a thing like this live. It doubles as the knob for a proxy.
- *
- * Read at call time, like the token, and for a sharper reason than symmetry: as
- * a module-level `const` it was evaluated at import, so a test that set it in
- * `before()` was too late and every call went to the real slack.com. A knob that
- * is silently ignored is worse than no knob — this one sent live requests to a
- * third party from a unit test.
+ * The base is a setting rather than a constant so the whole stack — the argv,
+ * the spawn, `curl` itself, the query string surviving a shell-less exec — can
+ * be run against a stand-in that speaks Slack's JSON. Stubbing `run()` tests the
+ * adapter's *intent*; only this tests whether `curl` accepts what the adapter
+ * actually builds, and that is where the bugs in a thing like this live. It
+ * doubles as the knob for a proxy.
  */
-function api(): string {
-	return process.env.SLACK_API_BASE ?? "https://slack.com/api";
+const config = Type.Object({
+	token: Type.String({
+		title: "Bot token",
+		secret: true,
+		description: "xoxb-…, from the app's OAuth page; needs channels:read, channels:history, chat:write, users:read.",
+	}),
+	baseUrl: Type.Optional(
+		Type.String({
+			title: "API base",
+			default: DEFAULT_API,
+			description: "Where the Web API is; a proxy or a stand-in in tests.",
+		}),
+	),
+});
+
+export type SlackConfig = Static<typeof config>;
+
+/** Where the calls go. `verify` sees a candidate the runtime has not filled in, so the default is applied here too. */
+function api(settings: SlackConfig): string {
+	return settings.baseUrl || DEFAULT_API;
 }
 
-/**
- * The token this session speaks with.
- *
- * Named by the workspace config and looked up where every other credential
- * lives, so a desktop holding four conversations can point them at four Slack
- * apps — which a process-wide variable cannot express, and which is the whole
- * reason identity belongs to the session rather than to the environment.
- *
- * Unnamed falls back to Slack's own conventional variables, because that is what
- * a shell already has and what one CLI run wants.
- */
-function token(at: Workspace): string {
-	const named = accountFor(at, "slack");
-	if (named) return tokenOf(at.store, named) ?? "";
-	return process.env.SLACK_BOT_TOKEN ?? process.env.SLACK_TOKEN ?? "";
-}
-
-/** What to set, said in full, because the agent cannot guess a variable name. */
-function wants(at: Workspace): string {
-	const named = accountFor(at, "slack");
-	return named ? tokenVar(named) : "SLACK_BOT_TOKEN (or SLACK_TOKEN)";
-}
+/** Where a person puts the token, said the same way everywhere it is missing or refused. */
+const WHERE = "the bot token in Settings › Apps › Slack";
 
 /**
  * One call: the argv to spawn, and what to feed it on stdin.
@@ -92,16 +88,20 @@ function call({ argv, input }: Call): Promise<string> {
 	return run(argv, undefined, input);
 }
 
-function authorization(at: Workspace): string {
-	return `Authorization: Bearer ${token(at)}`;
+function authorization(settings: SlackConfig): string {
+	// Nothing is spawned for a token that is not there: `curl` would send
+	// `Bearer ` and Slack would answer `not_authed`, which says less than this.
+	if (!settings.token) throw new BackendError(`slack: no token — set ${WHERE}`);
+	return `Authorization: Bearer ${settings.token}`;
 }
 
-function get(at: Workspace, method: string, params: Record<string, string>): Call {
+function get(settings: SlackConfig, method: string, params: Record<string, string>): Call {
 	const query = new URLSearchParams(params).toString();
-	return { argv: ["curl", "-sS", "-H", "@-", `${api()}/${method}?${query}`], input: authorization(at) };
+	const url = query ? `${api(settings)}/${method}?${query}` : `${api(settings)}/${method}`;
+	return { argv: ["curl", "-sS", "-H", "@-", url], input: authorization(settings) };
 }
 
-function send(at: Workspace, method: string, body: Record<string, unknown>): Call {
+function send(settings: SlackConfig, method: string, body: Record<string, unknown>): Call {
 	return {
 		argv: [
 			"curl",
@@ -115,9 +115,9 @@ function send(at: Workspace, method: string, body: Record<string, unknown>): Cal
 			// One argument, whatever is in it. This is why the contract is argv.
 			"-d",
 			JSON.stringify(body),
-			`${api()}/${method}`,
+			`${api(settings)}/${method}`,
 		],
-		input: authorization(at),
+		input: authorization(settings),
 	};
 }
 
@@ -125,13 +125,13 @@ function send(at: Workspace, method: string, body: Record<string, unknown>): Cal
  * Slack answers `200 OK` with `{"ok": false}` and says why in a field, so the
  * exit code is not the news — `curl` succeeded, the call did not.
  */
-function body(stdout: string, what: string): Record<string, any> {
+function body(stdout: string, what: string, base: string): Record<string, any> {
 	// Nothing at all is a transport failure, and saying "not JSON" about it sends
 	// whoever reads it to look at a parser when the problem is a socket. `curl`
 	// does not make this obvious: it exits 0 on an HTTP 500 and — behind some
 	// proxies — on a refused connection too, so a non-zero exit cannot be relied
 	// on to have caught this first.
-	if (!stdout.trim()) throw new BackendError(`slack ${what}: no answer from ${api()} — is it reachable?`);
+	if (!stdout.trim()) throw new BackendError(`slack ${what}: no answer from ${base} — is it reachable?`);
 	let json: Record<string, any>;
 	try {
 		json = JSON.parse(stdout);
@@ -169,7 +169,7 @@ function explain(code: string, json: Record<string, any>): string {
 		case "invalid_auth":
 		case "token_revoked":
 		case "account_inactive":
-			return `${code} — the token is not usable; check SLACK_TOKEN / SLACK_BOT_TOKEN`;
+			return `${code} — the token is not usable; check ${WHERE}`;
 		case "ratelimited":
 			return "ratelimited — Slack is asking for fewer calls; wait before refreshing again";
 		default:
@@ -194,8 +194,8 @@ function unmark(text: string): string {
 }
 
 /** Slack lists channels this token may not read, and says which in the same answer. */
-function readChannels(stdout: string): Channel[] {
-	const json = body(stdout, "conversations.list");
+function readChannels(stdout: string, base: string): Channel[] {
+	const json = body(stdout, "conversations.list", base);
 	const channels: Channel[] = [];
 	for (const raw of json.channels ?? []) {
 		channels.push({
@@ -208,8 +208,8 @@ function readChannels(stdout: string): Channel[] {
 	return channels.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function readMessages(stdout: string, what: string): Message[] {
-	const json = body(stdout, what);
+function readMessages(stdout: string, what: string, base: string): Message[] {
+	const json = body(stdout, what, base);
 	const messages: Message[] = [];
 	for (const raw of json.messages ?? []) {
 		// Joins, leaves, pins and channel renames are `message` too, with a
@@ -237,60 +237,71 @@ function readMessages(stdout: string, what: string): Message[] {
 	return messages.sort((a, b) => Number(a.ts) - Number(b.ts));
 }
 
-export const slackBackend: Backend = {
+export const slackBackend: Backend<SlackConfig> = {
 	name: "slack",
 	label: "Slack",
 	installable: true,
 	about: "The channels and threads of a Slack workspace, as an account of its own.",
 	description: "the team's chat: public and private channels, and the threads under them",
+	config,
 
-	check(at) {
-		if (!token(at)) return `no ${wants(at)} in the environment`;
-		return undefined;
+	/**
+	 * Whom the token belongs to, in Slack's words: `auth.test` answers with the
+	 * workspace and the app's user, or refuses with the same error words every
+	 * other call would — so a token that fails here is caught at the settings
+	 * page and not in the middle of a run.
+	 */
+	async verify(settings) {
+		const json = body(await call(get(settings, "auth.test", {})), "auth.test", api(settings));
+		return `team ${json.team ?? "?"} as ${json.user ?? "?"}`;
 	},
 
-	async channels(at) {
+	async channels({ config: settings }) {
 		return readChannels(
 			await call(
-				get(at, "conversations.list", {
+				get(settings, "conversations.list", {
 					limit: "200",
 					exclude_archived: "true",
 					types: "public_channel,private_channel",
 				}),
 			),
+			api(settings),
 		);
 	},
 
-	async history(at, channel, limit) {
+	async history({ config: settings }, channel, limit) {
 		return readMessages(
-			await call(get(at, "conversations.history", { channel, limit: String(limit) })),
+			await call(get(settings, "conversations.history", { channel, limit: String(limit) })),
 			"conversations.history",
+			api(settings),
 		);
 	},
 
-	async replies(at, channel, root, limit) {
+	async replies({ config: settings }, channel, root, limit) {
 		return readMessages(
-			await call(get(at, "conversations.replies", { channel, ts: root, limit: String(limit) })),
+			await call(get(settings, "conversations.replies", { channel, ts: root, limit: String(limit) })),
 			"conversations.replies",
+			api(settings),
 		);
 	},
 
-	async post(at, channel, text, thread) {
+	async post({ config: settings }, channel, text, thread) {
 		// Read, not discarded: Slack answers a refusal with `{"ok": false}` and a
 		// 200 beside it, so `body` throwing is the only thing between a message
 		// that never left and an agent that believes it has spoken.
 		body(
-			await call(send(at, "chat.postMessage", { channel, text, ...(thread ? { thread_ts: thread } : {}) })),
+			await call(send(settings, "chat.postMessage", { channel, text, ...(thread ? { thread_ts: thread } : {}) })),
 			"chat.postMessage",
+			api(settings),
 		);
 	},
 
-	async join(at, channel) {
-		body(await call(send(at, "conversations.join", { channel })), "conversations.join");
+	async join({ config: settings }, channel) {
+		body(await call(send(settings, "conversations.join", { channel })), "conversations.join", api(settings));
 	},
 
-	async users(at) {
-		const json = body(await call(get(at, "users.list", { limit: "500" })), "users.list");
+	async users({ config: settings }) {
+		const json = body(await call(get(settings, "users.list", { limit: "500" })), "users.list", api(settings));
 		const names: Record<string, string> = {};
 		for (const raw of json.members ?? []) {
 			const name = raw.profile?.display_name || raw.profile?.real_name || raw.real_name || raw.name;

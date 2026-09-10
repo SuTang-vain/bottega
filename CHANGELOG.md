@@ -5,6 +5,23 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **Apps have settings of their own.** An app declares what it needs — a
+  token, an endpoint, a region, a flag — and the desktop's **Settings › Apps**
+  draws a form from that declaration under the app's row: a password field
+  for anything marked secret (shown only as set or not), a list for a choice,
+  a checkbox for a flag, with the app's own titles and descriptions. `Save`
+  keeps a secret in `~/.blit/.env` as `UMWELT_KEY_<APP>_<FIELD>` and the rest
+  in `~/.blit/apps.json`; `UMWELT_<APP>_<FIELD>` in the environment wins over
+  the file, as a key in the shell wins over `.env`; `Check`, where the app
+  offers it, asks the service who the settings belong to before they are
+  kept. An app still missing a required setting cannot be added to a chat,
+  and the chat sheet says what it needs and where — `Slack needs token —
+  Settings › Apps`. Slack is configured once per machine, in that pane or
+  with `UMWELT_KEY_SLACK_TOKEN` and `UMWELT_SLACK_BASE_URL`: the per-chat
+  Slack account picker, the Accounts pane and `blit solve --slack` are gone,
+  and `SLACK_BOT_TOKEN`/`SLACK_TOKEN` are no longer read. A token kept the
+  old way, as `UMWELT_KEY_SLACK_<WORKSPACE>`, is still read as the Slack
+  token until 0.2.0.
 - **Both runtimes end a run in the same words, and leave the same line.** How
   a run ended is the world's to say: `done` when the agent stopped after
   speaking, `idle` when it stopped without a word, `looping: …` when it

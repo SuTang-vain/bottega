@@ -31,7 +31,7 @@ import { Text } from "@earendil-works/pi-tui";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
-import { type Action, registerApps } from "@umwelt/core/app.ts";
+import { type Action, getApp, missingConfig, registerApps } from "@umwelt/core/app.ts";
 import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
@@ -55,19 +55,20 @@ registerApps(slack);
 const PROVIDER = "pi";
 
 /**
- * The apps a session gets: every standard one, and Slack when the environment
- * holds a token for it — or exactly what `UMWELT_APPS` names, which is how a
- * bench hands every runtime the same set. Nothing else is configured; this
- * runtime exists to show the apps run anywhere and to run the local ones on a
- * bench. The tools are core's, one per verb of every standard app, fixed at
- * load from the same app set the workspace gets.
+ * The apps a session gets: every standard one, and Slack when it is configured
+ * — its settings are what its schema declares, and this runtime's store is the
+ * environment, so that means `UMWELT_KEY_SLACK_TOKEN` is set — or exactly what
+ * `UMWELT_APPS` names, which is how a bench hands every runtime the same set.
+ * Nothing else is configured; this runtime exists to show the apps run anywhere
+ * and to run the local ones on a bench. The tools are core's, one per verb of
+ * every standard app, fixed at load from the same app set the workspace gets.
  */
 function appsFor(): string[] {
 	const named = process.env.UMWELT_APPS?.split(",")
 		.map((name) => name.trim())
 		.filter(Boolean);
 	if (named?.length) return named;
-	return process.env.SLACK_BOT_TOKEN || process.env.SLACK_TOKEN ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS];
+	return missingConfig(store(), getApp("slack")).length === 0 ? [...DEFAULT_APPS, "slack"] : [...DEFAULT_APPS];
 }
 
 /**

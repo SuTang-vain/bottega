@@ -29,11 +29,12 @@ contextBridge.exposeInMainWorld("blit", {
 	/** Save a key to `~/.blit/.env`. Answers with the whole status. */
 	setKey: (provider, key, service) => ipcRenderer.invoke("blit:setKey", { provider, key, service }),
 	removeKey: (provider) => ipcRenderer.invoke("blit:removeKey", provider),
-	/** The Slack workspaces this machine has a token for: `[{ id, env }]`. */
-	slackAccounts: () => ipcRenderer.invoke("blit:slackAccounts"),
-	/** Verify a bot token and keep it under the name Slack gives its workspace. */
-	addSlackAccount: (token) => ipcRenderer.invoke("blit:addSlackAccount", token),
-	removeSlackAccount: (name) => ipcRenderer.invoke("blit:removeSlackAccount", name),
+	/** Every app that declares settings: its schema, what is set (a secret only as set or not), what is missing. */
+	appSettings: () => ipcRenderer.invoke("blit:appSettings"),
+	/** Keep an app's settings. Answers with the whole listing. */
+	setAppSettings: (app, values) => ipcRenderer.invoke("blit:setAppSettings", { app, values }),
+	/** Ask the app whether these settings would work, before keeping them. */
+	verifyAppSettings: (app, values) => ipcRenderer.invoke("blit:verifyAppSettings", { app, values }),
 	/** Add a compatible endpoint: `{ name, api, baseUrl, key, models, context, reasoning }`. */
 	addProvider: (spec) => ipcRenderer.invoke("blit:addProvider", spec),
 	removeProvider: (provider) => ipcRenderer.invoke("blit:removeProvider", provider),

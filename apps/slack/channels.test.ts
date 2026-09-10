@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { setExec } from "@umwelt/channels/backend.ts";
-import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
+import { applyAction, setApps, toolsFor } from "@umwelt/core/actions.ts";
 import { registerApps } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { envStore } from "@umwelt/core/store.ts";
@@ -29,7 +29,9 @@ import { slack } from "./index.ts";
 
 registerApps(slack);
 
-process.env.SLACK_BOT_TOKEN = "xoxb-test";
+// The app's settings, the way a container or a CI job hands them over: the
+// secret under its `UMWELT_KEY_` name, and the fixture's store is the environment.
+process.env.UMWELT_KEY_SLACK_TOKEN = "xoxb-test";
 
 /** Every call the app made, as argv — so a test can assert on the API request. */
 let calls: string[][] = [];
@@ -104,6 +106,8 @@ function service(argv: string[], _seconds?: number, input?: string): Promise<str
 	calls.push(argv);
 	inputs.push(input);
 	const url = argv[argv.length - 1] as string;
+	if (url.includes("auth.test"))
+		return Promise.resolve(JSON.stringify({ ok: true, team: "botiverse", user: "umwelt" }));
 	if (url.includes("conversations.list")) return Promise.resolve(JSON.stringify(CHANNELS));
 	if (url.includes("users.list")) return Promise.resolve(JSON.stringify(USERS));
 	if (url.includes("conversations.replies")) return Promise.resolve(JSON.stringify(REPLIES));
@@ -154,7 +158,7 @@ function service(argv: string[], _seconds?: number, input?: string): Promise<str
 
 const roots: string[] = [];
 
-async function fixture(): Promise<{ ws: Workspace }> {
+async function fixture(apps = ["slack"]): Promise<{ ws: Workspace }> {
 	const root = mkdtempSync(join(tmpdir(), "blit-channels-"));
 	roots.push(root);
 	const workdir = join(root, "project");
@@ -163,7 +167,7 @@ async function fixture(): Promise<{ ws: Workspace }> {
 		provider: "faux",
 		model: "faux",
 		workdir,
-		apps: ["slack"],
+		apps,
 		order: "stable",
 		retries: 0,
 	};
@@ -406,15 +410,22 @@ describe("the slack app", () => {
 	});
 
 	test("a missing token is caught before anything is spawned", async () => {
-		const { ws } = await fixture();
-		const saved = process.env.SLACK_BOT_TOKEN;
-		delete process.env.SLACK_BOT_TOKEN;
+		const saved = process.env.UMWELT_KEY_SLACK_TOKEN;
+		delete process.env.UMWELT_KEY_SLACK_TOKEN;
 		try {
-			const note = await verb(ws, "list");
-			assert.match(note, /SLACK_BOT_TOKEN/);
+			// The runtime's door: an app without what it needs is not enabled at all,
+			// and the refusal names the setting rather than "no token".
+			const { ws } = await fixture([]);
+			await assert.rejects(setApps(ws, ["slack"]), /slack needs token — set it up first/);
+			assert.equal(ws.data.config.apps.length, 0, "a refused app is not enabled");
+			// And a session that already had it, from before the token went away,
+			// still spawns nothing for a call it cannot authorize.
+			const { ws: stale } = await fixture();
+			const note = await verb(stale, "list");
+			assert.match(note, /no token — set the bot token in Settings/);
 			assert.equal(calls.length, 0, "no call should be made without credentials");
 		} finally {
-			process.env.SLACK_BOT_TOKEN = saved;
+			process.env.UMWELT_KEY_SLACK_TOKEN = saved;
 		}
 	});
 
@@ -482,11 +493,12 @@ describe("the slack app, over a real process and a real socket", () => {
 		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 		const port = (server.address() as { port: number }).port;
 		base = `http://127.0.0.1:${port}`;
-		process.env.SLACK_API_BASE = base;
+		// The setting under its environment name, as `resolveConfig` reads it.
+		process.env.UMWELT_SLACK_BASE_URL = base;
 	});
 
 	after(async () => {
-		delete process.env.SLACK_API_BASE;
+		delete process.env.UMWELT_SLACK_BASE_URL;
 		await new Promise<void>((done) => server.close(() => done()));
 	});
 
@@ -528,51 +540,65 @@ describe("the slack app, over a real process and a real socket", () => {
 
 	test("a dead endpoint is reported as a transport failure, not as a parse failure", async () => {
 		const { ws } = await fixture();
-		const saved = process.env.SLACK_API_BASE;
+		const saved = process.env.UMWELT_SLACK_BASE_URL;
 		// Nothing listens here. `curl` exits non-zero for it in the ordinary case
 		// and 0 with an empty body behind some proxies, and the agent must be told
 		// the same thing either way: the service did not answer.
-		process.env.SLACK_API_BASE = "http://127.0.0.1:1/api";
+		process.env.UMWELT_SLACK_BASE_URL = "http://127.0.0.1:1/api";
 		try {
 			const note = await verb(ws, "list");
 			assert.match(note, /no answer|connect|refused/i, note);
 			assert.doesNotMatch(note, /not JSON/, "a socket that did not answer is not a parsing problem");
 		} finally {
-			process.env.SLACK_API_BASE = saved;
+			process.env.UMWELT_SLACK_BASE_URL = saved;
 		}
 	});
 });
 
-describe("which Slack this session is", () => {
-	test("an unnamed session uses the shell's own variables", async () => {
-		const { ws } = await fixture();
-		setExec(service);
-		assert.match(await verb(ws, "list"), /3 channel\(s\)/);
+/**
+ * The settings, as a runtime with a settings page uses them: the schema says
+ * what to ask for, and `verify` says whether what was typed works — in Slack's
+ * words, before it is kept.
+ */
+describe("the slack app's settings", () => {
+	test("declares the token as a secret and the API base with its default", () => {
+		const schema = slack.config as { properties: Record<string, Record<string, unknown>>; required?: string[] };
+		assert.equal(schema.properties.token?.secret, true);
+		assert.deepEqual(schema.required, ["token"]);
+		assert.equal(schema.properties.baseUrl?.default, "https://slack.com/api");
 	});
 
-	test("a named identity reads its own key, and says which when it is missing", async () => {
+	test("the token reaches the wire from the settings, and nowhere on the command line", async () => {
 		const { ws } = await fixture();
-		ws.data.config.accounts = { slack: "botiverse" };
-		// The identity is named but nothing was put under its name, so nothing is
-		// spawned and the agent is told the variable to set rather than "no token".
-		const note = await verb(ws, "list");
-		assert.match(note, /UMWELT_KEY_SLACK_BOTIVERSE/, note);
-		assert.equal(calls.length, 0);
+		await verb(ws, "list");
+		const asked = calls.find((argv) => argv[argv.length - 1]?.includes("conversations.list")) as string[];
+		assert.equal(inputs[calls.indexOf(asked)], "Authorization: Bearer xoxb-test");
+		assert.ok(!asked.some((arg) => arg.includes("xoxb-")), asked.join(" "));
+	});
 
-		// Two sessions, two identities, one process — which is the case a variable
-		// read from the environment cannot express and the desktop always has.
-		process.env.UMWELT_KEY_SLACK_BOTIVERSE = "xoxb-second-workspace";
-		try {
-			await verb(ws, "list");
-			const asked = calls.find((argv) => argv[argv.length - 1]?.includes("conversations.list")) as string[];
-			assert.equal(inputs[calls.indexOf(asked)], "Authorization: Bearer xoxb-second-workspace");
-			// The token is on stdin and nowhere on the command line.
-			assert.ok(!asked.some((arg) => arg.includes("xoxb-")), asked.join(" "));
-			const { ws: other } = await fixture();
-			await verb(other, "list");
-			assert.equal(inputs.at(-1), "Authorization: Bearer xoxb-test");
-		} finally {
-			delete process.env.UMWELT_KEY_SLACK_BOTIVERSE;
-		}
+	test("`verify` says whose the token is, in Slack's own answer", async () => {
+		assert.ok(slack.verify, "the app has no way to try its settings");
+		assert.equal(await slack.verify({ token: "xoxb-candidate" }), "team botiverse as umwelt");
+		const asked = calls.find((argv) => argv[argv.length - 1]?.includes("auth.test")) as string[];
+		assert.ok(asked, "verify did not ask auth.test");
+		assert.equal(
+			inputs[calls.indexOf(asked)],
+			"Authorization: Bearer xoxb-candidate",
+			"it tries the candidate, not the store",
+		);
+		assert.match(
+			asked[asked.length - 1] ?? "",
+			/^https:\/\/slack\.com\/api\/auth\.test$/,
+			"the default base, unfilled",
+		);
+	});
+
+	test("`verify` reports a refusal with Slack's error word, and where the token goes", async () => {
+		const verify = slack.verify;
+		assert.ok(verify);
+		setExec(async () => JSON.stringify({ ok: false, error: "invalid_auth" }));
+		await assert.rejects(async () => verify({ token: "xoxb-bad" }), /invalid_auth.*Settings › Apps › Slack/);
+		setExec(async () => JSON.stringify({ ok: false, error: "account_inactive" }));
+		await assert.rejects(async () => verify({ token: "xoxb-old" }), /account_inactive/);
 	});
 });

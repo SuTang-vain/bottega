@@ -24,8 +24,8 @@ line, optional ones `key=value` before it — lands on the board as theirs, in
 the journal as `[user] app(app=board input=…)`, and starts a turn for the
 agent to look.
 
-Every standard app is on, and Slack too when `SLACK_BOT_TOKEN` (or
-`SLACK_TOKEN`) is in the environment; `UMWELT_APPS`, when set, names the set
+Every standard app is on, and Slack too when it is configured — its bot token
+as `UMWELT_KEY_SLACK_TOKEN` in the environment; `UMWELT_APPS`, when set, names the set
 exactly, which is how a bench hands every runtime the same one. Nothing is
 configured here on purpose: this runtime exists to show the apps run under a
 loop that is not blit's, and to run the local ones on a bench.

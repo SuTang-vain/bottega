@@ -72,10 +72,12 @@ export function App() {
 		void refreshChats();
 	}, [key, step, busy]);
 
+	/** Show or start a chat; what went wrong, if it did, so the sheet that asked can say so. */
 	const open = useCallback(async (what: BlitOpenRequest) => {
 		setError("");
 		const result = await window.blit.open(what);
 		if (!result.ok) setError(result.error);
+		return result.ok ? null : result.error;
 	}, []);
 	const send = useCallback(
 		(text: string) => {
@@ -268,9 +270,10 @@ export function App() {
 				target={sheet}
 				prefer={prefer}
 				onClose={() => setSheet(null)}
-				onStart={(workdir, choice) => {
-					setSheet(null);
-					void open({ workdir, choice });
+				onStart={async (workdir, choice) => {
+					const refused = await open({ workdir, choice });
+					if (!refused) setSheet(null);
+					return refused;
 				}}
 				onSettings={sheetToSettings}
 			/>

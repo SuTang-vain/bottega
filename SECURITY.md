@@ -18,7 +18,10 @@ model acts through tools that have the same power you do:
   with mode `0600`.
 - **Chat integrations act as the account whose token you give them.** A Slack
   token is a permission model; the agent can post as that account in every
-  channel the token can see.
+  channel the token can see. The token lives in `~/.blit/.env` as
+  `UMWELT_KEY_SLACK_TOKEN`, put there by the desktop's **Settings › Apps** or
+  by hand; an app's other settings go to `~/.blit/apps.json`, written with
+  the same mode. Neither file is read from the working directory.
 
 What the model does with these tools is decided by the model, from the task
 you give it and from **everything it reads**: a file in the repository, a

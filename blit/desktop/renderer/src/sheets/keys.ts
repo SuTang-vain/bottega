@@ -1,4 +1,4 @@
-/** What this machine can talk to, and as whom: the keys, the accounts, the protocols.
+/** What this machine can talk to: the keys, and the protocols an endpoint can speak.
  *
  * No key is ever held here. The page is told which providers are configured,
  * from where, and enough of each key to tell two apart; the main process keeps
@@ -17,20 +17,14 @@ export interface Saved {
 
 export function useKeys() {
 	const [keys, setKeys] = useState<BlitKey[]>([]);
-	const [accounts, setAccounts] = useState<BlitSlackAccount[]>([]);
 	const [apis, setApis] = useState<BlitApi[]>([]);
 	const [note, setNote] = useState("");
 	const [saved, setSaved] = useState<Saved | null>(null);
 
 	const load = useCallback(async () => {
 		try {
-			const [got, slack, protocols] = await Promise.all([
-				window.blit.keys(),
-				window.blit.slackAccounts(),
-				window.blit.apis(),
-			]);
+			const [got, protocols] = await Promise.all([window.blit.keys(), window.blit.apis()]);
 			setKeys(got);
-			setAccounts(slack);
 			setApis(protocols);
 			setNote("");
 		} catch (error) {
@@ -54,7 +48,6 @@ export function useKeys() {
 
 	return {
 		keys,
-		accounts,
 		apis,
 		note,
 		saved,
@@ -85,14 +78,6 @@ export function useKeys() {
 				if (added) setSaved({ provider: added.id, model: added.model });
 			}
 			return result;
-		},
-		async addAccount(token: string) {
-			const result = await window.blit.addSlackAccount(token);
-			if (result.ok) setAccounts(result.accounts);
-			return result;
-		},
-		async removeAccount(id: string) {
-			setAccounts((await window.blit.removeSlackAccount(id)).accounts);
 		},
 	};
 }

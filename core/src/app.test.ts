@@ -225,7 +225,7 @@ describe("an app's settings", () => {
 			region: Type.Optional(Type.String({ title: "Region", default: "eu", description: "Where." })),
 			loud: Type.Optional(Type.Boolean({ title: "Loud", description: "Whether." })),
 		}),
-		async act(call, ctx) {
+		async act(_call, ctx) {
 			const win = await ctx.door();
 			win.state.n = Number(win.state.n) + 1;
 			return `${ctx.config.token} in ${ctx.config.region}${ctx.config.loud ? " loudly" : ""}`;

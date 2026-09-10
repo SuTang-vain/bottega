@@ -22,6 +22,7 @@ import { envProxy, routeThroughEnvProxy } from "../../src/proxy.ts";
 import { updateSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 import { Agent } from "./agent.js";
+import { appSettings, setAppSettings, verifyAppSettings } from "./appsettings.js";
 import {
 	addProvider,
 	anyKey,
@@ -33,11 +34,6 @@ import {
 	setKey,
 	setService,
 } from "./keys.js";
-import {
-	addAccount as addSlackAccount,
-	removeAccount as removeSlackAccount,
-	accounts as slackAccounts,
-} from "./slack.js";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -248,14 +244,17 @@ handle("blit:removeProvider", (_event, provider) => reply(() => ({ keys: removeP
 handle("blit:apis", () => Object.entries(APIS).map(([id, shape]) => ({ id, label: shape.label, hint: shape.hint })));
 handle("blit:probeModels", (_event, spec) => reply(async () => ({ models: await probeModels(spec) })));
 
-// -- slack accounts ----------------------------------------------------------
+// -- the apps' own settings --------------------------------------------------
 //
-// Beside the model keys rather than under them: a Slack workspace is not a
-// provider, but it is a credential this machine holds and a name a new chat can
-// be pointed at, so it belongs in the same panel and the same file.
-handle("blit:slackAccounts", () => slackAccounts());
-handle("blit:addSlackAccount", (_event, token) => reply(() => addSlackAccount(token)));
-handle("blit:removeSlackAccount", (_event, name) => ({ ok: true, accounts: removeSlackAccount(name) }));
+// Drawn from each app's declaration rather than written per app: the page is
+// told the schema, what is set and what is missing, and sends back what was
+// typed. A secret is reported as set or not, never as itself. Every write
+// answers with the whole listing, as the keys do.
+handle("blit:appSettings", () => appSettings());
+handle("blit:setAppSettings", (_event, { app, values }) => reply(() => ({ apps: setAppSettings(app, values) })));
+handle("blit:verifyAppSettings", (_event, { app, values }) =>
+	reply(async () => ({ note: await verifyAppSettings(app, values) })),
+);
 
 /**
  * The menu on a chat, and the one thing in it.

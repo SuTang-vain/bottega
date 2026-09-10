@@ -273,8 +273,8 @@ test("every standard app works under pi: the agent through its tools, the person
 });
 
 test("Slack is on exactly when the environment has a token for it, and nothing is configured", async () => {
-	const saved = process.env.SLACK_BOT_TOKEN;
-	delete process.env.SLACK_BOT_TOKEN;
+	const saved = process.env.UMWELT_KEY_SLACK_TOKEN;
+	delete process.env.UMWELT_KEY_SLACK_TOKEN;
 	try {
 		const without = fakePi();
 		extension(without.pi as never);
@@ -288,7 +288,8 @@ test("Slack is on exactly when the environment has a token for it, and nothing i
 		assert.doesNotMatch(plain.systemPrompt, /slack/);
 		assert.doesNotMatch(await screen(without, ctx), /slack/);
 
-		process.env.SLACK_BOT_TOKEN = "xoxb-test";
+		// The app's own setting, as its schema spells it in an environment.
+		process.env.UMWELT_KEY_SLACK_TOKEN = "xoxb-test";
 		const withToken = fakePi();
 		extension(withToken.pi as never);
 		const ctx2 = { ...fakeCtx(cwd), sessionManager: { getSessionId: () => "with-token" } };
@@ -307,8 +308,8 @@ test("Slack is on exactly when the environment has a token for it, and nothing i
 		assert.ok(!withToken.tools.some((tool) => tool.name.startsWith("slack_")), "an installed app's verbs became tools");
 		assert.match(await screen(withToken, ctx2), /─── apps · 1 installed[\s\S]*slack — /);
 	} finally {
-		if (saved === undefined) delete process.env.SLACK_BOT_TOKEN;
-		else process.env.SLACK_BOT_TOKEN = saved;
+		if (saved === undefined) delete process.env.UMWELT_KEY_SLACK_TOKEN;
+		else process.env.UMWELT_KEY_SLACK_TOKEN = saved;
 	}
 });
 

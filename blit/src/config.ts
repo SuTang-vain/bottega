@@ -19,9 +19,8 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { DEFAULT_APPS } from "@umwelt/apps/index.ts";
-import { accountId } from "@umwelt/channels/accounts.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { getApp } from "@umwelt/core/app.ts";
+import { getApp, missingConfig } from "@umwelt/core/app.ts";
 import { overheadTokens } from "@umwelt/core/prompt.ts";
 import { type Order, screenBudget, type Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, knownModel } from "./models.ts";
@@ -42,8 +41,6 @@ export interface WorkspaceChoice {
 	thinking?: Thinking | null;
 	workdir: string;
 	apps?: string[];
-	/** App name → the account the app speaks as, as a person typed it. */
-	accounts?: Record<string, string>;
 	order?: Order;
 	retries?: number;
 	contextBudget?: number;
@@ -81,24 +78,13 @@ function pickTarget(
 export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, own: OwnDefaults): WorkspaceConfig {
 	const { provider, model } = pickTarget(choice, settings.defaults, own.suggest);
 	const thinking = choice.thinking ?? settings.defaults.thinking ?? own.thinking;
-	// An account name is one entry in the accounts map, not a field of its own:
-	// the core config should not learn the name of every chat service anyone
-	// installs. And it is an *id*: what a person typed, in the shape a name must be.
-	const accounts = Object.fromEntries(
-		Object.entries(choice.accounts ?? {})
-			.map(([app, name]) => [app, accountId(name)])
-			.filter(([, id]) => id),
-	);
 	// The choice beats the bench's `UMWELT_APPS`, which beats what the settings
-	// say, which beats the whole standard set. An account named for an app
-	// enables the app: a chat service is opt-in and per session, and choosing an
-	// account is what opts in, because an app with no account behind it is a
-	// capability the agent would find out it does not have by using it.
+	// say, which beats the whole standard set.
 	const named = process.env.UMWELT_APPS?.split(",")
 		.map((app) => app.trim())
 		.filter(Boolean);
 	const base = named?.length ? named : (settings.defaults.apps ?? [...DEFAULT_APPS]);
-	const apps = [...new Set(choice.apps ?? [...base, ...Object.keys(accounts)])];
+	const apps = [...new Set(choice.apps ?? base)];
 	const instructions = choice.instructions ?? null;
 	return {
 		provider,
@@ -107,7 +93,6 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
 		thinking: thinking === "off" ? null : thinking,
 		workdir: resolve(choice.workdir),
 		apps,
-		...(Object.keys(accounts).length ? { accounts } : {}),
 		order: choice.order ?? "stable",
 		retries: choice.retries ?? 3,
 		contextBudget: choice.contextBudget ?? settings.defaults.context ?? own.contextBudget,
@@ -128,8 +113,9 @@ export function screenFor(config: WorkspaceConfig): number {
 
 /**
  * A fresh session in `config.workdir`, its directory made and its apps checked
- * before anything is written. Keyed by the working directory, as every session
- * is: one directory per project under the home.
+ * before anything is written — that each exists, and that each has what it
+ * declared it needs, in the words core refuses with. Keyed by the working
+ * directory, as every session is: one directory per project under the home.
  */
 export async function createWorkspace(
 	name: string,
@@ -137,9 +123,13 @@ export async function createWorkspace(
 	options: { bare?: boolean } = {},
 ): Promise<Workspace> {
 	if (!existsSync(config.workdir)) mkdirSync(config.workdir, { recursive: true });
-	for (const app of config.apps) getApp(app); // fail early on a typo
+	const store = blitStore();
+	for (const app of config.apps) {
+		const missing = missingConfig(store, getApp(app)); // fail early on a typo, or on a token nobody gave
+		if (missing.length) throw new ConfigError(`${app} needs ${missing.join(", ")} — set it up first`);
+	}
 	return bootstrapWorkspace(name, config, {
-		store: blitStore(),
+		store,
 		budget: screenFor(config),
 		cwd: config.workdir,
 		bare: options.bare,

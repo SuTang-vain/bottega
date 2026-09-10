@@ -408,27 +408,15 @@ wrappers disagree about argv, flags and output. What none of them disagree about
 is `conversations.list`, `conversations.history`, `chat.postMessage` and
 `conversations.replies` underneath. The parsers are written against the stable
 half; retargeting at a wrapper you already have is four argv builders in
-`apps/slack/api.ts`. Auth is `SLACK_BOT_TOKEN` (or `SLACK_TOKEN`), read
-at call time and never written into the workspace.
+`apps/slack/api.ts`. The bot token is the app's one setting, declared in its
+`config` schema and read as `ctx.config.token` at call time — never written
+into the workspace, never read from the environment by the app itself. The
+runtime keeps it: the desktop's Settings › Apps, or `UMWELT_KEY_SLACK_TOKEN`
+in `~/.blit/.env`. One Slack per machine; a chat that enables the app before
+the token is set is refused with what it needs.
 
 Scopes: `channels:read` `channels:history` `chat:write` `users:read`
 `channels:join`, and — for private channels — `groups:read` `groups:history`.
-
-### Which Slack, per session
-
-`--slack <name>` puts a Slack identity in the workspace config, beside the model
-and the provider, and its token is read from `UMWELT_KEY_SLACK_<NAME>` in
-`~/.blit/.env` — the same split every other credential already uses: **the config
-names the thing, the key store holds the secret.** A token in `workspace.json`
-would be a token in a file whose whole design is to be diffed and hand-edited.
-Unnamed falls back to `SLACK_BOT_TOKEN` / `SLACK_TOKEN`, which is what a shell
-already has and what one CLI run wants.
-
-It belongs to the session because identity does: one agent, one Slack app, one
-token. A desktop holding four conversations at once is four sessions in one
-process, and a variable read from the environment cannot tell them apart — so
-without this, the GUI could not offer Slack at all without giving every chat the
-same Slack.
 
 It also answers a question that has no good answer otherwise. Once something
 polls for incoming messages, *which session receives one?* "Whichever is in

@@ -1,36 +1,40 @@
-/** The settings page: everything about this machine, in four panes.
+/** The settings page: everything about this machine, in three panes.
  *
- * Providers — the keys, and the endpoints of your own. Accounts — what the
- * apps that speak as somebody hold. New chats — what a chat starts with when
- * nobody chose otherwise. Apps — which of them a new chat gets. The first two
- * are secrets and the second two are preferences, and they go to two different
- * files; the page does not say so, because to a person they are all settings.
+ * Providers — the keys, and the endpoints of your own. New chats — what a chat
+ * starts with when nobody chose otherwise. Apps — which of them a new chat
+ * gets, and what each one needs from you: a form drawn from the app's own
+ * declaration, so an app that wants a token and an endpoint gets a token
+ * field and an endpoint field without this page knowing what it is for. The
+ * keys and the secrets go to one file and the preferences to two others; the
+ * page does not say so, because to a person they are all settings.
  */
 
 import { Button } from "@umwelt/ui/Button.tsx";
 import { Checkbox } from "@umwelt/ui/Checkbox.tsx";
 import { Modal } from "@umwelt/ui/Dialog.tsx";
-import { Field, Fields } from "@umwelt/ui/Field.tsx";
+import { Field, Fields, FormActions, TextInput } from "@umwelt/ui/Field.tsx";
 import { PaneHead, Row } from "@umwelt/ui/List.tsx";
 import { Nav, Pane } from "@umwelt/ui/Nav.tsx";
 import { Select } from "@umwelt/ui/Select.tsx";
 import { useEffect, useState } from "react";
 import { dropShelf, EFFORT, loadShelf, SIZES, short, useShelf } from "../state.ts";
 import { ModelPicker } from "../ui/ModelPicker.tsx";
-import { Accounts } from "./Accounts.tsx";
 import type { Keys, Saved } from "./keys.ts";
 import { Providers } from "./Providers.tsx";
 
-export type Section = "providers" | "accounts" | "defaults" | "apps";
+export type Section = "providers" | "defaults" | "apps";
 const SECTIONS: { id: Section; label: string; description: string }[] = [
 	{ id: "providers", label: "Providers", description: "The services blit can talk to, and the keys it talks with." },
-	{ id: "accounts", label: "Accounts", description: "Who the apps speak as. A chat picks one when it starts." },
 	{
 		id: "defaults",
 		label: "New chats",
 		description: "What a new chat starts with. Each chat can still be set on its own.",
 	},
-	{ id: "apps", label: "Apps", description: "Which apps a new chat has. Each chat can still add or drop one." },
+	{
+		id: "apps",
+		label: "Apps",
+		description: "Which apps a new chat has, and what each one needs. Each chat can still add or drop one.",
+	},
 ];
 
 /** How the page was opened: which pane, and whether a provider's row should be open for a key. */
@@ -91,32 +95,199 @@ function NewChats({ shelf }: { shelf: BlitCatalog | null }) {
 	);
 }
 
+/* -- an app's own settings, drawn from its declaration ----------------------- */
+
+/** What a form holds while it is being typed into: text for every field, on or off for a flag. */
+type Draft = Record<string, string | boolean>;
+
+/** A form's starting values: what is set, except a secret, which starts blank and stays stored. */
+function draftOf(entry: BlitAppSettings): Draft {
+	const draft: Draft = {};
+	for (const [name, field] of Object.entries(entry.schema.properties ?? {})) {
+		const value = entry.values[name];
+		if (field.secret) draft[name] = "";
+		else if (field.type === "boolean") draft[name] = Boolean(value ?? field.default ?? false);
+		else draft[name] = value === undefined || value === null ? "" : String(value);
+	}
+	return draft;
+}
+
+/** The draft as the main process takes it: a blank secret is not sent, a blank field is forgotten. */
+function valuesOf(entry: BlitAppSettings, draft: Draft): BlitSettingValues {
+	const values: BlitSettingValues = {};
+	for (const [name, field] of Object.entries(entry.schema.properties ?? {})) {
+		const value = draft[name];
+		if (field.secret) {
+			if (typeof value === "string" && value.trim()) values[name] = value;
+		} else if (typeof value === "boolean") values[name] = value;
+		else values[name] = value === undefined || value === "" ? null : value;
+	}
+	return values;
+}
+
+/** Whether a secret is already kept: the one thing the page knows about it. */
+const isSet = (value: unknown) => Boolean(value && typeof value === "object" && (value as { set?: boolean }).set);
+
+/**
+ * One control per declared property, chosen by its type: a list for an
+ * enum, a box for a flag, a number for a number, and a password field for a
+ * secret whose placeholder says whether one is kept. The title is the label
+ * and the description the line under it, both the app's own words.
+ */
+function SettingControl({
+	entry,
+	name,
+	field,
+	draft,
+	onChange,
+}: {
+	entry: BlitAppSettings;
+	name: string;
+	field: BlitSettingField;
+	draft: Draft;
+	onChange: (value: string | boolean) => void;
+}) {
+	const id = `app-${entry.app}-${name}`;
+	const value = draft[name];
+	if (field.enum) {
+		const options = field.enum.map((option) => ({ value: String(option), label: String(option) }));
+		return (
+			<Select
+				id={id}
+				value={typeof value === "string" && value ? value : null}
+				onChange={onChange}
+				items={options}
+				placeholder={field.default !== undefined ? String(field.default) : "Choose one"}
+			/>
+		);
+	}
+	if (field.type === "boolean") {
+		return <Checkbox label={field.title ?? name} checked={value === true} onChange={onChange} />;
+	}
+	if (field.type === "number" || field.type === "integer") {
+		return (
+			<TextInput
+				id={id}
+				type="number"
+				step={field.type === "integer" ? 1 : "any"}
+				value={typeof value === "string" ? value : ""}
+				placeholder={field.default !== undefined ? String(field.default) : undefined}
+				onChange={(event) => onChange(event.target.value)}
+			/>
+		);
+	}
+	return (
+		<TextInput
+			id={id}
+			mono
+			type={field.secret ? "password" : "text"}
+			value={typeof value === "string" ? value : ""}
+			placeholder={field.secret ? (isSet(entry.values[name]) ? "Set" : "Not set") : String(field.default ?? "")}
+			onChange={(event) => onChange(event.target.value)}
+		/>
+	);
+}
+
+/** The form for one app, and the two things that can be done with it: check it, keep it. */
+function AppForm({ entry, onSaved }: { entry: BlitAppSettings; onSaved: (apps: BlitAppSettings[]) => void }) {
+	const [draft, setDraft] = useState<Draft>(() => draftOf(entry));
+	const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
+	const [busy, setBusy] = useState(false);
+	const required = new Set(entry.schema.required ?? []);
+	const save = async () => {
+		setBusy(true);
+		const result = await window.blit.setAppSettings(entry.app, valuesOf(entry, draft));
+		setBusy(false);
+		if (!result.ok) return setNote({ text: result.error, bad: true });
+		setNote({ text: "Saved", bad: false });
+		// A saved setting changes what a new chat can be given, so the catalog is stale.
+		dropShelf();
+		onSaved(result.apps);
+		const saved = result.apps.find((app) => app.app === entry.app);
+		if (saved) setDraft(draftOf(saved));
+	};
+	const check = async () => {
+		setBusy(true);
+		setNote({ text: "Checking…", bad: false });
+		const result = await window.blit.verifyAppSettings(entry.app, valuesOf(entry, draft));
+		setBusy(false);
+		setNote(result.ok ? { text: result.note, bad: false } : { text: result.error, bad: true });
+	};
+	return (
+		<Fields className="app-form">
+			{Object.entries(entry.schema.properties ?? {}).map(([name, field]) => (
+				<Field
+					key={name}
+					label={`${field.title ?? name}${required.has(name) ? "" : " (optional)"}`}
+					htmlFor={field.type === "boolean" ? undefined : `app-${entry.app}-${name}`}
+					hint={field.description}
+				>
+					<SettingControl
+						entry={entry}
+						name={name}
+						field={field}
+						draft={draft}
+						onChange={(value) => setDraft({ ...draft, [name]: value })}
+					/>
+				</Field>
+			))}
+			{note ? <p className={note.bad ? "error" : "dim"}>{note.text}</p> : null}
+			<FormActions>
+				{entry.verifiable ? (
+					<Button kind="ghost" disabled={busy} onClick={() => void check()}>
+						Check
+					</Button>
+				) : null}
+				<Button kind="primary" disabled={busy} onClick={() => void save()}>
+					Save
+				</Button>
+			</FormActions>
+		</Fields>
+	);
+}
+
+/**
+ * Every app this build knows, each with whether a new chat gets it and, for
+ * the ones that declared settings, the form for them under the row. The row
+ * says what the app still needs, in the app's own field names, which is also
+ * what the chat sheet says when it refuses to add the app.
+ */
 function Apps({ shelf }: { shelf: BlitCatalog | null }) {
+	const [settings, setSettings] = useState<BlitAppSettings[]>([]);
+	useEffect(() => {
+		void window.blit.appSettings().then(setSettings);
+	}, []);
 	if (!shelf) return null;
 	const on = new Set(shelf.defaults.apps);
 	return (
 		<>
-			{shelf.apps.map((app) => (
-				<Row
-					key={app.id}
-					name={app.label}
-					dim
-					what={app.about}
-					actions={
-						<Checkbox
-							label=""
-							checked={app.required || on.has(app.id)}
-							disabled={app.required}
-							title={app.required ? "Every chat has one" : "On for new chats"}
-							onChange={(checked) => {
-								if (checked) on.add(app.id);
-								else on.delete(app.id);
-								void saveDefaults({ apps: shelf.apps.map((entry) => entry.id).filter((id) => on.has(id)) });
-							}}
+			{shelf.apps.map((app) => {
+				const entry = settings.find((candidate) => candidate.app === app.id);
+				return (
+					<div key={app.id} data-app={app.id}>
+						<Row
+							name={app.label}
+							dim
+							what={app.about}
+							note={entry?.missing.length ? `Needs ${entry.missing.join(", ")}` : undefined}
+							actions={
+								<Checkbox
+									label=""
+									checked={app.required || on.has(app.id)}
+									disabled={app.required}
+									title={app.required ? "Every chat has one" : "On for new chats"}
+									onChange={(checked) => {
+										if (checked) on.add(app.id);
+										else on.delete(app.id);
+										void saveDefaults({ apps: shelf.apps.map((entry) => entry.id).filter((id) => on.has(id)) });
+									}}
+								/>
+							}
 						/>
-					}
-				/>
-			))}
+						{entry ? <AppForm key={entry.app} entry={entry} onSaved={setSettings} /> : null}
+					</div>
+				);
+			})}
 		</>
 	);
 }
@@ -149,9 +320,13 @@ export function Settings({
 			size="page"
 			className="settings"
 			note={
-				section === "providers" || section === "accounts" ? (
+				section === "providers" ? (
 					<>
 						Keys go to <code>~/.blit/.env</code> — the <code>blit</code> command reads them too.
+					</>
+				) : section === "apps" ? (
+					<>
+						Secrets go to <code>~/.blit/.env</code>, the rest to <code>~/.blit/apps.json</code>
 					</>
 				) : (
 					<>
@@ -171,11 +346,6 @@ export function Settings({
 					<Pane value="providers">
 						<div className="rows">
 							<Providers keys={keys} focus={focus} onFocused={() => setFocus(null)} />
-						</div>
-					</Pane>
-					<Pane value="accounts">
-						<div className="rows">
-							<Accounts keys={keys} />
 						</div>
 					</Pane>
 					<Pane value="defaults">

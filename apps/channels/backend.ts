@@ -12,7 +12,7 @@
  */
 
 import { spawn } from "node:child_process";
-import type { Workspace } from "@umwelt/core/app.ts";
+import type { Ctx, Schema } from "@umwelt/core/app.ts";
 
 export interface Channel {
 	/** The service's own id. Every other call takes this, not the name. */
@@ -59,10 +59,12 @@ export interface Message {
  * to, so a wrong query parameter or a mis-sorted history is still a failing
  * test.
  *
- * The `Workspace` argument is for a backend whose store is this session — the
- * local one. Slack ignores it.
+ * The `Ctx` argument is the hook's own: `ctx.config` holds the settings the
+ * backend declared in `config`, resolved by the runtime — a token, an endpoint
+ * — and `ctx.ws` is the session, for a backend whose store is this session:
+ * the local one. Slack reads the first and ignores the second.
  */
-export interface Backend {
+export interface Backend<C = Record<string, unknown>> {
 	/** The app's name, which is the service's: `slack`. */
 	name: string;
 	/** The service's name for a person: `Slack`. */
@@ -98,15 +100,22 @@ export interface Backend {
 	 * door differs, and the hints on its windows spell the door it has.
 	 */
 	installable?: boolean;
-	/** Anything that must be true before a call can be made: a token, a login. */
-	check?(at: Workspace): string | undefined;
+	/**
+	 * What the service needs from the person — a token, an endpoint — as the
+	 * schema `AppDef.config` takes: a `Type.Object`, each property with a `title`
+	 * and a `description`, a secret marked `secret: true`. The runtime keeps and
+	 * asks for them; every call below reads them as `ctx.config`.
+	 */
+	config?: Schema;
+	/** Try a candidate settings object against the service: one line on success, a throw on refusal. */
+	verify?(config: C): Promise<string> | string;
 	/** How this app's windows behave in the layout, where the default is wrong. */
 	defaults?: Partial<AppDefaults>;
 
-	channels(at: Workspace): Promise<Channel[]>;
-	history(at: Workspace, channel: string, limit: number): Promise<Message[]>;
+	channels(ctx: Ctx<C>): Promise<Channel[]>;
+	history(ctx: Ctx<C>, channel: string, limit: number): Promise<Message[]>;
 	/** Where a service has threads. A local chat does not, so it says nothing. */
-	replies?(at: Workspace, channel: string, root: string, limit: number): Promise<Message[]>;
+	replies?(ctx: Ctx<C>, channel: string, root: string, limit: number): Promise<Message[]>;
 	/**
 	 * Send it. Throwing is how a refusal arrives.
 	 *
@@ -115,15 +124,15 @@ export interface Backend {
 	 * a 200 beside it, so an adapter that discards the answer reports a message
 	 * that never left as sent, and the agent waits for a reply to it.
 	 */
-	post(at: Workspace, channel: string, text: string, thread?: string): Promise<void>;
+	post(ctx: Ctx<C>, channel: string, text: string, thread?: string): Promise<void>;
 	/**
 	 * Become able to read a channel, where that is something an identity can do
 	 * to itself. A Slack bot can join a public channel; nobody can self-join a
 	 * private one, and Discord has no equivalent at all — hence optional.
 	 */
-	join?(at: Workspace, channel: string): Promise<void>;
+	join?(ctx: Ctx<C>, channel: string): Promise<void>;
 	/** Who is who. Optional: a service whose messages carry names needs no map. */
-	users?(at: Workspace): Promise<Record<string, string>>;
+	users?(ctx: Ctx<C>): Promise<Record<string, string>>;
 }
 
 /** The layout facts an app of this kind may override. */

@@ -23,6 +23,9 @@ import type { Saved } from "./keys.ts";
 /** `{ workdir }` to start a chat there, `{ session }` to change the one on screen. */
 export type Target = { workdir: string } | { session: BlitSession };
 
+/** What an app that cannot be added yet is waiting for: `Slack needs token — Settings › Apps`. */
+const needs = (app: BlitAppChoice) => `${app.label} needs ${app.missing.join(", ")} — Settings › Apps`;
+
 export function ChatSheet({
 	target,
 	prefer,
@@ -34,7 +37,8 @@ export function ChatSheet({
 	/** What a key just added answers with: the picker comes back pointed at that provider. */
 	prefer: Saved | null;
 	onClose: () => void;
-	onStart: (workdir: string, choice: BlitConfigPatch) => void;
+	/** Start a chat; answers with what went wrong when it could not, so the sheet stays up and says so. */
+	onStart: (workdir: string, choice: BlitConfigPatch) => Promise<string | null>;
 	/** Open the settings on a provider's key, and come back here afterwards. */
 	onSettings: (focus?: string) => void;
 }) {
@@ -43,8 +47,6 @@ export function ChatSheet({
 	const [context, setContext] = useState(64_000);
 	const [thinking, setThinking] = useState("medium");
 	const [apps, setApps] = useState<Set<string>>(new Set());
-	const [accounts, setAccounts] = useState<Record<string, string>>({});
-	const [slack, setSlack] = useState<BlitSlackAccount[]>([]);
 	const [error, setError] = useState("");
 	const editing = target && "session" in target ? target.session : null;
 
@@ -59,7 +61,6 @@ export function ChatSheet({
 					context: editing.contextBudget ?? shelf.context,
 					thinking: editing.thinking ?? "off",
 					apps: editing.apps,
-					accounts: editing.accounts,
 				}
 			: {
 					provider: shelf.suggested?.provider ?? first?.id,
@@ -67,7 +68,6 @@ export function ChatSheet({
 					context: shelf.context,
 					thinking: shelf.defaults.thinking,
 					apps: shelf.defaults.apps,
-					accounts: {},
 				};
 		const provider = prefer?.provider ?? base.provider;
 		const model = prefer
@@ -77,14 +77,13 @@ export function ChatSheet({
 		setContext(base.context);
 		setThinking(base.thinking);
 		setApps(new Set(base.apps));
-		setAccounts({ ...base.accounts });
 		setError("");
-		void window.blit.slackAccounts().then(setSlack);
 	}, [target, shelf, prefer, editing]);
 
 	const model = shelf?.providers
 		.find((provider) => provider.id === picked?.provider)
 		?.models.find((entry) => entry.id === picked?.model);
+	const unready = shelf?.apps.filter((app) => app.missing.length) ?? [];
 	const ceiling = model?.context || Infinity;
 	const sizes = SIZES.filter((size) => size <= ceiling);
 	if (!sizes.includes(context)) sizes.push(context);
@@ -97,10 +96,10 @@ export function ChatSheet({
 			contextBudget: context,
 			thinking,
 			apps: [...apps],
-			accounts,
 		};
 		if ("workdir" in target) {
-			onStart(target.workdir, choice);
+			const refused = await onStart(target.workdir, choice);
+			if (refused) setError(refused);
 			return;
 		}
 		const result = await window.blit.configure(choice);
@@ -166,15 +165,19 @@ export function ChatSheet({
 						items={(shelf?.thinking ?? []).map((level) => ({ value: level, label: EFFORT[level] ?? level }))}
 					/>
 				</Field>
-				<Field label="Apps">
+				{/* An app still missing a setting it needs is offered but cannot be
+				    ticked, and the line under the chips says what it needs and where
+				    to give it — a capability the agent would otherwise find out it
+				    does not have by using it. */}
+				<Field label="Apps" hint={unready.length ? unready.map(needs).join(" · ") : undefined}>
 					<div className="chips">
 						{shelf?.apps.map((app) => (
 							<Chip
 								key={app.id}
 								label={app.label}
-								title={app.about}
+								title={app.missing.length ? needs(app) : app.about}
 								checked={app.required || apps.has(app.id)}
-								disabled={app.required}
+								disabled={app.required || app.missing.length > 0}
 								onChange={(on) => {
 									const next = new Set(apps);
 									if (on) next.add(app.id);
@@ -185,25 +188,6 @@ export function ChatSheet({
 						))}
 					</div>
 				</Field>
-				{shelf?.apps
-					.filter((app) => app.account && apps.has(app.id))
-					.map((app) => (
-						<Field label={`${app.label} account`} key={app.id}>
-							<Select
-								value={accounts[app.id] ?? ""}
-								onChange={(value) => {
-									const next = { ...accounts };
-									if (value) next[app.id] = value;
-									else delete next[app.id];
-									setAccounts(next);
-								}}
-								items={[
-									{ value: "", label: slack.length ? "None" : "None — add one in Settings › Accounts" },
-									...slack.map((account) => ({ value: account.id, label: account.id })),
-								]}
-							/>
-						</Field>
-					))}
 			</Fields>
 		</Modal>
 	);

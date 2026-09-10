@@ -82,6 +82,21 @@ by name (`board_add {text}`), pi's `/act board add …` goes through
 the conversation, and which keeps findings, core finds by role
 (`core/src/roles.ts`), not by name.
 
+## An app's settings
+
+An app that needs something from the person — a token, an endpoint —
+declares it as `config`, a `Type.Object` schema in the same vocabulary as its
+verbs: each property with a `title`, a `description`, maybe a `default`, and
+`secret: true` when it must never be shown again. The app reads the values as
+`ctx.config`, typed, in every hook; it never reads the environment or a file.
+Core resolves them: a secret from the store (`UMWELT_KEY_<APP>_<FIELD>` in an
+environment), a plain field from `UMWELT_<APP>_<FIELD>`, then the store's
+settings, then the default. A required field still missing means the app
+cannot be enabled, and `setApps` says which. A runtime with a page draws the
+form from the schema; a runtime without one is configured by its environment.
+An optional `verify(config)` lets the app try the settings against the
+service when a person saves them.
+
 ## What a runtime is
 
 A runtime is three things: a loop that takes a step through core's

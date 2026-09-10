@@ -97,6 +97,10 @@ OPENAI_API_KEY=…
 GEMINI_API_KEY=…
 ```
 
+An app that needs a secret of its own — Slack's bot token — declares it, and
+it lives in the same file as `UMWELT_KEY_<APP>_<FIELD>` (`UMWELT_KEY_SLACK_TOKEN`)
+or in the desktop's Settings › Apps.
+
 **The desktop** — open a project folder, talk to an agent about it, and watch
 what it sees:
 

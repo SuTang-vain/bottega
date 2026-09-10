@@ -7,6 +7,6 @@
  */
 
 import { channelsApp } from "@umwelt/channels/index.ts";
-import { slackBackend } from "./api.ts";
+import { type SlackConfig, slackBackend } from "./api.ts";
 
-export const slack = channelsApp(slackBackend);
+export const slack = channelsApp<SlackConfig>(slackBackend);

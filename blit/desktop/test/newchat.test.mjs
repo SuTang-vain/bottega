@@ -13,6 +13,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { before, describe, test } from "node:test";
+import { registerApps, Type } from "@umwelt/core/app.ts";
 import { overheadTokens } from "@umwelt/core/prompt.ts";
 import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
 
@@ -80,5 +81,31 @@ describe("＋", () => {
 
 	test("two new chats are two sessions in the same project, not one reused", () => {
 		assert.notEqual(plain.name, chosen.name, "two new chats got the same session");
+	});
+
+	// An app that declared it needs something and has not been given it cannot
+	// be in a new chat: the agent would find out it does not have the capability
+	// by using it. Refused in core's words, so the sheet says the same thing
+	// the settings page does.
+	test("an app still missing what it needs is refused, and says what", async () => {
+		registerApps({
+			name: "needy",
+			summary: "wants a token",
+			defaults: { budget: 100, anchor: "bottom" },
+			installable: true,
+			config: Type.Object({ token: Type.String({ title: "Token", description: "The one.", secret: true }) }),
+			verbs: [],
+			act: () => "",
+			open: () => {},
+			status: () => "",
+		});
+		await assert.rejects(
+			createWorkspace(dir, { provider: "faux", model: "faux", apps: ["chat", "needy"] }),
+			/needy needs token — set it up first/,
+		);
+		process.env.UMWELT_KEY_NEEDY_TOKEN = "xoxb-given";
+		const ws = await createWorkspace(dir, { provider: "faux", model: "faux", apps: ["chat", "needy"] });
+		assert.ok(ws.data.config.apps.includes("needy"), "a configured app was not added");
+		delete process.env.UMWELT_KEY_NEEDY_TOKEN;
 	});
 });
