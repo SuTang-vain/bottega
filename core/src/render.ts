@@ -180,7 +180,7 @@ function collapsedLine(app: AnyApp, win: WindowState, ctx: Ctx): string {
  */
 export function renderBlock(ws: Workspace, win: WindowState): { bar: string; body: string[]; view: Slice } {
 	const app = getApp(win.app);
-	const ctx = ctxOf(ws);
+	const ctx = ctxOf(ws, "agent", app);
 	const view = slice(win, ctx);
 	const collapsed = Boolean(win.collapsed);
 	const bar = titleBar({

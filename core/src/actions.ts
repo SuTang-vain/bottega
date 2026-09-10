@@ -20,6 +20,7 @@ import {
 	ctxOf,
 	enabledApps,
 	getApp,
+	missingConfig,
 	type OpenOptions,
 	toolName,
 	toolOf,
@@ -267,7 +268,12 @@ export async function bootstrapWorkspace(
  */
 export async function setApps(ws: Workspace, apps: string[]): Promise<void> {
 	const next = [...new Set(apps)];
-	for (const name of next) getApp(name); // fail before anything is closed
+	for (const name of next) {
+		// Fail before anything is closed: an unknown app, or one that cannot
+		// run until the person gives it what it needs.
+		const missing = missingConfig(ws.store, getApp(name));
+		if (missing.length) throw new Error(`${name} needs ${missing.join(", ")} — set it up first`);
+	}
 	const gone = new Set(ws.data.config.apps.filter((name) => !next.includes(name)));
 	for (const win of [...ws.windows]) if (gone.has(win.app)) ws.remove(win.id);
 	const added = next.filter((name) => !ws.data.config.apps.includes(name));
@@ -324,7 +330,7 @@ export async function openWindow(
 		// A new window is the newest damage on the screen: it paints last.
 		changedAt: ws.data.step + 1,
 	};
-	await def.open(arg ?? "", win, ctxOf(ws, actor));
+	await def.open(arg ?? "", win, ctxOf(ws, actor, def));
 	ws.insert(win);
 	return win;
 }
@@ -348,7 +354,7 @@ async function door(ws: Workspace, app: string, actor: Actor): Promise<WindowSta
 
 function actCtx(ws: Workspace, app: string, actor: Actor): ActCtx {
 	return {
-		...ctxOf(ws, actor),
+		...ctxOf(ws, actor, getApp(app)),
 		door: () => door(ws, app, actor),
 		windowFor: async (match, arg) =>
 			ws.windows.find((win) => win.app === app && match(win)) ?? (await openWindow(ws, app, arg, undefined, actor)),
@@ -397,7 +403,7 @@ async function keepNote(ws: Workspace, actor: Actor, text: string, source: strin
 function scrollWindow(ws: Workspace, win: WindowState, by: number | undefined, to: string | undefined): string {
 	if (to !== undefined) {
 		const asNumber = Number(to);
-		const shown = slice(win, ctxOf(ws)).lines.length || 1;
+		const shown = slice(win, ctxOf(ws, "agent", getApp(win.app))).lines.length || 1;
 		if (to === "top") win.scroll = win.anchor === "top" ? 0 : Math.max(0, win.lines.length - shown);
 		else if (to === "bottom") win.scroll = win.anchor === "top" ? Math.max(0, win.lines.length - shown) : 0;
 		else if (Number.isFinite(asNumber)) {
@@ -603,9 +609,9 @@ export function recordStep(ws: Workspace, step: number, text: string, actions: A
 	if (ws.data.recent.length > RECENT_KEPT) ws.data.recent.splice(0, ws.data.recent.length - RECENT_KEPT);
 	const apps = ws.data.config.apps;
 	if (actions.some((action) => isConsequential(apps, action))) ws.data.lastChangeStep = step;
-	const ctx = ctxOf(ws);
 	for (const win of ws.windows) {
 		if (win.result !== undefined) continue;
-		getApp(win.app).onStep?.(win, { step, text, actions }, ctx);
+		const app = getApp(win.app);
+		app.onStep?.(win, { step, text, actions }, ctxOf(ws, "agent", app));
 	}
 }

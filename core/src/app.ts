@@ -17,6 +17,7 @@
 import { isAbsolute, relative, resolve } from "node:path";
 import { type Static, type Tool, type TSchema, Type } from "@earendil-works/pi-ai";
 import { setMaxContentSource, setMinContentSource } from "./layout.ts";
+import { configVar, type Store } from "./store.ts";
 import { type Anchor, type WindowState, Workspace } from "./workspace.ts";
 
 class AppError extends Error {}
@@ -31,13 +32,15 @@ export type Actor = "agent" | "user";
 
 /* ── contexts ────────────────────────────────────────────────────────────── */
 
-/** What every hook gets: the world, and who is acting on it. */
-export interface Ctx {
+/** What every hook gets: the world, who is acting on it, and the app's own settings. */
+export interface Ctx<C = Record<string, unknown>> {
 	ws: Workspace;
 	workdir: string;
 	actor: Actor;
 	/** The step under way; 0 before the run began. */
 	step: number;
+	/** The app's settings, resolved: what `config` declared, filled in by the runtime. */
+	config: C;
 }
 
 /** The slice of a window's buffer the model was shown this turn, for a snapshot to mark. */
@@ -48,7 +51,7 @@ export interface View {
 	cost: number;
 }
 
-export interface ViewCtx extends Ctx {
+export interface ViewCtx<C = Record<string, unknown>> extends Ctx<C> {
 	view: View;
 }
 
@@ -67,7 +70,7 @@ export interface OpenOptions {
  * file, `sh` in a terminal of its own, `add` in the app's front door — and the
  * agent never names a window to work in.
  */
-export interface ActCtx extends Ctx {
+export interface ActCtx<C = Record<string, unknown>> extends Ctx<C> {
 	/** The app's front door: its primary window, or the only one, or a new one. */
 	door(): Promise<WindowState>;
 	/** The window of this app matching `match`, or a new one opened with `arg`. */
@@ -159,9 +162,67 @@ export interface Conversation {
 	turns(ws: Workspace): Turn[];
 }
 
-/** Every hook's context, for one actor. */
-export function ctxOf(ws: Workspace, actor: Actor = "agent"): Ctx {
-	return { ws, workdir: ws.data.config.workdir, actor, step: ws.data.step };
+/** Every hook's context, for one actor and — when the hook is an app's — that app's settings. */
+export function ctxOf(ws: Workspace, actor: Actor = "agent", app?: AnyApp): Ctx {
+	return {
+		ws,
+		workdir: ws.data.config.workdir,
+		actor,
+		step: ws.data.step,
+		config: app ? resolveConfig(ws.store, app) : {},
+	};
+}
+
+/* ── an app's settings ───────────────────────────────────────────────────── */
+
+/** One property of a `config` schema, as far as resolution cares. */
+interface Field {
+	type?: string;
+	secret?: boolean;
+	default?: unknown;
+}
+
+function fieldsOf(schema: TSchema | undefined): { fields: Record<string, Field>; required: Set<string> } {
+	const shape = (schema ?? {}) as { properties?: Record<string, Field>; required?: string[] };
+	return { fields: shape.properties ?? {}, required: new Set(shape.required ?? []) };
+}
+
+/** Where an app's secret lives in a store: `slack-token`. */
+export function secretId(app: string, field: string): string {
+	return `${app}-${field.replace(/([a-z0-9])([A-Z])/g, "$1-$2").toLowerCase()}`;
+}
+
+/**
+ * An app's settings, as its hooks see them: each field from the environment
+ * first (`UMWELT_SLACK_BASE_URL`; a secret as `UMWELT_KEY_SLACK_TOKEN`), then
+ * the runtime's store, then the schema's default. A number or a boolean named
+ * in the environment is read as one.
+ */
+export function resolveConfig(store: Store, app: AnyApp): Record<string, unknown> {
+	const { fields } = fieldsOf(app.config);
+	const stored = store.config(app.name);
+	const env = process.env;
+	const values: Record<string, unknown> = {};
+	for (const [name, field] of Object.entries(fields)) {
+		let value: unknown;
+		if (field.secret) value = store.secret(secretId(app.name, name));
+		else {
+			const named = env[configVar(app.name, name)];
+			value = named !== undefined && named !== "" ? named : stored[name];
+			if (typeof value === "string" && (field.type === "number" || field.type === "integer")) value = Number(value);
+			if (typeof value === "string" && field.type === "boolean") value = value !== "false";
+		}
+		if (value === undefined || value === "") value = field.default;
+		if (value !== undefined) values[name] = value;
+	}
+	return values;
+}
+
+/** The required settings an app is missing, by name; empty when it can run. */
+export function missingConfig(store: Store, app: AnyApp): string[] {
+	const { required } = fieldsOf(app.config);
+	const values = resolveConfig(store, app);
+	return [...required].filter((name) => values[name] === undefined || values[name] === "");
 }
 
 /* ── the app ─────────────────────────────────────────────────────────────── */
@@ -212,7 +273,7 @@ export interface AppDefaults {
  * the one window a verb lands in when the app has several. Its buffer is
  * written through `replaceBuffer` and `push`.
  */
-export interface AppDef<S extends Record<string, unknown> = Record<string, unknown>> {
+export interface AppDef<S extends Record<string, unknown> = Record<string, unknown>, C = Record<string, unknown>> {
 	name: string;
 	/** One line for the system prompt's app catalog: what the app is, said to the model. */
 	summary: string;
@@ -233,36 +294,53 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * the tool schemas nor the prompt change, only a window does.
 	 */
 	installable?: boolean;
+	/**
+	 * What the app needs from the person to run — a token, an endpoint — as a
+	 * `Type.Object` schema, every property with a `title` and a `description`.
+	 * A property marked `secret: true` is kept by the runtime as a secret and
+	 * never shown again. The runtime stores and asks for these; the app reads
+	 * them as `ctx.config` and never touches the environment itself. A required
+	 * property still missing means the app cannot be enabled, and the runtime
+	 * says which.
+	 */
+	config?: TSchema;
+	/**
+	 * Try a candidate settings object against the world before it is kept —
+	 * ask the service who the token belongs to — and return one line saying
+	 * what was found, or throw with what is wrong. Optional; a runtime with a
+	 * settings page calls it when the person presses save.
+	 */
+	verify?(config: C): Promise<string> | string;
 
 	/** What can be done to it. Each becomes a tool. */
 	verbs: Verb[];
 	/** Do one of them. Returns one line saying what happened; throws to refuse. */
-	act(call: Call, ctx: ActCtx): Promise<string> | string;
+	act(call: Call, ctx: ActCtx<C>): Promise<string> | string;
 
 	/** Fill in a freshly created window: title, buffer, state. */
-	open(arg: string, win: WindowState<S>, ctx: Ctx): Promise<void> | void;
+	open(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;
 	/** Short status for the title bar: a path, a tab count, what is open. */
-	status(win: WindowState<S>, ctx: Ctx): string;
+	status(win: WindowState<S>, ctx: Ctx<C>): string;
 	/** Fixed lines under the title bar, outside the scroll region: a tab bar, a breadcrumb. */
-	chrome?(win: WindowState<S>, ctx: Ctx): string[];
+	chrome?(win: WindowState<S>, ctx: Ctx<C>): string[];
 	/**
 	 * Own the whole body, given the now-known `win.budget`: how the editor shows
 	 * several files at once, each with its own share. Bypasses chrome and buffer.
 	 */
-	body?(win: WindowState<S>, ctx: Ctx): string[];
+	body?(win: WindowState<S>, ctx: Ctx<C>): string[];
 	/**
 	 * One line standing in for the whole window when the budget cannot afford
 	 * it. Absent, core says what the window holds and how to bring it back.
 	 */
-	collapsed?(win: WindowState<S>, ctx: Ctx): string;
+	collapsed?(win: WindowState<S>, ctx: Ctx<C>): string;
 	/**
 	 * The window for a person, as structure a front end can draw: a file with
 	 * its regions, a plan with its items. Bounded, as a screen is. It is also
 	 * what a recording keeps of the window. Absent, the window's lines.
 	 */
-	snapshot?(win: WindowState<S>, ctx: ViewCtx): unknown;
+	snapshot?(win: WindowState<S>, ctx: ViewCtx<C>): unknown;
 	/** Told after every step, once per window of this app that is not a result. */
-	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx): void;
+	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<C>): void;
 
 	/** Set on the app the person and the agent talk through. */
 	conversation?: Conversation;
@@ -270,7 +348,7 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * Set on the app that keeps findings: `close(note=…)` lands here, and core
 	 * offers that parameter only when some enabled app can take it.
 	 */
-	keep?(note: { text: string; source: string }, ctx: ActCtx): Promise<string> | string;
+	keep?(note: { text: string; source: string }, ctx: ActCtx<C>): Promise<string> | string;
 }
 
 /* ── tools from verbs ────────────────────────────────────────────────────── */
@@ -316,7 +394,7 @@ export function usageOf(verb: Verb): string {
 
 /* ── the registry ────────────────────────────────────────────────────────── */
 
-type AnyApp = AppDef<Record<string, unknown>>;
+type AnyApp = AppDef<Record<string, unknown>, Record<string, unknown>>;
 
 /**
  * The apps this process knows. Registered by whoever assembles a runtime, not
@@ -325,7 +403,7 @@ type AnyApp = AppDef<Record<string, unknown>>;
 const REGISTRY = new Map<string, AnyApp>();
 
 /** Make apps available to every workspace in this process. Registering a name twice replaces it. */
-export function registerApps<S extends Record<string, unknown>>(...defs: AppDef<S>[]): void {
+export function registerApps<S extends Record<string, unknown>, C>(...defs: AppDef<S, C>[]): void {
 	for (const def of defs) REGISTRY.set(def.name, def as unknown as AnyApp);
 }
 
@@ -455,5 +533,5 @@ export function projectDirOf(ws: Workspace): string {
 }
 
 export { NO_ROOM, takeWithin } from "./render.ts";
-export { keyVar, type Store } from "./store.ts";
+export { configVar, keyVar, type Store } from "./store.ts";
 export { type Anchor, push, replaceBuffer, type WindowState, type Workspace } from "./workspace.ts";

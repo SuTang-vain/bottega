@@ -15,10 +15,22 @@
 export interface Store {
 	/** Sessions live under `<root>/projects/<project slug>/<session id>/`. */
 	root: string;
-	/** A secret by id — `slack-t0123`, `my-proxy` — or nothing. */
+	/** A secret by id — `slack-token`, `my-proxy` — or nothing. */
 	secret(id: string): string | undefined;
 	/** The ids of every secret whose id starts with a prefix, lower-case and dash-separated. */
 	secrets(prefix: string): string[];
+	/** An app's settings, the ones that are not secrets, as the runtime keeps them. */
+	config(app: string): Record<string, unknown>;
+	/** Keep an app's settings. Absent on a store that cannot write, such as an environment. */
+	setConfig?(app: string, values: Record<string, unknown>): void;
+	/** Keep a secret under an id, or forget it with `undefined`. Absent on a store that cannot write. */
+	setSecret?(id: string, value: string | undefined): void;
+}
+
+/** The environment variable a setting that is not a secret travels in: `slack`/`baseUrl` → `UMWELT_SLACK_BASE_URL`. */
+export function configVar(app: string, field: string): string {
+	const words = field.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
+	return `UMWELT_${keySuffix(app)}_${keySuffix(words)}`;
 }
 
 export const KEY_PREFIX = "UMWELT_KEY_";
@@ -41,6 +53,16 @@ export function envStore(root: string, env: NodeJS.ProcessEnv = process.env): St
 	return {
 		root,
 		secret: (id) => env[keyVar(id)] || undefined,
+		// Settings an environment names: `UMWELT_SLACK_BASE_URL=…`. The field is
+		// found by its variable, so the caller passes what it is looking for.
+		config: (app) => {
+			const head = `UMWELT_${keySuffix(app)}_`;
+			const values: Record<string, unknown> = {};
+			for (const [name, value] of Object.entries(env)) {
+				if (name.startsWith(head) && !name.startsWith(KEY_PREFIX) && value) values[name.slice(head.length)] = value;
+			}
+			return values;
+		},
 		secrets(prefix) {
 			const head = keyVar(prefix);
 			const ids = new Set<string>();

@@ -29,7 +29,7 @@ export function memoryApp(apps: string[]): AppDef | undefined {
 export function personSays(ws: Workspace, text: string, step = ws.data.step): void {
 	const app = conversationApp(ws.data.config.apps);
 	if (!app?.conversation) throw new Error("this workspace has no conversation — enable an app that holds one");
-	app.conversation.hear(text, { ...ctxOf(ws, "user"), step });
+	app.conversation.hear(text, { ...ctxOf(ws, "user", app), step });
 	// What the agent says next answers this; whether it has spoken starts over.
 	ws.data.spoke = false;
 }

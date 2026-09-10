@@ -112,12 +112,12 @@ export function describeWindows(ws: Workspace): FrameWindow[] {
 	const painted = new Map(
 		paintOrder(ws, composited(ws), ws.data.config.order ?? "stable").map((win, index) => [win.id, index]),
 	);
-	const ctx = ctxOf(ws);
 	return ws.windows.map((win) => {
+		const app = getApp(win.app);
+		const ctx = ctxOf(ws, "agent", app);
 		const { body, view } = renderBlock(ws, win);
 		// Must match `composited()`: every window is in the prompt.
 		const rendered = onScreen.has(win.id);
-		const app = getApp(win.app);
 		return {
 			id: win.id,
 			app: win.app,

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace, callFromText, personActs, setApps, toolsFor } from "./actions.ts";
-import { type AppDef, getApp, knownApps, registerApps, StringEnum, Type } from "./app.ts";
+import { type AppDef, getApp, knownApps, missingConfig, registerApps, resolveConfig, StringEnum, Type } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
@@ -213,5 +213,47 @@ describe("an installable app", () => {
 			text: 'the deploy is "green"\n  and so is\n  the build',
 			loud: true,
 		});
+	});
+});
+
+describe("an app's settings", () => {
+	const needy: AppDef<{ n: number }, { token: string; region?: string; loud?: boolean }> = {
+		...counter,
+		name: "needy",
+		config: Type.Object({
+			token: Type.String({ title: "Token", secret: true, description: "The key." }),
+			region: Type.Optional(Type.String({ title: "Region", default: "eu", description: "Where." })),
+			loud: Type.Optional(Type.Boolean({ title: "Loud", description: "Whether." })),
+		}),
+		async act(call, ctx) {
+			const win = await ctx.door();
+			win.state.n = Number(win.state.n) + 1;
+			return `${ctx.config.token} in ${ctx.config.region}${ctx.config.loud ? " loudly" : ""}`;
+		},
+	};
+
+	test("a required secret missing keeps the app out, and says so", async () => {
+		registerApps(counter, needy);
+		const ws = await workspace(["counter"]);
+		assert.deepEqual(missingConfig(ws.store, getApp("needy")), ["token"]);
+		await assert.rejects(setApps(ws, ["counter", "needy"]), /needy needs token — set it up first/);
+	});
+
+	test("the environment fills a secret and a setting, and the hook reads them typed", async () => {
+		registerApps(counter, needy);
+		const saved = { ...process.env };
+		process.env.UMWELT_KEY_NEEDY_TOKEN = "xoxb-1";
+		process.env.UMWELT_NEEDY_LOUD = "true";
+		try {
+			const ws = await workspace(["counter"]);
+			assert.deepEqual(resolveConfig(ws.store, getApp("needy")), { token: "xoxb-1", region: "eu", loud: true });
+			await setApps(ws, ["counter", "needy"]);
+			const done = await applyAction(ws, { type: "toolCall", id: "t", name: "needy_add", arguments: {} });
+			assert.equal(done.note, "xoxb-1 in eu loudly");
+		} finally {
+			delete process.env.UMWELT_KEY_NEEDY_TOKEN;
+			delete process.env.UMWELT_NEEDY_LOUD;
+			Object.assign(process.env, saved);
+		}
 	});
 });
