@@ -13,7 +13,7 @@
  * the same door the agent's actions go through.
  */
 
-import type { ComponentType } from "react";
+import { type ComponentType, useRef } from "react";
 
 /** The slice of a window's lines that reached the model, and what it cost. */
 export interface WindowView {
@@ -84,4 +84,16 @@ export interface AppView<Data = unknown> {
 	Panel?: ComponentType<PanelProps<Data>>;
 	/** The panel takes the room the others leave, and needs no title of its own: the conversation does. */
 	fills?: boolean;
+}
+
+/**
+ * The same value for as long as it says the same thing. The state arrives whole
+ * from the runtime on every tick, so anything derived from it is a new object
+ * each time; this hands back the last one while `same` says nothing moved, so
+ * a memo downstream can trust the identity.
+ */
+export function useSame<T>(value: T, same: (before: T, after: T) => boolean): T {
+	const kept = useRef(value);
+	if (kept.current !== value && !same(kept.current, value)) kept.current = value;
+	return kept.current;
 }

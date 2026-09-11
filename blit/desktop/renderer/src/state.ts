@@ -7,7 +7,7 @@
  * changes what is true.
  */
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 /* -- the live state -------------------------------------------------------- */
 
@@ -166,18 +166,6 @@ export function shortPath(path: string): string {
 	const parts = home.split("/").filter(Boolean);
 	if (parts.length <= 3) return home;
 	return `${home.startsWith("~") ? "~" : ""}/…/${parts.slice(-2).join("/")}`;
-}
-
-/**
- * The same value for as long as it says the same thing. The state arrives whole
- * from the main process on every tick, so anything derived from it is a new
- * object each time; this hands back the last one while `same` says nothing moved,
- * so a memo downstream can trust the identity.
- */
-export function useSame<T>(value: T, same: (before: T, after: T) => boolean): T {
-	const kept = useRef(value);
-	if (kept.current !== value && !same(kept.current, value)) kept.current = value;
-	return kept.current;
 }
 
 /** A value that survives a redraw and a reload: the person's widths, mostly. */

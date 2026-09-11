@@ -11,6 +11,7 @@ import { Button, IconButton } from "@umwelt/ui/Button.tsx";
 import { Textarea } from "@umwelt/ui/Field.tsx";
 import { Send } from "@umwelt/ui/glyphs.tsx";
 import type { AppView, Host, PanelProps, WindowProps } from "@umwelt/ui/view.ts";
+import { useSame } from "@umwelt/ui/view.ts";
 import { type FormEvent, useLayoutEffect, useMemo, useRef } from "react";
 import "./view.css";
 import { type ChatData, isChatData, type Turn } from "./shape.ts";
@@ -19,11 +20,21 @@ type Entry =
 	| { id: string; at: number; turn: Turn; note: null }
 	| { id: string; at: number; turn: null; note: Host["notes"][number] };
 
-function Turns({ turns, host }: { turns: Turn[]; host: Host }) {
+const sameTurns = (a: Turn[], b: Turn[]) =>
+	a.length === b.length &&
+	a.every((turn, at) => {
+		const other = b[at];
+		return other?.id === turn.id && other.who === turn.who && other.text === turn.text && other.html === turn.html;
+	});
+
+function Turns({ turns: given, host }: { turns: Turn[]; host: Host }) {
 	const box = useRef<HTMLDivElement>(null);
 	// Follows the conversation only while the reader is at its end: somebody
 	// scrolled up to reread is not yanked back down by the next word.
 	const atBottom = useRef(true);
+	// The snapshot arrives whole each tick, so its `turns` is a new array every
+	// time; the entries are rebuilt only when a turn actually changed.
+	const turns = useSame(given, sameTurns);
 	const entries = useMemo<Entry[]>(() => {
 		return [
 			...turns.map((turn, index): Entry => ({ id: turn.id, at: index + 1, turn, note: null })),

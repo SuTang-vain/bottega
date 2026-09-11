@@ -8,11 +8,12 @@
 
 import { Button } from "@umwelt/ui/Button.tsx";
 import type { Host } from "@umwelt/ui/view.ts";
+import { useSame } from "@umwelt/ui/view.ts";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChatSheet, type Target } from "../sheets/ChatSheet.tsx";
 import { useKeys } from "../sheets/keys.ts";
 import { Settings, type SettingsRequest } from "../sheets/Settings.tsx";
-import { refreshChats, useBlitState, useChats, useSame, useShelf } from "../state.ts";
+import { refreshChats, useBlitState, useChats, useShelf } from "../state.ts";
 import { Doc, inspectRoles, inspectTitle } from "./Doc.tsx";
 import { FrameStrip } from "./FrameStrip.tsx";
 import { useFrames } from "./frames.ts";
