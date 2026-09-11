@@ -7,9 +7,11 @@ using umwelt; the commit log says why.
 
 - **Apps have settings of their own.** An app declares what it needs — a
   token, an endpoint, a region, a flag — and the desktop's **Settings › Apps**
-  draws a form from that declaration under the app's row: a password field
-  for anything marked secret (shown only as set or not), a list for a choice,
-  a checkbox for a flag, with the app's own titles and descriptions. `Save`
+  gives each app two things: whether a new chat gets it, and `Configure`,
+  which opens the app's own settings drawn from that declaration: a password
+  field for anything marked secret (shown only as set or not), a list for a
+  choice, a checkbox for a flag, with the app's own titles and descriptions;
+  what the app marked advanced waits behind an `Advanced` toggle. `Save`
   keeps a secret in `~/.blit/.env` as `UMWELT_KEY_<APP>_<FIELD>` and the rest
   in `~/.blit/apps.json`; `UMWELT_<APP>_<FIELD>` in the environment wins over
   the file, as a key in the shell wins over `.env`; `Check`, where the app

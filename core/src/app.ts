@@ -298,7 +298,8 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * What the app needs from the person to run — a token, an endpoint — as a
 	 * `Type.Object` schema, every property with a `title` and a `description`.
 	 * A property marked `secret: true` is kept by the runtime as a secret and
-	 * never shown again. The runtime stores and asks for these; the app reads
+	 * never shown again; one marked `advanced: true` is asked for only when a
+	 * person asks to see it. The runtime stores and asks for these; the app reads
 	 * them as `ctx.config` and never touches the environment itself. A required
 	 * property still missing means the app cannot be enabled, and the runtime
 	 * says which.

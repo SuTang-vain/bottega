@@ -54,6 +54,7 @@ const config = Type.Object({
 	}),
 	baseUrl: Type.Optional(
 		Type.String({
+			advanced: true,
 			title: "API base",
 			default: DEFAULT_API,
 			description: "Where the Web API is; a proxy or a stand-in in tests.",

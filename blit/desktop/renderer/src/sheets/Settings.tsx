@@ -12,7 +12,7 @@
 import { Button } from "@umwelt/ui/Button.tsx";
 import { Checkbox } from "@umwelt/ui/Checkbox.tsx";
 import { Modal } from "@umwelt/ui/Dialog.tsx";
-import { Field, Fields, FormActions, TextInput } from "@umwelt/ui/Field.tsx";
+import { Field, Fields, TextInput } from "@umwelt/ui/Field.tsx";
 import { PaneHead, Row } from "@umwelt/ui/List.tsx";
 import { Nav, Pane } from "@umwelt/ui/Nav.tsx";
 import { Select } from "@umwelt/ui/Select.tsx";
@@ -188,23 +188,37 @@ function SettingControl({
 	);
 }
 
-/** The form for one app, and the two things that can be done with it: check it, keep it. */
-function AppForm({ entry, onSaved }: { entry: BlitAppSettings; onSaved: (apps: BlitAppSettings[]) => void }) {
+/**
+ * An app's settings, in a dialog of their own: the fields the app declared,
+ * the advanced ones behind a toggle, Check when the app can try them, Save.
+ * Opened from the app's row; closed by saving, or by giving up.
+ */
+function Configure({
+	entry,
+	onClose,
+	onSaved,
+}: {
+	entry: BlitAppSettings;
+	onClose: () => void;
+	onSaved: (apps: BlitAppSettings[]) => void;
+}) {
 	const [draft, setDraft] = useState<Draft>(() => draftOf(entry));
 	const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [more, setMore] = useState(false);
 	const required = new Set(entry.schema.required ?? []);
+	const fields = Object.entries(entry.schema.properties ?? {});
+	const advanced = fields.filter(([, field]) => field.advanced);
+	const shown = more ? fields : fields.filter(([, field]) => !field.advanced);
 	const save = async () => {
 		setBusy(true);
 		const result = await window.blit.setAppSettings(entry.app, valuesOf(entry, draft));
 		setBusy(false);
 		if (!result.ok) return setNote({ text: result.error, bad: true });
-		setNote({ text: "Saved", bad: false });
 		// A saved setting changes what a new chat can be given, so the catalog is stale.
 		dropShelf();
 		onSaved(result.apps);
-		const saved = result.apps.find((app) => app.app === entry.app);
-		if (saved) setDraft(draftOf(saved));
+		onClose();
 	};
 	const check = async () => {
 		setBusy(true);
@@ -214,63 +228,95 @@ function AppForm({ entry, onSaved }: { entry: BlitAppSettings; onSaved: (apps: B
 		setNote(result.ok ? { text: result.note, bad: false } : { text: result.error, bad: true });
 	};
 	return (
-		<Fields className="app-form">
-			{Object.entries(entry.schema.properties ?? {}).map(([name, field]) => (
-				<Field
-					key={name}
-					label={`${field.title ?? name}${required.has(name) ? "" : " (optional)"}`}
-					htmlFor={field.type === "boolean" ? undefined : `app-${entry.app}-${name}`}
-					hint={field.description}
-				>
-					<SettingControl
-						entry={entry}
-						name={name}
-						field={field}
-						draft={draft}
-						onChange={(value) => setDraft({ ...draft, [name]: value })}
-					/>
-				</Field>
-			))}
-			{note ? <p className={note.bad ? "error" : "dim"}>{note.text}</p> : null}
-			<FormActions>
-				{entry.verifiable ? (
-					<Button kind="ghost" disabled={busy} onClick={() => void check()}>
-						Check
+		<Modal
+			open
+			onClose={onClose}
+			title={`${entry.label} settings`}
+			size="sheet"
+			className="configure"
+			start={
+				<>
+					{entry.verifiable ? (
+						<Button kind="ghost" disabled={busy} onClick={() => void check()}>
+							Check
+						</Button>
+					) : null}
+					{advanced.length ? (
+						<Button kind="ghost" onClick={() => setMore((was) => !was)}>
+							{more ? "Fewer" : "Advanced"}
+						</Button>
+					) : null}
+				</>
+			}
+			note={note ? <span className={note.bad ? "error" : "dim"}>{note.text}</span> : null}
+			end={
+				<>
+					<Button kind="ghost" onClick={onClose}>
+						Cancel
 					</Button>
-				) : null}
-				<Button kind="primary" disabled={busy} onClick={() => void save()}>
-					Save
-				</Button>
-			</FormActions>
-		</Fields>
+					<Button kind="primary" disabled={busy} onClick={() => void save()}>
+						Save
+					</Button>
+				</>
+			}
+		>
+			<Fields className="app-form">
+				{shown.map(([name, field]) => (
+					<Field
+						key={name}
+						label={`${field.title ?? name}${required.has(name) ? "" : " (optional)"}`}
+						htmlFor={field.type === "boolean" ? undefined : `app-${entry.app}-${name}`}
+						hint={field.description}
+					>
+						<SettingControl
+							entry={entry}
+							name={name}
+							field={field}
+							draft={draft}
+							onChange={(value) => setDraft({ ...draft, [name]: value })}
+						/>
+					</Field>
+				))}
+			</Fields>
+		</Modal>
 	);
 }
 
 /**
- * Every app this build knows, each with whether a new chat gets it and, for
- * the ones that declared settings, the form for them under the row. The row
- * says what the app still needs, in the app's own field names, which is also
- * what the chat sheet says when it refuses to add the app.
+ * Every app this build knows. Each has two things a person decides: whether
+ * a new chat gets it, and — for an app that declared settings — what those
+ * are, behind Configure. The row says whether the app is ready, in the app's
+ * own field names, which is also what the chat sheet says when it refuses to
+ * add the app.
  */
 function Apps({ shelf }: { shelf: BlitCatalog | null }) {
 	const [settings, setSettings] = useState<BlitAppSettings[]>([]);
+	const [configuring, setConfiguring] = useState<string | null>(null);
 	useEffect(() => {
 		void window.blit.appSettings().then(setSettings);
 	}, []);
 	if (!shelf) return null;
 	const on = new Set(shelf.defaults.apps);
+	const open = settings.find((entry) => entry.app === configuring);
 	return (
 		<>
 			{shelf.apps.map((app) => {
 				const entry = settings.find((candidate) => candidate.app === app.id);
+				const state = entry?.missing.length ? `Needs ${entry.missing.join(", ")}` : undefined;
 				return (
-					<div key={app.id} data-app={app.id}>
-						<Row
-							name={app.label}
-							dim
-							what={app.about}
-							note={entry?.missing.length ? `Needs ${entry.missing.join(", ")}` : undefined}
-							actions={
+					<Row
+						key={app.id}
+						name={app.label}
+						dim
+						what={app.about}
+						note={state}
+						actions={
+							<>
+								{entry ? (
+									<Button kind="ghost" small data-configure={app.id} onClick={() => setConfiguring(app.id)}>
+										Configure
+									</Button>
+								) : null}
 								<Checkbox
 									label=""
 									checked={app.required || on.has(app.id)}
@@ -282,12 +328,14 @@ function Apps({ shelf }: { shelf: BlitCatalog | null }) {
 										void saveDefaults({ apps: shelf.apps.map((entry) => entry.id).filter((id) => on.has(id)) });
 									}}
 								/>
-							}
-						/>
-						{entry ? <AppForm key={entry.app} entry={entry} onSaved={setSettings} /> : null}
-					</div>
+							</>
+						}
+					/>
 				);
 			})}
+			{open ? (
+				<Configure key={open.app} entry={open} onClose={() => setConfiguring(null)} onSaved={setSettings} />
+			) : null}
 		</>
 	);
 }

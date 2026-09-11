@@ -168,12 +168,15 @@ and under `--provider` in the CLI. The definitions live in
 `~/.blit/settings.json`; the context window is asked for because the screen is
 sized from it and nothing on the wire says what it is.
 
-**Settings › Apps** holds, under each app that declared settings, a form
-drawn from that declaration: an app's `config` schema names its fields, each
-with a title and a line of description, and the page makes a text field of a
-string, a number field of a number, a checkbox of a flag, a list of an enum,
-and a password field of anything marked secret — which shows only whether one
-is set, never what it is. Slack, say, asks for a bot token and an API base.
+**Settings › Apps** is one row per app with the two things a person decides
+about it: whether a new chat gets it, and — for an app that declared settings
+— `Configure`, which opens a dialog drawn from that declaration. An app's
+`config` schema names its fields, each with a title and a line of
+description, and the page makes a text field of a string, a number field of a
+number, a checkbox of a flag, a list of an enum, and a password field of
+anything marked secret — which shows only whether one is set, never what it
+is. Fields the app marked advanced wait behind an `Advanced` toggle. Slack,
+say, asks for a bot token, and for an API base only if you ask.
 `Save` puts a secret in `~/.blit/.env` as `UMWELT_KEY_<APP>_<FIELD>` and the
 rest in `~/.blit/apps.json`, where a chat already running sees them on its
 next turn; `Check`, on an app that offers it, asks the service who the

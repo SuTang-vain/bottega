@@ -251,6 +251,8 @@ interface BlitSettingField {
 	enum?: unknown[];
 	/** Kept in the key file and never shown again; the page only learns whether it is set. */
 	secret?: boolean;
+	/** Shown only when a person asks to see more: a proxy, a stand-in endpoint. */
+	advanced?: boolean;
 }
 
 interface BlitSettingSchema {
