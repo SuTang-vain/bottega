@@ -27,8 +27,11 @@ HERE = Path(__file__).resolve().parent
 #: arm, because that is the comparison being asked for — but it is one trial per
 #: task against three, and every table that shows it says so.
 NOW = "blit now"
-AGENTS: list[str] = ["blit", "claude-code", "pi"]
 COLOUR = {"blit": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
+#: The harnesses this page compares, in the order `trials` lists them. It is the
+#: three-way comparison, so `pi-umwelt` — the experiment's other runtime, not a
+#: competitor — has no colour here and no column.
+AGENTS: list[str] = [a for a in trials.AGENTS if a in COLOUR]
 
 
 def esc(text: object) -> str:
@@ -212,11 +215,7 @@ def section_arms(rows: list[tuple]) -> str:
     ]
     for label, note, ts in rows:
         graded = [t for t in ts if t.graded]
-        tok = Counter()
-        for t in ts:
-            tok.update(t.tokens)
-        prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
-        hit = tok["cache_read"] / max(1, prompt)
+        hit = trials.cache_hit_of(trials.usage(ts))
         tasks = len({t.task for t in ts})
         passed = sum(t.passed for t in graded)
         out.append(
@@ -271,11 +270,8 @@ def section_arm_tasks(rows: list[tuple]) -> str:
                 )
                 or '<span class="un">!</span>'
             )
-            tok = Counter()
-            for t in group:
-                tok.update(t.tokens)
-            prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
-            hit = f"{100 * tok['cache_read'] / prompt:.0f}%" if prompt else "—"
+            tok = trials.usage(group)
+            hit = f"{100 * trials.cache_hit_of(tok):.0f}%" if trials.prompt_of(tok) else "—"
             cells.append(
                 f'<td class="n"><span class="runs">{marks}</span><br>'
                 f'<span style="color:var(--ink-3)">{statistics.mean([t.n_steps for t in group]):.0f} steps</span><br>'
@@ -303,15 +299,11 @@ def section_paired(rows: list[tuple]) -> str:
         return ""
 
     def agg(ts):
-        tok = Counter()
-        for t in ts:
-            tok.update(t.tokens)
-        prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
         steps = sum(t.n_steps for t in ts)
         return (
             statistics.mean([t.n_steps for t in ts]),
             statistics.mean([t.cost for t in ts]),
-            tok["cache_read"] / max(1, prompt),
+            trials.cache_hit_of(trials.usage(ts)),
             sum(t.cost for t in ts) / max(1, steps),
         )
 
@@ -490,11 +482,9 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
             costs.append(
                 f'<td class="n">{money(statistics.mean([t.cost for t in group])) if group else "—"}</td>'
             )
-            tok = Counter()
-            for t in group:
-                tok.update(t.tokens)
-            prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
-            hits.append(f'<td class="n">{f"{100 * tok['cache_read'] / prompt:.0f}%" if prompt else "—"}</td>')
+            tok = trials.usage(group)
+            hit = f"{100 * trials.cache_hit_of(tok):.0f}%" if trials.prompt_of(tok) else "—"
+            hits.append(f'<td class="n">{hit}</td>')
         rates = {
             a: (sum(t.passed for t in by.get((a, task), [])) / max(1, len(by.get((a, task), []))))
             for a in AGENTS
@@ -517,12 +507,23 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
     return "\n".join(out)
 
 
+def price_card() -> str:
+    """The card every trial is priced on, as the sentence the page shows. Read from
+    the table `trials` sums with, so the page cannot quote a rate the sums did not use.
+    """
+    rate = lambda kind: f"${trials.PRICE[kind]:g}/M"
+    return (
+        f"Opus 5: input {rate('fresh')}, output {rate('output')}, "
+        f"cache read {rate('cache_read')}, <b>cache write {rate('cache_write')}</b>."
+    )
+
+
 def section_cost(by: dict) -> str:
     out = [
         "<h2>Cost and tokens</h2>",
         "<p>The three harnesses' own bills cannot be compared: pi's price list predates this model and reports "
         "about an eighth of the real figure. The table below is recomputed from raw tokens on one price card. "
-        "Opus 5: input $5/M, output $25/M, cache read $0.5/M, <b>cache write $6.25/M</b>.</p>",
+        f"{price_card()}</p>",
         '<p><b>The headline metric is "input cost per step"</b>, not cache hit rate. The latter puts "wrote a '
         'cache that is never read" and "fresh tokens that had to be paid for" in the same denominator: over a '
         'change that halved the cost per step, it moved only from 64% to 66%. "$/run" mixes in the change in '
@@ -538,13 +539,10 @@ def section_cost(by: dict) -> str:
         if not group:
             continue
         n = len(group)
-        tok = Counter()
-        for t in group:
-            tok.update(t.tokens)
-        prompt = tok["fresh"] + tok["cache_read"] + tok["cache_write"]
-        hit = tok["cache_read"] / max(1, prompt)
+        tok = trials.usage(group)
+        hit = trials.cache_hit_of(tok)
         steps = max(1, sum(t.n_steps for t in group))
-        per_step = (tok["fresh"] * 5.0 + tok["cache_read"] * 0.5 + tok["cache_write"] * 6.25) / 1e6 / steps
+        per_step = trials.cost_of(tok, trials.PROMPT) / steps
         out.append(
             f'<tr><td><span class="dot {COLOUR[agent]}"></span> {esc(agent)}</td>'
             f'<td class="n">{steps / n:.1f}</td>'

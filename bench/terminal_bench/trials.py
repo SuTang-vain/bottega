@@ -31,6 +31,7 @@ import argparse
 import json
 import re
 from collections import Counter
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -43,6 +44,8 @@ JOBS = HERE / "jobs"
 # repaints its prompt pays an order of magnitude more for the same tokens than
 # one that appends to it.
 PRICE = {"fresh": 5.0, "cache_read": 0.5, "cache_write": 6.25, "output": 25.0}
+#: The kinds a prompt is made of: everything the model reads, at three rates.
+PROMPT = ("fresh", "cache_read", "cache_write")
 
 # A pytest run says how it ended, one way or the other. Nothing else in the
 # verifier's output does, and a zero reward on its own cannot tell a task the
@@ -51,8 +54,18 @@ PYTEST_SUMMARY = re.compile(r"\b\d+\s+(passed|failed|error)", re.I)
 PYTEST_LINE = re.compile(r"::test_\w+\s+(PASSED|FAILED)")
 
 
-def cost_of(tokens: Counter) -> float:
-    return sum(tokens.get(k, 0) * v for k, v in PRICE.items()) / 1e6
+def cost_of(tokens: Counter, kinds: Iterable[str] = PRICE) -> float:
+    """Dollars for these tokens on the card; `kinds` narrows the bill, as `PROMPT` does
+    for the input side alone."""
+    return sum(tokens.get(k, 0) * PRICE[k] for k in kinds) / 1e6
+
+
+def prompt_of(tokens: Counter) -> int:
+    return sum(tokens[k] for k in PROMPT)
+
+
+def cache_hit_of(tokens: Counter) -> float:
+    return tokens["cache_read"] / max(1, prompt_of(tokens))
 
 
 @dataclass
@@ -107,11 +120,11 @@ class Trial:
 
     @property
     def prompt_tokens(self) -> int:
-        return self.tokens["fresh"] + self.tokens["cache_read"] + self.tokens["cache_write"]
+        return prompt_of(self.tokens)
 
     @property
     def cache_hit(self) -> float:
-        return self.tokens["cache_read"] / max(1, self.prompt_tokens)
+        return cache_hit_of(self.tokens)
 
     @property
     def cost(self) -> float:
@@ -220,10 +233,41 @@ def _pi(trial_dir: Path) -> tuple[Counter, list[Step]]:
     return tokens, steps
 
 
-# Every umwelt runtime leaves the same trajectory, so one reader serves blit and
-# blit-inside-pi alike. `viewport` is what blit was called until 2026-08-12, and
-# every job recorded before that carries the old name in its directory.
-READERS = {"blit": _umwelt, "pi-umwelt": _umwelt, "viewport": _umwelt, "claude-code": _claude_code, "pi": _pi}
+@dataclass(frozen=True)
+class Harness:
+    """One agent the bench runs and reads: its name, what `harbor run --agent` is
+    given for it, how its trial is read, and what its log's last line says when the
+    agent decided to stop. Absent, that line means something else stopped it.
+    """
+
+    name: str
+    harbor: str
+    read: Callable[[Path], tuple[Counter, list[Step]]]
+    finished: tuple[str, ...]
+
+
+# The harnesses, in the order every report lists them, and the one table the
+# runner and the reports both read, so they cannot disagree about which exist.
+# blit is ours, by import path; the rest are Harbor's own, subclassed in
+# `offline_agents` to install from a cached artifact instead of over the network,
+# and otherwise untouched. Every umwelt runtime leaves the same trajectory, so
+# one reader serves blit and blit-inside-pi alike.
+# `blit` accepts three markers: the CLI printed `VIEWPORT_RESULT` for the first
+# day after the rename, so logs from either side of it must read the same.
+# `pi-umwelt` leaves core's marker now, the same line blit does; before it did,
+# the only sign of a settled run was pi's own event in the JSON stream.
+HARNESSES = (
+    Harness("blit", "umwelt_agent:BlitAgent", _umwelt, ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT")),
+    Harness("pi-umwelt", "umwelt_agent:PiUmweltAgent", _umwelt, ("UMWELT_RESULT", '"type":"agent_settled"')),
+    Harness("claude-code", "offline_agents:ClaudeCodeOffline", _claude_code, ("total_cost_usd",)),
+    Harness("pi", "offline_agents:PiOffline", _pi, ("usage",)),
+)
+AGENTS = tuple(h.name for h in HARNESSES)
+HARBOR_AGENT = {h.name: h.harbor for h in HARNESSES}
+# `viewport` is what blit was called until 2026-08-12, and every job recorded
+# before that carries the old name in its directory.
+READERS = {h.name: h.read for h in HARNESSES} | {"viewport": _umwelt}
+FINISHED = {h.name: h.finished for h in HARNESSES} | {"viewport": ("VIEWPORT_RESULT",)}
 
 
 def canonical(agent: str) -> str:
@@ -232,21 +276,6 @@ def canonical(agent: str) -> str:
 
 
 # ──────────────────────────────── reading ───────────────────────────────
-
-
-#: What each harness prints on its own last line. Present means the agent decided
-#: to stop; absent means something else stopped it.
-#: `blit` accepts both spellings: the CLI printed `VIEWPORT_RESULT` for the first
-#: day after the rename, so logs from either side of it must read the same.
-#: `pi-umwelt` leaves core's marker now, the same line blit does; before it did,
-#: the only sign of a settled run was pi's own event in the JSON stream.
-FINISHED = {
-    "blit": ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT"),
-    "pi-umwelt": ("UMWELT_RESULT", '"type":"agent_settled"'),
-    "viewport": ("VIEWPORT_RESULT",),
-    "claude-code": ("total_cost_usd",),
-    "pi": ("usage",),
-}
 
 
 def agent_finished(trial_dir: Path, agent: str) -> bool:
@@ -334,6 +363,19 @@ def load(stamp: str, jobs_dir: Path | None = None) -> list[Trial]:
     return out
 
 
+def usage(group: Iterable[Trial]) -> Counter:
+    """Every token these trials spent, by kind, in one Counter.
+
+    Each report used to add this up for itself and divide it its own way. Summed
+    here, `prompt_of` and `cache_hit_of` read the total exactly as a trial's own
+    properties read one trial, so a page and a table cannot disagree about a hit rate.
+    """
+    out: Counter = Counter()
+    for t in group:
+        out.update(t.tokens)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--stamp", required=True)
@@ -368,7 +410,7 @@ def main() -> None:
         ran = [t for t in group if t.completed and (t.n_steps or t.prompt_tokens)] or graded
         g = len(graded) or 1
         r = len(ran) or 1
-        hit = sum(t.tokens["cache_read"] for t in ran) / max(1, sum(t.prompt_tokens for t in ran))
+        hit = cache_hit_of(usage(ran))
         print(
             f"| {agent} | {len(graded)}/{len(group)} | "
             f"{sum(t.passed for t in graded)}/{len(graded)} = {100 * sum(t.passed for t in graded) / g:.1f}% | "

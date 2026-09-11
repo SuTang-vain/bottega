@@ -2,7 +2,7 @@
 """Run one task set through every harness on Harbor, and put the numbers side by side.
 
 Harbor (Terminal-Bench 2.0) replaced the old `tb` driver, and took three of this
-script's jobs with it: it ships claude-code, codex and pi as built-in agents, so
+script's jobs with it: it ships claude-code and pi as built-in agents, so
 there are no comparison adapters left to maintain; it records tokens and cost per
 trial itself, so nothing has to be scraped out of a console recording; and its
 tasks declare the memory and CPU they need, so the container ceiling on this
@@ -15,7 +15,7 @@ machine is now *computed* rather than learned by exhausting the box.
     python bench.py --pick 4 --dry-run
 
     # three harnesses, four tasks, one trial each
-    python bench.py --pick 4 --agents blit,claude-code,codex
+    python bench.py --pick 4 --agents blit,claude-code,pi
 
 Only blit needs a local adapter (`blit_agent.py`), which Harbor loads by
 import path exactly as the old driver did.
@@ -36,6 +36,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+import trials
 from capacity import (
     container_ceiling,
     docker_capacity,
@@ -52,20 +53,15 @@ DATASET = "terminal-bench@2.0"
 # Where `harbor datasets download` put the tasks, read for screening only.
 TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
 
-# Each harness, in the order the report lists them. blit is ours, by import
-# path; the rest are Harbor's own, so the only variable is the harness.
-# All by import path, including the two that Harbor ships: the stock adapters
-# install themselves over the network inside every trial's container, which on
-# these emulated images costs minutes to tens of minutes each time and is thrown
-# away with the container. `offline_agents` subclasses them to upload a cached
-# artifact instead, exactly as blit's adapter does, and changes nothing else.
-AGENTS: dict[str, str] = {
-    "blit": "umwelt_agent:BlitAgent",
-    "pi-umwelt": "umwelt_agent:PiUmweltAgent",
-    "claude-code": "offline_agents:ClaudeCodeOffline",
-    "pi": "offline_agents:PiOffline",
-    "codex": "codex",
-}
+# Each harness and what `harbor run --agent` is given for it, in the order the
+# reports list them. The table lives beside the trial reader so the runner and
+# the reports cannot disagree about which harnesses exist. All by import path,
+# including the two that Harbor ships: the stock adapters install themselves
+# over the network inside every trial's container, which on these emulated
+# images costs minutes to tens of minutes each time and is thrown away with the
+# container. `offline_agents` subclasses them to upload a cached artifact
+# instead, exactly as blit's adapter does, and changes nothing else.
+AGENTS: dict[str, str] = trials.HARBOR_AGENT
 
 # Everything is pointed at OpenRouter so the weights, the provider and the rate
 # limits are shared and the only thing left to differ is the scaffold. `--model`
@@ -102,12 +98,10 @@ def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
 
 def agent_model(label: str, model: str) -> str:
     """`--model` in the spelling this agent's adapter parses."""
-    # These split a leading `provider/` off to pick an API key and a client.
-    if label in ("blit", "pi", "pi-umwelt"):
-        return f"openrouter/{model}"
-    # Claude Code and Codex reach OpenRouter by base URL instead, and want the
-    # model name exactly as the endpoint knows it.
-    return model
+    # Claude Code reaches OpenRouter by base URL and wants the model name exactly
+    # as the endpoint knows it; every other harness splits a leading `provider/`
+    # off to pick an API key and a client.
+    return model if label == "claude-code" else f"openrouter/{model}"
 
 
 def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
@@ -120,8 +114,6 @@ def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
         # itself, and `/api/v1` becomes `/api/v1/v1/…`, a 404 HTML page that is
         # reported as "the selected model may not exist".
         return {"ANTHROPIC_BASE_URL": OPENROUTER_BASE, "ANTHROPIC_API_KEY": key}
-    if label == "codex":
-        return {"OPENAI_BASE_URL": f"{OPENROUTER_BASE}/v1", "OPENAI_API_KEY": key}
     return {}
 
 

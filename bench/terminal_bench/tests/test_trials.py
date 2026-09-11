@@ -2,14 +2,16 @@
 
 `agent_finished` tells a run that stopped from a run that was stopped, per
 harness, from the log each leaves behind; `canonical` maps the name a job
-directory carries to the harness it measured. Both are cheap to get wrong in
-a way no report would notice — a renamed marker turns every trial into "cut
-off", and the numbers quietly shrink.
+directory carries to the harness it measured; `usage` adds trials up the way
+one trial reads itself. All are cheap to get wrong in a way no report would
+notice — a renamed marker turns every trial into "cut off", and the numbers
+quietly shrink.
 """
 
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -29,8 +31,38 @@ class Canonical(unittest.TestCase):
         self.assertEqual(trials.canonical("viewport"), "blit")
 
     def test_current_names_are_themselves(self):
-        for name in ("blit", "pi-umwelt", "claude-code", "pi", "codex"):
+        for name in trials.AGENTS:
             self.assertEqual(trials.canonical(name), name)
+
+
+class Harnesses(unittest.TestCase):
+    """One table names the harnesses; everything keyed by harness must cover it."""
+
+    def test_every_harness_has_a_reader_a_marker_and_a_harbor_id(self):
+        for name in trials.AGENTS:
+            self.assertIn(name, trials.READERS)
+            self.assertIn(name, trials.FINISHED)
+            self.assertIn(":", trials.HARBOR_AGENT[name])
+
+    def test_the_old_name_is_read_like_blit(self):
+        self.assertIs(trials.READERS["viewport"], trials.READERS["blit"])
+
+
+class Usage(unittest.TestCase):
+    def test_a_total_reads_like_one_trial(self):
+        a = trials.Trial(
+            "blit", "t", "1", tokens=Counter(fresh=100, cache_read=300, cache_write=100, output=10)
+        )
+        b = trials.Trial(
+            "blit", "t", "2", tokens=Counter(fresh=100, cache_read=100, cache_write=300, output=10)
+        )
+        total = trials.usage([a, b])
+        self.assertEqual(trials.prompt_of(total), a.prompt_tokens + b.prompt_tokens)
+        self.assertAlmostEqual(trials.cache_hit_of(total), 400 / 1000)
+        self.assertAlmostEqual(trials.cost_of(total), a.cost + b.cost)
+        self.assertAlmostEqual(
+            trials.cost_of(total, trials.PROMPT), trials.cost_of(total) - 20 * trials.PRICE["output"] / 1e6
+        )
 
 
 class Finished(unittest.TestCase):

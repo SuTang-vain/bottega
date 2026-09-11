@@ -48,6 +48,8 @@ from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
+from offline_agents import CACHE, install_pi_bundle
+
 # The workspace — two levels up from bench/terminal_bench/ — is what ships.
 # blit depends on core/ through a pnpm workspace link, and every package under
 # either one's node_modules is a symlink into the workspace's `.pnpm` store, so
@@ -55,7 +57,6 @@ from harbor.models.agent.context import AgentContext
 # the same shape as the checkout: /opt/umwelt/{apps,blit,core,pi,node_modules/.pnpm}.
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = WORKSPACE_ROOT / "blit"
-CACHE = Path(__file__).resolve().parent / ".cache"
 INCLUDE = (
     "apps",
     "blit/src",
@@ -104,7 +105,6 @@ CONTRACT_ENV = {
     "UMWELT_TRACE_DIR": f"{AGENT_LOGS}/{TRACE_DIR}",
     "UMWELT_APPS": BENCH_APPS,
 }
-PI_BUNDLE = CACHE / "node-pi-linux-x64.tar.gz"
 
 
 def _dist_tarball() -> Path:
@@ -434,20 +434,7 @@ class PiUmweltAgent(UmweltAgent):
 
     @override
     async def install_runtime(self, environment: BaseEnvironment) -> None:
-        if not PI_BUNDLE.exists():
-            raise FileNotFoundError(f"{PI_BUNDLE} missing — run bench/terminal_bench/fetch-agents.sh first")
-        await self.exec_as_root(environment, command="mkdir -p /opt/pi-dist")
-        await environment.upload_file(PI_BUNDLE, "/opt/pi-dist/node-pi.tar.gz")
-        await self.exec_as_root(
-            environment,
-            command=(
-                "set -eu; "
-                "tar -xzf /opt/pi-dist/node-pi.tar.gz -C /opt --strip-components=0; "
-                "ln -sf /opt/node/bin/node /usr/local/bin/node; "
-                "ln -sf /opt/node/bin/pi /usr/local/bin/pi; "
-                "pi --version"
-            ),
-        )
+        await install_pi_bundle(self, environment)
 
     @override
     def command(self, instruction: str) -> str:

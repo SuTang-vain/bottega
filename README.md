@@ -24,7 +24,7 @@ each (`apps/`); **blit**, the app — a desktop with its own loop inside
 (`blit/`); umwelt inside
 [pi](https://github.com/earendil-works/pi-mono), the first of the existing
 harnesses it runs in (`pi/`); and the benchmarks that put them next to Claude
-Code, Codex and pi on Terminal-Bench 2.0 (`bench/`).
+Code and pi on Terminal-Bench 2.0 (`bench/`).
 
 ![the blit desktop: a conversation on the left, the agent's windows on the right, in the order they are painted into the prompt](docs/desktop.png)
 
@@ -67,7 +67,7 @@ taken.
 | [`apps/`](apps/) | The apps, one package each: files, editor, terminal, notes, tasks, journal, board, chat and Slack, and the channels library chat and Slack are built from. Each owns its window's state, declares its verbs, projects the window for the model and draws it for a person, and reaches core only through the contract. `tasks` and `board` are the `tracker` library over two backends — the session, and a file with the project — the way chat and Slack are `channels` over two services. `@umwelt/apps` is the standard set a runtime installs. |
 | [`blit/`](blit/) | The app. An Electron desktop with its own loop inside — render, one single-shot completion, apply the actions — that draws the agent's screen for a person: one card per window, as the app that owns it, in the order the model reads them. Plus a headless command line for benchmarks and scripts. |
 | [`pi/`](pi/) | umwelt inside pi. pi keeps its loop, its terminal UI and its session file; before every model call the extension replaces pi's transcript with one rendered screen. |
-| [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code, Codex and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |
+| [`bench/`](bench/) | How the runtimes are measured: Terminal-Bench 2.0 through Harbor against Claude Code and stock pi, with identical tasks, containers and model; an earlier in-process A/B; five hand-written tasks with machine checks. |
 
 How the packages fit, and the rule at each boundary, is in
 [`docs/architecture.md`](docs/architecture.md). The design decisions, with

@@ -1,4 +1,4 @@
-# Terminal-Bench 2.0 — blit next to Claude Code and Codex
+# Terminal-Bench 2.0 — blit next to Claude Code and pi
 
 [Terminal-Bench](https://www.tbench.ai) exists to compare *harnesses*. The agent
 is pluggable, the tasks and the grading are not, and Claude Code, Codex, pi and

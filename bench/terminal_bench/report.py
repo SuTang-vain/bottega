@@ -27,7 +27,8 @@ import trials
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results"
-AGENTS = ("blit", "pi-umwelt", "claude-code", "pi")
+# A round is a job for every harness the bench knows, in the order it lists them.
+AGENTS = trials.AGENTS
 
 
 def _int(v) -> int:

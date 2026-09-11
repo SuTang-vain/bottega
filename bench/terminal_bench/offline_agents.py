@@ -29,6 +29,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import override
 
+from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.agents.installed.claude_code import ClaudeCode
 from harbor.agents.installed.pi import Pi
 from harbor.environments.base import BaseEnvironment
@@ -38,6 +39,29 @@ CLAUDE_BINARY = CACHE / "claude-linux-x64"
 PI_BUNDLE = CACHE / "node-pi-linux-x64.tar.gz"
 
 HINT = "run bench/terminal_bench/fetch-agents.sh first"
+
+
+async def install_pi_bundle(agent: BaseInstalledAgent, environment: BaseEnvironment) -> None:
+    """Unpack the cached node+pi bundle into the container, with `pi` on PATH.
+
+    Stock pi and blit's world inside pi (`umwelt_agent.PiUmweltAgent`) start from
+    the same tarball, so they install it through the same lines.
+    """
+    if not PI_BUNDLE.exists():
+        raise FileNotFoundError(f"{PI_BUNDLE} missing — {HINT}")
+    await agent.exec_as_root(environment, command="mkdir -p /opt/pi-dist")
+    await environment.upload_file(PI_BUNDLE, "/opt/pi-dist/node-pi.tar.gz")
+    await agent.exec_as_root(
+        environment,
+        command=(
+            "set -eu; "
+            "tar -xzf /opt/pi-dist/node-pi.tar.gz -C /opt --strip-components=0; "
+            "ln -sf /opt/node/bin/node /usr/local/bin/node; "
+            "ln -sf /opt/node/bin/npm /usr/local/bin/npm; "
+            "ln -sf /opt/node/bin/pi /usr/local/bin/pi; "
+            "pi --version"
+        ),
+    )
 
 
 class ClaudeCodeOffline(ClaudeCode):
@@ -84,21 +108,7 @@ class PiOffline(Pi):
 
     @override
     async def install(self, environment: BaseEnvironment) -> None:
-        if not PI_BUNDLE.exists():
-            raise FileNotFoundError(f"{PI_BUNDLE} missing — {HINT}")
-        await self.exec_as_root(environment, command="mkdir -p /opt/pi-dist /opt/node")
-        await environment.upload_file(PI_BUNDLE, "/opt/pi-dist/node-pi.tar.gz")
-        await self.exec_as_root(
-            environment,
-            command=(
-                "set -eu; "
-                "tar -xzf /opt/pi-dist/node-pi.tar.gz -C /opt --strip-components=0; "
-                "ln -sf /opt/node/bin/node /usr/local/bin/node; "
-                "ln -sf /opt/node/bin/npm /usr/local/bin/npm; "
-                "ln -sf /opt/node/bin/pi /usr/local/bin/pi; "
-                "pi --version"
-            ),
-        )
+        await install_pi_bundle(self, environment)
         # The stock adapter sources ~/.nvm/nvm.sh before every command, since that
         # is where its own install puts node. Ours is on PATH already, so give
         # that line something harmless to source rather than override every
