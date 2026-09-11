@@ -48,6 +48,23 @@ const DEFAULT_TIMEOUT = 120;
 /** How much of a command fits in a title bar. */
 const TITLE_WIDTH = 60;
 
+/**
+ * The harness's own secrets, by the names its store writes them under: a
+ * provider's key is `<PROVIDER>_API_KEY`, and an app's is `UMWELT_KEY_<APP>_<FIELD>`.
+ * A command the agent runs must not read them — `env` in a terminal window is
+ * one screen away from a key in a transcript — and nothing a command does
+ * needs the key the model is answering on. What else the shell exported is
+ * the operator's, and stays.
+ */
+const SECRET = /^UMWELT_KEY_|_API_KEY$/;
+
+/** The environment a command gets: this process's, without the keys. */
+function childEnv(): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {};
+	for (const [name, value] of Object.entries(process.env)) if (!SECRET.test(name)) env[name] = value;
+	return env;
+}
+
 /** What a command's window keeps. `command` and `code` are absent until one has run. */
 type State = {
 	cwd: string;
@@ -71,7 +88,7 @@ function runBash(
 		// Its own process group, so a command that starts a server can be killed
 		// along with what it started. Killing only bash leaves the child holding
 		// this pipe open, and then `close` never fires.
-		const child = spawn("bash", ["-c", script], { cwd, detached: true });
+		const child = spawn("bash", ["-c", script], { cwd, detached: true, env: childEnv() });
 		// Kept in memory until the command ends, so a command that never stops
 		// printing must not be allowed to keep everything: past the ceiling the
 		// oldest chunks go, and the output says so. What the window shows is the

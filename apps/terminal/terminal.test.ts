@@ -36,7 +36,6 @@ async function fixture(): Promise<Workspace> {
 		workdir: root,
 		apps: ["terminal"],
 		order: "stable",
-		retries: 0,
 	};
 	return Workspace.create(envStore(root), "sh", config, root);
 }
@@ -69,6 +68,25 @@ describe("sh", () => {
 		await sh(ws, "rm -rf gone");
 		const note = await sh(ws, "pwd");
 		assert.match(note, /exit 0/, `a deleted directory reached the next command: ${note}`);
+	});
+
+	test("a command does not see the keys the harness runs on", async () => {
+		const ws = await fixture();
+		process.env.OPENROUTER_API_KEY = "sk-or-not-for-the-agent";
+		process.env.UMWELT_KEY_SLACK_TOKEN = "xoxb-not-for-the-agent";
+		process.env.UMWELT_TEST_PLAIN = "an ordinary variable";
+		try {
+			await sh(ws, "env");
+			const shown = lastTerminal(ws)?.lines.join("\n") ?? "";
+			assert.doesNotMatch(shown, /sk-or-not-for-the-agent/, "a provider key reached the command");
+			assert.doesNotMatch(shown, /xoxb-not-for-the-agent/, "an app's secret reached the command");
+			assert.match(shown, /UMWELT_TEST_PLAIN=an ordinary variable/, "a plain variable was withheld");
+			assert.match(shown, /^PATH=/m, "the path was withheld");
+		} finally {
+			delete process.env.OPENROUTER_API_KEY;
+			delete process.env.UMWELT_KEY_SLACK_TOKEN;
+			delete process.env.UMWELT_TEST_PLAIN;
+		}
 	});
 
 	test("but a directory the agent names by hand is checked", async () => {
