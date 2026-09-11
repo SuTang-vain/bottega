@@ -841,7 +841,9 @@ src/
   loop.ts       # the step: core's beginStep -> one streamed inference -> apply -> core's finishStep
   session.ts    # one live conversation as an event stream, which the desktop presents
   config.ts     # what a new session starts with: the choice, then settings.json, then the front end's own defaults
+  runtime.ts    # blit's knobs on a workspace — endpoint, reasoning, retries — carried opaquely by core
   models.ts     # pi model resolution + the offline `faux` provider
+  keys.ts       # the providers offered, and the key panel's view of the key file
   providers.ts  # endpoints of your own: settings.json endpoints -> pi providers
   catalog.ts    # the model list, asked of the services rather than read from a build
   settings.ts   # ~/.blit/settings.json: endpoints, services, what a new session starts with

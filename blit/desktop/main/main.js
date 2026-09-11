@@ -16,24 +16,23 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell } from "electron";
 import { catalogIsStale, refreshCatalog } from "../../src/catalog.ts";
-import { allModels } from "../../src/models.ts";
-import { APIS } from "../../src/providers.ts";
-import { envProxy, routeThroughEnvProxy } from "../../src/proxy.ts";
-import { updateSettings } from "../../src/settings.ts";
-import { blitStore } from "../../src/store.ts";
-import { Agent } from "./agent.js";
-import { appSettings, setAppSettings, verifyAppSettings } from "./appsettings.js";
 import {
 	addProvider,
 	anyKey,
 	keyStatus,
-	loadKeys,
 	probeModels,
 	removeKey,
 	removeProvider,
 	setKey,
 	setService,
-} from "./keys.js";
+} from "../../src/keys.ts";
+import { allModels } from "../../src/models.ts";
+import { APIS } from "../../src/providers.ts";
+import { envProxy, routeThroughEnvProxy } from "../../src/proxy.ts";
+import { updateSettings } from "../../src/settings.ts";
+import { blitStore, loadKeys } from "../../src/store.ts";
+import { Agent } from "./agent.js";
+import { appSettings, setAppSettings, verifyAppSettings } from "./appsettings.js";
 import { catalog, projects, sessionsIn } from "./workspaces.js";
 
 const here = dirname(fileURLToPath(import.meta.url));

@@ -4,7 +4,7 @@
  * the app: the `window.blit` object `main/preload.cjs` puts there. Everything on
  * it either resolves to JSON the main process built, or is a subscription to
  * JSON it will send. These are those shapes, transcribed from the code that
- * builds them — `snapshot.js` for the state, `agent.js` for `inspect`, `keys.js`
+ * builds them — `snapshot.js` for the state, `agent.js` for `inspect`, `src/keys.ts`
  * for the key panel, `appsettings.js` for the apps' own, `workspaces.js` for
  * the rail — so
  * that a field the page reads has to exist on the other side of the wire.
@@ -189,7 +189,7 @@ interface BlitAppChoice {
 	missing: string[];
 }
 
-/* -- credentials: `keys.js` -------------------------------------------------- */
+/* -- credentials: `src/keys.ts` ---------------------------------------------- */
 
 interface BlitKeyService {
 	id: string;

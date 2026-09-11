@@ -257,7 +257,6 @@ main/main.js        the window, the menu, and the verbs the page is allowed
 main/agent.js       one live session: blit's `Presenter`, as an event stream
 main/workspaces.js  workspaces as files: make one, configure one, list them; the catalog
 main/snapshot.js    core's description of a window -> the shape the page draws
-main/keys.js        the providers offered, and the key panel's view of the key file
 main/appsettings.js an app's settings, drawn from its declaration: listed, checked, kept
 main/markdown.js    what the agent said, as HTML (GFM, highlighted)
 main/dev.js         file watching for an unpackaged run: the page reloads, the process does not
@@ -349,7 +348,7 @@ what a person would click, so what it photographs is what ships.
 
 ## Known seams
 
-- **The offered-provider table is this app's**, in `main/keys.js`. pi knows
+- **The offered-provider table is blit's**, in `src/keys.ts`. pi knows
   every provider's variable and does not export the table, so somebody has to
   keep one.
 - **A saved key is not checked against the provider.** A typo is found at the

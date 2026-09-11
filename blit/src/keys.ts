@@ -4,8 +4,8 @@
  * and the rest itself — so "adding a key" here is writing a line to
  * `~/.blit/.env` and setting the variable in this process, which the store
  * does in one call. There is no second store and no format of our own; the
- * file is the same one `src/store.ts` reads and writes, which is what keeps the
- * CLI and this app talking to the same providers.
+ * file is the same one `store.ts` reads and writes, which is what keeps the
+ * CLI and the desktop talking to the same providers.
  *
  * The list is curated rather than pi's whole catalog. pi ships thirty-eight
  * providers, most of which are enterprise front ends (Bedrock, Vertex, Azure,
@@ -18,19 +18,36 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { keyVar } from "@umwelt/core/store.ts";
-import { allModels } from "../../src/models.ts";
-import { APIS, customProviders, defaultMaxTokens, providerId, writeCustomProviders } from "../../src/providers.ts";
-import { readSettings, updateSettings } from "../../src/settings.ts";
-import { keysFile, loadKeys, parseDotenv, writeKeyVar } from "../../src/store.ts";
+import { allModels } from "./models.ts";
+import {
+	APIS,
+	type CustomApi,
+	customProviders,
+	defaultMaxTokens,
+	providerId,
+	writeCustomProviders,
+} from "./providers.ts";
+import { readSettings, updateSettings } from "./settings.ts";
+import { keysFile, parseDotenv, writeKeyVar } from "./store.ts";
 
-/**
- * The file keys are written to, the loader that reads it back and the writer
- * that puts a line in it: blit's store, shared with the command line, which is
- * why all of it lives in `src/store.ts`. Writing a key here is two things —
- * a line in `~/.blit/.env`, and the variable set in this process so the change
- * lands without a relaunch — and `writeKeyVar` is both.
- */
-export { keysFile, loadKeys };
+/** One endpoint of a brand: the variable pi reads its key from, and where to get one. */
+export interface Service {
+	id: string;
+	/** Which of the brand's endpoints this is, for a brand with more than one. */
+	where?: string;
+	host?: string;
+	env: string;
+	/** The model a new session on this service starts with. */
+	model: string;
+	console: string | null;
+}
+
+/** A provider as a person knows it: one row, however many endpoints it runs. */
+export interface Brand {
+	id: string;
+	name: string;
+	services: Service[];
+}
 
 /**
  * The providers worth putting in front of somebody — as brands, each with the
@@ -51,7 +68,7 @@ export { keysFile, loadKeys };
  * case this file exists to handle: one key then configures both endpoints as far
  * as pi can tell, and only the person knows which of them will answer.
  */
-export const PROVIDERS = [
+export const PROVIDERS: Brand[] = [
 	{
 		id: "openrouter",
 		name: "OpenRouter",
@@ -265,18 +282,79 @@ export const PROVIDERS = [
  * appears twice in the picker and answers on one of them, which from the outside
  * is an unexplainable 401.
  */
-function serviceOf(brand) {
+/** One of a brand's endpoints as the picker lists it. */
+export interface KeyService {
+	id: string;
+	where: string;
+	host: string | null;
+	configured: boolean;
+}
+
+/** A provider a key can be added for, resolved to the one service it configures. */
+export interface Offered {
+	id: string;
+	name: string;
+	/** The pi provider this key configures — what the picker and a workspace's `provider` actually name. */
+	provider: string;
+	env: string;
+	model: string | null;
+	console: string | null;
+	where: string | null;
+	host: string | null;
+	ambiguous: boolean;
+	custom: boolean;
+	api: CustomApi | undefined;
+	baseUrl: string | undefined;
+	services: KeyService[];
+	/** Endpoints of the same brand this key also configures, which the picker must not offer. */
+	shadowed: string[];
+}
+
+/** One row of the key panel: never the key itself, `hint` is enough to tell two apart. */
+export interface KeyStatus {
+	id: string;
+	name: string;
+	env: string;
+	console: string | null;
+	model: string | null;
+	custom: boolean;
+	service: string;
+	where: string | null;
+	host: string | null;
+	services: KeyService[];
+	ambiguous: boolean;
+	/** The protocol's label, for an endpoint of your own. */
+	api: string | undefined;
+	baseUrl: string | undefined;
+	/** "file": written here and editable here. "env": exported in the shell. null: no key. */
+	source: "file" | "env" | null;
+	hint: string;
+}
+
+/** What describing an endpoint of your own has to say. */
+export interface EndpointSpec {
+	name: string;
+	api: string;
+	baseUrl: string;
+	key?: string;
+	models?: string[];
+	context?: number;
+	reasoning?: boolean;
+}
+
+function serviceOf(brand: Brand): { service: Service; ambiguous: boolean } {
 	const chosen = readSettings().services[brand.id];
 	const picked = brand.services.find((service) => service.id === chosen);
 	if (picked) return { service: picked, ambiguous: false };
 	const live = brand.services.filter((service) => process.env[service.env]);
-	if (!live.length) return { service: brand.services[0], ambiguous: false };
-	const sharing = live.filter((service) => service.env === live[0].env);
-	return { service: live[0], ambiguous: sharing.length > 1 };
+	const first = live[0];
+	if (!first) return { service: brand.services[0] as Service, ambiguous: false };
+	const sharing = live.filter((service) => service.env === first.env);
+	return { service: first, ambiguous: sharing.length > 1 };
 }
 
 /** Say which service a brand's key is for. Remembered, because pi cannot tell. */
-export function setService(brandId, serviceId) {
+export function setService(brandId: string, serviceId: string): KeyStatus[] {
 	const brand = PROVIDERS.find((entry) => entry.id === brandId);
 	if (!brand) throw new Error(`unknown provider '${brandId}'`);
 	if (!brand.services.some((service) => service.id === serviceId)) {
@@ -297,15 +375,13 @@ export function setService(brandId, serviceId) {
  * service chosen while the app is running, and a list that was right at import
  * time would not know.
  */
-export function offered() {
+export function offered(): Offered[] {
 	return [
 		...PROVIDERS.map((brand) => {
 			const { service, ambiguous } = serviceOf(brand);
 			return {
 				id: brand.id,
 				name: brand.name,
-				// The pi provider this key configures — what the picker and a
-				// workspace's `provider` actually name.
 				provider: service.id,
 				env: service.env,
 				model: service.model,
@@ -322,9 +398,8 @@ export function offered() {
 					host: entry.host ?? null,
 					configured: Boolean(process.env[entry.env]),
 				})),
-				// Endpoints of the same brand that this key also configures as far as
-				// pi can tell, and which the picker must therefore not offer: they are
-				// a different account's.
+				// As far as pi can tell this key configures these too; they are a
+				// different account's.
 				shadowed: brand.services
 					.filter((entry) => entry.id !== service.id && entry.env === service.env)
 					.map((entry) => entry.id),
@@ -343,17 +418,15 @@ export function offered() {
 			where: null,
 			host: null,
 			ambiguous: false,
-			/** @type {{ id: string, where: string, host: string | null, configured: boolean }[]} */
 			services: [],
-			/** @type {string[]} */
 			shadowed: [],
 		})),
 	];
 }
 
-const find = (id) => offered().find((provider) => provider.id === id);
+const find = (id: string): Offered | undefined => offered().find((provider) => provider.id === id);
 
-function readFile() {
+function readFile(): string {
 	try {
 		const file = keysFile();
 		return existsSync(file) ? readFileSync(file, "utf8") : "";
@@ -363,7 +436,7 @@ function readFile() {
 }
 
 /** `sk-or-…4f2c`: enough to recognise which key it is, not enough to use it. */
-function hint(key) {
+function hint(key: string): string {
 	if (key.length <= 8) return "…";
 	return `${key.slice(0, 6)}…${key.slice(-4)}`;
 }
@@ -374,15 +447,10 @@ function hint(key) {
  *
  * Never the key itself. The renderer has no use for it — every request is made
  * in the main process — and a secret that never crosses the bridge cannot leak
- * through the page.
- *
- * `source` is the interesting field:
- *   "file"  written here, and editable here
- *   "env"   exported in the environment, which wins over the file at every
- *           launch — so editing it here would be a lie
- *   null    no key
+ * through the page. `source` says "env" for a variable exported in the shell,
+ * which wins over the file at every launch — so editing it here would be a lie.
  */
-export function keyStatus() {
+export function keyStatus(): KeyStatus[] {
 	const stored = parseDotenv(readFile());
 	return offered().map((provider) => {
 		const live = process.env[provider.env];
@@ -411,12 +479,12 @@ export function keyStatus() {
 }
 
 /** Is any provider usable at all? What the empty state asks. */
-export function anyKey() {
+export function anyKey(): boolean {
 	return offered().some((provider) => Boolean(process.env[provider.env]));
 }
 
 /** Save a key, and make it true of this process as well as of the file. */
-export function setKey(id, key, service) {
+export function setKey(id: string, key: string, service?: string): KeyStatus[] {
 	// Which service, before which variable: for a brand whose endpoints share a
 	// key the answer cannot be recovered from the key itself, and this is the one
 	// moment somebody knows it.
@@ -433,7 +501,7 @@ export function setKey(id, key, service) {
 }
 
 /** Forget a key: out of the file, and out of this process. */
-export function removeKey(id) {
+export function removeKey(id: string): KeyStatus[] {
 	const provider = find(id);
 	if (!provider) throw new Error(`unknown provider '${id}'`);
 	writeKeyVar(provider.env, null);
@@ -449,6 +517,8 @@ export function removeKey(id) {
 
 // -- endpoints this machine has been told about -------------------------------
 
+const isApi = (api: string): api is CustomApi => api in APIS;
+
 /**
  * Add a compatible endpoint: your own proxy, a gateway, a box on the network.
  *
@@ -458,7 +528,15 @@ export function removeKey(id) {
  * `~/.blit/settings.json` under `endpoints` and the key to `~/.blit/.env`
  * beside every other key; from there it is a provider like any pi ships.
  */
-export function addProvider({ name, api, baseUrl, key, models, context, reasoning = false }) {
+export function addProvider({
+	name,
+	api,
+	baseUrl,
+	key,
+	models,
+	context,
+	reasoning = false,
+}: EndpointSpec): KeyStatus[] {
 	const title = String(name ?? "").trim();
 	if (!title) throw new Error("give it a name");
 	const id = providerId(title);
@@ -468,7 +546,7 @@ export function addProvider({ name, api, baseUrl, key, models, context, reasonin
 	// there. Better to say so while somebody is looking at the form.
 	if (allModels().getProvider(id)) throw new Error(`'${id}' is taken — pick another name`);
 
-	if (!(api in APIS)) throw new Error(`unknown protocol '${api}'`);
+	if (!isApi(api)) throw new Error(`unknown protocol '${api}'`);
 	const url = String(baseUrl ?? "")
 		.trim()
 		.replace(/\/$/, "");
@@ -495,12 +573,13 @@ export function addProvider({ name, api, baseUrl, key, models, context, reasonin
 	]);
 	// The key last: a definition with no key is a provider that shows up asking
 	// for one, which is a recoverable state. A key with no definition is litter.
-	if (String(key ?? "").trim()) setKey(id, key);
+	const secret = String(key ?? "").trim();
+	if (secret) setKey(id, secret);
 	return keyStatus();
 }
 
 /** Forget an endpoint: its definition, and the key that went with it. */
-export function removeProvider(id) {
+export function removeProvider(id: string): KeyStatus[] {
 	const provider = customProviders().find((entry) => entry.id === id);
 	if (!provider) throw new Error(`no custom provider '${id}'`);
 	writeCustomProviders(customProviders().filter((entry) => entry.id !== id));
@@ -516,9 +595,13 @@ export function removeProvider(id) {
  * or may not let this key call it, and typing three model ids is not hard —
  * so a failure here is reported and nothing else happens.
  */
-export async function probeModels({ api, baseUrl, key }) {
+export async function probeModels({
+	api,
+	baseUrl,
+	key,
+}: Pick<EndpointSpec, "api" | "baseUrl" | "key">): Promise<string[]> {
+	if (!isApi(api)) throw new Error(`unknown protocol '${api}'`);
 	const shape = APIS[api];
-	if (!shape) throw new Error(`unknown protocol '${api}'`);
 	const url = String(baseUrl ?? "")
 		.trim()
 		.replace(/\/$/, "");
@@ -528,13 +611,14 @@ export async function probeModels({ api, baseUrl, key }) {
 		signal: AbortSignal.timeout(10_000),
 	});
 	if (!response.ok) throw new Error(`${response.status} ${response.statusText || "from the endpoint"}`);
-	const body = await response.json();
+	const body = (await response.json()) as unknown;
 	// `{ data: [{ id }] }` is what both protocols answer. A gateway that answers
 	// a bare array is close enough to read.
-	const list = Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : [];
+	const data = body && typeof body === "object" && "data" in body ? (body as { data: unknown }).data : undefined;
+	const list: unknown[] = Array.isArray(body) ? body : Array.isArray(data) ? data : [];
 	const ids = list
-		.map((entry) => (typeof entry === "string" ? entry : entry?.id))
-		.filter((id) => typeof id === "string");
+		.map((entry) => (typeof entry === "string" ? entry : (entry as { id?: unknown } | null)?.id))
+		.filter((id): id is string => typeof id === "string");
 	if (!ids.length) throw new Error("the endpoint listed no models");
 	return ids.sort((a, b) => a.localeCompare(b));
 }

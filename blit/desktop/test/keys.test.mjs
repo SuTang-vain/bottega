@@ -3,7 +3,7 @@
  * Everything about a key is invisible until it is wrong — a line written in a
  * shape `store.ts` cannot read back, a file left world-readable, a removal that
  * takes the wrong variable with it — and none of it needs a window to check.
- * So this drives `keys.js` against a temporary home and reads the file back
+ * So this drives `keys.ts` against a temporary home and reads the file back
  * with blit's own loader, which is the reader that has to agree.
  *
  *     node --test test/keys.test.mjs
@@ -14,22 +14,21 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { allModels } from "../../src/models.ts";
-import { customProviders } from "../../src/providers.ts";
-import { readSettings } from "../../src/settings.ts";
 import {
 	addProvider,
 	anyKey,
 	keyStatus,
-	keysFile,
-	loadKeys,
 	offered,
 	PROVIDERS,
 	removeKey,
 	removeProvider,
 	setKey,
 	setService,
-} from "../main/keys.js";
+} from "../../src/keys.ts";
+import { allModels } from "../../src/models.ts";
+import { customProviders } from "../../src/providers.ts";
+import { readSettings } from "../../src/settings.ts";
+import { keysFile, loadKeys } from "../../src/store.ts";
 
 // What the shell handed this process. `setKey` exports what it saves, so a key
 // one test saved would come back in the next as a variable the shell set —
@@ -183,7 +182,7 @@ describe("a key", () => {
 			["   ", "an empty key"],
 			["one\ntwo", "a key with a line break"],
 		]) {
-			assert.throws(() => setKey("deepseek", bad), `${what} was accepted`);
+			assert.throws(() => setKey("deepseek", String(bad)), `${what} was accepted`);
 		}
 		assert.equal(of("deepseek")?.source, null, "a rejected key was stored anyway");
 	});
