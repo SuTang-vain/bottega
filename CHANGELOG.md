@@ -21,9 +21,7 @@ using umwelt; the commit log says why.
   Settings › Apps`. Slack is configured once per machine, in that pane or
   with `UMWELT_KEY_SLACK_TOKEN` and `UMWELT_SLACK_BASE_URL`: the per-chat
   Slack account picker, the Accounts pane and `blit solve --slack` are gone,
-  and `SLACK_BOT_TOKEN`/`SLACK_TOKEN` are no longer read. A token kept the
-  old way, as `UMWELT_KEY_SLACK_<WORKSPACE>`, is still read as the Slack
-  token until 0.2.0.
+  and `SLACK_BOT_TOKEN`/`SLACK_TOKEN` are no longer read.
 - **Both runtimes end a run in the same words, and leave the same line.** How
   a run ended is the world's to say: `done` when the agent stopped after
   speaking, `idle` when it stopped without a word, `looping: …` when it

@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { installStandardApps } from "@umwelt/apps/index.ts";
 import { registerApps, Type } from "@umwelt/core/app.ts";
-import { appsFile, blitStore, keysFile, loadKeys } from "../../src/store.ts";
+import { appsFile, blitStore, keysFile } from "../../src/store.ts";
 import { appSettings, setAppSettings, verifyAppSettings } from "../main/appsettings.js";
 
 installStandardApps();
@@ -162,19 +162,5 @@ describe("checking them first", () => {
 			"acting as xoxp at https://api.example (us)",
 		);
 		await assert.rejects(verifyAppSettings("editor", {}), /has no settings/);
-	});
-});
-
-describe("the old key file", () => {
-	// Until 0.2.0: a token kept per workspace is the one Slack token now.
-	test("a per-workspace Slack token is read as the Slack token", () => {
-		writeFileSync(keysFile(), "UMWELT_KEY_SLACK_BOTIVERSE=xoxb-old-style\n");
-		loadKeys();
-		assert.equal(process.env.UMWELT_KEY_SLACK_TOKEN, "xoxb-old-style", "the old variable was not carried over");
-	});
-	test("but never over one that is there", () => {
-		writeFileSync(keysFile(), "UMWELT_KEY_SLACK_BOTIVERSE=xoxb-old-style\nUMWELT_KEY_SLACK_TOKEN=xoxb-new\n");
-		loadKeys();
-		assert.equal(process.env.UMWELT_KEY_SLACK_TOKEN, "xoxb-new");
 	});
 });

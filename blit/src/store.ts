@@ -63,9 +63,6 @@ export function loadKeys(): void {
 	for (const [key, value] of Object.entries(parseDotenv(readFileSync(file, "utf8")))) {
 		process.env[key] ??= value;
 	}
-	// Until 0.2.0: a token kept per Slack workspace (`UMWELT_KEY_SLACK_<TEAM>`) is the one Slack token now.
-	const old = Object.entries(process.env).find(([name, value]) => name.startsWith("UMWELT_KEY_SLACK_") && value)?.[1];
-	if (!process.env.UMWELT_KEY_SLACK_TOKEN && old) process.env.UMWELT_KEY_SLACK_TOKEN = old;
 }
 
 /* ── writing the key file ────────────────────────────────────────────────── */
