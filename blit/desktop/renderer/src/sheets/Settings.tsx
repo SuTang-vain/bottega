@@ -17,7 +17,7 @@ import { PaneHead, Row } from "@umwelt/ui/List.tsx";
 import { Nav, Pane } from "@umwelt/ui/Nav.tsx";
 import { Select } from "@umwelt/ui/Select.tsx";
 import { useEffect, useState } from "react";
-import { dropShelf, EFFORT, loadShelf, SIZES, short, useShelf } from "../state.ts";
+import { EFFORT, patchShelf, refreshShelf, SIZES, short, useShelf } from "../state.ts";
 import { ModelPicker } from "../ui/ModelPicker.tsx";
 import type { Keys, Saved } from "./keys.ts";
 import { Providers } from "./Providers.tsx";
@@ -45,11 +45,25 @@ export interface SettingsRequest {
 	back?: (saved: Saved | null) => void;
 }
 
-/** Write a change to what new chats start with, and make everything drawn from it stale. */
+/**
+ * Write a change to what new chats start with. The page shows it at once and
+ * the catalog is asked again behind it, so what is drawn never empties.
+ */
 async function saveDefaults(patch: BlitDefaultsPatch) {
+	patchShelf((held) => ({
+		...held,
+		...(patch.context !== undefined ? { context: patch.context } : {}),
+		...(patch.provider && patch.model !== undefined
+			? { suggested: { provider: patch.provider, model: patch.model } }
+			: {}),
+		defaults: {
+			...held.defaults,
+			...(patch.thinking !== undefined ? { thinking: patch.thinking } : {}),
+			...(patch.apps !== undefined ? { apps: patch.apps } : {}),
+		},
+	}));
 	await window.blit.setDefaults(patch);
-	dropShelf();
-	await loadShelf();
+	await refreshShelf();
 }
 
 function NewChats({ shelf }: { shelf: BlitCatalog | null }) {
@@ -215,8 +229,8 @@ function Configure({
 		const result = await window.blit.setAppSettings(entry.app, valuesOf(entry, draft));
 		setBusy(false);
 		if (!result.ok) return setNote({ text: result.error, bad: true });
-		// A saved setting changes what a new chat can be given, so the catalog is stale.
-		dropShelf();
+		// A saved setting changes what a new chat can be given, so the catalog is asked again.
+		void refreshShelf();
 		onSaved(result.apps);
 		onClose();
 	};

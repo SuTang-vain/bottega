@@ -15,7 +15,7 @@ import { Chip } from "@umwelt/ui/Checkbox.tsx";
 import { Modal } from "@umwelt/ui/Dialog.tsx";
 import { Field, Fields } from "@umwelt/ui/Field.tsx";
 import { Select } from "@umwelt/ui/Select.tsx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EFFORT, SIZES, short, tilde, useShelf } from "../state.ts";
 import { ModelPicker, type Picked } from "../ui/ModelPicker.tsx";
 import type { Saved } from "./keys.ts";
@@ -50,9 +50,17 @@ export function ChatSheet({
 	const [error, setError] = useState("");
 	const editing = target && "session" in target ? target.session : null;
 
-	// Each opening starts from the chat being edited, or from the defaults.
+	// Each opening starts from the chat being edited, or from the defaults —
+	// and only each opening: the catalog is asked again whenever a key or a
+	// default changes, and a form somebody is filling in must not start over
+	// for that. The catalog is read through a ref so its arrival, not its
+	// every refresh, is what the effect waits on.
+	const held = useRef(shelf);
+	held.current = shelf;
+	const ready = shelf !== null;
 	useEffect(() => {
-		if (!target || !shelf) return;
+		const shelf = held.current;
+		if (!target || !ready || !shelf) return;
 		const first = shelf.providers[0];
 		const base = editing
 			? {
@@ -78,7 +86,7 @@ export function ChatSheet({
 		setThinking(base.thinking);
 		setApps(new Set(base.apps));
 		setError("");
-	}, [target, shelf, prefer, editing]);
+	}, [target, ready, prefer, editing]);
 
 	const model = shelf?.providers
 		.find((provider) => provider.id === picked?.provider)

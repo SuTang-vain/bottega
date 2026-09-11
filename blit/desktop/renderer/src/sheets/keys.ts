@@ -6,8 +6,8 @@
  * from what is true rather than from what it just asked for.
  */
 
-import { useCallback, useState } from "react";
-import { dropShelf } from "../state.ts";
+import { useCallback, useMemo, useState } from "react";
+import { refreshShelf } from "../state.ts";
 
 /** The provider a key was just saved for, so a picker can come back pointed at it. */
 export interface Saved {
@@ -38,48 +38,53 @@ export function useKeys() {
 		}
 	}, []);
 
-	/** A key changed what the app can talk to, so the catalog is stale. */
+	/** A key changed what the app can talk to, so the catalog is asked again. */
 	const changed = useCallback((result: BlitKeysResult) => {
 		setKeys(result.keys);
 		setNote(result.ok ? "" : result.error);
-		dropShelf();
+		void refreshShelf();
 		return result.ok;
 	}, []);
 
-	return {
-		keys,
-		apis,
-		note,
-		saved,
-		load,
-		/** The provider a key was saved for since the last time anybody asked, if any. */
-		takeSaved: () => {
-			const answer = saved;
-			setSaved(null);
-			return answer;
-		},
-		keyed: keys.some((entry) => entry.source),
-		async setKey(entry: BlitKey, value: string, service: string | null) {
-			const ok = changed(await window.blit.setKey(entry.id, value, service ?? entry.service));
-			if (ok) setSaved({ provider: entry.service ?? entry.id, model: entry.model });
-			return ok;
-		},
-		async setService(entry: BlitKey, service: string) {
-			changed(await window.blit.setService(entry.id, service));
-		},
-		async forget(entry: BlitKey) {
-			changed(entry.custom ? await window.blit.removeProvider(entry.id) : await window.blit.removeKey(entry.id));
-		},
-		async addEndpoint(spec: BlitEndpointSpec) {
-			const result = await window.blit.addProvider(spec);
-			changed(result);
-			if (result.ok) {
-				const added = result.keys.find((entry) => entry.custom && entry.name === spec.name.trim());
-				if (added) setSaved({ provider: added.id, model: added.model });
-			}
-			return result;
-		},
-	};
+	// One object for as long as nothing in it changed: the settings page is
+	// handed this on every redraw of the page, and must not redraw for that.
+	return useMemo(
+		() => ({
+			keys,
+			apis,
+			note,
+			saved,
+			load,
+			/** The provider a key was saved for since the last time anybody asked, if any. */
+			takeSaved: () => {
+				const answer = saved;
+				setSaved(null);
+				return answer;
+			},
+			keyed: keys.some((entry) => entry.source),
+			async setKey(entry: BlitKey, value: string, service: string | null) {
+				const ok = changed(await window.blit.setKey(entry.id, value, service ?? entry.service));
+				if (ok) setSaved({ provider: entry.service ?? entry.id, model: entry.model });
+				return ok;
+			},
+			async setService(entry: BlitKey, service: string) {
+				changed(await window.blit.setService(entry.id, service));
+			},
+			async forget(entry: BlitKey) {
+				changed(entry.custom ? await window.blit.removeProvider(entry.id) : await window.blit.removeKey(entry.id));
+			},
+			async addEndpoint(spec: BlitEndpointSpec) {
+				const result = await window.blit.addProvider(spec);
+				changed(result);
+				if (result.ok) {
+					const added = result.keys.find((entry) => entry.custom && entry.name === spec.name.trim());
+					if (added) setSaved({ provider: added.id, model: added.model });
+				}
+				return result;
+			},
+		}),
+		[keys, apis, note, saved, load, changed],
+	);
 }
 
 export type Keys = ReturnType<typeof useKeys>;

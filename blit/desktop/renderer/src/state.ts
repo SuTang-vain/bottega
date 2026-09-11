@@ -95,12 +95,27 @@ export function loadShelf(): Promise<BlitCatalog> {
 	});
 	return loading;
 }
-/** A key changed what the app can talk to, so the catalog is stale. */
-export function dropShelf(): void {
-	shelf = null;
+/**
+ * Something changed what the catalog says — a key, a default — so ask again.
+ * The one already held stays until the new one arrives: a page drawn from
+ * the catalog keeps drawing, rather than emptying and filling again.
+ */
+export function refreshShelf(): Promise<BlitCatalog> {
+	loading ??= window.blit.catalog().then((got) => {
+		shelf = got;
+		loading = null;
+		for (const fn of shelfListeners) fn();
+		return got;
+	});
+	return loading;
+}
+/** Change the held catalog now, before the main process confirms it: the page answers a click at once. */
+export function patchShelf(change: (held: BlitCatalog) => BlitCatalog): void {
+	if (!shelf) return;
+	shelf = change(shelf);
 	for (const fn of shelfListeners) fn();
 }
-/** The catalog, loading it if nobody has yet. Null until it arrives. */
+/** The catalog, loading it if nobody has yet. Null until it first arrives; never null again. */
 export function useShelf(): BlitCatalog | null {
 	const value = useSyncExternalStore(
 		(fn) => {
@@ -109,10 +124,9 @@ export function useShelf(): BlitCatalog | null {
 		},
 		() => shelf,
 	);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: loads again after a drop, which is when `value` turns null
 	useEffect(() => {
 		if (!shelf) void loadShelf();
-	}, [value]);
+	}, []);
 	return value;
 }
 
