@@ -24,12 +24,9 @@ import { getApp, missingConfig } from "@umwelt/core/app.ts";
 import { overheadTokens } from "@umwelt/core/prompt.ts";
 import { type Order, screenBudget, type Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, knownModel } from "./models.ts";
+import type { Runtime, Thinking } from "./runtime.ts";
 import { type Settings, settingsFile } from "./settings.ts";
 import { blitStore } from "./store.ts";
-
-/** What `--thinking` and the desktop's picker take. A workspace stores `null` for off. */
-export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-export type Thinking = (typeof THINKING_LEVELS)[number];
 
 export class ConfigError extends Error {}
 
@@ -86,15 +83,18 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
 	const base = named?.length ? named : (settings.defaults.apps ?? [...DEFAULT_APPS]);
 	const apps = [...new Set(choice.apps ?? base)];
 	const instructions = choice.instructions ?? null;
+	const runtime: Runtime = {
+		baseUrl: choice.baseUrl ?? null,
+		thinking: thinking === "off" ? null : thinking,
+		retries: choice.retries ?? 3,
+	};
 	return {
 		provider,
 		model,
-		baseUrl: choice.baseUrl ?? null,
-		thinking: thinking === "off" ? null : thinking,
+		runtime,
 		workdir: resolve(choice.workdir),
 		apps,
 		order: choice.order ?? "stable",
-		retries: choice.retries ?? 3,
 		contextBudget: choice.contextBudget ?? settings.defaults.context ?? own.contextBudget,
 		instructions: instructions?.trim() ? instructions : null,
 	};

@@ -42,12 +42,9 @@ describe("what the page is handed", () => {
 			{
 				provider: "faux",
 				model: "faux",
-				baseUrl: null,
-				thinking: null,
 				workdir: dir,
 				apps: [...DEFAULT_APPS],
 				order: "stable",
-				retries: 0,
 				contextBudget: 32_000,
 				instructions: null,
 			},

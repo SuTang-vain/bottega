@@ -25,7 +25,7 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
-import type { ThinkingLevel, Usage } from "@earendil-works/pi-ai";
+import type { Usage } from "@earendil-works/pi-ai";
 import { allocateBudgets } from "./layout.ts";
 import type { Store } from "./store.ts";
 
@@ -171,9 +171,13 @@ export type Order = "stable" | "spatial";
 export interface WorkspaceConfig {
 	provider: string;
 	model: string | null;
-	/** Overrides the model's baseUrl (proxies, self-hosted endpoints). */
-	baseUrl?: string | null;
-	thinking?: ThinkingLevel | null;
+	/**
+	 * The runtime's own knobs — an endpoint, a reasoning level, a retry count —
+	 * carried with the workspace so a session reopens the way it was made, and
+	 * never read here: what they are is the runtime's to say, and one runtime's
+	 * knobs are not another's. pi has none; blit's are `Runtime` in `blit/src`.
+	 */
+	runtime?: Record<string, unknown>;
 	/** Working directory every app resolves paths and commands against. */
 	workdir: string;
 	/** Apps this workspace may open — the experimental control over what is reachable. */
@@ -183,8 +187,6 @@ export interface WorkspaceConfig {
 	 * `spatial` follows the sequence.
 	 */
 	order: Order;
-	/** Attempts the runtime may make on a transient provider failure before a step fails. */
-	retries: number;
 	/**
 	 * The context length this run was asked to occupy, all in — what `--context`
 	 * was set to. The screen budget is derived from it, so this is the number a
@@ -474,7 +476,6 @@ export class Workspace {
 		// Fields added after a workspace was created: fill them in rather than
 		// letting `undefined` leak into geometry or sort keys.
 		data.config.order ??= "stable";
-		data.config.retries ??= 3;
 		data.recent ??= [];
 		data.lastChangeStep ??= null;
 		data.spoke ??= false;

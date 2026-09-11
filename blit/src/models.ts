@@ -28,6 +28,7 @@ import type { FauxTurn } from "@umwelt/core/faux.ts";
 import { type ModelWindow, screenBudget as screenBudgetOf, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { withLiveCatalogs } from "./catalog.ts";
 import { registerCustom } from "./providers.ts";
+import { runtimeOf } from "./runtime.ts";
 
 /** Offline provider id: responses come from the workspace's script queue. */
 export const FAUX_PROVIDER = "faux";
@@ -72,7 +73,7 @@ export function allModels(): MutableModels {
  * kills the run at the first crowded turn.
  */
 export function knownModel(config: WorkspaceConfig): ModelWindow | null {
-	if (config.provider === FAUX_PROVIDER || !config.model || config.baseUrl) return null;
+	if (config.provider === FAUX_PROVIDER || !config.model || runtimeOf(config).baseUrl) return null;
 	return allModels().getModel(config.provider, config.model) ?? null;
 }
 
@@ -104,7 +105,8 @@ export function resolveTarget(config: WorkspaceConfig, script = ""): Target {
 				`\`blit models ${config.provider}\` lists the available ones`,
 		);
 	}
-	const model = config.baseUrl ? { ...found, baseUrl: config.baseUrl } : found;
+	const { baseUrl } = runtimeOf(config);
+	const model = baseUrl ? { ...found, baseUrl } : found;
 	return { models, model };
 }
 

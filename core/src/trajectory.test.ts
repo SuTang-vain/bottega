@@ -19,7 +19,7 @@ async function workspace(apps: string[]): Promise<Workspace> {
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
-	const config: WorkspaceConfig = { provider: "faux", model: "faux", workdir, apps, order: "stable", retries: 0 };
+	const config: WorkspaceConfig = { provider: "faux", model: "faux", workdir, apps, order: "stable" };
 	return bootstrapWorkspace("frame", config, { store: envStore(root), cwd: root });
 }
 

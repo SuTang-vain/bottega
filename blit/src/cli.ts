@@ -32,11 +32,12 @@ import {
 	WorkspaceError,
 } from "@umwelt/core/workspace.ts";
 import { refreshCatalog } from "./catalog.ts";
-import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor, THINKING_LEVELS } from "./config.ts";
+import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor } from "./config.ts";
 import { runSession } from "./loop.ts";
 import { allModels, FAUX_PROVIDER, ModelError } from "./models.ts";
 import { routeThroughEnvProxy } from "./proxy.ts";
 import { replayTrace } from "./replay.ts";
+import { THINKING_LEVELS } from "./runtime.ts";
 import { readSettings } from "./settings.ts";
 import { blitStore } from "./store.ts";
 import { renderTraceHtml } from "./trace.ts";

@@ -14,16 +14,12 @@ import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { getApp, knownApps, missingConfig, registerApps } from "@umwelt/core/app.ts";
 import { openingLine } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
-import {
-	createWorkspace as newWorkspace,
-	newWorkspaceConfig,
-	screenFor as screenOf,
-	THINKING_LEVELS,
-} from "../../src/config.ts";
+import { createWorkspace as newWorkspace, newWorkspaceConfig, screenFor as screenOf } from "../../src/config.ts";
+import { offered } from "../../src/keys.ts";
 import { allModels, FAUX_PROVIDER } from "../../src/models.ts";
+import { THINKING_LEVELS } from "../../src/runtime.ts";
 import { readSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
-import { offered } from "./keys.js";
 
 installStandardApps();
 registerApps(slack);
@@ -50,7 +46,7 @@ const DEFAULT_THINKING = "medium";
  * before they can say anything is the kind of thing a harness does and an app
  * does not. `PROVIDERS` is already in the order they are worth reaching for, so
  * this is the first one that can answer — and the model each one defaults to is
- * `keys.js`'s to say, beside the key that unlocks it.
+ * `keys.ts`'s to say, beside the key that unlocks it.
  */
 function defaultTarget() {
 	const ready = offered().find((provider) => process.env[provider.env]);

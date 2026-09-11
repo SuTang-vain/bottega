@@ -43,7 +43,6 @@ async function session(turns: string[]): Promise<Workspace> {
 		workdir,
 		apps: ["chat", "files", "editor", "terminal", "journal"],
 		order: "stable",
-		retries: 0,
 	};
 	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, {
 		store: blitStore(),

@@ -66,7 +66,6 @@ export async function fixture(options: FixtureOptions = {}): Promise<Fixture> {
 		workdir,
 		apps: options.apps ?? [...DEFAULT_APPS],
 		order: "stable",
-		retries: 0,
 		...(options.contextBudget !== undefined ? { contextBudget: options.contextBudget } : {}),
 	};
 	const bare = options.windows !== undefined;

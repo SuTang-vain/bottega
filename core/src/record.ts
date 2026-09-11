@@ -46,7 +46,8 @@ export interface RunMeta {
 	task: string;
 	provider: string;
 	model: string | null;
-	thinking: string | null;
+	/** The runtime's knobs as the workspace carried them; core does not read inside. */
+	runtime: Record<string, unknown> | null;
 	apps: string[];
 	order: string;
 	/** `--context`: the setting a sweep groups by. Null for older recordings. */
@@ -133,7 +134,7 @@ export function traceMeta(ws: Workspace, task: string): void {
 			task,
 			provider: cfg.provider,
 			model: cfg.model,
-			thinking: cfg.thinking ?? null,
+			runtime: cfg.runtime ?? null,
 			apps: cfg.apps,
 			order: cfg.order,
 			// Both: the setting a sweep groups by, and what it actually bought.

@@ -24,6 +24,7 @@ import { envStore } from "@umwelt/core/store.ts";
 import type { Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "blit/loop.ts";
 import { allModels } from "blit/models.ts";
+import type { Runtime } from "blit/runtime.ts";
 import { loadKeys } from "blit/store.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
@@ -116,8 +117,7 @@ async function blitAttempt(
 				// against an old baseline and call the difference a result.
 				apps: ["chat", "files", "editor", "journal"],
 				order: "stable",
-				retries: 3,
-				thinking: "low",
+				runtime: { baseUrl: null, thinking: "low", retries: 3 } satisfies Runtime,
 			};
 			// The store is pinned here, so the benchmark cannot land in the repo's own
 			// and collide with whatever is already there.

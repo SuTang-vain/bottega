@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { before, describe, test } from "node:test";
 import { registerApps, Type } from "@umwelt/core/app.ts";
 import { overheadTokens } from "@umwelt/core/prompt.ts";
+import { runtimeOf } from "../../src/runtime.ts";
 import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
 
 const dir = mkdtempSync(join(tmpdir(), "blit-newchat-"));
@@ -70,7 +71,7 @@ describe("＋", () => {
 			`model came out as ${config.provider}/${config.model}`,
 		);
 		assert.equal(config.contextBudget, 32_000, `context came out as ${config.contextBudget}`);
-		assert.equal(config.thinking, "high", `thinking came out as ${config.thinking}`);
+		assert.equal(runtimeOf(config).thinking, "high", `thinking came out as ${runtimeOf(config).thinking}`);
 		assert.equal(
 			chosen.data.viewport.budget,
 			screenFor(config),

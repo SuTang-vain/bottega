@@ -76,7 +76,6 @@ async function record(turns: string[]): Promise<{ dir: string; pristine: string 
 		workdir,
 		apps: APPS,
 		order: "stable",
-		retries: 0,
 	};
 	const ws = await bootstrapWorkspace("rec", config, { store: blitStore(), budget: 8000, cwd: root });
 	const chat = ws.windows.find((win) => win.app === "chat");

@@ -13,6 +13,7 @@ import { systemPrompt } from "@umwelt/core/prompt.ts";
 import { renderFrame, renderWorkspace } from "@umwelt/core/render.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
+import { runtimeOf } from "../../src/runtime.ts";
 import { Session } from "../../src/session.ts";
 import { blitStore } from "../../src/store.ts";
 import { screenOf, snapshot, windowsOf } from "./snapshot.js";
@@ -151,7 +152,12 @@ export class Agent {
 		const config = ws.data.config;
 		if (patch.provider) config.provider = patch.provider;
 		if ("model" in patch) config.model = patch.model || null;
-		if ("thinking" in patch) config.thinking = patch.thinking && patch.thinking !== "off" ? patch.thinking : null;
+		if ("thinking" in patch) {
+			config.runtime = {
+				...runtimeOf(config),
+				thinking: patch.thinking && patch.thinking !== "off" ? patch.thinking : null,
+			};
+		}
 		if (patch.contextBudget) config.contextBudget = patch.contextBudget;
 		if ("instructions" in patch) config.instructions = patch.instructions?.trim() || null;
 		if (patch.apps) {

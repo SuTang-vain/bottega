@@ -56,7 +56,6 @@ async function workspace(): Promise<Workspace> {
 		workdir,
 		apps: ["knob"],
 		order: "stable",
-		retries: 0,
 	};
 	return bootstrapWorkspace("render", config, { store: envStore(root), cwd: root });
 }

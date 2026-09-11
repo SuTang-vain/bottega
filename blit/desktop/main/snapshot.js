@@ -20,6 +20,7 @@
 
 import { tailOf } from "@umwelt/core/app.ts";
 import { describeWindows } from "@umwelt/core/trajectory.ts";
+import { runtimeOf } from "../../src/runtime.ts";
 import { render } from "./markdown.js";
 
 /**
@@ -111,7 +112,7 @@ export function snapshot(ws, extra = {}) {
 			step: ws.data.step,
 			apps: config.apps,
 			contextBudget: config.contextBudget ?? null,
-			thinking: config.thinking ?? "off",
+			thinking: runtimeOf(config).thinking ?? "off",
 			instructions: config.instructions ?? "",
 		},
 		screen: screenOf(windows, ws.data.viewport.budget),

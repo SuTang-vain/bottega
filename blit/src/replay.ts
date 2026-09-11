@@ -53,6 +53,7 @@ import { envStore } from "@umwelt/core/store.ts";
 import { type Order, type Workspace, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
 import { FAUX_PROVIDER } from "./models.ts";
+import type { Runtime } from "./runtime.ts";
 
 /** How one replayed step compared with the one it was replaying. */
 export interface ReplayStep {
@@ -169,14 +170,13 @@ async function replayWorkspace(meta: RunMeta, script: string[], workdir: string,
 	const config: WorkspaceConfig = {
 		provider: FAUX_PROVIDER,
 		model: FAUX_PROVIDER,
-		baseUrl: null,
-		// The recorded turns already *are* the model's output; asking the offline
-		// provider to think would only add blocks the recording does not have.
-		thinking: null,
+		// Not the recording's: the recorded turns already *are* the model's output,
+		// and asking the offline provider to think, or to retry, would only add
+		// what the recording does not have.
+		runtime: { baseUrl: null, thinking: null, retries: 0 } satisfies Runtime,
 		workdir,
 		apps: meta.apps,
 		order: meta.order as Order,
-		retries: 0,
 		instructions: meta.instructions,
 	};
 	const ws = await bootstrapWorkspace("replay", config, {

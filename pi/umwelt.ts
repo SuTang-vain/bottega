@@ -110,7 +110,6 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 		workdir: ctx.cwd,
 		apps: appsFor(),
 		order: "stable",
-		retries: 0,
 		contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
 		instructions: null,
 	};

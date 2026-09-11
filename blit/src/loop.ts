@@ -24,6 +24,7 @@ import type { Action } from "@umwelt/core/app.ts";
 import { applyCall, beginStep, finishStep, runEnded, type StepReport, splitAssistant } from "@umwelt/core/step.ts";
 import { type Workspace, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
+import { runtimeOf } from "./runtime.ts";
 
 interface SessionResult {
 	/** The last step actually taken. */
@@ -195,7 +196,8 @@ export async function step(
 	};
 	// A rate limit or a dropped connection should not end a conversation. pi
 	// classifies which failures are worth repeating and owns the backoff.
-	const retry: RetryPolicy = { enabled: config.retries > 0, maxRetries: config.retries, baseDelayMs: 1000 };
+	const runtime = runtimeOf(config);
+	const retry: RetryPolicy = { enabled: runtime.retries > 0, maxRetries: runtime.retries, baseDelayMs: 1000 };
 	let starved = false;
 	const assistant = await retryAssistantCall(
 		async () => {
@@ -203,7 +205,7 @@ export async function step(
 				(watchdog) =>
 					models.streamSimple(model, context, {
 						sessionId: `blit:${ws.name}`,
-						...(config.thinking ? { reasoning: config.thinking } : {}),
+						...(runtime.thinking ? { reasoning: runtime.thinking } : {}),
 						// So a person can stop a turn that is already in flight. Waiting for
 						// the model to finish before noticing is not an interrupt, it is a
 						// promise to interrupt later.

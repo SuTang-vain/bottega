@@ -72,12 +72,9 @@ describe("the harness pays for its own context too", () => {
 	test("the screen budget comes from the model, and leaves room for its answer", () => {
 		const base = {
 			provider: "openrouter",
-			baseUrl: null,
-			thinking: null,
 			workdir: ".",
 			apps: DEFAULT_APPS,
 			order: "stable" as const,
-			retries: 0,
 			instructions: null,
 		};
 		const overhead = estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
@@ -97,12 +94,9 @@ describe("the harness pays for its own context too", () => {
 	test("a small context is a small screen, not a small screen minus a reserve", () => {
 		const base = {
 			provider: "openrouter",
-			baseUrl: null,
-			thinking: null,
 			workdir: ".",
 			apps: DEFAULT_APPS,
 			order: "stable" as const,
-			retries: 0,
 			instructions: null,
 		};
 		const overhead = estimateTokens(systemPrompt(DEFAULT_APPS)) + schemaTokens(toolsFor(DEFAULT_APPS));
@@ -135,7 +129,10 @@ describe("the harness pays for its own context too", () => {
 		// And a catalogued *name* is not a catalogued *server*: `--base-url` points
 		// it at something this catalog has never asked about.
 		assert.equal(
-			screenBudget({ ...base, model, baseUrl: "http://a-proxy.internal/v1", contextBudget: 32_000 }, overhead),
+			screenBudget(
+				{ ...base, model, runtime: { baseUrl: "http://a-proxy.internal/v1" }, contextBudget: 32_000 },
+				overhead,
+			),
 			blind,
 			"a base-url override means the window in the catalog describes a different machine",
 		);

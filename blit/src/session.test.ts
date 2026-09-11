@@ -17,6 +17,7 @@ import type { Turn } from "@umwelt/core/app.ts";
 import { transcript } from "@umwelt/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";
+import type { Runtime } from "./runtime.ts";
 import { COMMANDS, type Doc, type Doing, type Entry, type Presenter, Session } from "./session.ts";
 import { blitStore } from "./store.ts";
 
@@ -70,7 +71,6 @@ async function fixture(turns: string[] = []): Promise<{ ws: Workspace; view: Rec
 		workdir,
 		apps: ["chat", "files", "editor", "terminal", "notes", "tasks", "journal"],
 		order: "stable",
-		retries: 0,
 	};
 	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, {
 		store: blitStore(),
@@ -93,8 +93,7 @@ describe("a model call that never answers", () => {
 		const { ws } = await fixture();
 		ws.data.config.provider = "anthropic";
 		ws.data.config.model = "claude-opus-5";
-		ws.data.config.baseUrl = `http://127.0.0.1:${port}`;
-		ws.data.config.retries = 0;
+		ws.data.config.runtime = { baseUrl: `http://127.0.0.1:${port}`, thinking: null, retries: 0 } satisfies Runtime;
 		process.env.ANTHROPIC_API_KEY ??= "not-a-real-key";
 
 		// No caller signal: this is the deadline inside `step` and nothing else.
@@ -125,8 +124,7 @@ describe("a model call that never answers", () => {
 		const { ws, view } = await fixture();
 		ws.data.config.provider = "anthropic";
 		ws.data.config.model = "claude-opus-5";
-		ws.data.config.baseUrl = `http://127.0.0.1:${port}`;
-		ws.data.config.retries = 0;
+		ws.data.config.runtime = { baseUrl: `http://127.0.0.1:${port}`, thinking: null, retries: 0 } satisfies Runtime;
 		process.env.ANTHROPIC_API_KEY ??= "not-a-real-key";
 		// Long enough that nothing but `leave` can plausibly end this call — a pass
 		// is 35ms and this is eight seconds — and short enough that whoever breaks

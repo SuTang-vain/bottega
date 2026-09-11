@@ -47,12 +47,9 @@ const BOX: CustomProvider = {
 };
 
 const base = {
-	baseUrl: null,
-	thinking: null,
 	workdir: ".",
 	apps: DEFAULT_APPS,
 	order: "stable" as const,
-	retries: 0,
 	instructions: null,
 };
 

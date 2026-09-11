@@ -169,7 +169,6 @@ async function fixture(apps = ["slack"]): Promise<{ ws: Workspace }> {
 		workdir,
 		apps,
 		order: "stable",
-		retries: 0,
 	};
 	return { ws: Workspace.create(envStore(root), "channels", config, root) };
 }
