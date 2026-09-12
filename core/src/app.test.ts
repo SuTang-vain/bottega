@@ -88,7 +88,8 @@ describe("the app registry", () => {
 		assert.ok(tool, "the verb did not become a tool");
 		assert.match(tool.description, /Add to the count\./);
 		assert.match(tool.description, /App: counter — a number/);
-		assert.match(systemPrompt(["counter"]), /counter_add\(by\?\) — Add to the count\./);
+		assert.match(systemPrompt(["counter"]), /## counter — a number/);
+		assert.doesNotMatch(systemPrompt(["counter"]), /counter_add/, "a tool is described by its schema, not twice");
 		const done = await applyAction(ws, { type: "toolCall", id: "t", name: "counter_add", arguments: { by: 4 } });
 		assert.match(done.note, /now 4/);
 		assert.match(renderWorkspace(ws), /count: 4/);

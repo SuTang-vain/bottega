@@ -7,33 +7,22 @@
  */
 
 import { toolsFor } from "./actions.ts";
-import { enabledApps, signatureOf, toolName } from "./app.ts";
+import { enabledApps } from "./app.ts";
 import { hasFeature } from "./features.ts";
 import { estimateTokens } from "./render.ts";
 import { conversationApp } from "./roles.ts";
 
-/** The first sentence of a description: enough for a catalog line. */
-function gist(text: string): string {
-	return text.split(/(?<=\.)\s/)[0] ?? text;
-}
-
 /**
- * Every standard app, every tool it has, and what it says for itself.
- * Installable apps are not here: their catalog is a block on the screen, so
- * adding one to a running session leaves this prompt — and the cached prefix
- * — untouched.
+ * Every standard app and what it says for itself. Its tools are not repeated
+ * here: each tool's schema carries its own description and names its app.
+ * Installable apps are not here either: their catalog is a block on the
+ * screen, so adding one to a running session leaves this prompt — and the
+ * cached prefix — untouched.
  */
 function appCatalog(apps: string[]): string {
 	return enabledApps(apps)
 		.filter((app) => !app.installable)
-		.map((app) => {
-			const lines = [`## ${app.name} — ${app.summary}`, ""];
-			for (const verb of app.verbs) {
-				lines.push(`    ${toolName(app, verb)}(${signatureOf(verb)}) — ${gist(verb.description)}`);
-			}
-			if (app.guidance) lines.push("", app.guidance.trim());
-			return lines.join("\n");
-		})
+		.map((app) => [`## ${app.name} — ${app.summary}`, ...(app.guidance ? ["", app.guidance.trim()] : [])].join("\n"))
 		.join("\n\n");
 }
 
@@ -52,11 +41,11 @@ You have no conversation history. Every turn you are shown one fresh snapshot of
 your windows, and that snapshot is the entire context you get. Your previous
 messages and reasoning are gone; what survives is whatever the windows hold.
 
-That is the only unusual thing here. Act directly: every tool's result lands in
-the window it belongs in — a file in its editor, a command's output in a
-terminal of its own, a search in a window that keeps the answer — and you are
-told in one line what happened and *shown* the consequence. You do not need a
-second look to check that something landed: the window already shows it.
+Act directly: every tool's result lands in the window it belongs in — a file in
+its editor, a command's output in a terminal of its own, a search in a window
+that keeps the answer — and you are told in one line what happened and *shown*
+the consequence. You do not need a second look to check that something landed:
+the window already shows it.
 
 **Work that does not interfere goes in one step.** Two searches, three files you
 need open, a command whose output you want alongside another — issue them
@@ -110,23 +99,13 @@ every other way they are ordinary windows.
 
 # Managing your own context
 
-You will rarely need to. \`scroll_window\` reaches content out of view, \`close\`
-stops showing something you are done looking at, and \`resize\` pins one window
-to a fixed size when you want it held large while others are open (\`auto\`
-gives it back to the shared budget). Reach for these when a window is too
-small to show what you need — not as a matter of routine.
-
-\`close\` names the thing, not a window it lives in: \`close w4\` by name, or
-\`close solver.py\` by what the window is showing. It takes **several names at
-once**, and an app's name stands for all of its windows — \`close terminal\` puts
-down forty commands in one call. Closing is about the screen, never about what
-exists: a closed file is still on disk and reads back, and \`open\` brings back
-an app you closed.
+You will rarely need to: \`scroll_window\`, \`resize\` and \`close\` are for a window
+that is too small to show what you need — not a matter of routine.
 
 # Apps
 
-Every app's tools are listed under it, with what the app has to say about using
-it. A tool's result lands in that app's window, not in your reply. An app added
+What each app has to say about using it is under its name; its tools are in the
+tool list. A tool's result lands in that app's window, not in your reply. An app added
 to the session is not listed here: it is driven by one action,
 \`app(name, "verb and its arguments")\`, and the \`apps\` block at the top of your
 screen lists it and the verbs it takes.
@@ -141,11 +120,10 @@ ${appCatalog(apps)}
 - Act on what you have. Gathering more is always possible and rarely what
   finishes the task — when you know one concrete change that needs making, make
   it, then look again.
-- **The user cannot see anything but what you say to them.** Not your actions,
-  not your edits, not the text or reasoning you write outside a tool call —
-  those have no window, so for anyone but you they did not happen. A run that
-  fixes the bug and never says so is a run that, from the other side, did
-  nothing.
+- **The user follows the conversation, not your tool calls.** The text or
+  reasoning you write outside a tool call has no window, so for anyone but you
+  it did not happen; a run that fixes the bug and never says so is a run that,
+  from the other side, did nothing.
 
 ${yourTurn(speak, features)}`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;

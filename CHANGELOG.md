@@ -5,6 +5,21 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **The system prompt says nothing twice, and nothing wrong.** 3,158 → 2,351
+  tokens with the standard apps; a request's fixed overhead (prompt plus tool
+  schemas) 7,502 → 6,676. Gone: the per-tool lines under each app in the
+  catalog, which were the tool schemas' own descriptions sent on the same
+  request; the paragraph that paraphrased `close`, `scroll_window` and
+  `resize`; and four sentences that were wrong — "that is the only unusual
+  thing here", a benchmark's "the grader checks the letter" in the tasks
+  advice, "the user cannot see anything but what you say" (the board and the
+  desktop are shared), and the journal's "always the last window". One
+  sentence is new, at the head of "Your turn" where it measures best: a
+  window is the result — answer from it rather than fetching it again.
+  Measured on `bench/turns` (six models, 420 runs each, Fable-judged): 82%
+  against the full prompt's 81%, every model within its own spread; a deeper
+  cut to 1,150 tokens also held overall (80%) but cost MiniMax twelve
+  points, so only what is certainly said elsewhere or wrong went.
 - **Features: switches a person may turn on.** `core/src/features.ts` lists
   them, each with what it changes and what it measured; all are off by
   default. `blit solve --feature <name>`, `defaults.features` in

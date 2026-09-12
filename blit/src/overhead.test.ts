@@ -30,9 +30,11 @@ installStandardApps();
  *
  * Measured at 7,282 (3,051 prompt + 4,231 schemas) on 2026-09-09, when every
  * verb of the eight standard apps became a tool of its own so that a small
- * model is never asked to compose a line of text; 4,738 before that. The
- * headroom is deliberate but small — a few verbs' worth. Past that, something
- * has to earn its place by displacing something else.
+ * model is never asked to compose a line of text; 4,738 before that; 7,502 on
+ * 2026-09-13 with the turn's catalog entry and its `wait`; 6,676 later that
+ * day, when the prompt stopped repeating what the tool schemas already say.
+ * The headroom is deliberate but small — a few verbs' worth. Past that,
+ * something has to earn its place by displacing something else.
  */
 const CEILING = 8000;
 
