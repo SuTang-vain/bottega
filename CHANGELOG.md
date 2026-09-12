@@ -5,6 +5,11 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **Any model on OpenRouter works, not only the ones pi bundles.** A model
+  taken from the live catalog carried nothing about how pi reaches the
+  service, and the first request to one (deepseek-v4.1-flash,
+  gemini-3.8-flash) failed inside pi-ai. It now takes the wire shape of a
+  bundled sibling.
 - **Apps have settings of their own.** An app declares what it needs — a
   token, an endpoint, a region, a flag — and the desktop's **Settings › Apps**
   gives each app two things: whether a new chat gets it, and `Configure`,

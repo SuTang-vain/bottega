@@ -142,7 +142,24 @@ export function withLiveCatalogs(models: MutableModels): void {
 			getModels() {
 				const built = base.getModels();
 				const known = new Set(built.map((model) => model.id));
-				return [...built, ...held.models.filter((model) => !known.has(model.id))];
+				// A fetched entry knows what the service said about the model and
+				// nothing about how pi reaches the service: the endpoint, the headers,
+				// the compatibility switches (which thinking format, whether a
+				// developer role exists) are the provider's, and a bundled sibling
+				// carries them. Without them pi-ai fell over on the first request to
+				// any model the bundle did not know.
+				const shape = built[0] as (Model<Api> & { compat?: unknown; headers?: unknown }) | undefined;
+				const wire = shape
+					? {
+							...(shape.baseUrl ? { baseUrl: shape.baseUrl } : {}),
+							...(shape.headers ? { headers: shape.headers } : {}),
+							...(shape.compat ? { compat: shape.compat } : {}),
+						}
+					: {};
+				return [
+					...built,
+					...held.models.filter((model) => !known.has(model.id)).map((model) => ({ ...wire, ...model })),
+				];
 			},
 			async refreshModels(context: RefreshModelsContext) {
 				if (!context.allowNetwork) return;
