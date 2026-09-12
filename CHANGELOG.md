@@ -5,6 +5,14 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **The journal keeps what the agent wrote, not only what it did.** Two new
+  kinds of entry: `s12.r think …`, the model's reasoning when the provider
+  returns it, and `s12.0 unsent …`, the text it wrote outside any tool call —
+  which the world drops, so an answer written there reached nobody; the name
+  says so, and the journal is now the one place the agent and a person
+  watching can see that it was written. Each keeps up to 2,000 characters;
+  `journal_expand` shows them in full. Before, the text was filed as `think`
+  and only its first line kept.
 - **The system prompt says nothing twice, and nothing wrong.** 3,158 → 2,351
   tokens with the standard apps; a request's fixed overhead (prompt plus tool
   schemas) 7,502 → 6,676. Gone: the per-tool lines under each app in the

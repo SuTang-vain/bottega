@@ -289,7 +289,7 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
 	const { step: stepNumber, prompt, shared, damaged, frame } = begun;
 	const { text, thinking, calls, actions, usage } = outcome;
 
-	recordStep(ws, stepNumber, text, actions);
+	recordStep(ws, stepNumber, text, actions, thinking);
 	// A rejected call spoke to nobody: the note is `applyCall`'s own, below.
 	if (
 		actions.some(

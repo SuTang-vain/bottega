@@ -1,7 +1,8 @@
 /** journal — everything the agent has done, one elided line each.
  *
  * A traditional agent loop hands the model its whole transcript, which is doing
- * three jobs at once: *what I did*, *what came back*, and *what I was thinking*.
+ * three jobs at once: *what I did*, *what came back*, and *what I wrote* — the
+ * reasoning, and the text outside any call that the world drops.
  * The middle one belongs in the windows — copying tool results into a log would
  * rebuild the message list and undo the design. The other two live here.
  *
@@ -139,10 +140,10 @@ function redraw(win: WindowState, follow = false): void {
 	for (const entry of all) {
 		// Every action says whose it was. The agent's are marked as its own and as
 		// itself, so a line is never read as somebody else's, or as nobody's.
-		const who = entry.actor === "user" ? "[user] " : entry.tool === "think" ? "" : "[agent (you)] ";
-		const call =
-			entry.tool === "think" ? `think ${elide(entry.note, 72)}` : `${who}${callForm(entry.tool, entry.args)}`;
-		const outcome = entry.tool === "think" ? "" : ` → ${elide(entry.note, 44)}`;
+		const own = entry.tool === "think" || entry.tool === "unsent";
+		const who = entry.actor === "user" ? "[user] " : own ? "" : "[agent (you)] ";
+		const call = own ? `${entry.tool} ${elide(entry.note, 72)}` : `${who}${callForm(entry.tool, entry.args)}`;
+		const outcome = own ? "" : ` → ${elide(entry.note, 44)}`;
 		lines.push(`${entry.id.padEnd(7)} ${call}${outcome}`);
 		if (!open.has(entry.id)) continue;
 		if (entry.args && entry.args !== "{}") lines.push(`        args ${entry.args}`);
@@ -162,19 +163,30 @@ export function activity(win: WindowState): Entry[] {
 	return entries(win);
 }
 
-/** Record one step: the agent's own text as a `think` entry, then each action as `s12.3` (a person's, `s12.u1`). */
+/** How much of the model's own words a step keeps: enough to read back, not a transcript. */
+const OWN_WORDS = 2000;
+
+/**
+ * Record one step: the agent's reasoning as `s12.r think …`, the text it wrote
+ * outside any call as `s12.0 unsent …`, then each action as `s12.3` (a person's,
+ * `s12.u1`). The text is the entry that matters most: the world drops it, so
+ * an answer written there reached nobody, and the journal is the one place the
+ * agent — and a person watching — can see that it was written.
+ */
 export function appendEntries(win: WindowState, event: StepEvent): void {
-	const { step, text, actions } = event;
+	const { step, text, thinking, actions } = event;
 	const all = entries(win);
 	// A step may be told about in pieces — a person's action arrives on its own,
 	// between the agent's steps — so numbering continues from what the step
 	// already holds, and no two entries share an id.
 	const before = all.filter((entry) => entry.step === step);
-	let n = before.filter((entry) => !entry.actor && entry.tool !== "think").length;
+	let n = before.filter((entry) => !entry.actor && entry.tool !== "think" && entry.tool !== "unsent").length;
 	let u = before.filter((entry) => entry.actor === "user").length;
-	if (text.trim()) {
-		all.push({ id: `s${step}.0`, step, tool: "think", args: "", note: text.trim().split("\n")[0] ?? "" });
-	}
+	const own = (words: string) => words.trim().replace(/\s+/g, " ").slice(0, OWN_WORDS);
+	if (thinking.trim()) all.push({ id: `s${step}.r`, step, tool: "think", args: "", note: own(thinking) });
+	// `unsent`, not `text` or `output`: written, and delivered to nobody. A name
+	// that read as delivered would tell the agent its answer had arrived.
+	if (text.trim()) all.push({ id: `s${step}.0`, step, tool: "unsent", args: "", note: own(text) });
 	for (const action of actions) {
 		const user = action.actor === "user";
 		all.push({
@@ -252,14 +264,14 @@ export const journal: AppDef<State> = {
 	name: "journal",
 	label: "Journal",
 	about: "Everything the agent has done, one line per action.",
-	guidance: `The journal at the end of every screen is your record: every action you have
-taken, written as the call you made — \`edit(path=data.py old=…)\` — one elided
-line each. Read it before deciding what to do. If the same call appears three
-times you are repeating yourself; if the last entry that *changed* something is
-many steps ago, you have been looking rather than working. \`journal_find\`
-searches it and \`journal_expand\` opens one entry in full.`,
-	summary:
-		"a searchable log of every action you have taken, one elided line each; always the last window on the screen",
+	summary: "a searchable log of every action you have taken, one elided line each",
+	guidance: `The journal is your record: every action you have taken, written as the call
+you made — \`edit(path=data.py old=…)\` — one elided line each, with your own
+reasoning as \`think\` and any text you wrote outside a call as \`unsent\`, since
+nobody received it. Read it before deciding what to do. If the same call
+appears three times you are repeating yourself; if the last entry that
+*changed* something is many steps ago, you have been looking rather than
+working. \`journal_find\` searches it and \`journal_expand\` opens one entry in full.`,
 	// Locked because it is the agent's memory; volatile because it grows on every
 	// step whatever the agent does, and belongs last for it. `maxContent` is the
 	// one ceiling a log needs: at 1,200 tokens (~48 entries) it was clipped on 20

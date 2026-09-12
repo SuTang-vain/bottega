@@ -612,8 +612,8 @@ function isConsequential(apps: string[], action: Action): boolean {
  * a stall; then every app that wants to know, once per window that is the app
  * itself and not a result.
  */
-export function recordStep(ws: Workspace, step: number, text: string, actions: Action[]): void {
-	if (!text.trim() && !actions.length) return;
+export function recordStep(ws: Workspace, step: number, text: string, actions: Action[], thinking = ""): void {
+	if (!text.trim() && !thinking.trim() && !actions.length) return;
 	for (const action of actions) {
 		// The stall check asks whether the *agent* keeps doing the same thing.
 		if (action.actor === "user") continue;
@@ -625,6 +625,6 @@ export function recordStep(ws: Workspace, step: number, text: string, actions: A
 	for (const win of ws.windows) {
 		if (win.result !== undefined) continue;
 		const app = getApp(win.app);
-		app.onStep?.(win, { step, text, actions }, ctxOf(ws, "agent", app));
+		app.onStep?.(win, { step, text, thinking, actions }, ctxOf(ws, "agent", app));
 	}
 }

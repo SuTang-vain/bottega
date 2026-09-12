@@ -444,7 +444,7 @@ describe("journal", () => {
 			{ name: "edit", arguments: { path: "data.py", old: "q + p", new: "q * p" }, note: "edited data.py at line 7" },
 		]);
 		const screen = block(renderWorkspace(ws), windowOf(ws, "journal").id);
-		assert.match(screen, /s1\.0 +think looking for the bug/);
+		assert.match(screen, /s1\.0 +unsent looking for the bug/, "the text outside any call is recorded as what it is");
 		assert.match(
 			screen,
 			/s1\.1 +\[agent \(you\)\] edit\(path=data\.py old=q \+ p new=q \* p\) → edited data\.py at line 7/,

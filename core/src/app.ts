@@ -126,8 +126,10 @@ export interface Action {
 /** What one step did, told to every window after it. */
 export interface StepEvent {
 	step: number;
-	/** The model's own text, outside any call. */
+	/** The model's own text, outside any call: dropped by the world, and so worth a record. */
 	text: string;
+	/** The model's reasoning, when the provider returns it. */
+	thinking: string;
 	actions: Action[];
 }
 
