@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { getApp, knownApps, missingConfig, registerApps } from "@umwelt/core/app.ts";
+import { FEATURES } from "@umwelt/core/features.ts";
 import { openingLine } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { createWorkspace as newWorkspace, newWorkspaceConfig, screenFor as screenOf } from "../../src/config.ts";
@@ -82,6 +83,7 @@ export async function createWorkspace(workdir, choice = {}) {
 			apps: choice.apps,
 			contextBudget: choice.contextBudget,
 			instructions: choice.instructions,
+			features: choice.features,
 		},
 		readSettings(),
 		{ contextBudget: DEFAULT_CONTEXT, thinking: DEFAULT_THINKING, suggest: defaultTarget },
@@ -153,7 +155,11 @@ export async function catalog() {
 		defaults: {
 			thinking: defaults.thinking ?? DEFAULT_THINKING,
 			apps: defaults.apps ?? [...DEFAULT_APPS],
+			features: defaults.features ?? [],
 		},
+		// The switches a person may turn on, each with what it says for itself;
+		// advanced by definition, and the sheet folds them away.
+		features: Object.entries(FEATURES).map(([id, feature]) => ({ id, ...feature })),
 		// Every app this build knows, as the sheet offers them. The conversation
 		// cannot be dropped: a session nobody can talk to is not a session. One
 		// still missing a setting it declared required cannot be added until it

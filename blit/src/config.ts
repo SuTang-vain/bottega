@@ -21,6 +21,7 @@ import { resolve } from "node:path";
 import { DEFAULT_APPS } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
 import { getApp, missingConfig } from "@umwelt/core/app.ts";
+import { FEATURES, isFeature } from "@umwelt/core/features.ts";
 import { overheadTokens } from "@umwelt/core/prompt.ts";
 import { type Order, screenBudget, type Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 import { FAUX_PROVIDER, knownModel } from "./models.ts";
@@ -42,6 +43,8 @@ export interface WorkspaceChoice {
 	retries?: number;
 	contextBudget?: number;
 	instructions?: string | null;
+	/** Features to turn on, by name; an unknown name is a `ConfigError`. */
+	features?: string[];
 }
 
 /** What a front end decides for itself when neither the choice nor the settings say. */
@@ -83,6 +86,13 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
 	const base = named?.length ? named : (settings.defaults.apps ?? [...DEFAULT_APPS]);
 	const apps = [...new Set(choice.apps ?? base)];
 	const instructions = choice.instructions ?? null;
+	const features = choice.features ?? settings.defaults.features ?? [];
+	const unknown = features.filter((name) => !isFeature(name));
+	if (unknown.length) {
+		throw new ConfigError(
+			`no feature named ${unknown.join(", ")} — the features are ${Object.keys(FEATURES).join(", ")}`,
+		);
+	}
 	const runtime: Runtime = {
 		baseUrl: choice.baseUrl ?? null,
 		thinking: thinking === "off" ? null : thinking,
@@ -97,6 +107,7 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
 		order: choice.order ?? "stable",
 		contextBudget: choice.contextBudget ?? settings.defaults.context ?? own.contextBudget,
 		instructions: instructions?.trim() ? instructions : null,
+		...(features.length ? { features: features.filter(isFeature) } : {}),
 	};
 }
 
@@ -108,7 +119,10 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
  * simply be projected again at a different size.
  */
 export function screenFor(config: WorkspaceConfig): number {
-	return screenBudget({ ...config, model: knownModel(config) }, overheadTokens(config.apps, config.instructions));
+	return screenBudget(
+		{ ...config, model: knownModel(config) },
+		overheadTokens(config.apps, config.instructions, config.features),
+	);
 }
 
 /**

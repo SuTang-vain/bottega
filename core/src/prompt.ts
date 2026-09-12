@@ -8,6 +8,7 @@
 
 import { toolsFor } from "./actions.ts";
 import { enabledApps, signatureOf, toolName } from "./app.ts";
+import { hasFeature } from "./features.ts";
 import { estimateTokens } from "./render.ts";
 import { conversationApp } from "./roles.ts";
 
@@ -36,7 +37,7 @@ function appCatalog(apps: string[]): string {
 		.join("\n\n");
 }
 
-export function systemPrompt(apps: string[], extra?: string): string {
+export function systemPrompt(apps: string[], extra?: string, features?: readonly string[]): string {
 	// How speaking is spelled is the business of whichever app holds the
 	// conversation: it is one chat service among however many this session has.
 	const talk = conversationApp(apps);
@@ -146,17 +147,55 @@ ${appCatalog(apps)}
   fixes the bug and never says so is a run that, from the other side, did
   nothing.
 
-# Your turn
-
-The screen already holds the consequences of everything you have done. Read
-what is there and do what it still needs. **If it needs nothing, call nothing:
-that is how work ends.** There is no verb for finishing, so stop when the
-screen says done — or when it cannot go on without the person and you have
-asked them — rather than when you run out of ways to check.
-
-Say things as you go. Long work should not be silent work: say what you are
-about to do, do it, say how it came out.`;
+${yourTurn(speak, features)}`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
+}
+
+/**
+ * The closing section: how a turn ends. Two spellings of the same rule —
+ * the paragraph, and a numbered procedure behind the `turn-procedure`
+ * feature, which some small models follow better and others worse
+ * (`features.ts` has the numbers).
+ */
+function yourTurn(speak: string, features: readonly string[] | undefined): string {
+	const ending = `**If it needs nothing, call \`wait\`, or call nothing: either is
+how work ends.** Stop when the screen says done — or when it cannot go on
+without the user and you have asked them — rather than when you run out of
+ways to check.`;
+	const pace = `Say things as you go. Long work should not be silent work: say what you are
+about to do, do it, say how it came out.`;
+	if (!hasFeature(features, "turn-procedure")) {
+		return `# Your turn
+
+A window is the result: what \`ls\`, \`read\`, \`grep\` or a command showed is
+still on the screen, current and complete — answer from it rather than
+fetching it again. Read what is there and do what it still needs. ${ending}
+
+${pace}`;
+	}
+	return `# Your turn
+
+A window is the result: what \`ls\`, \`read\`, \`grep\` or a command showed is
+still on the screen, current and complete — answer from it rather than
+fetching it again. Decide what this turn is for, in this order, from the
+screen alone:
+
+1. **What arrived from the user?** A chat line after your last one, or a
+   change they made on the board. That is the job now: do what it asks, and
+   answer through ${speak} when they are waiting for an answer. Not every
+   request wants a reply — work asked for on the board is done on the board.
+2. **Nothing arrived, but something is unfinished** — a board item you took
+   on, an edit half made, a test not yet run, a result not yet reported: carry
+   on with it. Say how it is going if that helps, but never say the same news
+   twice.
+3. **Nothing arrived and nothing is unfinished.** Your last message is the
+   last line of the chat, or there was nothing to say. Do not repeat yourself,
+   do not say that you are waiting, do not check your work once more: call
+   \`wait\`, and nothing else. Whatever the user does next starts your next turn.
+
+${ending}
+
+${pace}`;
 }
 
 /**
@@ -168,6 +207,9 @@ about to do, do it, say how it came out.`;
  * runtime adding the same two estimates in its own words. The ceiling on it is
  * blit's `overhead.test.ts`.
  */
-export function overheadTokens(apps: string[], instructions?: string | null): number {
-	return estimateTokens(systemPrompt(apps, instructions ?? undefined)) + estimateTokens(JSON.stringify(toolsFor(apps)));
+export function overheadTokens(apps: string[], instructions?: string | null, features?: readonly string[]): number {
+	return (
+		estimateTokens(systemPrompt(apps, instructions ?? undefined, features)) +
+		estimateTokens(JSON.stringify(toolsFor(apps)))
+	);
 }

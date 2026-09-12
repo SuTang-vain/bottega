@@ -175,7 +175,9 @@ turns come from a queue (`blit script`). A `solve` session is keyed by
 `--workdir`, as every session is: one directory per project under the home,
 so a task never finds the harness's state among its own files. The provider
 and model come from the flags, then from `defaults` in `~/.blit/settings.json`,
-then from whichever key the machine has.
+then from whichever key the machine has. `--feature <name>` turns on one of the
+switches in `core/src/features.ts` (`defaults.features` in the settings file
+does the same for every new session; the desktop keeps them under *Advanced*).
 
 ## What the model sees
 
@@ -840,7 +842,7 @@ src/
   cli.ts        # the headless commands: solve, and what a run left behind
   loop.ts       # the step: core's beginStep -> one streamed inference -> apply -> core's finishStep
   session.ts    # one live conversation as an event stream, which the desktop presents
-  config.ts     # what a new session starts with: the choice, then settings.json, then the front end's own defaults
+  config.ts     # what a new session starts with: the choice, then settings.json, then the front end's own defaults; `--feature` names go through here
   runtime.ts    # blit's knobs on a workspace — endpoint, reasoning, retries — carried opaquely by core
   models.ts     # pi model resolution + the offline `faux` provider
   keys.ts       # the providers offered, and the key panel's view of the key file
@@ -867,6 +869,8 @@ agentic tasks with machine checks.
   actions.ts    # tools from verbs, the `app` text door, window controls, the person's actions, window placement
   app.ts        # the app contract — verbs, act, the hooks and their contexts — and the registry
   roles.ts      # the conversation and the memory, found by role rather than by name; `openingLine`
+  turn.ts       # the built-in app: where things stand between the user and the agent, and `wait`
+  features.ts   # the switches a person may turn on, each with what it measured
   store.ts      # the Store a runtime hands a workspace: sessions, secrets
   prompt.ts     # the system prompt, which names no app; `overheadTokens`
   trajectory.ts # `describeWindows`, the one description of a window, and per-step frames

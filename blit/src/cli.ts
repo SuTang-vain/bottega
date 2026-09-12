@@ -122,7 +122,7 @@ function human(tokens: number): string {
 function budgetLine(ws: Workspace): string {
 	const asked = ws.data.config.contextBudget;
 	const screen = ws.data.viewport.budget;
-	const overhead = overheadTokens(ws.data.config.apps, ws.data.config.instructions);
+	const overhead = overheadTokens(ws.data.config.apps, ws.data.config.instructions, ws.data.config.features);
 	const capped = asked && screenFromContext(asked, overhead) > screen ? ", capped by the model" : "";
 	return (
 		`context=${asked ? human(asked) : "?"} → screen=~${screen.toLocaleString()} tok` +
@@ -160,6 +160,7 @@ async function workspaceFromFlags(name: string, values: Values): Promise<Workspa
 				.filter(Boolean),
 			order: str(values, "order") === undefined ? undefined : choice<Order>(values, "order", ORDERS, "stable"),
 			retries: str(values, "retries") === undefined ? undefined : num(values, "retries", 3),
+			features: values.feature === undefined ? undefined : (values.feature as string[]),
 			contextBudget: str(values, "context") === undefined ? undefined : num(values, "context", DEFAULT_CONTEXT_BUDGET),
 			instructions: instructionsFile ? readFileSync(instructionsFile, "utf8") : str(values, "instructions"),
 		},
@@ -172,7 +173,7 @@ async function workspaceFromFlags(name: string, values: Values): Promise<Workspa
 const COMMANDS: Record<string, Command> = {
 	solve: {
 		summary: "one-shot: create a workspace, give it a task, run until it yields",
-		usage: 'blit solve --provider <id> --model <id> [--workdir dir] [--steps N] "<task>"',
+		usage: 'blit solve --provider <id> --model <id> [--workdir dir] [--steps N] [--feature name] "<task>"',
 		options: {
 			provider: { type: "string" },
 			model: { type: "string" },
@@ -182,6 +183,7 @@ const COMMANDS: Record<string, Command> = {
 			apps: { type: "string" },
 			context: { type: "string" },
 			retries: { type: "string" },
+			feature: { type: "string", multiple: true },
 			steps: { type: "string" },
 			quiet: { type: "boolean" },
 		},
@@ -309,7 +311,11 @@ const COMMANDS: Record<string, Command> = {
 		run(values, positionals) {
 			const ws = requireWorkspace(positionals);
 			if (flag(values, "system")) {
-				const prompt = systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined);
+				const prompt = systemPrompt(
+					ws.data.config.apps,
+					ws.data.config.instructions ?? undefined,
+					ws.data.config.features,
+				);
 				console.log(prompt);
 				console.error(
 					`\n[system prompt ~${estimateTokens(prompt)} tok, ${toolsFor(ws.data.config.apps).length} tools]`,
@@ -358,7 +364,9 @@ const COMMANDS: Record<string, Command> = {
 				reusablePrefixTokens: 0,
 				reusablePrefixShare: 0,
 				promptTokens: estimateTokens(renderWorkspace(ws)),
-				systemTokens: estimateTokens(systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined)),
+				systemTokens: estimateTokens(
+					systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined, ws.data.config.features),
+				),
 			};
 			const out = resolve(str(values, "out") ?? `${ws.name}-trace.html`);
 			writeFileSync(out, renderTraceHtml({ name: ws.name, config: ws.data.config }, [...frames, final]));
@@ -429,7 +437,9 @@ const COMMANDS: Record<string, Command> = {
 			// The workspace is only half the prompt. The other half — the system
 			// prompt and every tool schema — is paid on every request and belongs on
 			// the same statement, or it grows without anyone noticing.
-			const sys = estimateTokens(systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined));
+			const sys = estimateTokens(
+				systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined, ws.data.config.features),
+			);
 			const tools = toolsFor(ws.data.config.apps);
 			const schemas = estimateTokens(JSON.stringify(tools));
 			console.log(

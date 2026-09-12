@@ -5,6 +5,13 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **Features: switches a person may turn on.** `core/src/features.ts` lists
+  them, each with what it changes and what it measured; all are off by
+  default. `blit solve --feature <name>`, `defaults.features` in
+  `~/.blit/settings.json`, and *Advanced › Configure* under Settings › New
+  chats. The first is `turn-procedure`, which turns the prompt's closing
+  section into a numbered decision procedure (+9 points for qwen3.8-flash,
+  −4 for gpt-5.6-luna, −5 for MiniMax-M3).
 - **The agent knows when its turn is over.** A new window at the end of every
   screen, `turn`, states the exchange: what the user said or did since the
   agent's last step, what the agent has done since the user's last input with

@@ -238,7 +238,7 @@ export function beginStep(ws: Workspace): BegunStep {
 	const damaged = trackDamage(ws, stepNumber);
 	// Captured before anything is applied: this is the screen the model decided on.
 	const frame = captureFrame(ws, stepNumber);
-	const system = systemPrompt(config.apps, config.instructions ?? undefined);
+	const system = systemPrompt(config.apps, config.instructions ?? undefined, config.features);
 	frame.promptTokens = estimateTokens(prompt);
 	frame.systemTokens = estimateTokens(system);
 

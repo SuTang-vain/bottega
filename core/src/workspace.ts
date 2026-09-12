@@ -26,6 +26,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
+import type { Feature } from "./features.ts";
 import { allocateBudgets } from "./layout.ts";
 import type { Store } from "./store.ts";
 
@@ -196,6 +197,8 @@ export interface WorkspaceConfig {
 	contextBudget?: number;
 	/** Appended to the system prompt: task-specific instructions. */
 	instructions?: string | null;
+	/** The features turned on for this workspace, by name (`features.ts`). Absent, none. */
+	features?: Feature[];
 }
 
 /** A window. `S` is the app's own state shape; core stores it and never reads inside it. */

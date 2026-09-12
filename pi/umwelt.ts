@@ -78,7 +78,10 @@ function appsFor(): string[] {
  * pi is not sweeping a hyperparameter — so the physics is what binds.
  */
 function screenFor(ctx: ExtensionContext, config: WorkspaceConfig): number {
-	return screenBudget({ ...config, model: ctx.model }, overheadTokens(config.apps, config.instructions));
+	return screenBudget(
+		{ ...config, model: ctx.model },
+		overheadTokens(config.apps, config.instructions, config.features),
+	);
 }
 
 /**
@@ -239,7 +242,13 @@ export default function (pi: ExtensionAPI) {
 				traceMeta(ws, event.prompt);
 			}
 		}
-		return { systemPrompt: systemPrompt(ws.data.config.apps, ws.data.config.instructions ?? undefined) };
+		return {
+			systemPrompt: systemPrompt(
+				ws.data.config.apps,
+				ws.data.config.instructions ?? undefined,
+				ws.data.config.features,
+			),
+		};
 	});
 
 	// Before every model call: one screen, and nothing else. A retry of the same

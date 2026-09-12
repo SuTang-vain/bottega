@@ -173,9 +173,11 @@ interface BlitCatalog {
 	context: number;
 	thinking: string[];
 	/** The rest of what a new chat starts with, from the settings. */
-	defaults: { thinking: string; apps: string[] };
+	defaults: { thinking: string; apps: string[]; features: string[] };
 	/** Every app this build knows, as a chat can be offered them. */
 	apps: BlitAppChoice[];
+	/** The switches a person may turn on (`core/src/features.ts`), each with what it measured. */
+	features: { id: string; title: string; description: string }[];
 }
 interface BlitAppChoice {
 	id: string;
@@ -296,6 +298,7 @@ interface BlitDefaultsPatch {
 	thinking?: string;
 	context?: number;
 	apps?: string[];
+	features?: string[];
 }
 interface BlitOpenRequest {
 	workdir: string;

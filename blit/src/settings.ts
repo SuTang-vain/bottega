@@ -15,6 +15,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { ThinkingLevel } from "@earendil-works/pi-ai";
+import { type Feature, isFeature } from "@umwelt/core/features.ts";
 import { blitHome } from "./store.ts";
 
 /** A model on an endpoint somebody added: what it is called and what it can hold. */
@@ -42,6 +43,8 @@ export interface Defaults {
 	thinking?: ThinkingLevel | "off";
 	context?: number;
 	apps?: string[];
+	/** Features (`core/src/features.ts`) a new session turns on. */
+	features?: Feature[];
 }
 
 export interface Settings {
@@ -92,6 +95,7 @@ export function readSettings(): Settings {
 		if (typeof given.thinking === "string") defaults.thinking = given.thinking as Defaults["thinking"];
 		if (typeof given.context === "number") defaults.context = given.context;
 		if (Array.isArray(given.apps)) defaults.apps = given.apps.filter((app): app is string => typeof app === "string");
+		if (Array.isArray(given.features)) defaults.features = given.features.filter(isFeature);
 		return {
 			endpoints: (Array.isArray(parsed.endpoints) ? parsed.endpoints : []).filter(isEndpoint),
 			services,

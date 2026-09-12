@@ -60,6 +60,7 @@ async function saveDefaults(patch: BlitDefaultsPatch) {
 			...held.defaults,
 			...(patch.thinking !== undefined ? { thinking: patch.thinking } : {}),
 			...(patch.apps !== undefined ? { apps: patch.apps } : {}),
+			...(patch.features !== undefined ? { features: patch.features } : {}),
 		},
 	}));
 	await window.blit.setDefaults(patch);
@@ -105,7 +106,78 @@ function NewChats({ shelf }: { shelf: BlitCatalog | null }) {
 					items={(shelf?.thinking ?? []).map((level) => ({ value: level, label: EFFORT[level] ?? level }))}
 				/>
 			</Field>
+			<Advanced shelf={shelf} />
 		</Fields>
+	);
+}
+
+/**
+ * The features: switches the harness works without, each saying what it
+ * measured. Behind a dialog of their own, like an app's settings: a person
+ * who has not asked what they are should not be choosing among them on the
+ * way past, and the row only says how many are on.
+ */
+function Advanced({ shelf }: { shelf: BlitCatalog | null }) {
+	const [open, setOpen] = useState(false);
+	if (!shelf?.features.length) return null;
+	const on = shelf.features.filter((feature) => shelf.defaults.features.includes(feature.id));
+	return (
+		<Field
+			label="Advanced"
+			htmlFor="settings-advanced"
+			hint={on.length ? `On: ${on.map((feature) => feature.title).join(", ")}.` : "Nothing turned on."}
+		>
+			<div>
+				<Button id="settings-advanced" data-configure="features" onClick={() => setOpen(true)}>
+					Configure
+				</Button>
+			</div>
+			{open ? <Features shelf={shelf} onClose={() => setOpen(false)} /> : null}
+		</Field>
+	);
+}
+
+/** The features as a form: one row each, with what it does and what it measured; Save keeps the set. */
+function Features({ shelf, onClose }: { shelf: BlitCatalog; onClose: () => void }) {
+	const [draft, setDraft] = useState<string[]>(() => [...shelf.defaults.features]);
+	const [busy, setBusy] = useState(false);
+	const save = async () => {
+		setBusy(true);
+		await saveDefaults({ features: draft });
+		setBusy(false);
+		onClose();
+	};
+	return (
+		<Modal
+			open
+			onClose={onClose}
+			title="Advanced"
+			size="sheet"
+			className="configure"
+			note={<span className="dim">Switches the harness works without.</span>}
+			end={
+				<>
+					<Button kind="ghost" onClick={onClose}>
+						Cancel
+					</Button>
+					<Button kind="primary" disabled={busy} onClick={() => void save()}>
+						Save
+					</Button>
+				</>
+			}
+		>
+			<Fields className="app-form">
+				{shelf.features.map((feature) => (
+					<Field key={feature.id} label={feature.title} hint={feature.description}>
+						<Checkbox
+							label={draft.includes(feature.id) ? "On" : "Off"}
+							checked={draft.includes(feature.id)}
+							onChange={(next) => setDraft(next ? [...draft, feature.id] : draft.filter((id) => id !== feature.id))}
+						/>
+					</Field>
+				))}
+			</Fields>
+		</Modal>
 	);
 }
 
