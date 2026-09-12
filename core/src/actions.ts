@@ -28,6 +28,7 @@ import {
 } from "./app.ts";
 import { slice } from "./render.ts";
 import { memoryApp } from "./roles.ts";
+import "./turn.ts";
 import type { Store } from "./store.ts";
 import {
 	type Anchor,
@@ -249,9 +250,8 @@ export async function bootstrapWorkspace(
 	// Each app says whether it starts open. Naming them here instead meant a new
 	// one was added in two files, and this was the file that got forgotten.
 	if (!options.bare) {
-		for (const name of config.apps) {
-			const arg = getApp(name).openAtStart;
-			if (arg !== undefined) await openWindow(ws, name, arg);
+		for (const app of enabledApps(config.apps)) {
+			if (app.openAtStart !== undefined) await openWindow(ws, app.name, app.openAtStart);
 		}
 	}
 	ws.save();
@@ -572,6 +572,8 @@ export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = 
  */
 export async function personActs(ws: Workspace, call: ToolCall): Promise<ActionResult> {
 	const result = await applyAction(ws, call, "user");
+	ws.data.fromUser ??= [];
+	ws.data.fromUser.push({ step: ws.data.step, tool: call.name, note: result.note });
 	recordStep(ws, ws.data.step, "", [
 		{ name: call.name, arguments: call.arguments as Record<string, unknown>, note: result.note, actor: "user" },
 	]);
@@ -583,9 +585,20 @@ export async function personActs(ws: Workspace, call: ToolCall): Promise<ActionR
 /** How many recent actions the world keeps; stall detection looks at the last twenty. */
 const RECENT_KEPT = 40;
 
+/** Whether an action ended the agent's turn: a verb that yields, and was not refused. */
+export function yieldsTurn(apps: string[], action: Action): boolean {
+	const refused =
+		action.note.startsWith(`${action.name} rejected:`) || action.note.startsWith(`${action.name} failed:`);
+	return verbIndex(apps).get(action.name)?.verb.yields === true && !refused;
+}
+
 /** Whether an action changed the world, or only what the agent was looking at. */
 function isConsequential(apps: string[], action: Action): boolean {
 	if (WM.has(action.name)) return false;
+	// A call the world refused changed nothing, and a yield is not work.
+	if (action.note.startsWith(`${action.name} rejected:`) || action.note.startsWith(`${action.name} failed:`))
+		return false;
+	if (verbIndex(apps).get(action.name)?.verb.yields) return false;
 	if (action.name === "app") {
 		const def = getApp(String(action.arguments?.app ?? ""));
 		const verb = String(action.arguments?.input ?? "").split(/\s/)[0];

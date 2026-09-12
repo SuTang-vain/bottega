@@ -265,6 +265,7 @@ export default function (pi: ExtensionAPI) {
 		if (message.role !== "assistant") return;
 		const { text, thinking } = splitAssistant(message.content);
 		const report = finishStep(ws, begun, { text, thinking, calls, actions, usage: message.usage as Usage | undefined });
+		const called = calls.length > 0;
 		begun = undefined;
 		calls = [];
 		actions = [];
@@ -272,6 +273,11 @@ export default function (pi: ExtensionAPI) {
 		ended = runEnded(report);
 		if (ended && !report.idle) {
 			ctx.ui.notify(`umwelt: ${ended} — stopping the run`, "warning");
+			ctx.abort();
+		} else if (ended && called) {
+			// The agent yielded with `wait`. pi ends a run when a turn made no
+			// calls; this one did, so it would call the model again with the
+			// tool's result. The world has ended the run: stop pi's loop for it.
 			ctx.abort();
 		}
 	});

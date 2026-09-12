@@ -14,7 +14,7 @@
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { type AssistantMessage, type Tool, type ToolCall, type Usage, validateToolCall } from "@earendil-works/pi-ai";
-import { applyAction, recordStep } from "./actions.ts";
+import { applyAction, recordStep, yieldsTurn } from "./actions.ts";
 import type { Action } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { traceStep } from "./record.ts";
@@ -360,7 +360,7 @@ export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome
 		thinking,
 		text,
 		actions,
-		idle: calls.length === 0,
+		idle: calls.length === 0 || actions.some((action) => yieldsTurn(ws.data.config.apps, action)),
 		spoke,
 		stall: stall(ws),
 		damaged,

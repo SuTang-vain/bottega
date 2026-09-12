@@ -21,10 +21,14 @@ describe("roles", () => {
 		const ws = await workspace(["chat", "files", "editor", "terminal", "notes", "tasks", "journal"]);
 		assert.deepEqual(
 			ws.windows.map((win) => win.app),
-			["chat", "files", "notes", "tasks", "journal"],
+			["chat", "files", "notes", "tasks", "journal", "turn"],
+			"the turn, core's own, comes last",
 		);
 		const bare = await workspace(["editor", "terminal"]);
-		assert.deepEqual(bare.windows, []);
+		assert.deepEqual(
+			bare.windows.map((win) => win.app),
+			["turn"],
+		);
 	});
 
 	test("the person's words reach whichever app holds the conversation", async () => {

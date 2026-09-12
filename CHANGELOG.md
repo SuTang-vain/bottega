@@ -5,6 +5,17 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **The agent knows when its turn is over.** A new window at the end of every
+  screen, `turn`, states the exchange: what the user said or did since the
+  agent's last step, what the agent has done since the user's last input with
+  the results, when it last spoke, and — past three silent steps — that the
+  user has heard nothing. `wait` is its one verb and ends the turn, the same
+  way a step with no calls does; it is refused while the user's last input
+  has not been acted on at all. Measured on six inexpensive models over 420
+  runs each (`bench/turns`): an agent that had answered and been given
+  nothing new acted again in 27 of 132 runs before, 4 after; overall pass
+  rate 71% → 81%. The window is part of every session, cannot be closed, and
+  is not offered where apps are chosen.
 - **Any model on OpenRouter works, not only the ones pi bundles.** A model
   taken from the live catalog carried nothing about how pi reaches the
   service, and the first request to one (deepseek-v4.1-flash,

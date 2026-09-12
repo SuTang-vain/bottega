@@ -1,0 +1,156 @@
+/** The turn: the one app whose state is the harness itself.
+ *
+ * Every other app's window shows something the agent did or the user gave
+ * it. This one shows where things stand between the two of them: what
+ * arrived since the agent's last step, what the agent has done since the
+ * user's last input, and when it last spoke. Those facts were on the screen
+ * only by inference — the chat's last line, the journal's last entry — and a
+ * small model does not make the inference; it answers, is shown the screen
+ * again, and answers again. Stated, the facts end the turn.
+ *
+ * Built in rather than registered: a session cannot be without it, as it
+ * cannot be without a screen. Locked, painted last, and never collapsed.
+ *
+ * Its one verb is `wait`, which ends the turn — the same ending a step with
+ * no calls is, spelled out for a model that needs the act of finishing to be
+ * an action. Refused when the user's last input has not been acted on at
+ * all; working in silence is allowed, doing nothing is not.
+ *
+ * Measured in bench/turns (2026-09-13, six inexpensive models, 420 runs per
+ * arm): the window alone took the answered-and-idle relapses from 27 to 12
+ * in 132, the verb alone did nothing, the two together took them to 4 and the
+ * overall pass rate from 71% to 81%. The two non-fact lines at the end of the
+ * window — a warning past three silent steps and one explanation — carry
+ * that result: with the facts alone it fell to 74%.
+ */
+
+import { type AppDef, registerApps, Type, type WindowState } from "./app.ts";
+import { conversationApp } from "./roles.ts";
+import type { Workspace } from "./workspace.ts";
+
+/** Silent steps after which the window says so. */
+const SILENT_AFTER = 3;
+/** How many recent results the `you` line carries, and how long each may be. */
+const RESULTS = 4;
+const RESULT_WIDTH = 70;
+
+/** The step the user's last input arrived at, through either door, or -1. */
+function lastInput(ws: Workspace): { step: number; unanswered: number; anySaid: boolean } {
+	const talk = conversationApp(ws.data.config.apps)?.conversation;
+	const turns = talk ? talk.turns(ws) : [];
+	let unanswered = 0;
+	for (let i = turns.length - 1; i >= 0 && turns[i]?.who === "user"; i -= 1) unanswered += 1;
+	const lastUser = [...turns].reverse().find((turn) => turn.who === "user");
+	const acted = ws.data.fromUser ?? [];
+	const lastAct = acted[acted.length - 1];
+	return {
+		step: Math.max(lastUser?.step ?? -1, lastAct?.step ?? -1),
+		unanswered,
+		anySaid: turns.length > 0 || acted.length > 0,
+	};
+}
+
+/**
+ * Whether the user's last input has been acted on: something changed since,
+ * or something was said. A look is neither. Speech is read off the
+ * conversation, which a post reaches at once — so a post and a `wait` in the
+ * same step are what they look like, an answer and then the end of the turn.
+ */
+function actedOn(ws: Workspace): boolean {
+	const { step } = lastInput(ws);
+	if (step < 0) return true;
+	if ((ws.data.lastChangeStep ?? -1) > step) return true;
+	const talk = conversationApp(ws.data.config.apps)?.conversation;
+	const turns = talk ? talk.turns(ws) : [];
+	const last = turns[turns.length - 1];
+	return last?.who === "agent" && last.step >= step;
+}
+
+function lines(ws: Workspace): string[] {
+	const out: string[] = [];
+	const input = lastInput(ws);
+
+	// user: what arrived since the agent's last step
+	if (input.unanswered) out.push(`user: ${input.unanswered} unanswered message(s) in the chat`);
+	for (const act of (ws.data.fromUser ?? []).filter((act) => act.step >= ws.data.step)) {
+		out.push(`user: ${act.tool} → ${act.note}`);
+	}
+	if (!out.length)
+		out.push(input.anySaid ? "user: nothing new" : "user: nothing yet — no message, nothing on the board");
+
+	// you: what happened since, and when you last spoke
+	const mine = input.step >= 0 ? ws.data.recent.filter((entry) => entry.step > input.step) : ws.data.recent;
+	const talk = conversationApp(ws.data.config.apps)?.conversation;
+	const said = (entry: { tool: string }) => talk?.said({ name: entry.tool }) ?? false;
+	// `recent` is in order, so "since you last spoke" is everything after the last
+	// post — including the rest of the step the post was made in.
+	const lastSaid = mine.map((entry) => said(entry)).lastIndexOf(true);
+	const spokeAt = lastSaid >= 0 ? (mine[lastSaid]?.step ?? -1) : -1;
+	const after = mine.slice(lastSaid + 1).filter((entry) => !said(entry));
+	const results = after
+		.slice(-RESULTS)
+		.map((entry) => `${entry.tool} → ${entry.note.replace(/\s+/g, " ").slice(0, RESULT_WIDTH)}`)
+		.join(" · ");
+	const you: string[] = [];
+	if (spokeAt >= 0) you.push(`posted at step ${spokeAt}`);
+	if (results) you.push(results);
+	if (spokeAt >= 0 && !after.length) you.push("nothing since");
+	if (spokeAt < 0 && after.length && talk) you.push("not spoken since");
+	out.push(`you${input.step >= 0 ? ", since it" : ""}: ${you.length ? you.join("; ") : "nothing yet"}`);
+
+	// Two lines that are not facts, in the screen's two shapes for that: a
+	// warning tied to a condition, and one explanation. See the header.
+	const quiet = new Set(after.map((entry) => entry.step)).size;
+	if (input.unanswered && quiet >= SILENT_AFTER) {
+		out.push(
+			`! the user has heard nothing for ${quiet} steps — say where things stand, done or what is left, before checking anything else`,
+		);
+	}
+	out.push(
+		"(nothing new from the user and nothing left unfinished on the screen means the turn is over — call `wait`, or nothing)",
+	);
+	return out;
+}
+
+export const turn: AppDef = {
+	name: "turn",
+	label: "Turn",
+	about: "Where things stand between you and the agent, step by step.",
+	summary: "where things stand between you and the user since your last step; `wait` ends your turn",
+	guidance: "Read it before anything else.",
+	builtin: true,
+	// No `minContent`: a window with none is never asked to stand down, and this
+	// one must not — its body is a few lines the allocator cannot shorten, and
+	// they are what ends a turn.
+	defaults: { budget: 200, anchor: "top", locked: true, volatile: true },
+	openAtStart: "",
+	verbs: [
+		{
+			name: "wait",
+			tool: "wait",
+			description:
+				"End your turn and wait for the user. Call it when the screen needs nothing more from you: you have " +
+				"answered, or asked, or finished and reported. Nothing happens until something changes — the user " +
+				"speaks, the board moves. A step with no calls ends the turn the same way.",
+			params: Type.Object({}),
+			yields: true,
+		},
+	],
+	async act(_call, ctx) {
+		if (!actedOn(ctx.ws)) {
+			throw new Error("the user's last input has not been acted on — answer it, or do what it asks, before waiting");
+		}
+		return "waiting for the user";
+	},
+	open(_arg, win) {
+		win.title = "since your last step";
+	},
+	body(_win: WindowState, ctx) {
+		return lines(ctx.ws);
+	},
+	status() {
+		return "";
+	},
+};
+
+registerApps(turn);

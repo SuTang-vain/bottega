@@ -55,16 +55,20 @@ after(() => {
 });
 
 describe("the app registry", () => {
-	test("core starts with no apps, and says so when asked for one", async () => {
-		assert.deepEqual(knownApps(), []);
+	test("core starts with no apps but its own, and says so when asked for one", async () => {
+		assert.deepEqual(knownApps(), [], "the turn is not an app a session is given");
 		assert.throws(() => getApp("chat"), /no apps are registered/);
 		const ws = await workspace([]);
-		assert.deepEqual(ws.windows, []);
+		assert.deepEqual(
+			ws.windows.map((win) => win.app),
+			["turn"],
+			"the turn window is in every session",
+		);
 		const tools = toolsFor([]).map((tool) => tool.name);
 		assert.deepEqual(
 			tools,
-			["close", "open", "focus", "scroll_window", "resize"],
-			"the window controls are core's own",
+			["close", "open", "focus", "scroll_window", "resize", "wait"],
+			"the window controls and the turn's verb are core's own",
 		);
 		assert.match(systemPrompt([]), /the chat app is how you speak/);
 		assert.doesNotMatch(renderWorkspace(ws), /counter/);
@@ -76,7 +80,7 @@ describe("the app registry", () => {
 		assert.throws(() => getApp("editor"), /available: counter/);
 		const ws = await workspace(["counter"]);
 		assert.deepEqual(
-			ws.windows.map((win) => [win.app, win.state.n]),
+			ws.windows.filter((win) => win.app !== "turn").map((win) => [win.app, win.state.n]),
 			[["counter", 0]],
 		);
 		// Its verb is a tool, named after it, described with the app it belongs to.
@@ -124,19 +128,13 @@ describe("changing a workspace's apps", () => {
 	test("an app that leaves takes its windows, and one that arrives opens its first", async () => {
 		registerApps(counter, { ...counter, name: "other", openAtStart: undefined });
 		const ws = await workspace(["counter", "other"]);
-		assert.deepEqual(
-			ws.windows.map((win) => win.app),
-			["counter"],
-		);
+		const opened = () => ws.windows.map((win) => win.app).filter((app) => app !== "turn");
+		assert.deepEqual(opened(), ["counter"]);
 		await setApps(ws, ["other"]);
 		assert.deepEqual(ws.data.config.apps, ["other"]);
-		assert.equal(ws.windows.length, 0, "the counter's window outlived the counter");
+		assert.deepEqual(opened(), [], "the counter's window outlived the counter");
 		await setApps(ws, ["other", "counter"]);
-		assert.deepEqual(
-			ws.windows.map((win) => win.app),
-			["counter"],
-			"the counter came back without its window",
-		);
+		assert.deepEqual(opened(), ["counter"], "the counter came back without its window");
 		await assert.rejects(setApps(ws, ["nothing"]), /unknown app/);
 		assert.deepEqual(ws.data.config.apps, ["other", "counter"], "a failed change still changed something");
 	});

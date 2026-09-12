@@ -14,7 +14,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { type Ctx, ctxOf, enabledApps, getApp, knownApps, usageOf } from "./app.ts";
+import { type Ctx, ctxOf, enabledApps, getApp, hasApp, usageOf } from "./app.ts";
 
 type AnyApp = ReturnType<typeof getApp>;
 
@@ -155,7 +155,7 @@ export function titleBar({ id, app, title, status, locked, range }: Bar): string
 function ranged(collapsed: boolean, app: string): boolean {
 	// A frame may name an app that is no longer registered; then the bar keeps
 	// the range, which is the common case.
-	return !collapsed && !(knownApps().includes(app) && getApp(app).body);
+	return !collapsed && !(hasApp(app) && getApp(app).body);
 }
 
 /** Why a window is one line: the words every collapsed line carries, so an app's own reads the same. */

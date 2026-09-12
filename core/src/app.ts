@@ -102,6 +102,8 @@ export interface Verb {
 	tool?: string;
 	/** Only looks; changes nothing. Stall detection and the idle clock skip it. */
 	navigation?: boolean;
+	/** Ends the agent's turn once it has run: the world stops stepping until something changes. */
+	yields?: boolean;
 }
 
 /** A verb as called: its name and its validated arguments. */
@@ -295,6 +297,11 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 */
 	installable?: boolean;
 	/**
+	 * Part of every session, never chosen and never dropped: the one app whose
+	 * state is the harness itself (`turn.ts`). Not offered where apps are picked.
+	 */
+	builtin?: boolean;
+	/**
 	 * What the app needs from the person to run — a token, an endpoint — as a
 	 * `Type.Object` schema, every property with a `title` and a `description`.
 	 * A property marked `secret: true` is kept by the runtime as a secret and
@@ -398,8 +405,9 @@ export function usageOf(verb: Verb): string {
 type AnyApp = AppDef<Record<string, unknown>, Record<string, unknown>>;
 
 /**
- * The apps this process knows. Registered by whoever assembles a runtime, not
- * built in: core defines what an app is and owns none.
+ * The apps this process knows. Registered by whoever assembles a runtime —
+ * core defines what an app is and owns one, the turn, which is in every
+ * session and is not offered where apps are chosen.
  */
 const REGISTRY = new Map<string, AnyApp>();
 
@@ -408,9 +416,14 @@ export function registerApps<S extends Record<string, unknown>, C>(...defs: AppD
 	for (const def of defs) REGISTRY.set(def.name, def as unknown as AnyApp);
 }
 
-/** The names of every registered app, in registration order. */
+/** Whether an app of this name is registered, built-in or not. */
+export function hasApp(name: string): boolean {
+	return REGISTRY.has(name);
+}
+
+/** The names of every app a session may be given, in registration order. */
 export function knownApps(): string[] {
-	return [...REGISTRY.keys()];
+	return [...REGISTRY.values()].filter((app) => !app.builtin).map((app) => app.name);
 }
 
 // The allocator decides who collapses, but the minimum belongs to the app, and
@@ -429,9 +442,9 @@ export function getApp(name: string): AnyApp {
 	return app;
 }
 
-/** The app definitions a workspace is allowed to use, in catalog order. */
+/** The app definitions a workspace is allowed to use, in catalog order, then the built-in ones. */
 export function enabledApps(names: string[]): AnyApp[] {
-	return names.map(getApp);
+	return [...names.map(getApp), ...[...REGISTRY.values()].filter((app) => app.builtin)];
 }
 
 /* ── helpers an app draws on ─────────────────────────────────────────────── */

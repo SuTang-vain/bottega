@@ -282,8 +282,17 @@ export interface ActionRecord {
 	note: string;
 }
 
+/** One thing the user did through the door, as the turn window reports it. */
+export interface UserAction {
+	step: number;
+	tool: string;
+	note: string;
+}
+
 export interface WorkspaceData {
 	config: WorkspaceConfig;
+	/** What the user did by hand, by step: the turn window reports what came since the agent's last step. */
+	fromUser?: UserAction[];
 	/** The sequence, in order. */
 	windows: WindowState[];
 	/**
