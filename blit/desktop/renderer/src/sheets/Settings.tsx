@@ -154,7 +154,6 @@ function Features({ shelf, onClose }: { shelf: BlitCatalog; onClose: () => void 
 			title="Advanced"
 			size="sheet"
 			className="configure"
-			note={<span className="dim">Switches the harness works without.</span>}
 			end={
 				<>
 					<Button kind="ghost" onClick={onClose}>
