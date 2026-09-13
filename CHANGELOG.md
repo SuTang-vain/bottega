@@ -24,6 +24,11 @@ using umwelt; the commit log says why.
   against 75% over three models, with deepseek up nine points and qwen down
   eleven; offline over 933 recorded steps it costs more than the fresh
   screen unless the journal stays out of the deltas — see the README there.
+- **The paint order, measured against hindsight.** `bench/layout/replay.ts`
+  re-emits every recorded screen under other orders: the renderer's own
+  (volatile last, least recently changed first) reuses 55% of each screen
+  byte for byte, the same as an order that knows which window changes next;
+  opening order reuses 11%. Ordering is done; what remains is content.
 - **The journal keeps what the agent wrote, not only what it did.** Two new
   kinds of entry: `s12.r think …`, the model's reasoning when the provider
   returns it, and `s12.0 unsent …`, the text it wrote outside any tool call —

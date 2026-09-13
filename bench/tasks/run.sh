@@ -1,7 +1,10 @@
 #!/bin/bash
 # Run the task set against one model and report pass/fail plus action mix.
 #
-#   bench/tasks/run.sh <provider> <model> [steps] [tag]
+#   bench/tasks/run.sh <provider> <model> [steps] [tag] [flags]
+#
+# `flags` is passed to `blit solve` as is — `"--feature incremental-context"`,
+# `"--context 32000"` — so an arm of a comparison is one word on this line.
 #
 # Each task gets a fresh sandbox and a fresh workspace, so runs are independent.
 # `check.sh <sandbox> <log>` decides pass/fail: the point of the whole exercise
@@ -16,10 +19,17 @@ provider="${1:?usage: run.sh <provider> <model> [steps] [tag]}"
 model="${2:?}"
 steps="${3:-24}"
 tag="${4:-run}"
+extra="${5:-}"
 
 out="$here/.runs/$tag"
 rm -rf "$out"
-mkdir -p "$out"
+mkdir -p "$out/home"
+# The runs get a home of their own so the sandbox never holds the harness's
+# state — but the keys and the live model catalog are this machine's, not a
+# run's, so those are shared.
+for shared in .env catalog settings.json; do
+	[ -e "$HOME/.blit/$shared" ] && ln -s "$HOME/.blit/$shared" "$out/home/$shared"
+done
 
 printf '%-13s %-6s %-6s %-6s %-6s %-7s %s\n' task result steps nav act "\$" note
 printf -- '---------------------------------------------------------------------------\n'
@@ -34,8 +44,9 @@ for dir in "$here"/*/; do
 
 	# `solve` makes its own session under $BLIT_HOME, so the sandbox the task is
 	# graded on never contains the harness's own state.
+	# shellcheck disable=SC2086 — the flags are meant to split
 	BLIT_HOME="$out/home" node "$cli" solve --provider "$provider" --model "$model" \
-		--workdir "$sandbox" --thinking low --steps "$steps" \
+		--workdir "$sandbox" --thinking low --steps "$steps" $extra \
 		"$(cat "$dir/task.md")" >"$log" 2>&1
 
 	note="$(bash "$dir/check.sh" "$sandbox" "$log" 2>&1 | head -1)"
