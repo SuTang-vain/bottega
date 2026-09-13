@@ -213,7 +213,7 @@ export function renderBlock(ws: Workspace, win: WindowState): { bar: string; bod
 }
 
 /** One window as a block of text: title bar, the app's chrome, then content. */
-function renderWindow(ws: Workspace, win: WindowState): string[] {
+export function renderWindow(ws: Workspace, win: WindowState): string[] {
 	const { bar, body } = renderBlock(ws, win);
 	return [bar, ...body];
 }
@@ -304,12 +304,29 @@ export function renderWorkspace(ws: Workspace): string {
 	);
 
 	// The volatile globals live after the stable window prefix.
+	//
+	// The status line goes at the very end, because it carries the step number and
+	// so changes on every single turn by construction. It used to sit between the
+	// windows and the memory ones, which meant notes, tasks and the journal sat
+	// behind a line that could never match — they were structurally excluded from
+	// the reusable prefix no matter how still they held.
+	parts.push(screenStatus(ws, visible, config.order !== "spatial").join("\n"));
+	return `${parts.join("\n\n").trimEnd()}\n`;
+}
+
+/**
+ * The status line and the warnings under it: the step, what the windows were
+ * budgeted, and the two ways of going in circles the agent cannot see from
+ * the inside. `ordered` adds the line explaining the paint order, which only
+ * a screen painted in that order should carry.
+ */
+export function screenStatus(ws: Workspace, visible: WindowState[], ordered: boolean): string[] {
 	const spent = visible.reduce((sum, win) => sum + win.budget, 0);
 	const status = [
 		`─── screen · step ${ws.data.step} · ${ws.windows.length} window(s) · ` +
 			`~${spent}/${ws.data.viewport.budget} tok budgeted ───`,
 	];
-	if (config.order !== "spatial") {
+	if (ordered) {
 		status.push("(windows above are ordered least-recently-changed first, not by when they opened)");
 	}
 	// A navigation loop is invisible from the inside: every screen looks like a
@@ -332,13 +349,7 @@ export function renderWorkspace(ws: Workspace): string {
 				`change the outcome. Try a different approach, or if the task cannot be finished, say so.`,
 		);
 	}
-	// The status line goes at the very end, because it carries the step number and
-	// so changes on every single turn by construction. It used to sit between the
-	// windows and the memory ones, which meant notes, tasks and the journal sat
-	// behind a line that could never match — they were structurally excluded from
-	// the reusable prefix no matter how still they held.
-	parts.push(status.join("\n"));
-	return `${parts.join("\n\n").trimEnd()}\n`;
+	return status;
 }
 
 /** The header, the apps and the windows: everything on the screen above the status line. */
@@ -364,9 +375,14 @@ function screenBody(workdir: string | undefined, apps: string[], blocks: string[
  */
 export function renderFrame(frame: Pick<Frame, "windows"> & Partial<Pick<Frame, "workdir" | "apps">>): string {
 	const visible = frame.windows.filter((win) => win.onScreen).sort((a, b) => a.paint - b.paint);
-	const blocks = visible.map((win) => [titleBar(barOfFrame(win)), ...win.lines]);
+	const blocks = visible.map(frameBlock);
 	const parts = screenBody(frame.workdir, frame.apps ? appsBlockFor(frame.apps) : [], blocks);
 	return `${parts.join("\n\n").trimEnd()}\n`;
+}
+
+/** A recorded window's block, as the model read it: its bar over its lines. */
+export function frameBlock(win: FrameWindow): string[] {
+	return [titleBar(barOfFrame(win)), ...win.lines];
 }
 
 /**

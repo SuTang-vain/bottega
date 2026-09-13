@@ -10,6 +10,7 @@
  */
 
 import { type Action, ctxOf, getApp } from "./app.ts";
+import type { ContextMode } from "./context.ts";
 import { composited, estimateTokens, paintOrder, renderBlock } from "./render.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -93,6 +94,12 @@ export interface Frame {
 	damaged: string[];
 	reusablePrefixTokens: number;
 	reusablePrefixShare: number;
+	/**
+	 * How the screen reached the model: the strategy, the tokens new this step,
+	 * and whether the screen went whole. Frames from before 2026-09-13 omit it
+	 * and were all fresh.
+	 */
+	context?: { mode: ContextMode; sent: number; painted: boolean };
 	usage?: { input: number; output: number; cacheRead: number; cost: number };
 }
 

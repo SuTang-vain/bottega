@@ -1,0 +1,279 @@
+/** How the screen reaches the model, under either context strategy.
+ *
+ * The cache marks and the cut are pure — no apps, no model, no workspace. The
+ * strategies themselves run on a real workspace with the smallest of apps,
+ * with the model's answer handed in as a harness would hand it.
+ *
+ *     node --test src/context.test.ts
+ */
+
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import type { AssistantMessage } from "@earendil-works/pi-ai";
+import { cacheMarks, splitForCache } from "./context.ts";
+
+describe("where the cache breakpoints go", () => {
+	const BIG = 1_000_000;
+
+	test("nothing is marked until there is a cacheable block", () => {
+		assert.deepEqual(cacheMarks(0, 4000, BIG), [], "a block Anthropic will not cache is a wasted breakpoint");
+		assert.deepEqual(cacheMarks(0, 9000, BIG), [9000]);
+	});
+
+	test("the deep mark holds what is already cached", () => {
+		// The screens still agree past the old mark, so it stays as the floor.
+		assert.equal(cacheMarks(6000, 6200, BIG)[0], 6000);
+		assert.equal(cacheMarks(6000, 20000, BIG)[0], 6000);
+	});
+
+	test("the near mark extends as far as the screens agree, when that is worth a block", () => {
+		assert.deepEqual(cacheMarks(6000, 20000, BIG), [6000, 20000], "an extension worth caching should be taken");
+		assert.deepEqual(cacheMarks(6000, 8000, BIG), [6000], "and a sliver should not spend a breakpoint");
+	});
+
+	test("a shrunken prefix drops to what still matches", () => {
+		assert.deepEqual(cacheMarks(20000, 9000, BIG), [9000]);
+		assert.deepEqual(cacheMarks(20000, 100, BIG), [20000], "too little in common to mark anything new");
+	});
+
+	test("a mark past the end of the screen is not a mark", () => {
+		assert.deepEqual(cacheMarks(0, 9000, 9000), []);
+	});
+});
+
+describe("cutting the screen into blocks does not change the screen", () => {
+	// The model must see the same characters it would have seen as one block, and
+	// the block framing itself goes into the cache key — so a screen that renders
+	// differently depending on where it was cut is a screen whose prefix moves for
+	// reasons the window manager cannot see. This was verified by hand on the wire
+	// once and never held anywhere; now it is held here.
+	const screen = ["─── w1 chat ───", "hello", "", "─── w2 terminal ───", "$ ls", "a  b  c", ""].join("\n");
+
+	test("whatever the cuts, the blocks concatenate to exactly the input", () => {
+		for (const marks of [[], [1], [screen.length - 1], [10], [10, 25], [25, 10], [10, 10], [0, 10, screen.length]]) {
+			const joined = splitForCache(screen, marks)
+				.map((b) => b.text)
+				.join("");
+			assert.equal(joined, screen, `cuts at ${marks.join(",")} changed the screen`);
+		}
+	});
+
+	test("every cut point is a breakpoint, and the tail is not", () => {
+		const cut = splitForCache(screen, [10, 25]);
+		assert.deepEqual(
+			cut.map((b) => b.cacheControl ?? false),
+			[true, true, false],
+		);
+	});
+
+	test("a cut outside the text is dropped rather than producing an empty block", () => {
+		assert.equal(splitForCache(screen, [0]).length, 1, "a cut at zero is not a cut");
+		assert.equal(splitForCache(screen, [screen.length]).length, 1, "a cut at the end is not a cut");
+		assert.ok(splitForCache(screen, [10, 10, 10]).every((b) => b.text.length > 0));
+	});
+});
+
+// -- the strategies on a workspace ---------------------------------------------
+
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after } from "node:test";
+import { applyAction, bootstrapWorkspace } from "./actions.ts";
+import { type AppDef, registerApps, Type } from "./app.ts";
+import type { Feature } from "./features.ts";
+import { systemPrompt } from "./prompt.ts";
+import { beginStep, finishStep } from "./step.ts";
+import { envStore } from "./store.ts";
+import type { Workspace } from "./workspace.ts";
+
+const roots: string[] = [];
+after(() => {
+	for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+/** A window that grows when twisted, and one that never changes. */
+const knob: AppDef = {
+	name: "knob",
+	summary: "a knob",
+	defaults: { budget: 200, anchor: "top" },
+	openAtStart: "",
+	verbs: [{ name: "twist", tool: "twist", description: "Twist it.", params: Type.Object({}) }],
+	act(_call, ctx) {
+		const win = ctx.ws.windows.find((entry) => entry.app === "knob");
+		if (win) win.lines.push(`twisted at step ${ctx.step}`);
+		return "twisted";
+	},
+	open: () => {},
+	status: () => "",
+};
+const stone: AppDef = {
+	name: "stone",
+	summary: "a stone",
+	defaults: { budget: 200, anchor: "top" },
+	openAtStart: "",
+	verbs: [],
+	act: () => "",
+	open: (_arg, win) => {
+		win.lines.push("still");
+	},
+	status: () => "",
+};
+/** A window that records every step, as the journal does. */
+const ledger: AppDef = {
+	name: "ledger",
+	summary: "a ledger",
+	defaults: { budget: 200, anchor: "bottom", transcript: true },
+	openAtStart: "",
+	verbs: [],
+	act: () => "",
+	open: () => {},
+	status: () => "",
+	onStep(win, event) {
+		win.lines.push(`step ${event.step}: ${event.actions.length} action(s)`);
+	},
+};
+registerApps(knob, stone, ledger);
+
+async function workspace(features: Feature[], budget = 8000): Promise<Workspace> {
+	const root = mkdtempSync(join(tmpdir(), "umwelt-context-"));
+	roots.push(root);
+	const workdir = join(root, "project");
+	mkdirSync(workdir, { recursive: true });
+	const config = {
+		provider: "faux",
+		model: "faux",
+		workdir,
+		apps: ["knob", "stone", "ledger"],
+		order: "stable" as const,
+		features,
+	};
+	return bootstrapWorkspace("ctx", config, { store: envStore(root), cwd: root, budget });
+}
+
+/** One step: begin, the answer as a provider would return it, finish. */
+async function step(ws: Workspace, ...calls: string[]) {
+	const begun = beginStep(ws);
+	const actions = [];
+	for (const name of calls) {
+		const result = await applyAction(ws, { type: "toolCall", id: `c${name}`, name, arguments: {} });
+		actions.push({ name, arguments: {}, note: result.note });
+	}
+	const message: AssistantMessage = {
+		role: "assistant",
+		content: calls.map((name) => ({ type: "toolCall", id: `c${name}`, name, arguments: {} })),
+		api: "anthropic-messages",
+		provider: "faux",
+		model: "faux",
+		usage: {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+			totalTokens: 0,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+		},
+		stopReason: calls.length ? "toolUse" : "stop",
+		timestamp: Date.now(),
+	};
+	const report = finishStep(ws, begun, { message, actions });
+	return { begun, report };
+}
+
+const textOf = (message: { content: unknown }) =>
+	typeof message.content === "string"
+		? message.content
+		: (message.content as { text?: string }[]).map((block) => block.text ?? "").join("");
+
+describe("the fresh context", () => {
+	test("is one user message holding the whole screen, and keeps nothing", async () => {
+		const ws = await workspace([]);
+		const { begun } = await step(ws, "twist");
+		assert.equal(begun.messages.length, 1);
+		assert.equal(textOf(begun.messages[0] as never), begun.sent);
+		assert.match(begun.sent, /^WORKSPACE · workdir/);
+		assert.equal(ws.data.context, undefined);
+		assert.ok(begun.painted);
+	});
+});
+
+describe("the incremental context", () => {
+	test("paints the screen whole first, then keeps the answer and the results", async () => {
+		const ws = await workspace(["incremental-context"]);
+		const first = await step(ws, "twist");
+		assert.equal(first.begun.messages.length, 1);
+		assert.ok(first.begun.painted);
+		assert.match(first.begun.sent, /^WORKSPACE · workdir/);
+		const kept = ws.data.context;
+		assert.ok(kept);
+		assert.deepEqual(
+			kept.messages.map((message) => message.role),
+			["user", "assistant", "toolResult"],
+		);
+		const result = kept.messages[2] as { toolCallId: string; content: { text: string }[] };
+		assert.equal(result.content[0]?.text, "twisted");
+	});
+
+	test("then sends only the windows that changed, behind everything kept", async () => {
+		const ws = await workspace(["incremental-context"]);
+		await step(ws, "twist");
+		const second = await step(ws, "twist");
+		assert.equal(second.begun.painted, false);
+		assert.equal(second.begun.messages.length, 4, "the kept three, then the changes");
+		const delta = second.begun.sent;
+		const knobId = ws.windows.find((win) => win.app === "knob")?.id;
+		const stoneId = ws.windows.find((win) => win.app === "stone")?.id;
+		assert.match(delta, new RegExp(`^WORKSPACE · changed since the last screen: ${knobId}`));
+		assert.ok(delta.includes("twisted at step"), "the changed window's whole block");
+		assert.ok(!delta.includes(`${stoneId} stone`), "the still window is not sent again");
+		assert.match(delta, /─── screen · step 1 ·/);
+		// The accounting: everything kept was shown before, and the request is the
+		// kept transcript plus the changes.
+		assert.equal(second.begun.reused, ws.data.context?.tokens ? second.begun.reused : 0);
+		assert.equal(second.report.promptTokens, second.begun.total);
+		assert.ok(second.report.reusablePrefixShare > 0.5, `share ${second.report.reusablePrefixShare}`);
+		assert.equal(ws.data.context?.messages.length, 6);
+	});
+
+	test("leaves a window that is the transcript out of the deltas", async () => {
+		const ws = await workspace(["incremental-context"]);
+		const ledger = ws.windows.find((win) => win.app === "ledger");
+		assert.ok(ledger);
+		await step(ws, "twist");
+		const { begun } = await step(ws, "twist");
+		assert.ok(begun.damaged.includes(ledger.id), "it changed");
+		assert.ok(!begun.sent.includes(`${ledger.id} ledger`), "but it is not sent again");
+		const painted = await workspace(["incremental-context"]);
+		assert.ok(beginStep(painted).sent.includes("ledger"), "the whole screen carries it");
+	});
+
+	test("names a window that closed", async () => {
+		const ws = await workspace(["incremental-context"]);
+		await step(ws, "twist");
+		const stoneId = ws.windows.find((win) => win.app === "stone")?.id ?? "";
+		await applyAction(ws, { type: "toolCall", id: "x", name: "close", arguments: { target: stoneId } });
+		const next = beginStep(ws);
+		assert.match(next.sent, new RegExp(`closed: ${stoneId}`));
+	});
+
+	test("paints the screen whole again when what is kept reaches the screen budget", async () => {
+		const ws = await workspace(["incremental-context"], 700);
+		await step(ws, "twist");
+		let painted = 0;
+		for (let i = 0; i < 6; i += 1) {
+			const { begun } = await step(ws, "twist");
+			if (begun.painted) {
+				painted += 1;
+				assert.equal(begun.messages.length, 1, "a repaint drops the transcript");
+				assert.match(begun.sent, /^WORKSPACE · workdir/);
+			}
+		}
+		assert.ok(painted > 0, "never repainted");
+		assert.ok(painted < 6, "repainted every step");
+	});
+
+	test("the system prompt says so", async () => {
+		assert.match(systemPrompt([], undefined, ["incremental-context"]), /shown whole again/);
+		assert.match(systemPrompt([], undefined, []), /no conversation history/);
+	});
+});

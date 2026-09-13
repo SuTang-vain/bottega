@@ -161,10 +161,15 @@ test("before a model call the context is exactly one user message: the screen", 
 });
 
 /** One tool call, the way pi would make it, and the note it came back with. */
+/** The calls made since the last turn ended, so the turn's message can carry them as pi's does. */
+let made: { type: "toolCall"; id: string; name: string; arguments: Record<string, unknown> }[] = [];
+
 async function call(fake: ReturnType<typeof fakePi>, name: string, params: Record<string, unknown>): Promise<string> {
 	const tool = fake.tools.find((candidate) => candidate.name === name);
 	assert.ok(tool, `pi has no tool '${name}'`);
-	const result = await tool.execute(`${name}-${Date.now()}`, params);
+	const id = `${name}-${Date.now()}`;
+	made.push({ type: "toolCall", id, name, arguments: params });
+	const result = await tool.execute(id, params);
 	return result.content[0]?.text ?? "";
 }
 
@@ -181,12 +186,11 @@ async function screen(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<st
 	return textOf(await content(fake, ctx));
 }
 
-/** The model answered with no calls — pi would end the run here. */
+/** The turn ends: the model's message carries the calls it made, as pi's does. With none, pi would end the run here. */
 async function yields(fake: ReturnType<typeof fakePi>, ctx: unknown): Promise<void> {
-	await fake.handlers.get("turn_end")?.(
-		{ type: "turn_end", message: { role: "assistant", content: [{ type: "text", text: "" }] } },
-		ctx,
-	);
+	const content = [{ type: "text", text: "" }, ...made];
+	made = [];
+	await fake.handlers.get("turn_end")?.({ type: "turn_end", message: { role: "assistant", content } }, ctx);
 }
 
 /** The summary the extension leaves for a bench when a run ends. */

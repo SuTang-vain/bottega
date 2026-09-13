@@ -865,7 +865,8 @@ agentic tasks with machine checks.
   workspace.ts  # windows, the screen budget (`screenBudget`), sessions on disk
   render.ts     # workspace -> prompt text, paint order, damage, token accounting; `renderFrame` draws a recorded step the same way
   layout.ts     # how the screen budget is shared among the windows
-  step.ts       # beginStep / finishStep / applyCall, the cache marks, `splitAssistant`, `runEnded`
+  step.ts       # beginStep / finishStep / applyCall, `splitAssistant`, `runEnded`
+  context.ts    # how the screen reaches the model: `fresh` (one screen, cache marks) or `incremental` (the screen once, then what changed, the transcript kept)
   actions.ts    # tools from verbs, the `app` text door, window controls, the person's actions, window placement
   app.ts        # the app contract — verbs, act, the hooks and their contexts — and the registry
   roles.ts      # the conversation and the memory, found by role rather than by name; `openingLine`

@@ -46,9 +46,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
+import { commonPrefix } from "@umwelt/core/context.ts";
 import { type RunMeta, TRACE_META, TRACE_SCRIPT, TRACE_STEPS } from "@umwelt/core/record.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
-import { commonPrefix, type StepReport } from "@umwelt/core/step.ts";
+import type { StepReport } from "@umwelt/core/step.ts";
 import { envStore } from "@umwelt/core/store.ts";
 import { type Order, type Workspace, type WorkspaceConfig, WorkspaceError } from "@umwelt/core/workspace.ts";
 import { step } from "./loop.ts";

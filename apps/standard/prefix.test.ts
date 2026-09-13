@@ -27,8 +27,8 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { commonPrefix } from "@umwelt/core/context.ts";
 import { estimateTokens, NO_ROOM, renderWorkspace } from "@umwelt/core/render.ts";
-import { commonPrefix } from "@umwelt/core/step.ts";
 import { push } from "@umwelt/core/workspace.ts";
 import { act, fixture as base, windowOf } from "./testing.ts";
 

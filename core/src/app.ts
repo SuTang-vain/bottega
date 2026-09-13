@@ -255,6 +255,15 @@ export interface AppDefaults {
 	 */
 	volatile?: boolean | "interactive";
 	/**
+	 * The window is the transcript: the agent's own steps, as the world kept
+	 * them. A context that carries the transcript (`incremental` in
+	 * `context.ts`) paints it only when the screen goes whole, where it stands
+	 * in for the transcript just dropped; in a delta it would say, at full
+	 * price, what the messages beside it already say. Measured in
+	 * bench/layout: the journal was 64% of what the deltas carried.
+	 */
+	transcript?: boolean;
+	/**
 	 * The smallest budget at which the full form still says something. Below it
 	 * the window stands down to one line rather than starving — six files at a
 	 * sixth of a budget each is six slivers, none legible, at full price.

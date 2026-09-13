@@ -5,6 +5,25 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **How the screen reaches the model is one decision, made in one place.**
+  `core/src/context.ts` holds the two strategies and both runtimes send what
+  it returns. `fresh` is what every session did before: one user message
+  holding the whole screen, cut at the cache marks. `incremental` is the
+  conventional shape, behind the `incremental-context` feature: the screen
+  whole once, then each step one message with only the windows that changed,
+  after the model's own answer and its tools' results, which stay — until
+  what is kept reaches the screen budget, when the screen goes whole again
+  and the transcript before it is dropped. Nothing is summarized. A recorded
+  frame says which strategy sent it, how many tokens were new, and whether
+  the screen went whole. A window can declare itself the transcript
+  (`transcript` in its defaults; the journal does), and then goes only with
+  the whole screen, since in a delta it would repeat what the kept messages
+  say. Measured in `bench/layout`: live on the task set with
+  deepseek-v4.1-flash, the same 8/10 for 41–50% less per run (63% of input
+  read from the provider's cache against 23%); on the turn benchmark 74%
+  against 75% over three models, with deepseek up nine points and qwen down
+  eleven; offline over 933 recorded steps it costs more than the fresh
+  screen unless the journal stays out of the deltas — see the README there.
 - **The journal keeps what the agent wrote, not only what it did.** Two new
   kinds of entry: `s12.r think …`, the model's reasoning when the provider
   returns it, and `s12.0 unsent …`, the text it wrote outside any tool call —

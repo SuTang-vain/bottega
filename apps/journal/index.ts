@@ -278,7 +278,7 @@ working. \`journal_find\` searches it and \`journal_expand\` opens one entry in 
 	// of 43 screens and 68 of 89, hiding the first 52 actions, and both runs took
 	// about twice their usual steps. 12,000 holds ~500 entries — the longest run
 	// was 100 — for 10K of a 219K screen; `resize` pins past it if it ever bites.
-	defaults: { budget: 450, anchor: "bottom", locked: true, volatile: true, maxContent: 12_000 },
+	defaults: { budget: 450, anchor: "bottom", locked: true, volatile: true, transcript: true, maxContent: 12_000 },
 	openAtStart: "",
 	verbs,
 

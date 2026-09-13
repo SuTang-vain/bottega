@@ -8,6 +8,17 @@
  */
 
 export const FEATURES = {
+	"incremental-context": {
+		title: "Incremental context",
+		description:
+			"The screen is sent whole once, then each step sends only the windows that changed, after the " +
+			"model's own answer and its tools' results, which are kept — the usual transcript, without " +
+			"summaries. When what is kept reaches the screen budget the screen is sent whole again and the " +
+			"transcript before it dropped. Measured in bench/layout (2026-09-13): on the task set with " +
+			"deepseek-v4.1-flash, the same 8/10 for 41–50% less per run; on the turn benchmark 74% against 75% " +
+			"over three models, deepseek +9 points, qwen −11; offline over 933 recorded steps it costs more " +
+			"than the fresh screen unless the journal stays out of the deltas, which it does.",
+	},
 	"turn-procedure": {
 		title: "Turn procedure",
 		description:

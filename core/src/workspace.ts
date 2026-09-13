@@ -26,6 +26,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Usage } from "@earendil-works/pi-ai";
+import type { KeptContext } from "./context.ts";
 import type { Feature } from "./features.ts";
 import { allocateBudgets } from "./layout.ts";
 import type { Store } from "./store.ts";
@@ -336,6 +337,12 @@ export interface WorkspaceData {
 	 * a run that spans two processes is still one run.
 	 */
 	spoke?: boolean;
+	/**
+	 * The transcript an incremental context carries between steps — the screen
+	 * as last painted whole, the model's answers since, its tools' results, the
+	 * changes shown. Absent under a fresh context. See `context.ts`.
+	 */
+	context?: KeptContext;
 }
 
 export class Workspace {

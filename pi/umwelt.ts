@@ -25,7 +25,7 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { ToolCall, Usage } from "@earendil-works/pi-ai";
+import type { ToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
 import { slack } from "@umwelt/app-slack/index.ts";
@@ -34,17 +34,9 @@ import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.t
 import { type Action, getApp, missingConfig, registerApps } from "@umwelt/core/app.ts";
 import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
-import { estimateTokens, renderWorkspace } from "@umwelt/core/render.ts";
+import { renderWorkspace } from "@umwelt/core/render.ts";
 import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
-import {
-	applyCall,
-	type BegunStep,
-	beginStep,
-	finishStep,
-	runEnded,
-	settledOutcome,
-	splitAssistant,
-} from "@umwelt/core/step.ts";
+import { applyCall, type BegunStep, beginStep, finishStep, runEnded, settledOutcome } from "@umwelt/core/step.ts";
 import { envStore, type Store } from "@umwelt/core/store.ts";
 import { DEFAULT_CONTEXT_BUDGET, screenBudget, Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 
@@ -144,7 +136,6 @@ export default function (pi: ExtensionAPI) {
 	let ws: Workspace | undefined;
 	/** The step in flight: begun at the last `context`, finished at `turn_end`. */
 	let begun: BegunStep | undefined;
-	let calls: { name: string; arguments: Record<string, unknown> }[] = [];
 	let actions: Action[] = [];
 	/** Why the world says the run is over, once it does; what the summary reports. */
 	let ended: string | null = null;
@@ -155,7 +146,7 @@ export default function (pi: ExtensionAPI) {
 
 	function status(ctx: ExtensionContext): void {
 		if (!ws) return;
-		const screen = begun ? estimateTokens(begun.prompt) : 0;
+		const screen = begun ? begun.total : 0;
 		ctx.ui.setStatus(
 			"umwelt",
 			`umwelt · step ${ws.data.step} · ${ws.onScreen().length} windows · screen ${screen}/${ws.data.viewport.budget}`,
@@ -177,7 +168,6 @@ export default function (pi: ExtensionAPI) {
 				if (!ws) throw new Error("umwelt: no workspace open for this session");
 				const args = (params ?? {}) as Record<string, unknown>;
 				const call: ToolCall = { type: "toolCall", id: toolCallId, name: tool.name, arguments: args };
-				calls.push({ name: tool.name, arguments: args });
 				// Applied now, saved at `turn_end`: `finishStep` writes the workspace
 				// once the step is whole, so a call that lands and a turn that then
 				// fails leave the file where the last finished step left it.
@@ -208,7 +198,6 @@ export default function (pi: ExtensionAPI) {
 	pi.on("session_start", async (_event, ctx) => {
 		ws = await openWorkspace(ctx);
 		begun = undefined;
-		calls = [];
 		actions = [];
 		pi.setActiveTools(toolNames);
 		status(ctx);
@@ -251,16 +240,14 @@ export default function (pi: ExtensionAPI) {
 		};
 	});
 
-	// Before every model call: one screen, and nothing else. A retry of the same
-	// step reuses the screen it already rendered. The screen goes as core cut
-	// it — text blocks split at the cache marks, carrying a `cacheControl` flag
-	// pi-ai's message type does not declare; the patched converter reads it and
-	// the unpatched one ignores it.
+	// Before every model call: what core's context strategy shaped — one screen
+	// and nothing else, or a kept transcript and the changes. A retry of the same
+	// step reuses what it already rendered.
 	pi.on("context", async (_event, ctx) => {
 		if (!ws) return;
 		if (!begun) begun = beginStep(ws);
 		status(ctx);
-		return { messages: [{ role: "user", content: begun.content as never, timestamp: Date.now() }] };
+		return { messages: begun.messages };
 	});
 
 	// The model answered and its tools ran: the step is over, record it. pi
@@ -272,11 +259,9 @@ export default function (pi: ExtensionAPI) {
 		if (!ws || !begun) return;
 		const message = event.message;
 		if (message.role !== "assistant") return;
-		const { text, thinking } = splitAssistant(message.content);
-		const report = finishStep(ws, begun, { text, thinking, calls, actions, usage: message.usage as Usage | undefined });
-		const called = calls.length > 0;
+		const report = finishStep(ws, begun, { message, actions });
+		const called = actions.length > 0;
 		begun = undefined;
-		calls = [];
 		actions = [];
 		status(ctx);
 		ended = runEnded(report);

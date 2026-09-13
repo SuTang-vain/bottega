@@ -37,9 +37,7 @@ is dropped when the turn ends. ${speak} is how you speak.
 
 # How your context works
 
-You have no conversation history. Every turn you are shown one fresh snapshot of
-your windows, and that snapshot is the entire context you get. Your previous
-messages and reasoning are gone; what survives is whatever the windows hold.
+${contextSection(features)}
 
 Act directly: every tool's result lands in the window it belongs in — a file in
 its editor, a command's output in a terminal of its own, a search in a window
@@ -127,6 +125,23 @@ ${appCatalog(apps)}
 
 ${yourTurn(speak, features)}`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
+}
+
+/**
+ * How the screen reaches the model, in the model's own terms. Under an
+ * incremental context (`context.ts`) the transcript stays, so the screen is
+ * described as what it then is: painted once, then patched.
+ */
+function contextSection(features: readonly string[] | undefined): string {
+	if (hasFeature(features, "incremental-context")) {
+		return `You are shown your windows whole, then on each step only the windows that
+changed since, with the rest standing as last shown; your earlier messages and
+tool results stay in your context until the screen is shown whole again, and
+then they are gone. What survives for certain is whatever the windows hold.`;
+	}
+	return `You have no conversation history. Every turn you are shown one fresh snapshot of
+your windows, and that snapshot is the entire context you get. Your previous
+messages and reasoning are gone; what survives is whatever the windows hold.`;
 }
 
 /**

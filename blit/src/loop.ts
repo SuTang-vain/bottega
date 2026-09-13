@@ -4,8 +4,8 @@
  *
  *     render the workspace  ->  one inference  ->  apply the actions
  *
- * Nothing is appended to a history, because there is no history. The context
- * handed to the model is always exactly one user message — this turn's
+ * What the context handed to the model holds is the context strategy's to say
+ * (`core/src/context.ts`): by default exactly one user message — this turn's
  * screenshot — so the prompt cannot grow with time, only with screen size.
  * Continuity lives in the windows: the tabs an editor holds open, the directory
  * a file manager is sitting in, the conversation in the chat window.
@@ -187,13 +187,7 @@ export async function step(
 	const script = config.provider === FAUX_PROVIDER ? (ws.shiftScript() ?? "") : "";
 	const { models, model } = resolveTarget(config, script);
 
-	const context: Context = {
-		systemPrompt: begun.systemPrompt,
-		// The blocks carry a `cacheControl` flag pi-ai's message type does not
-		// declare; the patched converter reads it and the unpatched one ignores it.
-		messages: [{ role: "user", content: begun.content as never, timestamp: Date.now() }],
-		tools,
-	};
+	const context: Context = { systemPrompt: begun.systemPrompt, messages: begun.messages, tools };
 	// A rate limit or a dropped connection should not end a conversation. pi
 	// classifies which failures are worth repeating and owns the backoff.
 	const runtime = runtimeOf(config);
@@ -243,7 +237,7 @@ export async function step(
 		);
 	}
 
-	const { text, thinking, calls } = splitAssistant(assistant.content);
+	const { calls } = splitAssistant(assistant.content);
 	const actions: Action[] = [];
 	for (const call of calls) {
 		// Said before the tool runs — the same sentence as while it was being
@@ -265,11 +259,5 @@ export async function step(
 	// thing here — neither has a window, so neither exists for anyone but the
 	// model. Posting into the conversation is the only way to speak, because saying something is an
 	// action taken in an app, like everything else the agent does.
-	return finishStep(ws, begun, {
-		text,
-		thinking,
-		calls: calls.map((c) => ({ name: c.name, arguments: c.arguments as Record<string, unknown> })),
-		actions,
-		usage: assistant.usage,
-	});
+	return finishStep(ws, begun, { message: assistant, actions });
 }
