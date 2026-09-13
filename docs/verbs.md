@@ -11,7 +11,7 @@ the seven the prompt teaches by the bare names every agent knows: `read`,
 `write`, `edit`, `ls`, `glob`, `grep`, `sh`. An installable app's verbs, Slack's,
 are one line each through the tool `app(app, input)`: `app(slack, "post #eng
 the deploy is green")`. The window controls are core's own. How the two doors
-work is in [`../README.md`](../README.md#a-verb-and-the-two-doors-to-it).
+work is in [`design.md`](design.md#a-verb-and-the-two-doors-to-it).
 
 Laying the set out this way is how the gaps became visible. Each blank below
 is either a gap that got filled, or a blank on purpose with a reason.

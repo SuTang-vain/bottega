@@ -1,46 +1,38 @@
 # core
 
-The agent's world, as a package.
+The agent's world, as a package. Nothing in it knows how a model is reached,
+which apps exist, or which runtime is running it.
 
-A workspace is a set of windows. Each window is owned by an app — the apps
-themselves live in [`../apps/`](../apps/); this package defines what one is
-and ships none — and holds a view of state the app does not own: a file on
-disk, a command's output, a channel on a chat service. The render turns the visible windows into one screen of text against
-a token budget, painting the least recently changed first so that as much of
-the screen as possible is the same bytes as last time. What a model can do is
-every verb of every app, and the window controls: an app declares `verbs`,
-each with a typed `params` schema, and one `act(call, ctx)`; `toolsFor`
-makes each verb of a standard app a tool named `<app>_<verb>` (bare names
-for the seven the prompt teaches) and offers one text tool, `app(app,
-input)`, for the verbs of an installable app, which `callFromText` turns
-into the same call. `applyAction` applies one to the workspace, `personActs`
-applies the person's, and `beginStep` / `finishStep` are the two halves of a
-step around the model call that is *not* here. What every runtime does around
-those halves is here too: `overheadTokens` and `screenBudget` size the screen
-from the context setting and the model's window, `traceMeta(ws, task)` stamps
-a recording, `splitAssistant` sorts the model's answer into text, thinking
-and calls, and `runEnded` names the ending — `done` or `idle` from
-`settledOutcome`, or `looping` from the `StepReport`'s `stall`. Every hook an
-app implements takes its subject first and a context last — `Ctx`, `ViewCtx`,
-`ActCtx` — and the contract, with its helpers, is `src/app.ts`.
+A **workspace** is a set of windows and a token budget. Each window is owned
+by an **app** — the apps live in [`../apps/`](../apps/); this package defines
+what one is and ships none — and holds a view of something the app does not
+own: a file on disk, a command's output, a channel on a chat service.
 
-Nothing in this package knows how a model is reached. That is what makes it a
-package: `blit/` puts its own inference between the two halves, and a runtime
-that owns its own inference — the pi extension in [`../pi/`](../pi/) — puts
-that there instead, and leaves the same record behind: the prompt file, the
-damage stamps, the cache mark, the journal, the frame, the trace.
+Each turn the **render** paints the visible windows into one screen of text.
+The budget is shared out among them by need, a window that cannot be shown
+usefully stands down to one line, and the windows are painted least recently
+changed first, so as much of the screen as possible is the same bytes as last
+turn. The **context strategy** decides how that screen reaches the model:
+whole, as one message, every turn; or once, followed by only what changed,
+with the model's own answers kept in between.
 
-Imported as `@umwelt/core/<file>.ts`. Sources run on Node's type stripping, so
-the package exports its `src/` as is; the workspace link keeps the real path
-outside `node_modules`, which is where Node draws the line.
+What the model can do is every **verb** of every app, plus the window
+controls. An app declares its verbs with typed parameters and one `act`;
+core turns them into tools and applies each call to the workspace. The person
+acts through the same door.
+
+A **step** is two halves around a model call that is not here: `beginStep`
+renders and stamps what changed, `finishStep` records what the model did.
+A runtime puts its own inference between them — blit its loop, the pi
+extension pi's — and leaves the same record either way: the journal, one
+frame per step, the trace a benchmark reads.
+
+Imported as `@umwelt/core/<file>.ts`; the sources run on Node's type
+stripping, with no build. The contract an app meets is `src/app.ts`; how the
+packages fit is [`docs/architecture.md`](../docs/architecture.md); the
+reasoning behind the design, with numbers, is
+[`docs/design.md`](../docs/design.md).
 
 ```sh
-pnpm test        # core alone: the contract, a step's two halves, a recorded frame rendered as the screen was
-pnpm check       # or, from the workspace root, `pnpm -r test` and `pnpm -r check`
+pnpm test        # this package alone; `pnpm -r test` from the root for all
 ```
-
-What needs an app to render — the paint order, the cache marks, the
-conversation — is tested in [`../apps/standard/`](../apps/standard/) beside
-the apps.
-
-The ideas behind it are argued, with numbers, in [`../blit/README.md`](../blit/README.md).

@@ -5,6 +5,14 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **The READMEs are written for a reader.** The root README is one page:
+  what umwelt is, why, how to try it, what is here. A package README says
+  what the package is and how to use it, and an index — the apps, the
+  benchmarks — gives each entry a heading of its own rather than a row in a
+  table. The design record that lived in `blit/README.md`, with the
+  measurements behind each decision, is `docs/design.md`; the notes on the
+  cache, the stall signals and the verb matrix moved beside it. File maps are
+  gone from the READMEs; `docs/architecture.md` says how the code is divided.
 - **How the screen reaches the model is one decision, made in one place.**
   `core/src/context.ts` holds the two strategies and both runtimes send what
   it returns. `fresh` is what every session did before: one user message

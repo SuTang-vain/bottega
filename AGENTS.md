@@ -70,7 +70,8 @@ was measured, and what was deliberately not done.
 
 ## Documentation
 
-- The root `README.md` is the door; `blit/README.md` is the argument; the
-  package READMEs say what each package owns. Do not say a thing twice.
+- The root `README.md` is the door; `docs/design.md` is the argument; a
+  package README says what the package is and how to use it, not how the
+  code is laid out. Do not say a thing twice.
 - Numbers in the docs are measured. Do not write a number you did not measure
   in this session, and do not leave a stale one standing.

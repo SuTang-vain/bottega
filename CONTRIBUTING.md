@@ -1,8 +1,8 @@
 # Contributing
 
 Thank you for looking. This is a research harness with an opinion, and the
-opinion is in [`blit/README.md`](blit/README.md); reading that first will make
-most of what follows obvious.
+opinion is in [`docs/design.md`](docs/design.md); reading that first will
+make most of what follows obvious.
 
 ## Setup
 

@@ -105,11 +105,10 @@ whatever it shows a person. blit has all three of its own. The pi extension
 borrows pi's loop and pi's terminal and adds a store. What every runtime does
 around the step — sizing the screen, stamping a recording, sorting the model's
 answer, naming how a run ended — is core's as well, so neither runtime does
-that arithmetic itself; [`core/README.md`](../core/README.md) names the
-helpers. Any runtime that steps through core leaves the same record — frames,
+that arithmetic itself. Any runtime that steps through core leaves the same record — frames,
 journal, trace — and a bench reads that record without knowing which runtime
-wrote it. What a bench sets and what it reads is the table in the root
-README's [Runtimes](../README.md#runtimes) section.
+wrote it. What a bench sets and what it reads is the runtime contract in
+[`bench/README.md`](../bench/README.md).
 
 ## Two recordings, on purpose
 
