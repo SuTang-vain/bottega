@@ -1,0 +1,99 @@
+/** Running a program on this machine, for any app that does.
+ *
+ * One seam for every adapter that spawns something — `curl` against a
+ * service, `gh`, `git`, a browser — so a test can stand in for the program
+ * once and drive a whole app without it: verbs, windows, refreshes, the lot.
+ * What a program is handed on stdin never appears on its command line, which
+ * is how a bearer token stays out of `ps`; what it gets in its environment
+ * is this process's without the harness's own secrets, which is how a key
+ * stays out of a window.
+ */
+
+import { spawn } from "node:child_process";
+
+export class ExecError extends Error {}
+
+export interface ExecOptions {
+	/** Seconds before the program is killed and the call fails. */
+	seconds?: number;
+	/** Fed to the program on stdin, then closed. */
+	input?: string;
+	/** Where to run it. Absent, here. */
+	cwd?: string;
+}
+
+export type Exec = (argv: string[], options: Required<ExecOptions>) => Promise<string>;
+
+const DEFAULT_SECONDS = 30;
+
+/** The harness's own secrets, by the names its store writes them under. */
+const SECRET = /^UMWELT_KEY_|_API_KEY$/;
+
+/** This process's environment, without the keys. */
+export function childEnv(): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {};
+	for (const [name, value] of Object.entries(process.env)) if (!SECRET.test(name)) env[name] = value;
+	return env;
+}
+
+/** The first few places a program is looked for, so a missing one says where it is not. */
+function pathSummary(): string {
+	const dirs = (process.env.PATH ?? "").split(":").filter(Boolean);
+	return dirs.length > 4 ? `${dirs.slice(0, 4).join(":")}:… (${dirs.length} dirs)` : dirs.join(":") || "empty";
+}
+
+let exec: Exec = spawnExec;
+
+/** Stand in for every program, or `null` to run them again. */
+export function setExec(fn: Exec | null): void {
+	exec = fn ?? spawnExec;
+}
+
+/** Run one program and return what it printed; a non-zero exit is a thrown `ExecError` carrying stderr. */
+export function run(argv: string[], options: ExecOptions = {}): Promise<string> {
+	if (!argv.length) throw new ExecError("nothing to run");
+	return exec(argv, {
+		seconds: options.seconds ?? DEFAULT_SECONDS,
+		input: options.input ?? "",
+		cwd: options.cwd ?? process.cwd(),
+	});
+}
+
+function spawnExec(argv: string[], { seconds, input, cwd }: Required<ExecOptions>): Promise<string> {
+	return new Promise((done, fail) => {
+		const child = spawn(argv[0] as string, argv.slice(1), { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+		child.stdin.end(input);
+		const out: Buffer[] = [];
+		const err: Buffer[] = [];
+		let settled = false;
+		const timer = setTimeout(() => {
+			if (settled) return;
+			settled = true;
+			child.kill("SIGKILL");
+			fail(new ExecError(`${argv[0]} did not answer within ${seconds}s`));
+		}, seconds * 1000);
+		child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
+		child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
+		child.on("error", (error) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			// The usual failure by a mile: the program is not installed. Say which,
+			// because the person — or the agent — can fix that.
+			const code = (error as NodeJS.ErrnoException).code;
+			// Say where it was looked for: a program that is on the person's PATH
+			// and not on this process's is the usual way "not installed" is wrong.
+			fail(code === "ENOENT" ? new ExecError(`${argv[0]} is not installed (not on PATH: ${pathSummary()})`) : error);
+		});
+		child.on("close", (code) => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(timer);
+			const stdout = Buffer.concat(out).toString();
+			const stderr = Buffer.concat(err).toString();
+			if (code !== 0)
+				return fail(new ExecError((stderr.trim() || stdout.trim() || `${argv[0]} exited ${code}`).slice(0, 4000)));
+			done(stdout);
+		});
+	});
+}

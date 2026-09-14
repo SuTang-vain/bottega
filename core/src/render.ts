@@ -233,7 +233,9 @@ export function appsBlock(ws: Workspace): string[] {
 export function appsBlockFor(names: string[]): string[] {
 	const installed = enabledApps(names).filter((app) => app.installable);
 	if (!installed.length) return [];
-	const lines = [`─── apps · ${installed.length} installed · \`app(name, "verb …")\` drives them ───`];
+	const lines = [
+		`─── apps · ${installed.length} installed · \`app(name, "verb …")\` drives them, \`args={…}\` for what is not a word ───`,
+	];
 	for (const app of installed) {
 		lines.push(`${app.name} — ${app.summary}`);
 		for (const verb of app.verbs) lines.push(`  ${usageOf(verb)} — ${verb.description.split(/(?<=\.)\s/)[0]}`);

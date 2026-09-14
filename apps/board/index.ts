@@ -61,10 +61,10 @@ export const localBackend: Backend = {
 	summary:
 		"the board you share with the person: work either of you can add, start, finish or drop, each with how it will " +
 		"be checked; a `[user]` mark is theirs; cannot be closed",
-	async list(ws) {
+	async list({ ws }) {
 		return read(ws).items;
 	},
-	async add(ws, { text, acceptance }, by: Actor) {
+	async add({ ws }, { text, acceptance }, by: Actor) {
 		const file = read(ws);
 		const item: Item = { id: `b${file.next}`, text, acceptance, status: "todo", note: "", by, at: now() };
 		file.next += 1;
@@ -72,14 +72,14 @@ export const localBackend: Backend = {
 		write(ws, file);
 		return item;
 	},
-	async update(ws, id, patch, by) {
+	async update({ ws }, id, patch, by) {
 		const file = read(ws);
 		const item = find(file, id);
 		Object.assign(item, patch, { by, at: now() });
 		write(ws, file);
 		return item;
 	},
-	async remove(ws, id) {
+	async remove({ ws }, id) {
 		const file = read(ws);
 		find(file, id);
 		file.items = file.items.filter((item) => item.id !== id);

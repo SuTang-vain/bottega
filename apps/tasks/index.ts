@@ -64,21 +64,21 @@ case — when the requirement was stricter, named something specific, or is
 re-checked later.`,
 	title: "plan",
 	budget: 500,
-	async list(ws) {
+	async list({ ws }) {
 		return itemsOf(windowOf(ws));
 	},
-	async add(ws, { text, acceptance }, by) {
+	async add({ ws }, { text, acceptance }, by) {
 		const win = windowOf(ws);
 		const item: Item = { id: nextId(win, "t"), text, acceptance, status: "todo", note: "", by, at: now() };
 		itemsOf(win).push(item);
 		return item;
 	},
-	async update(ws, id, patch, by) {
+	async update({ ws }, id, patch, by) {
 		const item = find(itemsOf(windowOf(ws)), id);
 		Object.assign(item, patch, { by, at: now() });
 		return item;
 	},
-	async remove(ws, id) {
+	async remove({ ws }, id) {
 		const win = windowOf(ws);
 		const list = itemsOf(win);
 		find(list, id);

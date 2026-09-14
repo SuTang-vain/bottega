@@ -138,10 +138,20 @@ const APP_TOOL: Tool = {
 	description:
 		"Drive an installed app by name with one line of text: `app(app='slack', input='open #eng')`. " +
 		"The apps and the verbs each takes are listed in the `apps` block on your screen; the result appears " +
-		"in that app's window.",
+		"in that app's window. An argument that is not a word — a list, an object, a long text — goes in " +
+		"`args` by name instead: `app(app='linear', input='save_issue', args={title: '…', team: 'ENG'})`.",
 	parameters: Type.Object({
 		app: Type.String({ description: "App name, as the apps block spells it." }),
 		input: Type.String({ description: "A verb and its arguments, e.g. 'post #eng the deploy is green'." }),
+		args: Type.Optional(
+			Type.Object(
+				{},
+				{
+					additionalProperties: true,
+					description: "Arguments by name, for what does not fit on the line: an object, a list, a text with newlines.",
+				},
+			),
+		),
 	}),
 };
 
@@ -176,7 +186,7 @@ export function toolsFor(apps: string[]): Tool[] {
 export function callFromText(apps: string[], app: string, text: string): ToolCall {
 	if (!apps.includes(app)) throw new Error(`no app '${app}' (have: ${apps.join(", ")})`);
 	const def = getApp(app);
-	const tokens = [...text.matchAll(/(?:[^\s"]+|"[^"]*")+/g)].map((m) => ({ raw: m[0], at: m.index }));
+	const tokens = [...text.matchAll(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)].map((m) => ({ raw: m[0], at: m.index }));
 	const name = tokens.shift()?.raw ?? "";
 	const verb = def.verbs.find((v) => v.name === name);
 	if (!verb) throw new Error(`${app} has no verb '${name}' — it has: ${def.verbs.map((v) => v.name).join(", ")}`);
@@ -186,7 +196,23 @@ export function callFromText(apps: string[], app: string, text: string): ToolCal
 	};
 	const props = schema.properties ?? {};
 	const args: Record<string, unknown> = {};
-	const unquote = (s: string) => (s.startsWith('"') && s.endsWith('"') && s.length > 1 ? s.slice(1, -1) : s);
+	// The rest of the line as one JSON object is the arguments by name — the
+	// way a model reaches for structure when a line will not hold it.
+	const rest = text.slice(tokens[0]?.at ?? text.length).trim();
+	if (rest.startsWith("{") && rest.endsWith("}")) {
+		try {
+			const parsed = JSON.parse(rest) as Record<string, unknown>;
+			return { type: "toolCall", id: `u${Date.now()}`, name: toolName(def, verb), arguments: parsed };
+		} catch {
+			// Not JSON: read as words, then.
+		}
+	}
+	const unquote = (s: string) =>
+		(s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))
+			? s.length > 1
+				? s.slice(1, -1)
+				: s
+			: s;
 	const coerce = (key: string, raw: string): unknown => {
 		const type = props[key]?.type;
 		if (type === "number" || type === "integer") return Number(raw);
@@ -204,7 +230,9 @@ export function callFromText(apps: string[], app: string, text: string): ToolCal
 		}
 		while (slot < slots.length && (slots[slot] as string) in args) slot += 1;
 		const key = slots[slot];
-		if (key === undefined) break;
+		// A word with no parameter left to take it is skipped, not the end of the
+		// line: a `key=value` may still follow it.
+		if (key === undefined) continue;
 		// Free text — a message, a wording — is the rest of the line as written.
 		// A word from a fixed set is one token, so a `key=value` may still follow.
 		if (slot === slots.length - 1 && props[key]?.type === "string" && !props[key]?.enum) {
@@ -483,6 +511,13 @@ async function control(ws: Workspace, call: ToolCall, args: Record<string, unkno
 		case "open": {
 			const app = (stringArg(args, "app") ?? "").trim();
 			if (!apps.includes(app)) throw new Error(`no app '${app}' (have: ${apps.join(", ")})`);
+			// An installed app opens its own windows as its verbs run; a window
+			// opened by hand would be empty and stay so.
+			if (getApp(app).installable) {
+				throw new Error(
+					`${app} opens its windows itself — drive it with app(${app}, "…"); its verbs are in the apps block`,
+				);
+			}
 			const existing = ws.windows.filter((win) => win.app === app).length;
 			const win = await openWindow(ws, app, stringArg(args, "arg"), undefined, actor);
 			// A locked app is a singleton, so this is how the agent gets one back —
@@ -533,6 +568,11 @@ export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = 
 	if (call.name === "app") {
 		try {
 			const inner = callFromText(apps, stringArg(args, "app") ?? "", stringArg(args, "input") ?? "");
+			// Named arguments come as they are, typed, over whatever the line said.
+			const named = args.args;
+			if (named && typeof named === "object" && !Array.isArray(named)) {
+				inner.arguments = { ...(inner.arguments as Record<string, unknown>), ...(named as Record<string, unknown>) };
+			}
 			return await applyAction(ws, inner, actor);
 		} catch (error) {
 			return { note: `app failed: ${error instanceof Error ? error.message : String(error)}` };

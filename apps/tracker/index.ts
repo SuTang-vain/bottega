@@ -17,13 +17,14 @@ import {
 	type Actor,
 	type AppDef,
 	appState,
+	type Ctx,
 	empty,
 	replaceBuffer,
+	type Schema,
 	StringEnum,
 	Type,
 	type Verb,
 	type WindowState,
-	type Workspace,
 } from "@umwelt/core/app.ts";
 
 import { type Item, MARK, type Status, type TrackerData } from "./model.ts";
@@ -31,8 +32,12 @@ import { type Item, MARK, type Status, type TrackerData } from "./model.ts";
 export type { Actor, Item, Status, TrackerData } from "./model.ts";
 export { isTrackerData, MARK } from "./model.ts";
 
-/** Where the items live. Every method sees the workspace, for the project and the store. */
-export interface Backend {
+/**
+ * Where the items live. Every method sees the hook's context: the workspace,
+ * for a list kept with the session or the project, and `ctx.config`, for one
+ * kept by a service that needs a key.
+ */
+export interface Backend<C = Record<string, unknown>> {
 	/** The app's name, and the prefix of its tools: `board_add`. */
 	name: string;
 	/** The name for a person. */
@@ -47,10 +52,16 @@ export interface Backend {
 	title?: string;
 	/** The window's share of the screen. Absent, the tracker's usual. */
 	budget?: number;
-	list(ws: Workspace): Promise<Item[]>;
-	add(ws: Workspace, item: { text: string; acceptance: string }, by: Actor): Promise<Item>;
-	update(ws: Workspace, id: string, patch: Partial<Pick<Item, "text" | "status" | "note">>, by: Actor): Promise<Item>;
-	remove(ws: Workspace, id: string, by: Actor): Promise<void>;
+	/** Installed into a session rather than standard: reached through `app(name, "…")`. */
+	installable?: boolean;
+	/** What the service needs from the person, as `AppDef.config` takes it. */
+	config?: Schema;
+	/** Try a candidate settings object against the service. */
+	verify?(config: C): Promise<string> | string;
+	list(ctx: Ctx<C>): Promise<Item[]>;
+	add(ctx: Ctx<C>, item: { text: string; acceptance: string }, by: Actor): Promise<Item>;
+	update(ctx: Ctx<C>, id: string, patch: Partial<Pick<Item, "text" | "status" | "note">>, by: Actor): Promise<Item>;
+	remove(ctx: Ctx<C>, id: string, by: Actor): Promise<void>;
 }
 
 /** What the window keeps: the list as last drawn, so `status` and `snapshot` need not ask the backend. */
@@ -134,7 +145,7 @@ function text(args: Record<string, unknown>, key: string): string {
 	return typeof value === "string" ? value.trim() : "";
 }
 
-export function trackerApp(backend: Backend): AppDef<State> {
+export function trackerApp<C = Record<string, unknown>>(backend: Backend<C>): AppDef<State, C> {
 	const name = backend.name;
 	return {
 		name,
@@ -142,6 +153,9 @@ export function trackerApp(backend: Backend): AppDef<State> {
 		about: backend.about,
 		summary: backend.summary,
 		...(backend.guidance ? { guidance: backend.guidance } : {}),
+		...(backend.installable ? { installable: true } : {}),
+		...(backend.config ? { config: backend.config } : {}),
+		...(backend.verify ? { verify: backend.verify.bind(backend) } : {}),
 		// On screen from the start and never closed by the agent alone: it is the
 		// one window both sides are looking at, and a shared list the agent has
 		// put away is a list the person is still editing into the dark.
@@ -152,7 +166,7 @@ export function trackerApp(backend: Backend): AppDef<State> {
 			const by = ctx.actor;
 			const say = (item: Item, did: string) => `${item.id} ${did}${by === "user" ? " (by the person)" : ""}`;
 			const refresh = async () => {
-				const list = await backend.list(ctx.ws);
+				const list = await backend.list(ctx);
 				redraw((await ctx.door()) as WindowState<State>, list, name);
 				return list;
 			};
@@ -169,7 +183,7 @@ export function trackerApp(backend: Backend): AppDef<State> {
 				case "add": {
 					const what = text(call.args, "text");
 					if (!what) throw new Error("add takes what to put on the list");
-					const item = await backend.add(ctx.ws, { text: what, acceptance: text(call.args, "acceptance") }, by);
+					const item = await backend.add(ctx, { text: what, acceptance: text(call.args, "acceptance") }, by);
 					await refresh();
 					return say(item, `added: ${item.text}${item.acceptance ? ` (check: ${item.acceptance})` : ""}`);
 				}
@@ -179,12 +193,12 @@ export function trackerApp(backend: Backend): AppDef<State> {
 					const note = text(call.args, "note");
 					// One thing is being done at a time: starting another puts the last one back.
 					if (status === "doing") {
-						for (const other of await backend.list(ctx.ws)) {
+						for (const other of await backend.list(ctx)) {
 							if (other.status === "doing" && other.id !== id)
-								await backend.update(ctx.ws, other.id, { status: "todo" }, by);
+								await backend.update(ctx, other.id, { status: "todo" }, by);
 						}
 					}
-					const item = await backend.update(ctx.ws, id, { status, ...(note ? { note } : {}) }, by);
+					const item = await backend.update(ctx, id, { status, ...(note ? { note } : {}) }, by);
 					await refresh();
 					return say(item, `${status}${note ? ` — ${note}` : ""}`);
 				}
@@ -192,13 +206,13 @@ export function trackerApp(backend: Backend): AppDef<State> {
 					const id = idOf();
 					const wording = text(call.args, "text");
 					if (!wording) throw new Error("edit takes the item's new text");
-					const item = await backend.update(ctx.ws, id, { text: wording }, by);
+					const item = await backend.update(ctx, id, { text: wording }, by);
 					await refresh();
 					return say(item, `now reads: ${item.text}`);
 				}
 				case "remove": {
 					const id = idOf();
-					await backend.remove(ctx.ws, id, by);
+					await backend.remove(ctx, id, by);
 					await refresh();
 					return `${id} removed${by === "user" ? " (by the person)" : ""}`;
 				}

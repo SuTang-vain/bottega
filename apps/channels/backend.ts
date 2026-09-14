@@ -11,8 +11,7 @@
  * of the app.
  */
 
-import { spawn } from "node:child_process";
-import type { Ctx, Schema } from "@umwelt/core/app.ts";
+import { type Ctx, run as coreRun, setExec as coreSetExec, type Schema } from "@umwelt/core/app.ts";
 
 export interface Channel {
 	/** The service's own id. Every other call takes this, not the name. */
@@ -148,61 +147,19 @@ export class BackendError extends Error {}
 /** How long any one call to the service may take before it is given up on. */
 const TIMEOUT = 30;
 
+/** A stand-in for the program, in this library's spelling: the seconds and the stdin as arguments. */
 export type Exec = (argv: string[], seconds?: number, input?: string) => Promise<string>;
 
 /**
- * Run one backend call.
- *
- * Swappable so the tests can drive the whole app — verbs, windows, rendering —
- * without a network or a token, which is the only way any of this is testable
- * before somebody has a workspace to point it at. Same reason `workspace.ts`
- * takes its `minContent` source from outside rather than importing the registry.
+ * Stand in for every program, or `null` to run them again. The seam is core's
+ * (`setExec` in `@umwelt/core/app.ts`); this spells it the way the adapters
+ * here call it.
  */
-let exec: Exec = spawnExec;
-
 export function setExec(fn: Exec | null): void {
-	exec = fn ?? spawnExec;
+	coreSetExec(fn ? (argv, options) => fn(argv, options.seconds, options.input) : null);
 }
 
 export function run(argv: string[], seconds = TIMEOUT, input?: string): Promise<string> {
 	if (!argv.length) throw new BackendError("backend produced no command");
-	return exec(argv, seconds, input);
-}
-
-function spawnExec(argv: string[], seconds = TIMEOUT, input?: string): Promise<string> {
-	return new Promise((done, fail) => {
-		const child = spawn(argv[0] as string, argv.slice(1), { stdio: ["pipe", "pipe", "pipe"] });
-		// What the adapter would not put on the command line — a bearer token —
-		// goes down the pipe and the pipe is closed, so a program that reads
-		// stdin to the end gets the whole of it and nothing waits.
-		child.stdin.end(input ?? "");
-		const out: Buffer[] = [];
-		const err: Buffer[] = [];
-		let settled = false;
-		const timer = setTimeout(() => {
-			if (settled) return;
-			settled = true;
-			child.kill("SIGKILL");
-			fail(new BackendError(`${argv[0]} did not answer within ${seconds}s`));
-		}, seconds * 1000);
-
-		child.stdout.on("data", (chunk: Buffer) => out.push(chunk));
-		child.stderr.on("data", (chunk: Buffer) => err.push(chunk));
-		child.on("error", (error) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			// The usual failure by a mile: the CLI this adapter is written against is
-			// not installed. Say which program, because the agent can fix that.
-			fail(new BackendError(`cannot run ${argv[0]}: ${error.message}`));
-		});
-		child.on("close", (code) => {
-			if (settled) return;
-			settled = true;
-			clearTimeout(timer);
-			const stderr = Buffer.concat(err).toString().trim();
-			if (code !== 0) return fail(new BackendError(stderr || `${argv[0]} exited ${code}`));
-			done(Buffer.concat(out).toString());
-		});
-	});
+	return coreRun(argv, { seconds, input });
 }

@@ -105,8 +105,9 @@ that is too small to show what you need — not a matter of routine.
 What each app has to say about using it is under its name; its tools are in the
 tool list. A tool's result lands in that app's window, not in your reply. An app added
 to the session is not listed here: it is driven by one action,
-\`app(name, "verb and its arguments")\`, and the \`apps\` block at the top of your
-screen lists it and the verbs it takes.
+\`app(name, "verb and its arguments")\` — with \`args={…}\` for an argument that
+is not a word — and the \`apps\` block at the top of your screen lists it and
+the verbs it takes.
 
 ${appCatalog(apps)}
 

@@ -408,8 +408,14 @@ export function usageOf(verb: Verb): string {
 	const schema = verb.params as { properties?: Record<string, unknown>; required?: string[] };
 	const required = schema.required ?? [];
 	const optional = Object.keys(schema.properties ?? {}).filter((name) => !required.includes(name));
-	return [verb.name, ...required.map((name) => `<${name}>`), ...optional.map((name) => `[${name}=…]`)].join(" ");
+	// A tool with a dozen knobs is listed with its first few; the rest are still taken.
+	const shown = optional.slice(0, USAGE_OPTIONALS).map((name) => `[${name}=…]`);
+	if (optional.length > USAGE_OPTIONALS) shown.push(`[+${optional.length - USAGE_OPTIONALS} more]`);
+	return [verb.name, ...required.map((name) => `<${name}>`), ...shown].join(" ");
 }
+
+/** How many optional parameters a catalog line names before saying how many more there are. */
+const USAGE_OPTIONALS = 12;
 
 /* ── the registry ────────────────────────────────────────────────────────── */
 
@@ -557,6 +563,7 @@ export function projectDirOf(ws: Workspace): string {
 	return Workspace.projectDir(ws.store, ws.data.config.workdir);
 }
 
+export { childEnv, type Exec, ExecError, type ExecOptions, run, setExec } from "./exec.ts";
 export { NO_ROOM, takeWithin } from "./render.ts";
 export { configVar, keyVar, type Store } from "./store.ts";
 export { type Anchor, push, replaceBuffer, type WindowState, type Workspace } from "./workspace.ts";
