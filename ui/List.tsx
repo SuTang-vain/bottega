@@ -9,14 +9,17 @@ export function Row({
 	actions,
 	open,
 	note,
+	bad,
 	dim,
 }: {
 	name: ReactNode;
 	what?: ReactNode;
 	actions?: ReactNode;
 	open?: boolean;
-	/** A sentence under the row, for what went wrong. */
+	/** A sentence under the row: what went wrong, or where things stand. */
 	note?: string;
+	/** The note is a problem, and reads as one. Default: it is not. */
+	bad?: boolean;
 	dim?: boolean;
 }) {
 	return (
@@ -24,7 +27,7 @@ export function Row({
 			<span className="item-name">{name}</span>
 			<span className={`item-what${dim ? " dim" : ""}`}>{what}</span>
 			<span className="item-do">{actions}</span>
-			{note ? <span className="item-note error">{note}</span> : null}
+			{note ? <span className={`item-note${bad ? " error" : ""}`}>{note}</span> : null}
 		</div>
 	);
 }

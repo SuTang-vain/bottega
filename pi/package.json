@@ -2,7 +2,7 @@
 	"name": "@umwelt/pi",
 	"version": "0.1.0",
 	"private": true,
-	"description": "umwelt as a pi extension — pi's loop and screen, the world from core",
+	"description": "umwelt as a pi extension \u2014 pi's loop and screen, the world from core",
 	"keywords": [
 		"pi",
 		"extension",
@@ -28,9 +28,20 @@
 		"test": "node --test *.test.ts"
 	},
 	"dependencies": {
+		"@umwelt/app-browser": "workspace:*",
+		"@umwelt/app-calendar": "workspace:*",
+		"@umwelt/app-discord": "workspace:*",
+		"@umwelt/app-git": "workspace:*",
+		"@umwelt/app-github": "workspace:*",
+		"@umwelt/app-gmail": "workspace:*",
+		"@umwelt/app-jira": "workspace:*",
+		"@umwelt/app-linear": "workspace:*",
+		"@umwelt/app-notion": "workspace:*",
 		"@umwelt/app-slack": "workspace:*",
 		"@umwelt/apps": "workspace:*",
-		"@umwelt/core": "workspace:*"
+		"@umwelt/cli": "workspace:*",
+		"@umwelt/core": "workspace:*",
+		"@umwelt/mcp": "workspace:*"
 	},
 	"devDependencies": {
 		"@earendil-works/pi-ai": "^0.84.4",

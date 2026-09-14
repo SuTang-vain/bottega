@@ -55,8 +55,10 @@ the picker and under `--provider`. A provider that runs separate services
 for mainland China and elsewhere asks which when the key is typed, because a
 key issued by one is refused by the other. *New chats*: the model, the
 context (64k by default; a bounded screen is the premise), the reasoning
-effort. *Apps*: which apps a new chat gets, and `Configure` for one that
-declared settings, drawn from its declaration — Slack asks for a bot token.
+effort. *Apps*: which apps a new chat gets, `Configure` for one that declared
+settings, drawn from its declaration — Slack asks for a bot token — and
+`Sign in` for one over a remote server, Linear or Notion, which opens the
+browser for one consent and keeps the tokens; `Sign out` forgets them.
 Keys land in `~/.blit/.env` and the rest in `~/.blit/settings.json`; the
 command line reads both, and a key in the shell wins over the file.
 
@@ -69,8 +71,10 @@ open ~/Applications/Blit.app    # keep it in the Dock
 
 The bundle holds Electron and one line importing this working tree, so
 editing a file and relaunching is the whole loop. Launched from the Dock it
-has none of your shell's environment, which is what Settings › Providers is
-for. Quit and reopen after editing anything under `desktop/main/` or `src/`.
+has none of your shell's environment: keys come from Settings › Providers,
+and the PATH is asked of your login shell at start, so a program installed
+with brew or npm is found by the apps that run one. Quit and reopen after
+editing anything under `desktop/main/` or `src/`.
 
 ## Under the hood
 

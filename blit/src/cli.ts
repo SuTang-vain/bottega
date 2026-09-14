@@ -15,10 +15,8 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
-import { slack } from "@umwelt/app-slack/index.ts";
-import { installStandardApps } from "@umwelt/apps/index.ts";
 import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
-import { ctxOf, registerApps } from "@umwelt/core/app.ts";
+import { ctxOf } from "@umwelt/core/app.ts";
 import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
@@ -31,6 +29,7 @@ import {
 	Workspace,
 	WorkspaceError,
 } from "@umwelt/core/workspace.ts";
+import { addApp, appsDir, authApp, installApps, installedManifests, removeApp, signOutApp } from "./apps.ts";
 import { refreshCatalog } from "./catalog.ts";
 import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor } from "./config.ts";
 import { runSession } from "./loop.ts";
@@ -42,8 +41,7 @@ import { readSettings } from "./settings.ts";
 import { blitStore } from "./store.ts";
 import { renderTraceHtml } from "./trace.ts";
 
-installStandardApps();
-registerApps(slack);
+installApps();
 const store = blitStore();
 
 const ORDERS = ["stable", "spatial"] as const;
@@ -526,6 +524,47 @@ const COMMANDS: Record<string, Command> = {
 		},
 	},
 
+	app: {
+		summary: "the apps on this machine: a manifest each under ~/.blit/apps, and a browser sign-in for a remote one",
+		usage: "blit app list | add <manifest.json> | remove <name> | auth <name> | signout <name>",
+		async run(_values, positionals) {
+			const [verb, target] = positionals;
+			if (verb === "add") {
+				if (!target) throw new UsageError("give the manifest to install");
+				const { name, path } = addApp(target);
+				console.log(`installed ${name} — ${path}`);
+				return;
+			}
+			if (verb === "auth") {
+				if (!target) throw new UsageError("give the app to authorize");
+				console.log(`opening the browser for ${target} — consent there, then come back here`);
+				console.log(await authApp(target, store, (url) => spawnSync("open", [url], { stdio: "ignore" })));
+				return;
+			}
+			if (verb === "signout") {
+				if (!target) throw new UsageError("give the app to sign out of");
+				console.log(await signOutApp(target, store));
+				return;
+			}
+			if (verb === "remove") {
+				if (!target) throw new UsageError("give the app to remove");
+				console.log(`removed ${removeApp(target)}`);
+				return;
+			}
+			if (verb === "list" || verb === undefined) {
+				const installed = installedManifests();
+				for (const entry of installed) {
+					const spec = entry.spec;
+					const what = "server" in spec ? ("url" in spec.server ? spec.server.url : spec.server.command) : spec.command;
+					console.log(`${entry.name.padEnd(12)} ${what.padEnd(40)} ${entry.path}`);
+				}
+				if (!installed.length)
+					console.log(`no installed apps — blit app add <manifest.json> puts one under ${appsDir()}`);
+				return;
+			}
+			throw new UsageError(`blit app takes list, add, remove, auth or signout, not '${verb}'`);
+		},
+	},
 	models: {
 		summary: "list the providers and models pi offers",
 		usage: "blit models [provider] [--check] [--stale]",
@@ -607,6 +646,7 @@ const GROUPS: [string, string[]][] = [
 	["running it in batch", ["solve"]],
 	["looking inside", ["render", "windows", "budget", "wm", "set", "script"]],
 	["what a run left behind", ["trace", "replay"]],
+	["apps on this machine", ["app"]],
 ];
 
 function help(): void {

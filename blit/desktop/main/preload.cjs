@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld("blit", {
 	setAppSettings: (app, values) => ipcRenderer.invoke("blit:setAppSettings", { app, values }),
 	/** Ask the app whether these settings would work, before keeping them. */
 	verifyAppSettings: (app, values) => ipcRenderer.invoke("blit:verifyAppSettings", { app, values }),
+	/** Sign in to a remote app in the browser; answers once the person has consented. */
+	authApp: (app) => ipcRenderer.invoke("blit:authApp", app),
+	/** Forget a remote app's tokens. */
+	signOutApp: (app) => ipcRenderer.invoke("blit:signOutApp", app),
 	/** Add a compatible endpoint: `{ name, api, baseUrl, key, models, context, reasoning }`. */
 	addProvider: (spec) => ipcRenderer.invoke("blit:addProvider", spec),
 	removeProvider: (provider) => ipcRenderer.invoke("blit:removeProvider", provider),

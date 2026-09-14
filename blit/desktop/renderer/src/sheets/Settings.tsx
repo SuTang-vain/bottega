@@ -377,6 +377,25 @@ function Configure({
 function Apps({ shelf }: { shelf: BlitCatalog | null }) {
 	const [settings, setSettings] = useState<BlitAppSettings[]>([]);
 	const [configuring, setConfiguring] = useState<string | null>(null);
+	/** What signing in said, per app, while it waits and after. */
+	const [signing, setSigning] = useState<Record<string, { text: string; bad: boolean }>>({});
+	const signIn = async (id: string) => {
+		setSigning((was) => ({ ...was, [id]: { text: "Waiting for you in the browser…", bad: false } }));
+		const result = await window.blit.authApp(id);
+		setSigning((was) => ({
+			...was,
+			[id]: result.ok ? { text: result.note, bad: false } : { text: result.error, bad: true },
+		}));
+		if (result.ok) void refreshShelf();
+	};
+	const signOut = async (id: string) => {
+		const result = await window.blit.signOutApp(id);
+		setSigning((was) => ({
+			...was,
+			[id]: result.ok ? { text: result.note, bad: false } : { text: result.error, bad: true },
+		}));
+		if (result.ok) void refreshShelf();
+	};
 	useEffect(() => {
 		void window.blit.appSettings().then(setSettings);
 	}, []);
@@ -387,19 +406,40 @@ function Apps({ shelf }: { shelf: BlitCatalog | null }) {
 		<>
 			{shelf.apps.map((app) => {
 				const entry = settings.find((candidate) => candidate.app === app.id);
-				const state = entry?.missing.length ? `Needs ${entry.missing.join(", ")}` : undefined;
+				const said = signing[app.id];
+				// What went wrong reads as a problem; where things stand does not.
+				const state = said
+					? said
+					: entry?.missing.length
+						? { text: `Needs ${entry.missing.join(", ")}`, bad: true }
+						: app.signIn
+							? { text: app.signedIn ? "Signed in" : "Not signed in", bad: false }
+							: undefined;
 				return (
 					<Row
 						key={app.id}
 						name={app.label}
 						dim
 						what={app.about}
-						note={state}
+						note={state?.text}
+						bad={state?.bad}
 						actions={
 							<>
 								{entry ? (
 									<Button kind="ghost" small data-configure={app.id} onClick={() => setConfiguring(app.id)}>
 										Configure
+									</Button>
+								) : null}
+								{app.signIn ? (
+									<Button
+										kind="ghost"
+										small
+										data-signin={app.id}
+										disabled={said?.text.startsWith("Waiting")}
+										title={app.signedIn ? "Forget the tokens; it asks again next time" : "Open the browser to consent"}
+										onClick={() => void (app.signedIn ? signOut(app.id) : signIn(app.id))}
+									>
+										{app.signedIn ? "Sign out" : "Sign in"}
 									</Button>
 								) : null}
 								<Checkbox

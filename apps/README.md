@@ -70,6 +70,61 @@ one tool, `app(slack, "post #eng the deploy is green")`, with the verbs
 a bot token, set in the desktop's Settings › Apps or as
 `UMWELT_KEY_SLACK_TOKEN`.
 
+## git
+
+The repository as windows that stay current: `status` and `log` are drawn
+again after every step, whoever changed the tree; `diff`, `staged`, `show`
+and `blame` open a window each; `add`, `commit` and `checkout` act and
+redraw. A manifest over the `git` command — eighty lines of JSON.
+
+## github
+
+The repository's issues and pull requests through `gh`: `issues` and `prs`
+list them, `issue` and `pr` open one with its comments, `diff` and `checks`
+a pull request's, `comment`, `create` and `close` act and redraw what they
+changed. Other people write there too; `refresh` reads it all again. Needs
+`gh auth login`. A manifest, like git.
+
+## browser
+
+A web browser the agent drives through Vercel's `agent-browser`, one window
+per tab: `open` a page and its tab's window shows it as elements with refs;
+`click`, `fill`, `type`, `press`, `select` and `scroll` act by ref and the
+active tab is drawn again after every step; `newtab` and `tab` for more than
+one page; `read` for a page's prose. Needs `npm install -g agent-browser`.
+The one app here written by hand over a program, because a tab is a window
+and a manifest cannot say so.
+
+## discord
+
+A Discord server's text channels, as the channels app over Discord's API:
+the same windows and verbs as Slack, a reply referencing the message it
+answers. Needs a bot token and the server id, set in Settings › Apps.
+
+## linear
+
+Linear's issues, projects and comments, through Linear's own MCP server:
+its tools are the verbs, a read stays in a window named after what it read
+(`issue ENG-12`), and a change redraws them. Sign in once, from Settings ›
+Apps or with `blit app auth linear`; the tokens stay in the store. A
+manifest over the server.
+
+## notion
+
+Notion pages and databases through Notion's own MCP server: search, fetch a
+page into a window, create and update by id. `blit app auth notion`.
+
+## jira
+
+Jira issues and Confluence pages through Atlassian's MCP server, the same
+way. `blit app auth jira`.
+
+## calendar, gmail
+
+Google Calendar and Gmail through Google's own MCP servers. Google does not
+register clients on the fly, so each takes an OAuth client id and secret
+from a Google Cloud project in Settings › Apps, then `blit app auth`.
+
 ## Built in
 
 The `turn` window is core's own, in every session: what the user did since
@@ -85,9 +140,11 @@ or a second tracker is another backend, not another app.
 
 ## Writing one
 
-An app is `index.ts` for core (state, verbs, `act`, the window as the model
-reads it), `view.tsx` for the desktop (the window as a person sees it, and a
-panel when the person has hands in it), and `shape.ts` for the snapshot both
-share. The contract, the import fence between the two sides, how a verb
-becomes a tool and how an app's settings reach it are in
+Three ways, from least code to most, in [`docs/writing-an-app.md`](../docs/writing-an-app.md):
+a **manifest** for a program on the machine — a JSON file naming the command,
+its verbs and where each one's output goes, installed with `blit app add`; a
+**backend** for a chat service or a tracker — the four or five calls the
+service answers, behind the `channels` or `tracker` library; or a **full
+app**, `index.ts` for core and `view.tsx` for the desktop, when the window
+is a new kind of thing. The contract and the boundaries are in
 [`docs/architecture.md`](../docs/architecture.md).

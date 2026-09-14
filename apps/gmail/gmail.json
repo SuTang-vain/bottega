@@ -1,0 +1,27 @@
+{
+	"name": "gmail",
+	"label": "Gmail",
+	"about": "Gmail, through Google's own MCP server: search, read, draft.",
+	"summary": "Gmail through Google's own server: search and read mail, draft and send replies",
+	"server": {
+		"url": "https://gmailmcp.googleapis.com/mcp/v1"
+	},
+	"config": {
+		"type": "object",
+		"properties": {
+			"clientId": {
+				"type": "string",
+				"title": "OAuth client id",
+				"description": "A Google Cloud OAuth client id (Web application) with the Gmail MCP scopes enabled."
+			},
+			"clientSecret": {
+				"type": "string",
+				"title": "OAuth client secret",
+				"secret": true,
+				"description": "The client's secret."
+			}
+		},
+		"required": ["clientId", "clientSecret"]
+	},
+	"budget": 500
+}

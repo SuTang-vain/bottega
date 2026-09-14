@@ -1,0 +1,32 @@
+{
+	"name": "@umwelt/app-discord",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The discord app: the channels app over the Discord API",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "apps/discord"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "node --test '*.test.ts'"
+	},
+	"dependencies": {
+		"@umwelt/channels": "workspace:*",
+		"@umwelt/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2"
+	}
+}

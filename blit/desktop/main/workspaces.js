@@ -9,12 +9,12 @@
 
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { slack } from "@umwelt/app-slack/index.ts";
-import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { getApp, knownApps, missingConfig, registerApps } from "@umwelt/core/app.ts";
+import { DEFAULT_APPS } from "@umwelt/apps/index.ts";
+import { getApp, knownApps, missingConfig } from "@umwelt/core/app.ts";
 import { FEATURES } from "@umwelt/core/features.ts";
 import { openingLine } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
+import { installApps, remoteApps, signedIn } from "../../src/apps.ts";
 import { createWorkspace as newWorkspace, newWorkspaceConfig, screenFor as screenOf } from "../../src/config.ts";
 import { offered } from "../../src/keys.ts";
 import { allModels, FAUX_PROVIDER } from "../../src/models.ts";
@@ -22,8 +22,7 @@ import { THINKING_LEVELS } from "../../src/runtime.ts";
 import { readSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 
-installStandardApps();
-registerApps(slack);
+installApps();
 
 /**
  * A context is a budget, not a capacity, and 64k is a working desk.
@@ -166,12 +165,16 @@ export async function catalog() {
 		// has it, and the sheet says which.
 		apps: knownApps().map((name) => {
 			const app = getApp(name);
+			const remote = remoteApps().includes(name);
 			return {
 				id: name,
 				label: app.label ?? name.charAt(0).toUpperCase() + name.slice(1),
 				about: app.about ?? app.summary,
 				required: Boolean(app.conversation),
 				missing: missingConfig(blitStore(), app),
+				// A remote server is signed in to, in the browser, rather than given a key.
+				signIn: remote,
+				signedIn: remote && signedIn(name, blitStore()),
 			};
 		}),
 	};

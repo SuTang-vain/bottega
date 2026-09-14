@@ -28,10 +28,19 @@ import { join } from "node:path";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
+import { browser } from "@umwelt/app-browser/index.ts";
+import { calendar } from "@umwelt/app-calendar/index.ts";
+import { discord } from "@umwelt/app-discord/index.ts";
+import { git } from "@umwelt/app-git/index.ts";
+import { github } from "@umwelt/app-github/index.ts";
+import { gmail } from "@umwelt/app-gmail/index.ts";
+import { jira } from "@umwelt/app-jira/index.ts";
+import { linear } from "@umwelt/app-linear/index.ts";
+import { notion } from "@umwelt/app-notion/index.ts";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@umwelt/core/actions.ts";
-import { type Action, getApp, missingConfig, registerApps } from "@umwelt/core/app.ts";
+import { type Action, type AppDef, getApp, missingConfig, registerApps } from "@umwelt/core/app.ts";
 import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
@@ -41,7 +50,7 @@ import { envStore, type Store } from "@umwelt/core/store.ts";
 import { DEFAULT_CONTEXT_BUDGET, screenBudget, Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 
 installStandardApps();
-registerApps(slack);
+registerApps(...([slack, discord, git, github, browser, linear, notion, jira, calendar, gmail] as AppDef[]));
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";

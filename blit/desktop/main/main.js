@@ -15,6 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Workspace } from "@umwelt/core/workspace.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell } from "electron";
+import { authApp, signOutApp } from "../../src/apps.ts";
 import { catalogIsStale, refreshCatalog } from "../../src/catalog.ts";
 import {
 	addProvider,
@@ -30,6 +31,7 @@ import { allModels } from "../../src/models.ts";
 import { APIS } from "../../src/providers.ts";
 import { envProxy, routeThroughEnvProxy } from "../../src/proxy.ts";
 import { updateSettings } from "../../src/settings.ts";
+import { adoptShellPath } from "../../src/shell.ts";
 import { blitStore, loadKeys } from "../../src/store.ts";
 import { Agent } from "./agent.js";
 import { appSettings, setAppSettings, verifyAppSettings } from "./appsettings.js";
@@ -254,6 +256,12 @@ handle("blit:setAppSettings", (_event, { app, values }) => reply(() => ({ apps: 
 handle("blit:verifyAppSettings", (_event, { app, values }) =>
 	reply(async () => ({ note: await verifyAppSettings(app, values) })),
 );
+// Sign in to a remote app: the consent page opens in the person's browser and
+// the answer waits, minutes if need be, for them to come back.
+handle("blit:authApp", (_event, name) =>
+	reply(async () => ({ note: await authApp(String(name), blitStore(), (url) => shell.openExternal(url)) })),
+);
+handle("blit:signOutApp", (_event, name) => reply(async () => ({ note: await signOutApp(String(name), blitStore()) })));
 
 /**
  * The menu on a chat, and the one thing in it.
@@ -385,6 +393,9 @@ app.whenReady().then(async () => {
 	// One environment per process, so a project-local `.env` cannot override this
 	// once it is set. That is a limitation of holding many projects in one window
 	// rather than a choice: `~/.blit/.env` is the place a key belongs.
+	// The Dock hands the app no shell: without the shell's PATH, every program
+	// the person installed is "not installed" to the apps that run one.
+	adoptShellPath();
 	loadKeys();
 
 	// Unpackaged, the Dock shows Electron's own icon; a packaged build would take

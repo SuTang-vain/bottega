@@ -44,7 +44,13 @@
 	},
 	"overrides": [
 		{
-			"includes": ["apps/*/index.ts", "apps/*/log.ts", "apps/channels/**", "apps/tracker/index.ts"],
+			"includes": [
+				"apps/*/index.ts",
+				"apps/*/log.ts",
+				"apps/channels/**",
+				"apps/tracker/index.ts",
+				"apps/cli/index.ts"
+			],
 			"linter": {
 				"rules": {
 					"style": {

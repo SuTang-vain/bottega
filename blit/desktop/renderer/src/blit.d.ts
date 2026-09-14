@@ -189,6 +189,10 @@ interface BlitAppChoice {
 	required: boolean;
 	/** The settings it declared required and does not have; empty when it can be added. */
 	missing: string[];
+	/** Over a remote server: signed in to in the browser rather than given a key. */
+	signIn?: boolean;
+	/** …and whether it has been, on this machine. */
+	signedIn?: boolean;
 }
 
 /* -- credentials: `src/keys.ts` ---------------------------------------------- */
@@ -335,6 +339,10 @@ interface BlitBridge {
 		app: string,
 		values: BlitSettingValues,
 	): Promise<{ ok: true; note: string } | { ok: false; error: string }>;
+	/** Sign in to a remote app; the browser opens, and this answers when the person is back. */
+	authApp(app: string): Promise<{ ok: true; note: string } | { ok: false; error: string }>;
+	/** Forget a remote app's tokens; it asks again next time. */
+	signOutApp(app: string): Promise<{ ok: true; note: string } | { ok: false; error: string }>;
 	/** Add a compatible endpoint. */
 	addProvider(spec: BlitEndpointSpec): Promise<BlitKeysResult>;
 	removeProvider(provider: string): Promise<BlitKeysResult>;

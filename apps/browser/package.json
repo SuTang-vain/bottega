@@ -1,0 +1,31 @@
+{
+	"name": "@umwelt/app-browser",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The browser app: a web browser the agent drives through agent-browser, one window per tab",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "apps/browser"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "node --test '*.test.ts'"
+	},
+	"dependencies": {
+		"@umwelt/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2"
+	}
+}

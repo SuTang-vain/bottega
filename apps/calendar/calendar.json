@@ -1,0 +1,27 @@
+{
+	"name": "calendar",
+	"label": "Google Calendar",
+	"about": "Google Calendar, through Google's own MCP server: events, free time, invitations.",
+	"summary": "Google Calendar through Google's own server: list and search events, find free time, create and change events",
+	"server": {
+		"url": "https://calendarmcp.googleapis.com/mcp/v1"
+	},
+	"config": {
+		"type": "object",
+		"properties": {
+			"clientId": {
+				"type": "string",
+				"title": "OAuth client id",
+				"description": "A Google Cloud OAuth client id (Web application) with the Calendar MCP scopes enabled."
+			},
+			"clientSecret": {
+				"type": "string",
+				"title": "OAuth client secret",
+				"secret": true,
+				"description": "The client's secret."
+			}
+		},
+		"required": ["clientId", "clientSecret"]
+	},
+	"budget": 500
+}

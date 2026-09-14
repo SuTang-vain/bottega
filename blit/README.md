@@ -57,6 +57,7 @@ solve                        one task, run until the agent stops
 render · windows · budget    the exact prompt this turn; the windows in paint order; what each costs
 wm · set · script            drive the window manager by hand; change a session's knobs; queue a faux turn
 trace · replay               a run as an animated window manager (HTML); re-run a recording and diff it
+app                          the apps on this machine: list, add a manifest, remove one; auth and signout for a remote one
 ```
 
 `blit <command> --help` for each. `--context N` asks the request to cost
@@ -64,6 +65,15 @@ about N tokens; `--apps a,b` picks which apps a session may open;
 `--feature <name>` turns on one of the switches in `core/src/features.ts`.
 The `faux` provider runs the apps for real with the model's turns taken from
 a queue, which is how the tests and the scripted benchmarks work.
+
+An app for a program on this machine, or for a service with an MCP server,
+is a JSON manifest, and `blit app add linear.json` installs it under
+`~/.blit/apps/`, where every session and the desktop's Settings › Apps find
+it. A remote server signs in once — Sign in under Settings › Apps, or
+`blit app auth linear` — and `blit app signout linear` forgets the tokens.
+[`docs/writing-an-app.md`](../docs/writing-an-app.md) has both formats;
+git and GitHub ship as manifests over programs, Linear, Notion, Jira,
+Calendar and Gmail as manifests over their own servers.
 
 ## Keys, models, endpoints
 

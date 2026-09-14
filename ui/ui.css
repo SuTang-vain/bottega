@@ -560,6 +560,10 @@ textarea.control {
 .item-note {
 	grid-column: 2 / -1;
 	font-size: 12px;
+	color: var(--ink3);
+}
+.item-note.error {
+	color: var(--bad);
 }
 .item-add {
 	grid-template-columns: 1fr;
