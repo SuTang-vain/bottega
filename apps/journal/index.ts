@@ -20,7 +20,8 @@
  *   repeated work hard to spot. Only the values are elided. a `post` records
  *   that a message was sent, not the message: the chat window already holds it.
  * - **the agent expands what it needs.** `journal_find` filters by text, tool,
- *   or step; `journal_expand` opens one entry in full. That is how a log is
+ *   or step; `journal_expand` opens one entry in full, in a window of its
+ *   own, since an entry far up the log is above what the tail shows. That is how a log is
  *   read.
  *
  * It is **locked**, so `close` refuses it: a window whose only job is retention
@@ -45,6 +46,8 @@ import type { JournalEntry as Entry } from "./shape.ts";
 
 /** Characters of an entry's summary before it is elided. */
 const SUMMARY = 64;
+/** How much of a failed action's note the line keeps. */
+const FAILURE = 240;
 
 /** How many entries a snapshot hands a front end at most. */
 const SNAPSHOT_ENTRIES = 600;
@@ -58,8 +61,6 @@ type State = {
 	 * save; a log that outgrows that wants an append-only file, not a number.)
 	 */
 	entries: Entry[];
-	/** Ids currently shown in full. */
-	expanded: string[];
 };
 
 interface Filter {
@@ -70,10 +71,6 @@ interface Filter {
 
 function entries(win: WindowState): Entry[] {
 	return appState<Entry[]>(win, "entries", () => [], Array.isArray);
-}
-
-function expanded(win: WindowState): string[] {
-	return appState<string[]>(win, "expanded", () => [], Array.isArray);
 }
 
 /**
@@ -123,11 +120,10 @@ function matching(all: Entry[], { query, tool, since }: Filter): Entry[] {
 }
 
 /**
- * Rebuild the visible buffer: one line per entry, expanded ones in full.
+ * Rebuild the visible buffer: one line per entry.
  *
- * `follow` snaps back to the newest entry, which is what a new action should do
- * and what expanding should not — an agent that scrolled back to read something
- * would otherwise lose its place the moment it looked closer.
+ * `follow` snaps back to the newest entry, which is what a new action should
+ * do; a redraw for any other reason keeps the place an agent scrolled to.
  */
 function redraw(win: WindowState, follow = false): void {
 	const all = entries(win);
@@ -135,7 +131,6 @@ function redraw(win: WindowState, follow = false): void {
 		replaceBuffer(win, "(nothing yet)");
 		return;
 	}
-	const open = new Set(expanded(win));
 	const lines: string[] = [];
 	for (const entry of all) {
 		// Every action says whose it was. The agent's are marked as its own and as
@@ -143,11 +138,11 @@ function redraw(win: WindowState, follow = false): void {
 		const own = entry.tool === "think" || entry.tool === "unsent";
 		const who = entry.actor === "user" ? "[user] " : own ? "" : "[agent (you)] ";
 		const call = own ? `${entry.tool} ${elide(entry.note, 72)}` : `${who}${callForm(entry.tool, entry.args)}`;
-		const outcome = own ? "" : ` → ${elide(entry.note, 44)}`;
+		// A refusal is read in full: what went wrong is the one line worth the
+		// room, and cut short it costs a step to expand.
+		const failed = /^\S+ (failed|rejected):/.test(entry.note);
+		const outcome = own ? "" : ` → ${elide(entry.note, failed ? FAILURE : 44)}`;
 		lines.push(`${entry.id.padEnd(7)} ${call}${outcome}`);
-		if (!open.has(entry.id)) continue;
-		if (entry.args && entry.args !== "{}") lines.push(`        args ${entry.args}`);
-		if (entry.note.length > SUMMARY) lines.push(`        ${entry.note}`);
 	}
 	const scroll = win.scroll;
 	replaceBuffer(win, lines.join("\n"));
@@ -226,14 +221,30 @@ async function find(win: WindowState, filter: Filter, ctx: ActCtx): Promise<stri
 	return `${rows.length} of ${all.length} match ${terms} — in ${found.id}`;
 }
 
-function expand(win: WindowState, id: string): string {
-	if (!entries(win).some((row) => row.id === id)) throw new Error(`no journal entry '${id}' — ids look like 's12.3'`);
-	const open = new Set(expanded(win));
-	if (open.has(id)) open.delete(id);
-	else open.add(id);
-	win.state.expanded = [...open];
-	redraw(win);
-	return open.has(id) ? `expanded ${id}` : `collapsed ${id}`;
+/**
+ * One entry in full, in a window of its own. In place it was invisible: the
+ * journal shows its tail, and the entry worth expanding is rarely in it.
+ */
+async function expand(win: WindowState, id: string, ctx: ActCtx): Promise<string> {
+	const entry = entries(win).find((row) => row.id === id);
+	if (!entry) throw new Error(`no journal entry '${id}' — ids look like 's12.3'`);
+	const own = entry.tool === "think" || entry.tool === "unsent";
+	const who = entry.actor === "user" ? "the user" : own ? "you, outside any call" : "you";
+	const lines = [`${entry.id} · step ${entry.step} · ${who}`, own ? entry.tool : callForm(entry.tool, entry.args)];
+	if (!own && entry.args && entry.args !== "{}") {
+		let args = entry.args;
+		try {
+			args = JSON.stringify(JSON.parse(entry.args), null, 2);
+		} catch {
+			// As written, then.
+		}
+		lines.push("", "args:", ...args.split("\n").map((line) => `  ${line}`));
+	}
+	lines.push("", own ? entry.note : `→ ${entry.note}`);
+	const found = await result(ctx, "journal", `journal ${id}`, `entry:${id}`);
+	replaceBuffer(found, lines.join("\n"));
+	found.scroll = 0;
+	return `${id} in full — ${found.id}`;
 }
 
 const verbs: Verb[] = [
@@ -253,8 +264,9 @@ const verbs: Verb[] = [
 	{
 		name: "expand",
 		description:
-			"Show one journal entry in full — its arguments and its complete result. Entries are elided to one line " +
-			"each, so this is how you read the detail of something you did earlier.",
+			"Show one journal entry in full — its arguments and its complete result — in a window of its own. " +
+			"Entries are elided to one line each, so this is how you read the detail of something you did " +
+			"earlier; `close` the window when you are done with it.",
 		params: Type.Object({ entry: Type.String({ description: "Entry id, e.g. 's12.3'." }) }),
 		navigation: true,
 	},
@@ -297,7 +309,7 @@ working. \`journal_find\` searches it and \`journal_expand\` opens one entry in 
 					ctx,
 				);
 			case "expand":
-				return expand(win, String(args.entry ?? "").trim());
+				return expand(win, String(args.entry ?? "").trim(), ctx);
 			default:
 				throw new Error(`journal: no verb '${call.verb}'`);
 		}
@@ -305,7 +317,6 @@ working. \`journal_find\` searches it and \`journal_expand\` opens one entry in 
 
 	open(_arg, win) {
 		win.state.entries = [];
-		win.state.expanded = [];
 		// Second person, like every other word the OS draws: the screen speaks in
 		// one voice, and it is the OS talking to the agent, titles included.
 		win.title = "what you have done";
@@ -323,10 +334,7 @@ working. \`journal_find\` searches it and \`journal_expand\` opens one entry in 
 	chrome(win) {
 		const all = entries(win);
 		const span = all.length ? `${all[0]?.id}…${all[all.length - 1]?.id}` : "nothing";
-		const bits = [`${all.length} operation${all.length === 1 ? "" : "s"}`, span];
-		const open = expanded(win);
-		if (open.length) bits.push(`expanded ${open.join(" ")}`);
-		return [`── ${bits.join(" · ")} ──`];
+		return [`── ${all.length} operation${all.length === 1 ? "" : "s"} · ${span} ──`];
 	},
 
 	status(win) {
@@ -334,6 +342,9 @@ working. \`journal_find\` searches it and \`journal_expand\` opens one entry in 
 	},
 
 	snapshot(win) {
+		// A search result or an expanded entry is text, and is drawn as its lines;
+		// the journal's own shape would draw it as a log with nothing in it.
+		if (win.result !== undefined) return undefined;
 		const all = entries(win);
 		return { entries: all.slice(-SNAPSHOT_ENTRIES), dropped: Math.max(0, all.length - SNAPSHOT_ENTRIES) };
 	},

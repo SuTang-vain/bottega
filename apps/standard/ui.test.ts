@@ -494,15 +494,28 @@ describe("journal", () => {
 		assert.match(screen, /to line 20/);
 	});
 
-	test("journal_expand opens one entry's arguments", async () => {
+	test("journal_expand opens one entry in full, in a window of its own", async () => {
 		const { ws } = await fixture();
 		recordStep(ws, 3, "", [
 			{ name: "write", arguments: { path: "x.py", content: "a".repeat(80) }, note: "wrote x.py" },
 		]);
-		assert.doesNotMatch(block(renderWorkspace(ws), windowOf(ws, "journal").id), /args \{/);
+		const journal = windowOf(ws, "journal").id;
+		assert.doesNotMatch(block(renderWorkspace(ws), journal), /"path": "x\.py"/);
 
+		const note = await act(ws, "journal_expand", { entry: "s3.1" });
+		assert.match(note, /^s3\.1 in full — w\d+$/);
+		// The journal itself is as it was — its tail, one line an entry — and the
+		// entry is readable whole in a window the agent can close.
+		assert.doesNotMatch(block(renderWorkspace(ws), journal), /"path": "x\.py"/);
+		const opened = ws.windows.find((win) => win.app === "journal" && win.title === "journal s3.1");
+		assert.ok(opened, "a window for the entry");
+		const text = block(renderWorkspace(ws), opened.id);
+		assert.match(text, /s3\.1 · step 3 · you/);
+		assert.match(text, /"path": "x\.py"/);
+		assert.match(text, /→ wrote x\.py/);
+		// Asked again, the same window is drawn again rather than a second one opened.
 		await act(ws, "journal_expand", { entry: "s3.1" });
-		assert.match(block(renderWorkspace(ws), windowOf(ws, "journal").id), /args \{"path":"x\.py"/);
+		assert.equal(ws.windows.filter((win) => win.app === "journal").length, 2);
 	});
 });
 

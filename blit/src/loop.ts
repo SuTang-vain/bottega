@@ -175,6 +175,16 @@ async function streamWithWatchdog(
 	}
 }
 
+/** A provider that started answering and then lost the connection: worth asking again. */
+function brokenStream(message: AssistantMessage): boolean {
+	return (
+		message.stopReason === "error" &&
+		/stream error|h2 protocol|ECONNRESET|socket hang up|upstream error|terminated|network error/i.test(
+			message.errorMessage ?? "",
+		)
+	);
+}
+
 export async function step(
 	ws: Workspace,
 	signal?: AbortSignal,
@@ -193,26 +203,36 @@ export async function step(
 	const runtime = runtimeOf(config);
 	const retry: RetryPolicy = { enabled: runtime.retries > 0, maxRetries: runtime.retries, baseDelayMs: 1000 };
 	let starved = false;
-	const assistant = await retryAssistantCall(
-		async () => {
-			const streamed = await streamWithWatchdog(
-				(watchdog) =>
-					models.streamSimple(model, context, {
-						sessionId: `blit:${ws.name}`,
-						...(runtime.thinking ? { reasoning: runtime.thinking } : {}),
-						// So a person can stop a turn that is already in flight. Waiting for
-						// the model to finish before noticing is not an interrupt, it is a
-						// promise to interrupt later.
-						signal: signal ? AbortSignal.any([signal, watchdog]) : watchdog,
-					}),
-				onProgress,
-			);
-			starved = streamed.starved;
-			return streamed.message;
-		},
-		retry,
-		undefined,
-	);
+	const ask = () =>
+		retryAssistantCall(
+			async () => {
+				const streamed = await streamWithWatchdog(
+					(watchdog) =>
+						models.streamSimple(model, context, {
+							sessionId: `blit:${ws.name}`,
+							...(runtime.thinking ? { reasoning: runtime.thinking } : {}),
+							// So a person can stop a turn that is already in flight. Waiting for
+							// the model to finish before noticing is not an interrupt, it is a
+							// promise to interrupt later.
+							signal: signal ? AbortSignal.any([signal, watchdog]) : watchdog,
+						}),
+					onProgress,
+				);
+				starved = streamed.starved;
+				return streamed.message;
+			},
+			retry,
+			undefined,
+		);
+	let assistant = await ask();
+	// A stream that broke mid-answer is not an answer, and pi's retry does not
+	// see it — the call "succeeded" with an error inside. The workspace is
+	// untouched, so the step is asked again, a few times, before giving up.
+	// Measured on one evening: five of seven deepseek runs died to one.
+	for (let attempt = 1; attempt <= runtime.retries && brokenStream(assistant) && !signal?.aborted; attempt += 1) {
+		await new Promise((done) => setTimeout(done, 1000 * attempt));
+		assistant = await ask();
+	}
 	if (assistant.stopReason === "error" || assistant.stopReason === "aborted") {
 		// The watchdog, not a person. Said plainly, because the shape of this
 		// failure from the outside is silence: the request is open, nothing

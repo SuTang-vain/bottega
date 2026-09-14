@@ -5,6 +5,54 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **A program on this machine is an app, from a manifest.** `@umwelt/cli`
+  turns a declaration — the command, its verbs with their parameters, the
+  window each verb's output belongs in — into an app: the same title is the
+  same window redrawn, a verb that changes the world names the windows to
+  draw again, and a window marked live is drawn again after every step.
+  Three ship as manifests: `git` (status and log as live windows), `github`
+  (issues and pull requests through `gh`) and `browser` (a page the agent
+  drives through agent-browser, as a tree of elements with refs). `blit app
+  add <manifest.json>` installs one under `~/.blit/apps/`, where sessions and
+  the desktop's Settings › Apps find it; `blit app list` and `remove`.
+- **An MCP server is an app, from a manifest.** `@umwelt/mcp` reaches a
+  server — remote by URL, or a program on stdio — and its tools are the
+  verbs: one the server marks read-only is a look whose answer stays in a
+  window, named by the manifest's rule (`issue {id}`) or after the call;
+  any other is an act that answers in a line and draws the windows again. A
+  resource is a window, redrawn when the server says it changed. A remote
+  server signs in with OAuth once, `blit app auth <name>`, tokens in the
+  store. Five ship this way: Linear, Notion, Jira & Confluence, Google
+  Calendar, Gmail. `blit app add` takes this kind of manifest too.
+- **The browser is one window per tab.** Written by hand over
+  `agent-browser`, which is already shaped like this harness: a tab is a
+  window, its body the page's elements with refs, the active tab drawn
+  again after every step; `newtab`, `tab`, `close` for more than one page.
+- **Discord.** The channels app over Discord's API, a backend of under two
+  hundred lines and a one-line app. A tracker backend now sees the hook's
+  context, so one over a service reads its key as every other app does.
+- **One seam for every program an app runs.** `run` and `setExec` in the app
+  contract: stdin for what must not be on a command line, the harness's own
+  secrets kept out of the environment, one stand-in for the tests of every
+  adapter. A program that is missing says which PATH it was not on.
+- **The desktop has your shell's PATH.** Launched from the Dock it had the
+  system's, and every program installed with brew or npm was "not
+  installed" to the apps that run one — a session spent fourteen steps on
+  that. The login shell is asked once at start.
+- **The text door takes what a line cannot hold.** `app(name, "verb …")`
+  accepts `args={…}` for an object, a list or a long text, or one JSON
+  object at the end of the line; a value may be single-quoted; a word no
+  parameter takes is passed over rather than ending the line. The catalog
+  names a verb's first twelve optional parameters, and an MCP app's
+  `describe <verb>` opens the rest.
+- **An expanded journal entry is a window.** `journal_expand` used to open
+  the entry in place, above the tail the journal shows, where nothing saw
+  it; now it is a window of its own, and a search result draws as text on
+  the desktop rather than as an empty log. A failed action's line keeps its
+  whole error, so what went wrong is read without expanding.
+- **A stream that broke mid-answer is asked again.** pi's retry did not see
+  a provider that started answering and lost the connection; the step is
+  tried again, up to the retry count, since the workspace is untouched.
 - **The READMEs are written for a reader.** The root README is one page:
   what umwelt is, why, how to try it, what is here. A package README says
   what the package is and how to use it, and an index — the apps, the
