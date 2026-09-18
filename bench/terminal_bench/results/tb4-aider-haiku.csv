@@ -1,0 +1,91 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit,aider/polyglot_cpp_allergies,polyglot_cpp_allergies__mbqr7qP,fail,,RewardFileNotFoundError,looping: chat_refresh({}) ×6,51,691917,9551,473159,0.3290906500000001,8514
+blit,aider/polyglot_cpp_clock,polyglot_cpp_clock__DqVoi58,fail,,RewardFileNotFoundError,looping: read({"path":"/app/clock.cpp"}) ×6,60,891262,15914,576176,0.4742176000000001,8059
+blit,aider/polyglot_cpp_kindergarten-garden,polyglot_cpp_kindergarten-garden__YUn2azj,fail,,RewardFileNotFoundError,looping: read({"path":"/app/kindergarten_garden.cpp"}) ×6,42,547484,8156,387485,0.25621250000000007,6673
+blit,aider/polyglot_cpp_robot-name,polyglot_cpp_robot-name__pvR9vkJ,fail,,RewardFileNotFoundError,done,29,336593,5416,235052,0.16314295,5000
+blit,aider/polyglot_cpp_space-age,polyglot_cpp_space-age__Mi57KoD,fail,,RewardFileNotFoundError,done,10,94646,2678,69010,0.051332,2501
+blit,aider/polyglot_go_counter,polyglot_go_counter__Ar3X8gU,fail,reward=0.0,,done,33,452759,11509,312840,0.2459425,7352
+blit,aider/polyglot_go_ledger,polyglot_go_ledger__kiGKkKK,pass,reward=1.0,,done,59,856629,13092,575673,0.41715430000000014,8001
+blit,aider/polyglot_go_pov,polyglot_go_pov__YXfvh9d,fail,reward=0.0,,looping: chat_refresh({}) ×6,31,361759,7351,263063,0.17007905,5133
+blit,aider/polyglot_go_tree-building,polyglot_go_tree-building__ByHrKhq,fail,reward=0.0,,done,28,287488,5392,207293,0.1430993,3686
+blit,aider/polyglot_go_wordy,polyglot_go_wordy__63hVsvD,fail,reward=0.0,,"looping: scroll_window({"window":"w55","to":"top"}) ×6",106,1574003,20996,964766,0.83121585,8752
+blit,aider/polyglot_java_queen-attack,polyglot_java_queen-attack__aT8JY8T,fail,reward=0.0,,done,9,81371,2153,62109,0.041048900000000006,2184
+blit,aider/polyglot_java_rest-api,polyglot_java_rest-api__BxMdZqg,fail,reward=0.0,,done,22,258853,6012,193377,0.11995995,5740
+blit,aider/polyglot_java_simple-linked-list,polyglot_java_simple-linked-list__6LMqRtN,fail,reward=0.0,,done,12,108682,2744,82812,0.053637199999999996,2511
+blit,aider/polyglot_java_transpose,polyglot_java_transpose__qW4pni4,fail,reward=0.0,,done,20,199602,5035,149234,0.09989914999999999,3745
+blit,aider/polyglot_java_variable-length-quantity,polyglot_java_variable-length-qu__XH83SVK,fail,reward=0.0,,done,39,464146,7619,334103,0.21248804999999998,5234
+blit,aider/polyglot_javascript_killer-sudoku-helper,polyglot_javascript_killer-sudok__WQ5H2tb,pass,reward=1.0,,done,16,177635,2933,125107,0.08482419999999997,3895
+blit,aider/polyglot_javascript_scale-generator,polyglot_javascript_scale-genera__HjZWWnu,fail,reward=0.0,,looping: read({"path":"/app/scale-generator.js"}) ×6,76,1555758,20649,1015721,0.79289335,18003
+blit,aider/polyglot_javascript_simple-linked-list,polyglot_javascript_simple-linke__J4zw3Ti,pass,reward=1.0,,done,28,348628,5431,262045,0.1510905,7475
+blit,aider/polyglot_javascript_tournament,polyglot_javascript_tournament__D7fEKQj,pass,reward=1.0,,done,9,84545,2130,64279,0.04170915,2250
+blit,aider/polyglot_javascript_zebra-puzzle,polyglot_javascript_zebra-puzzle__t3DskdG,fail,reward=0.0,,done,37,567688,22096,366275,0.3696395,8969
+blit,aider/polyglot_python_grade-school,polyglot_python_grade-school__j7Z94D4,fail,reward=0.0,,looping: chat_refresh({}) ×6,18,176171,2726,133428,0.07749729999999998,2793
+blit,aider/polyglot_python_paasio,polyglot_python_paasio__Rox8xGF,fail,reward=0.0,,done,16,147302,3408,110416,0.0741811,2175
+blit,aider/polyglot_python_pig-latin,polyglot_python_pig-latin__9KpujQD,pass,reward=1.0,,done,17,176581,3882,141805,0.07151775,3150
+blit,aider/polyglot_python_transpose,polyglot_python_transpose__QrGoFTi,fail,reward=0.0,,looping: read({"path":"/app/transpose.py"}) ×6,27,346557,12331,254829,0.1890024,6901
+blit,aider/polyglot_python_two-bucket,polyglot_python_two-bucket__ryCBztP,pass,reward=1.0,,done,37,479099,8167,343561,0.22310660000000002,7418
+blit,aider/polyglot_rust_luhn-from,polyglot_rust_luhn-from__nVfGNSc,pass,reward=1.0,,looping: chat_refresh({}) ×6,27,285710,4583,222605,0.11291925,3563
+blit,aider/polyglot_rust_ocr-numbers,polyglot_rust_ocr-numbers__H4hogW7,pass,reward=1.0,,looping: chat_refresh({}) ×6,40,493849,8160,362429,0.2157244,5638
+blit,aider/polyglot_rust_react,polyglot_rust_react__2R4jbsV,fail,reward=0.0,,done,19,228932,5541,164445,0.119808,5311
+blit,aider/polyglot_rust_two-bucket,polyglot_rust_two-bucket__bw9eCnh,fail,reward=0.0,,looping: chat_refresh({}) ×6,46,645420,14157,420911,0.3591380999999999,9942
+blit,aider/polyglot_rust_variable-length-quantity,polyglot_rust_variable-length-qu__RA77Hqk,pass,reward=1.0,,done,24,249258,4760,179687,0.12172920000000001,3771
+pi,aider/polyglot_cpp_allergies,polyglot_cpp_allergies__bHgEeeX,fail,,RewardFileNotFoundError,,,44448,3519,22590,0.0512745,
+pi,aider/polyglot_cpp_clock,polyglot_cpp_clock__69NxeMC,fail,,RewardFileNotFoundError,,,33790,1978,13446,0.038364850000000006,
+pi,aider/polyglot_cpp_kindergarten-garden,polyglot_cpp_kindergarten-garden__B7FyRhj,fail,,RewardFileNotFoundError,,,62571,3666,48384,0.04702540000000001,
+pi,aider/polyglot_cpp_robot-name,polyglot_cpp_robot-name__X3FS9pg,fail,,RewardFileNotFoundError,,,71022,3076,50890,0.05009225,
+pi,aider/polyglot_cpp_space-age,polyglot_cpp_space-age__UqPPqUe,fail,,RewardFileNotFoundError,,,25456,1857,9166,0.03256535000000001,
+pi,aider/polyglot_go_counter,polyglot_go_counter__oUwg43d,fail,reward=0.0,,,,204349,9225,183527,0.10421470000000004,
+pi,aider/polyglot_go_ledger,polyglot_go_ledger__cLk7F52,fail,reward=0.0,,,,671783,22476,662533,0.24165955000000003,
+pi,aider/polyglot_go_pov,polyglot_go_pov__jmHUPqU,fail,reward=0.0,,,,1499831,31855,1480258,0.3819313,
+pi,aider/polyglot_go_tree-building,polyglot_go_tree-building__Q5AgAz4,fail,reward=0.0,,,,36576,2816,9906,0.0488256,
+pi,aider/polyglot_go_wordy,polyglot_go_wordy__qYCmVCM,fail,reward=0.0,,,,30466,2531,14945,0.037528,
+pi,aider/polyglot_java_queen-attack,polyglot_java_queen-attack__vNCbQgj,fail,reward=0.0,,,,29705,1858,9154,0.036971399999999995,
+pi,aider/polyglot_java_rest-api,polyglot_java_rest-api__PdsAb8V,fail,reward=0.0,,,,324832,13043,304390,0.14319725000000003,
+pi,aider/polyglot_java_simple-linked-list,polyglot_java_simple-linked-list__3X8n7gn,fail,reward=0.0,,,,36618,2890,20862,0.04003345,
+pi,aider/polyglot_java_transpose,polyglot_java_transpose__Bn5YkuV,fail,reward=0.0,,,,51701,4225,31719,0.053731400000000006,
+pi,aider/polyglot_java_variable-length-quantity,polyglot_java_variable-length-qu__uxm2Lqh,fail,reward=0.0,,,,85293,4369,62354,0.0628644,
+pi,aider/polyglot_javascript_killer-sudoku-helper,polyglot_javascript_killer-sudok__3AoFBNr,pass,reward=1.0,,,,52525,3534,38193,0.04594755000000001,
+pi,aider/polyglot_javascript_scale-generator,polyglot_javascript_scale-genera__BqGNPEe,fail,reward=0.0,,,,789543,17101,776535,0.21960025,
+pi,aider/polyglot_javascript_simple-linked-list,polyglot_javascript_simple-linke__Ndrq8WR,pass,reward=1.0,,,,33059,2761,9826,0.0459831,
+pi,aider/polyglot_javascript_tournament,polyglot_javascript_tournament__3BjribK,pass,reward=1.0,,,,32686,2212,18532,0.0345197,
+pi,aider/polyglot_javascript_zebra-puzzle,polyglot_javascript_zebra-puzzle__2z8QZpB,fail,,AgentTimeoutError,,,33747,2796,11700,0.04478575,
+pi,aider/polyglot_python_grade-school,polyglot_python_grade-school__km7vMsy,fail,reward=0.0,,,,23650,2288,4176,0.03762785,
+pi,aider/polyglot_python_paasio,polyglot_python_paasio__gmWXmgU,fail,reward=0.0,,,,9207,2127,0,0.0311945,
+pi,aider/polyglot_python_pig-latin,polyglot_python_pig-latin__F4XP8Uq,pass,reward=1.0,,,,119414,8629,107873,0.0830408,
+pi,aider/polyglot_python_transpose,polyglot_python_transpose__yRyi9kV,fail,reward=0.0,,,,59907,7183,43960,0.0692205,
+pi,aider/polyglot_python_two-bucket,polyglot_python_two-bucket__Bj99AWu,pass,reward=1.0,,,,136910,7430,118403,0.08466230000000002,
+pi,aider/polyglot_rust_luhn-from,polyglot_rust_luhn-from__XtxpB4z,fail,reward=0.0,,,,79279,3905,56552,0.0579822,
+pi,aider/polyglot_rust_ocr-numbers,polyglot_rust_ocr-numbers__8zgoUcJ,pass,reward=1.0,,,,2833063,51903,2816074,0.6471464000000001,
+pi,aider/polyglot_rust_react,polyglot_rust_react__p5hsUMQ,fail,reward=0.0,,,,564068,15845,552978,0.18591155,
+pi,aider/polyglot_rust_two-bucket,polyglot_rust_two-bucket__w39vqMB,pass,reward=1.0,,,,134231,10628,116401,0.10313760000000001,
+pi,aider/polyglot_rust_variable-length-quantity,polyglot_rust_variable-length-qu__VFXZpMs,pass,reward=1.0,,,,68795,4795,50779,0.0584739,
+claude-code,aider/polyglot_cpp_allergies,polyglot_cpp_allergies__WZ5dCtW,fail,,RewardFileNotFoundError,,,84163,2303,77766,0.1284805,
+claude-code,aider/polyglot_cpp_clock,polyglot_cpp_clock__RujDnMh,fail,,RewardFileNotFoundError,,,109788,1844,103713,0.12838775,
+claude-code,aider/polyglot_cpp_kindergarten-garden,polyglot_cpp_kindergarten-garden__Q3xL93o,fail,,RewardFileNotFoundError,,,894814,7300,704634,1.4862045,
+claude-code,aider/polyglot_cpp_robot-name,polyglot_cpp_robot-name__VyzJ583,fail,,RewardFileNotFoundError,,,83669,2976,77766,0.1428355,
+claude-code,aider/polyglot_cpp_space-age,polyglot_cpp_space-age__UrdsLAc,fail,,RewardFileNotFoundError,,,112086,1579,103713,0.13325274999999998,
+claude-code,aider/polyglot_go_counter,polyglot_go_counter__4dJErcT,fail,reward=0.0,,,,679873,11613,520905,1.3459737500000002,
+claude-code,aider/polyglot_go_ledger,polyglot_go_ledger__YEQ7iBS,fail,reward=0.0,,,,2184106,22724,1287413,5.696221499999998,
+claude-code,aider/polyglot_go_pov,polyglot_go_pov__9jC6xGc,fail,reward=0.0,,,,121233,6038,103713,0.29046275,
+claude-code,aider/polyglot_go_tree-building,polyglot_go_tree-building__m6sU5oJ,fail,reward=0.0,,,,287118,3179,259710,0.34653874999999995,
+claude-code,aider/polyglot_go_wordy,polyglot_go_wordy__HfxW8F2,pass,reward=1.0,,,,257758,4635,233673,0.3532865,
+claude-code,aider/polyglot_java_queen-attack,polyglot_java_queen-attack__6QhAAiC,fail,reward=0.0,,,,255094,1993,233673,0.2739165,
+claude-code,aider/polyglot_java_rest-api,polyglot_java_rest-api__ZfAoJut,fail,reward=0.0,,,,758052,12337,573324,1.51912075,
+claude-code,aider/polyglot_java_simple-linked-list,polyglot_java_simple-linked-list__KnK3UgH,fail,reward=0.0,,,,225876,2381,207651,0.25460675,
+claude-code,aider/polyglot_java_transpose,polyglot_java_transpose__6h3akz8,fail,reward=0.0,,,,378973,3562,337911,0.46354049999999997,
+claude-code,aider/polyglot_java_variable-length-quantity,polyglot_java_variable-length-qu__o2HryCM,fail,reward=0.0,,,,744262,21379,468546,2.14764675,
+claude-code,aider/polyglot_javascript_killer-sudoku-helper,polyglot_javascript_killer-sudok__rWzMuXZ,pass,reward=1.0,,,,86222,2208,77766,0.13640049999999998,
+claude-code,aider/polyglot_javascript_scale-generator,polyglot_javascript_scale-genera__tSC4GPF,fail,reward=0.0,,,,88524,5385,77766,0.22733550000000002,
+claude-code,aider/polyglot_javascript_simple-linked-list,polyglot_javascript_simple-linke__kakGcKC,pass,reward=1.0,,,,84490,3392,77766,0.1573405,
+claude-code,aider/polyglot_javascript_tournament,polyglot_javascript_tournament__N9Dan9A,pass,reward=1.0,,,,84751,3897,77766,0.1712705,
+claude-code,aider/polyglot_javascript_zebra-puzzle,polyglot_javascript_zebra-puzzle__hT8pgqJ,pass,reward=1.0,,,,1859963,36066,994836,5.725396750000001,
+claude-code,aider/polyglot_python_grade-school,polyglot_python_grade-school__6J8LDaD,fail,reward=0.0,,,,82875,1780,77766,0.10896549999999999,
+claude-code,aider/polyglot_python_paasio,polyglot_python_paasio__4nFfHBC,fail,reward=0.0,,,,111817,2069,103713,0.14415774999999997,
+claude-code,aider/polyglot_python_pig-latin,polyglot_python_pig-latin__BNBNntT,pass,reward=1.0,,,,705631,25044,442389,2.1638045000000004,
+claude-code,aider/polyglot_python_transpose,polyglot_python_transpose__CNjs52v,fail,reward=0.0,,,,87767,7291,77766,0.27120050000000007,
+claude-code,aider/polyglot_python_two-bucket,polyglot_python_two-bucket__9H8SWeY,pass,reward=1.0,,,,85569,4416,77766,0.18833550000000002,
+claude-code,aider/polyglot_rust_luhn-from,polyglot_rust_luhn-from__njyU5MW,pass,reward=1.0,,,,498230,8658,416247,0.8347697500000001,
+claude-code,aider/polyglot_rust_ocr-numbers,polyglot_rust_ocr-numbers__EppMUvK,fail,reward=0.0,,,,83861,2582,77766,0.1339455,
+claude-code,aider/polyglot_rust_react,polyglot_rust_react__4QFPbtc,fail,reward=0.0,,,,2577356,37930,1180440,8.52389375,
+claude-code,aider/polyglot_rust_two-bucket,polyglot_rust_two-bucket__DkaU3xU,pass,reward=1.0,,,,328363,7946,285762,0.5547235,
+claude-code,aider/polyglot_rust_variable-length-quantity,polyglot_rust_variable-length-qu__tTcnWK6,pass,reward=1.0,,,,392983,7929,311829,0.7601157500000001,

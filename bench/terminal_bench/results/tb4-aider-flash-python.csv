@@ -1,0 +1,16 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@brief,aider/polyglot_python_grade-school,polyglot_python_grade-school__EH6e4Ec,fail,reward=0.0,,idle,6,45688,1366,35200,0.004996800000000001,1826
+blit@brief,aider/polyglot_python_paasio,polyglot_python_paasio__5SUwZ8T,fail,reward=0.0,,idle,55,1046337,27940,670592,0.15027505200000002,15677
+blit@brief,aider/polyglot_python_pig-latin,polyglot_python_pig-latin__g6YW4od,pass,reward=1.0,,idle,5,39305,1231,27392,0.005215451999999999,1864
+blit@brief,aider/polyglot_python_transpose,polyglot_python_transpose__jnrRcd2,pass,reward=1.0,,idle,33,533161,45473,299776,0.12638175599999998,18057
+blit@brief,aider/polyglot_python_two-bucket,polyglot_python_two-bucket__PsqGvns,fail,reward=0.0,,idle,47,2820805,37567,1992064,0.30565508399999997,48320
+pi,aider/polyglot_python_grade-school,polyglot_python_grade-school__gwVMguM,fail,reward=0.0,,,,421733,22201,365312,0.20085387,
+pi,aider/polyglot_python_paasio,polyglot_python_paasio__L8MmkDp,fail,reward=0.0,,,,95031,5933,74624,0.05505849,
+pi,aider/polyglot_python_pig-latin,polyglot_python_pig-latin__aTKrixz,pass,reward=1.0,,,,14913,1799,8576,0.01458831,
+pi,aider/polyglot_python_transpose,polyglot_python_transpose__z49KHjS,pass,reward=1.0,,,,19837,6517,19072,0.02984627,
+pi,aider/polyglot_python_two-bucket,polyglot_python_two-bucket__Ux8kSaf,pass,reward=1.0,,,,197374,13276,141184,0.12907394,
+claude-code,aider/polyglot_python_grade-school,polyglot_python_grade-school__wDwd4wo,fail,reward=0.0,,,,219002,9380,188928,0.47933400000000004,
+claude-code,aider/polyglot_python_paasio,polyglot_python_paasio__7qwrRZz,fail,reward=0.0,,,,300006,14995,265600,0.6797049999999999,
+claude-code,aider/polyglot_python_pig-latin,polyglot_python_pig-latin__mtPCUjq,pass,reward=1.0,,,,67531,1845,65148,0.090614,
+claude-code,aider/polyglot_python_transpose,polyglot_python_transpose__DtvZuxH,pass,reward=1.0,,,,106341,10529,96128,0.362354,
+claude-code,aider/polyglot_python_two-bucket,polyglot_python_two-bucket__jQ2aAAB,pass,reward=1.0,,,,829874,35302,759808,1.612784,

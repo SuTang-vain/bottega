@@ -35,10 +35,31 @@ from harbor.agents.installed.pi import Pi
 from harbor.environments.base import BaseEnvironment
 
 CACHE = Path(__file__).resolve().parent / ".cache"
-CLAUDE_BINARY = CACHE / "claude-linux-x64"
-PI_BUNDLE = CACHE / "node-pi-linux-x64.tar.gz"
 
 HINT = "run bench/terminal_bench/fetch-agents.sh first"
+
+#: The container's architecture, as `uname -m` says it, to the artifacts' suffix.
+#: Terminal-Bench 2.0 images are amd64 and run emulated on this host; the Aider
+#: polyglot images are multi-arch and come up native, so the artifact has to be
+#: chosen per container rather than per host.
+ARCH = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}
+
+
+async def arch_of(agent: BaseInstalledAgent, environment: BaseEnvironment) -> str:
+    result = await agent.exec_as_root(environment, command="uname -m")
+    machine = (result.stdout or "").strip()
+    try:
+        return ARCH[machine]
+    except KeyError:
+        raise RuntimeError(f"no cached agent build for a {machine!r} container") from None
+
+
+def claude_binary(arch: str) -> Path:
+    return CACHE / f"claude-linux-{arch}"
+
+
+def pi_bundle(arch: str) -> Path:
+    return CACHE / f"node-pi-linux-{arch}.tar.gz"
 
 
 async def install_pi_bundle(agent: BaseInstalledAgent, environment: BaseEnvironment) -> None:
@@ -47,10 +68,11 @@ async def install_pi_bundle(agent: BaseInstalledAgent, environment: BaseEnvironm
     Stock pi and blit's world inside pi (`umwelt_agent.PiUmweltAgent`) start from
     the same tarball, so they install it through the same lines.
     """
-    if not PI_BUNDLE.exists():
-        raise FileNotFoundError(f"{PI_BUNDLE} missing — {HINT}")
+    bundle = pi_bundle(await arch_of(agent, environment))
+    if not bundle.exists():
+        raise FileNotFoundError(f"{bundle} missing — {HINT}")
     await agent.exec_as_root(environment, command="mkdir -p /opt/pi-dist")
-    await environment.upload_file(PI_BUNDLE, "/opt/pi-dist/node-pi.tar.gz")
+    await environment.upload_file(bundle, "/opt/pi-dist/node-pi.tar.gz")
     await agent.exec_as_root(
         environment,
         command=(
@@ -69,9 +91,10 @@ class ClaudeCodeOffline(ClaudeCode):
 
     @override
     async def install(self, environment: BaseEnvironment) -> None:
-        if not CLAUDE_BINARY.exists():
-            raise FileNotFoundError(f"{CLAUDE_BINARY} missing — {HINT}")
-        await environment.upload_file(CLAUDE_BINARY, "/usr/local/bin/claude")
+        binary = claude_binary(await arch_of(self, environment))
+        if not binary.exists():
+            raise FileNotFoundError(f"{binary} missing — {HINT}")
+        await environment.upload_file(binary, "/usr/local/bin/claude")
         # The bootstrap script the stock install runs also puts the binary on
         # PATH under ~/.local/bin and appends to .bashrc; /usr/local/bin is
         # already on PATH for every shell, so the link is all that is needed.

@@ -1,0 +1,25 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@brief,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__JUjpTLh,fail,reward=0.0,,idle,45,2697703,27619,2044416,0.24139539599999998,46539
+blit@brief,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__puScitU,fail,reward=0.0,,"looping: read({"path":"/app/packet/OUTPUT_SCHEMA.md","offset"…) ×6",279,17964886,89764,11400704,2.145375624,52326
+blit@brief,terminal-bench/music-harmony,music-harmony__6Z3k5rj,fail,reward=0.0,,idle,168,11149186,152138,6510336,1.6132826160000002,54180
+blit@brief,terminal-bench/nextjs-performance,nextjs-performance__LyQdC4U,fail,reward=0.0,,idle,60,2027534,25006,1285632,0.2602915919999999,41338
+blit@brief,terminal-bench/photonic-waveguide-routing,photonic-waveguide-routing__ESAYjyX,fail,reward=0.0,NonZeroAgentExitCodeError,inference_error: inference error: JSON error injected into SSE stream,9,154262,3368,93440,0.02284884,12675
+blit@brief,terminal-bench/production-planning,production-planning__u7Q8kyX,fail,reward=0.0,,idle,101,8234400,82048,3500160,1.5397305599999993,53631
+blit@brief,terminal-bench/roy-polymorph-cn,roy-polymorph-cn__sohDrHc,fail,reward=0.0,,idle,33,899412,23953,681088,0.09832732799999999,22144
+blit@brief,terminal-bench/vllm-deepseek-streaming,vllm-deepseek-streaming__G5U3Hhz,fail,reward=0.0,,idle,150,8839206,41921,4304000,1.4366909999999997,53370
+pi,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__N6jfrrk,fail,reward=0.0,,,,2832936,110058,2550016,1.1170085600000002,
+pi,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__3geZKuq,fail,reward=0.0,,,,9743832,117885,9394560,2.306478,
+pi,terminal-bench/music-harmony,music-harmony__3csUuDW,fail,reward=0.0,,,,11067251,225890,10891648,2.8130465299999994,
+pi,terminal-bench/nextjs-performance,nextjs-performance__8mdGC5p,fail,reward=0.0,,,,4025394,70665,3722752,1.1658102200000005,
+pi,terminal-bench/photonic-waveguide-routing,photonic-waveguide-routing__WZ9gu3C,fail,reward=0.0,AgentTimeoutError,,,1085413,63975,1070080,0.4416791500000001,
+pi,terminal-bench/production-planning,production-planning__i3imjN2,fail,reward=0.0,,,,4235519,174374,3923584,1.6216076899999998,
+pi,terminal-bench/roy-polymorph-cn,roy-polymorph-cn__SLAiUcw,fail,reward=0.0,,,,810906,70880,471808,0.6811523799999999,
+pi,terminal-bench/vllm-deepseek-streaming,vllm-deepseek-streaming__f9rYbzH,fail,reward=0.0,,,,516701,5583,388864,0.20599538999999994,
+claude-code,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__ccSZu4V,fail,reward=0.0,,,,1003137,44551,961920,1.8008199999999999,
+claude-code,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__kcEx2Ww,fail,reward=0.0,,,,15057081,139306,14125696,15.433070999999998,
+claude-code,terminal-bench/music-harmony,music-harmony__iB35oye,fail,reward=0.0,ApiRateLimitError,,,332245,13182,254848,0.8439589999999999,
+claude-code,terminal-bench/nextjs-performance,nextjs-performance__4yB3rXr,fail,reward=0.0,,,,4299816,60853,3936512,5.306100999999999,
+claude-code,terminal-bench/photonic-waveguide-routing,photonic-waveguide-routing__YGu8Yox,fail,reward=0.0,AgentTimeoutError,,,333620,339377,221568,None,
+claude-code,terminal-bench/production-planning,production-planning__AgQCiGp,fail,reward=0.0,AgentTimeoutError,,,3578157,237646,3203456,None,
+claude-code,terminal-bench/roy-polymorph-cn,roy-polymorph-cn__BcucESx,pass,reward=1.0,,,,682105,60407,603136,2.206588,
+claude-code,terminal-bench/vllm-deepseek-streaming,vllm-deepseek-streaming__XNFifpV,fail,reward=0.0,AgentTimeoutError,,,40287299,607398,27957504,None,

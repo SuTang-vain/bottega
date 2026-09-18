@@ -1,0 +1,25 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@brief,terminal-bench/bun-sourcemap-leak,bun-sourcemap-leak__VyPvB35,fail,reward=0.0,,idle,138,6243923,57336,4068224,0.7459222440000002,48227
+blit@brief,terminal-bench/embedding-drift-monitor,embedding-drift-monitor__zgi3DFh,pass,reward=1.0,,idle,45,967501,18656,559360,0.14818565999999997,24870
+blit@brief,terminal-bench/freecad-platform-drawing,freecad-platform-drawing__LQwVftN,fail,reward=0.0,,idle,47,3659334,20483,699008,0.916871448,56438
+blit@brief,terminal-bench/glycan-ms2-elucidation,glycan-ms2-elucidation__wFzon6s,fail,reward=0.0,,idle,60,2481361,51353,2076544,0.19552796399999994,41350
+blit@brief,terminal-bench/heat-pump-warranty,heat-pump-warranty__EBd28JQ,fail,reward=0.0,,idle,40,1992492,18092,1216768,0.261728208,54024
+blit@brief,terminal-bench/risk-scorer-replay,risk-scorer-replay__QKARTnx,fail,reward=0.0,NonZeroAgentExitCodeError,,,None,None,None,None,
+blit@brief,terminal-bench/session-window-debug,session-window-debug__brzkfHs,fail,reward=0.0,,looping: read({"path":"/app/app/merger.py"}) ×6,111,4410946,50867,2117888,0.761665128,54356
+blit@brief,terminal-bench/sound-change-cascade,sound-change-cascade__JZiKELG,fail,reward=0.0,AgentTimeoutError,killed,24,499067,13132,358656,0.060033636,17208
+pi,terminal-bench/bun-sourcemap-leak,bun-sourcemap-leak__xdSfsqw,fail,reward=0.0,,,,1882883,49837,1703808,0.64207853,
+pi,terminal-bench/embedding-drift-monitor,embedding-drift-monitor__Qi5rinF,fail,reward=0.0,,,,1016121,40899,952576,0.37637591,
+pi,terminal-bench/freecad-platform-drawing,freecad-platform-drawing__rjrzpFA,fail,,NonZeroAgentExitCodeError,,,,,,,
+pi,terminal-bench/glycan-ms2-elucidation,glycan-ms2-elucidation__4WmjMqg,fail,reward=0.0,,,,1627155,79410,1399936,0.75748781,
+pi,terminal-bench/heat-pump-warranty,heat-pump-warranty__MiySBVz,fail,reward=0.0,,,,3929712,94621,3807488,1.10379488,
+pi,terminal-bench/risk-scorer-replay,risk-scorer-replay__iZmVTpU,fail,reward=0.0,AgentTimeoutError,,,6263495,140669,6033792,1.74630057,
+pi,terminal-bench/session-window-debug,session-window-debug__PWd6o4q,fail,reward=0.0,,,,1740006,83975,1541504,0.77111754,
+pi,terminal-bench/sound-change-cascade,sound-change-cascade__CjpxwEx,fail,reward=0.0,AgentTimeoutError,,,1101578,53653,925824,0.5297101399999999,
+claude-code,terminal-bench/bun-sourcemap-leak,bun-sourcemap-leak__Np3uVJL,fail,reward=0.0,,,,4513657,84741,4368128,5.030233999999999,
+claude-code,terminal-bench/embedding-drift-monitor,embedding-drift-monitor__qR2uP3y,pass,reward=1.0,,,,3221209,107986,2716416,6.581823000000002,
+claude-code,terminal-bench/freecad-platform-drawing,freecad-platform-drawing__b4x6YPt,pass,reward=1.0,,,,12581114,188785,12429568,11.896241000000009,
+claude-code,terminal-bench/glycan-ms2-elucidation,glycan-ms2-elucidation__dnMKTTN,fail,reward=0.0,AgentTimeoutError,,,3218719,195070,2388992,None,
+claude-code,terminal-bench/heat-pump-warranty,heat-pump-warranty__s8hPeZR,fail,reward=0.0,,,,5311257,178409,4750208,9.934141000000002,
+claude-code,terminal-bench/risk-scorer-replay,risk-scorer-replay__PGgrQcH,fail,reward=0.0,AgentTimeoutError,,,10947453,348560,10719616,None,
+claude-code,terminal-bench/session-window-debug,session-window-debug__Y6n86dx,fail,reward=0.0,,,,5079889,155577,4736128,8.200952,
+claude-code,terminal-bench/sound-change-cascade,sound-change-cascade__DPi7TqQ,fail,reward=0.0,AgentTimeoutError,,,4961243,276018,4332288,None,

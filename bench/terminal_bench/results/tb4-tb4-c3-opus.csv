@@ -1,0 +1,25 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@brief,terminal-bench/atrx-vep-crispr,atrx-vep-crispr__pWoyvaV,fail,reward=0,,idle,75,2667805,92800,1840071,7.529156749999999,30112
+blit@brief,terminal-bench/cargo-flight-dispatch,cargo-flight-dispatch__ECP3TFy,fail,reward=0.0,,idle,35,1052164,37717,580243,3.7739015,18855
+blit@brief,terminal-bench/fin-saccr-rwa,fin-saccr-rwa__ngw3rtS,fail,reward=0.0,,idle,32,1003478,30943,598833,3.32130525,22272
+blit@brief,terminal-bench/freecad-impeller,freecad-impeller__uFAZVAh,fail,reward=0.0,,idle,68,1732354,47679,1007717,5.675129750000001,13255
+blit@brief,terminal-bench/freecad-spring-clip,freecad-spring-clip__otiJqni,fail,reward=0.0,AgentTimeoutError,killed,78,1659132,137617,800247,8.494421,13005
+blit@brief,terminal-bench/kv-live-surgery,kv-live-surgery__Jmca9MU,fail,reward=0.0,NonZeroAgentExitCodeError,inference_error: inference error: Provider finish_reason: content_filter,4,45145,868,34363,0.09939775,2824
+blit@brief,terminal-bench/mvcc-lsm-compaction,mvcc-lsm-compaction__MfnbQbN,fail,reward=0.0,,idle,15,331299,7656,164788,1.2169752499999997,10752
+blit@brief,terminal-bench/react-lead-form,react-lead-form__VFwKfjz,fail,reward=0.0,,idle,39,1283494,44060,646384,4.907757,29955
+pi,terminal-bench/atrx-vep-crispr,atrx-vep-crispr__ns6dBtN,fail,reward=0,AgentTimeoutError,,,1799442,112373,1799338,4.075226500000001,
+pi,terminal-bench/cargo-flight-dispatch,cargo-flight-dispatch__v6wUoBn,fail,reward=0.0,,,,1166005,111495,1165927,3.670291,
+pi,terminal-bench/fin-saccr-rwa,fin-saccr-rwa__39c8TVN,pass,reward=1.0,,,,200756,39204,200728,1.26583525,
+pi,terminal-bench/freecad-impeller,freecad-impeller__MowUqu2,fail,,NonZeroAgentExitCodeError,,,,,,,
+pi,terminal-bench/freecad-spring-clip,freecad-spring-clip__GH7wjQY,fail,,NonZeroAgentExitCodeError,,,,,,,
+pi,terminal-bench/kv-live-surgery,kv-live-surgery__TiqpS7y,fail,reward=0.0,AgentTimeoutError,,,1845339,101841,1845235,3.8604312500000004,
+pi,terminal-bench/mvcc-lsm-compaction,mvcc-lsm-compaction__2scDtwh,pass,reward=1.0,,,,178871,20041,178845,0.74218375,
+pi,terminal-bench/react-lead-form,react-lead-form__UUmg8tE,fail,reward=0.0,,,,1908219,91462,1908113,3.5845364999999996,
+claude-code,terminal-bench/atrx-vep-crispr,atrx-vep-crispr__okpDEti,pass,reward=1,,,,2306047,61557,2204659,3.2748470000000003,
+claude-code,terminal-bench/cargo-flight-dispatch,cargo-flight-dispatch__nu2hM4e,fail,reward=0.0,,,,1723336,40698,1658092,2.254201,
+claude-code,terminal-bench/fin-saccr-rwa,fin-saccr-rwa__wtbNqy8,pass,reward=1.0,,,,1496817,57068,1403394,2.71223575,
+claude-code,terminal-bench/freecad-impeller,freecad-impeller__YjbPm7V,fail,reward=0.0,,,,3946843,70797,3850907,4.294858499999999,
+claude-code,terminal-bench/freecad-spring-clip,freecad-spring-clip__LMf5pCK,fail,reward=0.0,AgentTimeoutError,,,73525,128173,64824,3.2911107500000005,
+claude-code,terminal-bench/kv-live-surgery,kv-live-surgery__hR5o3RB,fail,reward=0.0,AgentTimeoutError,,,5083818,104447,4881091,5.0414145,
+claude-code,terminal-bench/mvcc-lsm-compaction,mvcc-lsm-compaction__CXjMbdQ,fail,reward=0.0,,,,1077444,32710,1024703,1.65967775,
+claude-code,terminal-bench/react-lead-form,react-lead-form__pP44ccN,pass,reward=1.0,,,,5806862,94060,5686393,5.94746775,

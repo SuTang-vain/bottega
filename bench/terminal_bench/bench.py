@@ -49,9 +49,19 @@ from capacity import (
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results"
 REPO = HERE.parents[2]
-DATASET = "terminal-bench@2.0"
+# The dataset as Harbor names it. 2.0 was `terminal-bench@2.0`; from 3.0 the
+# hub spells it with the organisation and a full version. `--dataset` overrides.
+DATASET = "terminal-bench/terminal-bench@4.0.0"
+
+
 # Where `harbor datasets download` put the tasks, read for screening only.
-TASKS_DIR = Path.home() / ".cache" / "harbor-datasets" / "terminal-bench"
+def tasks_dir_of(dataset: str) -> Path:
+    """Where `harbor datasets download` put a dataset: its last path segment, unversioned."""
+    name = dataset.split("@", 1)[0].rsplit("/", 1)[-1]
+    return Path.home() / ".cache" / "harbor-datasets" / name
+
+
+TASKS_DIR = tasks_dir_of(DATASET)
 
 # Each harness and what `harbor run --agent` is given for it, in the order the
 # reports list them. The table lives beside the trial reader so the runner and
@@ -253,10 +263,12 @@ def survey_tasks() -> list[TaskInfo]:
                 id=path.name,
                 difficulty=meta.get("difficulty", "?"),
                 category=meta.get("category", "?"),
-                memory_mb=_memory_mb(env.get("memory", "2G")),
+                # 2.0 spelled it `memory = "2G"`; 3.0 onward, `memory_mb = 4096`.
+                memory_mb=_memory_mb(env.get("memory_mb") or env.get("memory", "2G")),
                 cpus=int(env.get("cpus", 1) or 1),
                 agent_timeout_s=float(data.get("agent", {}).get("timeout_sec", 900.0)),
-                expert_min=float(meta.get("expert_time_estimate_min", 0) or 0),
+                expert_min=float(meta.get("expert_time_estimate_min", 0) or 0)
+                or float(meta.get("expert_time_estimate_hours", 0) or 0) * 60,
                 image=str(env.get("docker_image", "")),
                 image_gb=sizes.get(str(env.get("docker_image", "")), 0.0),
                 bad=KNOWN_BAD.get(path.name, ""),
@@ -323,6 +335,17 @@ class AgentRun:
     trials: list[Trial] = field(default_factory=list)
 
 
+def harbor_task_name(task: str) -> str:
+    """The name Harbor filters on: the task's own `[task] name` when it declares one
+    (3.0 onward, `terminal-bench/music-harmony`), else the directory."""
+    toml = TASKS_DIR / task / "task.toml"
+    try:
+        declared = tomllib.loads(toml.read_text()).get("task", {}).get("name")
+    except (OSError, tomllib.TOMLDecodeError):
+        declared = None
+    return str(declared) if declared else task
+
+
 def run_agent(
     label: str,
     tasks: list[str],
@@ -335,6 +358,8 @@ def run_agent(
     setup_timeout_x: float,
     timeout_x: float,
     kwargs: dict[str, str] | None = None,
+    dataset: str = DATASET,
+    agent_timeout_x: float | None = None,
 ) -> AgentRun:
     """One harness end to end, into its own job. Never raises — a failure is
     recorded on the AgentRun so the other harnesses still report."""
@@ -348,7 +373,7 @@ def run_agent(
         "harbor",
         "run",
         "--dataset",
-        DATASET,
+        dataset,
         "--agent",
         AGENTS[base],
         "--model",
@@ -374,6 +399,10 @@ def run_agent(
         "--timeout-multiplier",
         str(timeout_x),
     ]
+    # The agent's own budget apart from the graders': a suite whose tasks allow
+    # eight hours each is capped for the agent without starving the verifier.
+    if agent_timeout_x is not None:
+        cmd += ["--agent-timeout-multiplier", str(agent_timeout_x)]
     # Every task installs its test environment from the network when it scores,
     # so a suite downloads the same wheels once per trial and one of them asks for
     # torch. Share one cache from the host and give the fetch a timeout that fits
@@ -403,7 +432,7 @@ def run_agent(
         run = list(cmd)
         run[run.index("--n-concurrent") + 1] = str(at_once)
         for task in batch:
-            run += ["--include-task-name", task]
+            run += ["--include-task-name", harbor_task_name(task)]
         proc = subprocess.run(run, cwd=HERE, env=env, capture_output=True, text=True)
     out.wall_s = int((datetime.now() - started).total_seconds())
 
@@ -411,12 +440,39 @@ def run_agent(
     if job_dir.is_dir():
         out.job_dir = job_dir
         out.trials = collect(job_dir, label)
+        # What this job was, in our own words, beside Harbor's config: the arm's
+        # label and kwargs, the model as asked for, the dataset and the caps. The
+        # board (bench/board) reads it; Harbor's files alone lose the label.
+        (job_dir / "run.json").write_text(
+            json.dumps(
+                {
+                    "label": label,
+                    "agent": base,
+                    "kwargs": kwargs or {},
+                    "model": model,
+                    "dataset": dataset,
+                    "tasks": tasks,
+                    "trials": trials,
+                    "concurrency": concurrency,
+                    "timeout_x": timeout_x,
+                    "agent_timeout_x": agent_timeout_x,
+                    "setup_timeout_x": setup_timeout_x,
+                    "started": started.isoformat(),
+                    "wall_s": out.wall_s,
+                },
+                indent=1,
+            )
+        )
     if not out.trials:
         tail = ((proc.stderr if proc else "") or (proc.stdout if proc else "") or "").strip().splitlines()
         out.error = next(
             (ln for ln in reversed(tail) if "rror" in ln or "Exception" in ln),
             tail[-1] if tail else "no output",
         )
+        # The whole of what Harbor said, kept beside the job: one line of it is
+        # rarely the line that explains a run that never started.
+        jobs_dir.mkdir(parents=True, exist_ok=True)
+        (jobs_dir / f"{job_name}.stderr.txt").write_text("\n".join(tail) + "\n")
     return out
 
 
@@ -616,6 +672,13 @@ def main() -> None:
         "Repeat for an A/B; replaces --agents. Each arm gets its own job "
         "and its own CSV label, so arms are never averaged together.",
     )
+    ap.add_argument("--dataset", default=DATASET, help=f"the Harbor dataset to run (default: {DATASET})")
+    ap.add_argument(
+        "--agent-timeout-x",
+        type=float,
+        default=None,
+        help="multiplier on the agent's timeout alone, leaving the verifier's at --timeout-x",
+    )
     ap.add_argument(
         "--dry-run", action="store_true", help="resolve the plan and print it without starting any container"
     )
@@ -639,6 +702,8 @@ def main() -> None:
         "themselves inside an emulated container and blow the 360s default",
     )
     args = ap.parse_args()
+    global TASKS_DIR
+    TASKS_DIR = tasks_dir_of(args.dataset)
 
     catalog = survey_tasks()
     if not catalog:
@@ -671,8 +736,9 @@ def main() -> None:
         path = Path(args.suite)
         if not path.exists():
             sys.exit(f"no such suite file: {path}")
-        named = [ln.strip() for ln in path.read_text().splitlines()]
-        args.tasks += [ln for ln in named if ln and not ln.startswith("#")]
+        # One task a line; a `#` starts a comment, on its own line or after the name.
+        named = [ln.split("#", 1)[0].strip() for ln in path.read_text().splitlines()]
+        args.tasks += [ln for ln in named if ln]
         print(f"suite {path.name}: {len(args.tasks)} tasks")
 
     if args.pick:
@@ -767,6 +833,24 @@ def main() -> None:
     stamp = datetime.now().strftime("%m%d-%H%M%S")
 
     def go(label: str) -> AgentRun:
+        # Started a little apart: four Harbor processes materialising one dataset
+        # into the shared task cache at the same second collide on the copy
+        # ("Directory not empty", a file not found, trials cancelled inside 8 s).
+        # The first arm alone does the copying; the others find it done.
+        if not args.sequential:
+            import time
+
+            time.sleep(labels.index(label) * 30)
+        kwargs = dict(arms.get(label) or {})
+        # blit is told its budget: the tightest agent timeout in the suite, after
+        # the multipliers, so the screen can say how much time is left. A run that
+        # is killed mid-edit at the cap leaves a worse state than one that stops;
+        # measured on atrx-vep-crispr (2026-09-17) twice.
+        if base_agent(label) == "blit" and "deadline" not in kwargs:
+            kwargs["deadline_x"] = str(
+                args.agent_timeout_x if args.agent_timeout_x is not None else args.timeout_x
+            )
+            kwargs["tasks_dir"] = str(TASKS_DIR)
         return run_agent(
             label,
             args.tasks,
@@ -778,7 +862,9 @@ def main() -> None:
             stamp,
             args.setup_timeout_x,
             args.timeout_x,
-            arms.get(label),
+            kwargs,
+            args.dataset,
+            args.agent_timeout_x,
         )
 
     if args.sequential:

@@ -1,0 +1,25 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@brief,terminal-bench/batched-eval-parity,batched-eval-parity__EQve4T2,fail,reward=0.0,,idle,35,1715370,17439,766848,0.31008448800000005,54886
+blit@brief,terminal-bench/coq-block-bound,coq-block-bound__j8Un7DP,fail,reward=0.0,NonZeroAgentExitCodeError,inference_error: inference error: Provider finish_reason: error,5,38903,20471,32000,0.0268281,1797
+blit@brief,terminal-bench/gsea-proteomics,gsea-proteomics__TChUPbf,fail,reward=0.0,,idle,110,4843347,38731,3609600,0.4382589000000002,49582
+blit@brief,terminal-bench/interleaved-vigenere,interleaved-vigenere__LrbA3iU,fail,reward=0.0,,idle,57,1936784,35859,1558144,0.16597166400000002,31746
+blit@brief,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__XoHXmjq,fail,reward=0.0,,idle,54,2449787,32042,1830656,0.23517363600000005,45645
+blit@brief,terminal-bench/ontology-kg-querying,ontology-kg-querying__jXeNfsW,fail,,AgentTimeoutError,killed,72,5704506,26591,1554944,1.2861074639999999,55508
+blit@brief,terminal-bench/retro-console-soc,retro-console-soc__HJDBTpV,fail,reward=0.0,NonZeroAgentExitCodeError,"inference_error: openrouter went quiet for 90s mid-answer — the workspace is untouched, so say anything to try the step again",39,1457717,52880,802944,0.264705564,44722
+blit@brief,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__sN2f9Hv,pass,reward=1.0,,idle,91,2456537,32117,1543168,0.32181010799999993,27418
+pi,terminal-bench/batched-eval-parity,batched-eval-parity__QAbmKiY,fail,reward=0.0,,,,6977181,119773,6577024,1.91156499,
+pi,terminal-bench/coq-block-bound,coq-block-bound__UxtjTRQ,fail,reward=0.0,AgentTimeoutError,,,1293228,121712,1067648,0.87197268,
+pi,terminal-bench/gsea-proteomics,gsea-proteomics__psipTGt,fail,reward=0.0,,,,4399770,89210,4321152,1.1229114199999997,
+pi,terminal-bench/interleaved-vigenere,interleaved-vigenere__vyjRLwj,fail,reward=0.0,AgentTimeoutError,,,11510123,365691,11159040,3.58173925,
+pi,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__BK2Qb8m,fail,reward=0.0,AgentTimeoutError,,,5672508,116087,5175168,1.76484788,
+pi,terminal-bench/ontology-kg-querying,ontology-kg-querying__pB4mHaA,fail,reward=0.0,,,,9398516,119259,9011200,2.286778200000001,
+pi,terminal-bench/retro-console-soc,retro-console-soc__j6UfuiP,fail,reward=0.0,AgentTimeoutError,,,18346683,198227,17754496,4.196205009999998,
+pi,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__Zs5e9f4,fail,reward=0.0,,,,1171146,43217,1037312,0.46598021999999995,
+claude-code,terminal-bench/batched-eval-parity,batched-eval-parity__ddKG9t7,fail,reward=0.0,,,,8095181,104302,7736832,8.267711,
+claude-code,terminal-bench/coq-block-bound,coq-block-bound__wJGWhcm,fail,reward=0.0,AgentTimeoutError,,,1376482,177179,708608,None,
+claude-code,terminal-bench/gsea-proteomics,gsea-proteomics__84uBfGS,fail,reward=0.0,,,,3378737,60184,3241856,3.809933,
+claude-code,terminal-bench/interleaved-vigenere,interleaved-vigenere__pVGwfbe,fail,reward=0.0,AgentTimeoutError,,,6324122,361559,6144384,None,
+claude-code,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__4UHZJSq,fail,reward=0.0,AgentTimeoutError,,,5116558,132171,4677248,None,
+claude-code,terminal-bench/ontology-kg-querying,ontology-kg-querying__nS42FhY,fail,,ApiConnectionClosedError,,,2773926,103202,2278400,6.503983000000001,
+claude-code,terminal-bench/retro-console-soc,retro-console-soc__iFMxmwz,fail,reward=0.0,AgentTimeoutError,,,11138143,300688,10333440,None,
+claude-code,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__EepytEu,fail,reward=0.0,,,,3723757,83706,3621376,4.415242999999999,

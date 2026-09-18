@@ -29,6 +29,11 @@
 
 services:
   main:
+    # The one host an agent could fetch a benchmark's own tests or solutions from in a single
+    # line, pinned to nowhere: it shares addresses with objects.githubusercontent.com, which the
+    # graders need, so a firewall cannot tell them apart and the name has to lie instead.
+    extra_hosts:
+      - "raw.githubusercontent.com:127.0.0.1"
     environment:
       # Long enough to survive a slow mirror on a first, cold fetch. uv names
       # this variable itself in the error it prints when it gives up.
@@ -44,3 +49,7 @@ services:
       # exec what it finds. That is exactly the "new way to fail" this mount is
       # supposed to avoid, and it cost a run before the shim went in.
       - ${HARBOR_UV_BIN:-/tmp/harbor-uv-bin}:/root/.local/bin:ro
+      # The Python `uvx -p 3.13` asks for, installed on the host once: uv would
+      # otherwise download it from GitHub releases, which the containers cannot
+      # reach (2026-09-18: every 2.1 grader failed that way behind the allow-list).
+      - ${HARBOR_UV_PYTHON:-/tmp/harbor-uv-python}:/root/.local/share/uv/python

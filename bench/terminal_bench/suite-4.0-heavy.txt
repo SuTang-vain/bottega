@@ -1,0 +1,7 @@
+# The six that ask for 16 GB, or 16 cpus: run one arm at a time, last.
+medical-claims-processing
+uefi-bootkit
+takens-embedding-lean
+wdm-design
+distributed-dedup
+live-database-cutover

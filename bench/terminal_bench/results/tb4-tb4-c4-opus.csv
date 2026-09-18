@@ -1,0 +1,25 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@brief,terminal-bench/batched-eval-parity,batched-eval-parity__PGku6eL,fail,reward=0.0,,idle,35,1332887,32852,556970,5.342177500000002,24207
+blit@brief,terminal-bench/coq-block-bound,coq-block-bound__DgoUv8h,fail,reward=0.0,AgentTimeoutError,killed,14,251641,112871,147728,3.494964000000001,8841
+blit@brief,terminal-bench/gsea-proteomics,gsea-proteomics__BfqiWVf,fail,reward=0.0,,idle,37,707684,16643,415184,2.2041657500000005,9329
+blit@brief,terminal-bench/interleaved-vigenere,interleaved-vigenere__t67jwhk,fail,reward=0.0,AgentSafetyRefusalError,inference_error: inference error: Output blocked by content filtering policy,62,2253199,96570,1669240,6.397436249999999,34499
+blit@brief,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__B7b6VRE,fail,reward=0.0,AgentTimeoutError,killed,65,3394419,89034,2496231,8.404331749999999,36083
+blit@brief,terminal-bench/ontology-kg-querying,ontology-kg-querying__vo3PmeJ,fail,reward=0.0,,idle,50,1721665,53108,908804,6.037837,22378
+blit@brief,terminal-bench/retro-console-soc,retro-console-soc__t93WiWT,fail,reward=0.0,AgentTimeoutError,killed,85,3025408,87676,1744627,9.877641000000004,30078
+blit@brief,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__HfMfkiU,fail,reward=0.0,,idle,18,486470,19614,228705,2.0374512499999997,15489
+pi,terminal-bench/batched-eval-parity,batched-eval-parity__bUrLrrR,fail,reward=0.0,AgentTimeoutError,,,863921,135916,863863,4.131046500000001,
+pi,terminal-bench/coq-block-bound,coq-block-bound__BzMUwnf,fail,reward=0.0,AgentTimeoutError,,,18871,126855,18857,3.2491735,
+pi,terminal-bench/gsea-proteomics,gsea-proteomics__RecgErB,fail,reward=0.0,,,,625084,35753,624998,1.3832790000000001,
+pi,terminal-bench/interleaved-vigenere,interleaved-vigenere__pNqXFJj,fail,reward=0.0,AgentTimeoutError,,,789885,100896,789793,3.1217815,
+pi,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__jdaBksK,fail,reward=0.0,AgentTimeoutError,,,1174428,74412,1174362,3.033992249999999,
+pi,terminal-bench/ontology-kg-querying,ontology-kg-querying__dKhQxHK,fail,reward=0.0,,,,6998077,128670,6997983,7.964099,
+pi,terminal-bench/retro-console-soc,retro-console-soc__v4jiMoy,fail,reward=0.0,AgentTimeoutError,,,341539,131477,341497,3.8535397499999995,
+pi,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__EjTWnDk,pass,reward=1.0,,,,203596,18644,203570,0.716915,
+claude-code,terminal-bench/batched-eval-parity,batched-eval-parity__NoMFv6g,pass,reward=1.0,,,,6552640,94628,6380316,6.960370000000002,
+claude-code,terminal-bench/coq-block-bound,coq-block-bound__vN2sg3Q,fail,reward=0.0,AgentTimeoutError,,,1804323,138967,1714387,4.8934109999999995,
+claude-code,terminal-bench/gsea-proteomics,gsea-proteomics__XrJ4BxD,fail,reward=0.0,,,,1506162,33021,1453722,1.8800510000000001,
+claude-code,terminal-bench/interleaved-vigenere,interleaved-vigenere__cxZvz4k,fail,reward=0.0,AgentTimeoutError,,,4390026,116501,4230894,6.0224145,
+claude-code,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__h9rTQRN,fail,reward=0.0,AgentTimeoutError,,,4379766,99067,4234284,5.5029720000000015,
+claude-code,terminal-bench/ontology-kg-querying,ontology-kg-querying__hEKYBH7,fail,reward=0.0,,,,5434047,79041,5146630,6.806718999999998,
+claude-code,terminal-bench/retro-console-soc,retro-console-soc__asEjq8E,fail,reward=0.0,AgentTimeoutError,,,1536864,134796,1337525,5.284478749999999,
+claude-code,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__Ugs2oam,fail,reward=0.0,,,,2225646,46736,2158409,2.6677482500000003,

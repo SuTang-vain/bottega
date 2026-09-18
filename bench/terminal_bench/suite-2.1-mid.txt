@@ -1,0 +1,18 @@
+# The Terminal-Bench 2.1 development set: the thirteen tasks of the August working set whose
+# pass rate across those runs (blit and Claude Code, several models) fell between 28% and 94% —
+# hard enough to separate harnesses, easy enough that a flash model solves some. Fixed on
+# purpose; a set that changes between rounds cannot show whether a harness change helped.
+# August pass rate after each name.
+fix-git                      # 94%
+chess-best-move              # 89%
+large-scale-text-editing     # 88%
+multi-source-data-merger     # 88%
+nginx-request-logging        # 88%
+sqlite-with-gcov             # 88%
+largest-eigenval             # 78%
+kv-store-grpc                # 75%
+db-wal-recovery              # 67%
+query-optimize               # 65%
+pytorch-model-recovery       # 47%
+polyglot-c-py                # 33%
+raman-fitting                # 28%

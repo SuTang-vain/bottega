@@ -78,8 +78,18 @@ def network_capacity() -> tuple[int, int]:
             check=True,
             timeout=30,
         ).stdout.strip()
-        # Only IPv4 pools carry compose networks here; each /24 pool is one.
-        allowed = sum(1 for pool in json.loads(pools or "[]") if ":" not in pool.get("Base", ""))
+        # Only IPv4 pools carry compose networks here. A pool is a base
+        # prefix carved into networks of `Size` bits: 10.128.0.0/10 at size 24
+        # is 2^14 of them, and the daemon's default (172.17.0.0/12 at 16, and
+        # 192.168.0.0/16 at 20) is 31 — the number that ended the first
+        # aider-flash phase on 2026-09-16 with 60 trials that never got a network.
+        allowed = 0
+        for pool in json.loads(pools or "[]"):
+            base = str(pool.get("Base", ""))
+            if ":" in base or "/" not in base:
+                continue
+            prefix = int(base.rsplit("/", 1)[1])
+            allowed += 2 ** max(0, int(pool.get("Size", prefix)) - prefix)
         existing = subprocess.run(
             ["docker", "network", "ls", "--format", "{{.Name}}"],
             capture_output=True,

@@ -116,9 +116,14 @@ def _dist_tarball() -> Path:
     the archive is truncated, and the container dies at startup with a missing
     dependency. So build into a process-unique temp file and `os.replace` it into
     place: rename is atomic, so every reader sees either the previous complete
-    tarball or the new one, never a partial. Rebuilt each call rather than
-    cached, so a code edit always ships.
+    tarball or the new one, never a partial. Built once per process: a suite
+    is a few hundred trials of one build, and gzipping 30k files for each of
+    them was a minute of setup a trial (measured 2026-09-16: 74 s of a 219 s
+    trial). An edit during a job ships with the next job, not the next trial.
     """
+    global _DIST
+    if _DIST is not None and _DIST.exists():
+        return _DIST
     # The cache breakpoint that makes a stable screen prefix worth anything lives
     # in a patched pi-ai, and the patch is applied to node_modules on the host.
     # Shipping an unpatched build is not an error anywhere — it simply drops the
@@ -161,7 +166,11 @@ def _dist_tarball() -> Path:
         os.replace(tmp, out)  # atomic: readers never see a partial archive
     finally:
         tmp.unlink(missing_ok=True)
+    _DIST = out
     return out
+
+
+_DIST: Path | None = None
 
 
 # The launcher, written into the container. It is a file rather than a long
@@ -172,8 +181,15 @@ def _dist_tarball() -> Path:
 # and the full trajectory — every step's screen, response, actions and cost — so
 # an expensive run can be analysed and replayed afterwards without re-running it.
 CONTRACT_EXPORTS = "\n".join(f'export {key}="{value}"' for key, value in CONTRACT_ENV.items())
+# blit's home inside the container: its sessions, and the provider catalogs it
+# last fetched. The catalogs are copied in from the host's — pi's bundled list
+# is as old as the pinned dependency, and a model released since (deepseek
+# v4.1 flash on OpenRouter) is "unknown" to a container that has never asked.
+BLIT_HOME = "/opt/blit-home"
+
 BLIT_LAUNCHER = f"""#!/bin/bash
 export PATH="/opt/node/bin:$PATH"
+export BLIT_HOME={BLIT_HOME}
 {CONTRACT_EXPORTS}
 exec node --experimental-strip-types /opt/umwelt/blit/src/cli.ts "$@"
 """
@@ -209,12 +225,39 @@ class UmweltAgent(BaseInstalledAgent):
         # arm without `notes` is not the same build with a feature ignored — it
         # is a build that never had it.
         apps: str | None = None,
+        # Seconds the agent has, shown on the screen: a fixed number, or worked
+        # out per task from its `task.toml` (`tasks_dir`) times the multiplier the
+        # runner applies to agent timeouts (`deadline_x`).
+        deadline: int | str | None = None,
+        deadline_x: float | str | None = None,
+        tasks_dir: str | None = None,
         **kwargs,
     ):
         super().__init__(*args, **kwargs)
         self._steps = int(steps)
         self._context = int(context) if context else None
         self._apps = str(apps).strip() if apps else None
+        self._deadline = int(deadline) if deadline else None
+        self._deadline_x = float(deadline_x) if deadline_x else None
+        self._tasks_dir = Path(tasks_dir) if tasks_dir else None
+
+    def _deadline_for(self, environment: BaseEnvironment) -> int | None:
+        """The seconds this trial's agent has, if the runner told us how to know."""
+        if self._deadline:
+            return self._deadline
+        if not (self._deadline_x and self._tasks_dir):
+            return None
+        try:
+            paths = environment.trial_paths
+            config = Path(getattr(paths, "config_path", Path(paths.trial_dir) / "config.json"))
+            task = json.loads(config.read_text())["task"]["name"].split("/")[-1]
+            toml = self._tasks_dir / task / "task.toml"
+            import tomllib
+
+            declared = tomllib.loads(toml.read_text()).get("agent", {}).get("timeout_sec")
+            return int(float(declared) * self._deadline_x) if declared else None
+        except Exception:
+            return None
 
     @override
     def get_version_command(self) -> str | None:
@@ -276,7 +319,7 @@ class UmweltAgent(BaseInstalledAgent):
         await self.exec_as_root(environment, command=f"set -eu; {unpack}")
         await self.install_runtime(environment)
 
-    def command(self, instruction: str) -> str:
+    def command(self, instruction: str, deadline: int | None = None) -> str:
         """The command line that runs the task, in the runtime's own words."""
         raise NotImplementedError
 
@@ -303,7 +346,7 @@ class UmweltAgent(BaseInstalledAgent):
         if wanted and not env:
             raise ValueError(f"provider '{provider}' needs one of {wanted} in the environment")
 
-        command = self.command(self.render_instruction(instruction))
+        command = self.command(self.render_instruction(instruction), self._deadline_for(environment))
         await self.exec_as_agent(
             environment,
             command=f"{command} 2>&1 | tee {AGENT_LOGS}/{self.log_name()}",
@@ -397,10 +440,19 @@ class BlitAgent(UmweltAgent):
     @override
     async def install_runtime(self, environment: BaseEnvironment) -> None:
         await self.upload_text(environment, BLIT_LAUNCHER, "/usr/local/bin/blit")
-        await self.exec_as_root(environment, command="chmod +x /usr/local/bin/blit")
+        # 755, not +x: the launcher is uploaded from a private temp file (mode 600), and a
+        # task image that runs the agent as `nobody` (risk-scorer-replay does) then cannot
+        # read it — "Permission denied", and a trial recorded as a harness error.
+        await self.exec_as_root(
+            environment, command=f"chmod 755 /usr/local/bin/blit; mkdir -p {BLIT_HOME}/catalog"
+        )
+        catalogs = Path.home() / ".blit" / "catalog"
+        for catalog in sorted(catalogs.glob("*.json")) if catalogs.is_dir() else []:
+            await environment.upload_file(catalog, f"{BLIT_HOME}/catalog/{catalog.name}")
+        await self.exec_as_root(environment, command=f"chmod -R 777 {BLIT_HOME}")
 
     @override
-    def command(self, instruction: str) -> str:
+    def command(self, instruction: str, deadline: int | None = None) -> str:
         provider, model = self._provider_and_model()
         return (
             "blit solve "
@@ -408,6 +460,7 @@ class BlitAgent(UmweltAgent):
             f"--steps {self._steps} "
             + (f"--context {self._context} " if self._context else "")
             + (f"--apps {shlex.quote(self._apps)} " if self._apps else "")
+            + (f"--deadline {deadline} " if deadline else "")
             # `--` before the instruction: task instructions are markdown, and one
             # of them opens with a bullet. Without this the argument parser reads
             # the leading `-` as an unknown option and the run dies before its
@@ -437,12 +490,14 @@ class PiUmweltAgent(UmweltAgent):
         await install_pi_bundle(self, environment)
 
     @override
-    def command(self, instruction: str) -> str:
+    def command(self, instruction: str, deadline: int | None = None) -> str:
         provider, model = self._provider_and_model()
         # `--print` reads stdin when it is not a terminal, so close it; the
         # session dir lands under the synced logs so pi's own record survives too.
         return (
-            (f"UMWELT_APPS={shlex.quote(self._apps)} " if self._apps else "") + "pi --print --mode json "
+            (f"UMWELT_APPS={shlex.quote(self._apps)} " if self._apps else "")
+            + (f"UMWELT_CONTEXT={self._context} " if self._context else "")
+            + "pi --print --mode json "
             f"--session-dir {AGENT_LOGS}/pi/sessions "
             "-e /opt/umwelt/pi/umwelt.ts "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
