@@ -23,6 +23,7 @@ import { gmail } from "@umwelt/app-gmail/index.ts";
 import { jira } from "@umwelt/app-jira/index.ts";
 import { linear } from "@umwelt/app-linear/index.ts";
 import { notion } from "@umwelt/app-notion/index.ts";
+import { problem } from "@umwelt/app-problem/index.ts";
 import { slack } from "@umwelt/app-slack/index.ts";
 import { installStandardApps } from "@umwelt/apps/index.ts";
 import { type CliSpec, cliApp, isCliSpec } from "@umwelt/cli/index.ts";
@@ -33,7 +34,19 @@ import { authorize, isMcpSpec, type McpSpec, mcpApp, signOut } from "@umwelt/mcp
 import { blitHome } from "./store.ts";
 
 /** The apps over services and programs that blit ships beside the standard set. */
-export const BUNDLED_APPS: AppDef[] = [slack, discord, git, github, browser, linear, notion, jira, calendar, gmail];
+export const BUNDLED_APPS: AppDef[] = [
+	slack,
+	discord,
+	git,
+	github,
+	browser,
+	linear,
+	notion,
+	jira,
+	calendar,
+	gmail,
+	problem,
+];
 
 /** The manifests blit ships, by app name, so `blit app auth` knows a bundled server too. */
 const BUNDLED_MANIFESTS: Record<string, string> = {

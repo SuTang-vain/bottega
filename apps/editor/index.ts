@@ -18,7 +18,7 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname } from "node:path";
+import { basename, dirname, extname } from "node:path";
 import {
 	type AppDef,
 	appState,
@@ -64,7 +64,20 @@ interface FileState {
 	path: string;
 	lines: string[];
 	spans: Span[];
+	/** The file is a picture: its bytes, base64, for a model that can look; the lines stand in for it. */
+	image?: { mimeType: string; data: string; bytes: number };
 }
+
+/** Files read as pictures rather than text, by extension. */
+const IMAGE_TYPES: Record<string, string> = {
+	".png": "image/png",
+	".jpg": "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif": "image/gif",
+	".webp": "image/webp",
+};
+/** Larger than this is not sent: providers refuse it, and the screen should not carry it. */
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 /** What an editor window keeps: the file, and where paths are shown from. */
 type State = {
@@ -180,9 +193,28 @@ function refresh(win: WindowState): void {
  */
 export function showFile(win: WindowState, path: string, offset?: number, limit?: number): string {
 	if (!existsSync(path) || !statSync(path).isFile()) throw new Error(`not a readable file: ${path}`);
+	const state = file(win);
+	const mime = IMAGE_TYPES[extname(path).toLowerCase()];
+	if (mime) {
+		// A picture: one line on the screen says so, and the bytes go beside the
+		// screen for a model that can look at them (`media`, below).
+		const bytes = statSync(path).size;
+		state.path = path;
+		state.spans = [{ from: 0, to: 1 }];
+		if (bytes > MAX_IMAGE_BYTES) {
+			state.image = undefined;
+			state.lines = [`(image ${basename(path)}, ${human(bytes)} — too large to show; convert or shrink it first)`];
+			refresh(win);
+			return `read ${basename(path)}: an image of ${human(bytes)}, too large to show`;
+		}
+		state.image = { mimeType: mime, data: readFileSync(path).toString("base64"), bytes };
+		state.lines = [`(image ${basename(path)}, ${human(bytes)} — shown to you as a picture beside the screen)`];
+		refresh(win);
+		return `read ${basename(path)}: an image, ${human(bytes)}, shown as a picture`;
+	}
+	state.image = undefined;
 	const body = readFileSync(path, "utf8").split("\n");
 	const total = body.length;
-	const state = file(win);
 	const fresh = state.path !== path;
 	state.path = path;
 	state.lines = body;
@@ -321,7 +353,8 @@ const verbs: Verb[] = [
 		description:
 			"Read a file, or part of one. It appears in the editor window and stays there. Reading a second part of " +
 			"the same file keeps both — the editor shows each region, with the skipped lines marked — so you never " +
-			"lose the first part by looking at the second, and never need to re-read what is already on screen.",
+			"lose the first part by looking at the second, and never need to re-read what is already on screen. " +
+			"An image file (png, jpg, gif, webp) is shown to you as a picture.",
 		params: Type.Object({
 			path,
 			offset: Type.Optional(Type.Number({ description: "First line to read (1-based). Omit to read the whole file." })),
@@ -445,6 +478,11 @@ save step.`,
 		const budget = Math.max(8, win.budget - TITLE_ALLOWANCE);
 		const each = Math.max(4, Math.floor(budget / state.spans.length));
 		return renderRegions(state, each, win.scroll);
+	},
+
+	media(win) {
+		const state = file(win);
+		return state.image ? { mimeType: state.image.mimeType, data: state.image.data, caption: state.path } : undefined;
 	},
 
 	collapsed(win) {

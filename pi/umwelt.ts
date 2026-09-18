@@ -49,6 +49,12 @@ import { applyCall, type BegunStep, beginStep, finishStep, runEnded, settledOutc
 import { envStore, type Store } from "@umwelt/core/store.ts";
 import { DEFAULT_CONTEXT_BUDGET, screenBudget, Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
 
+/** What `UMWELT_CONTEXT` asks the request to cost, as `blit --context` does; a bench sets it so two runtimes get one screen. */
+function contextAsked(): number | undefined {
+	const raw = Number(process.env.UMWELT_CONTEXT);
+	return Number.isFinite(raw) && raw > 0 ? raw : undefined;
+}
+
 installStandardApps();
 registerApps(...([slack, discord, git, github, browser, linear, notion, jira, calendar, gmail] as AppDef[]));
 
@@ -104,7 +110,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 		// The model may have changed since the session was last open; the screen
 		// budget follows it.
 		ws.data.config.model = ctx.model?.id ?? ws.data.config.model;
-		ws.data.config.contextBudget = ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
+		ws.data.config.contextBudget = contextAsked() ?? ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
 		ws.data.viewport.budget = screenFor(ctx, ws.data.config);
 		return ws;
 	}
@@ -114,7 +120,7 @@ async function openWorkspace(ctx: ExtensionContext): Promise<Workspace> {
 		workdir: ctx.cwd,
 		apps: appsFor(),
 		order: "stable",
-		contextBudget: ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
+		contextBudget: contextAsked() ?? ctx.model?.contextWindow ?? DEFAULT_CONTEXT_BUDGET,
 		instructions: null,
 	};
 	return bootstrapWorkspace(name, config, { store: store(), budget: screenFor(ctx, config), cwd: ctx.cwd });

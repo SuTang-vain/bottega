@@ -290,6 +290,23 @@ function paintsLast(ws: Workspace, win: WindowState): boolean {
 }
 
 /** The complete prompt body: everything the model sees this turn. */
+/**
+ * The pictures on the screen, in paint order: every visible window whose app
+ * has one to show. The screen's text carries a placeholder line for each, so a
+ * model that takes text only still knows what it is not seeing.
+ */
+export function imagesOf(ws: Workspace): { mimeType: string; data: string; caption: string }[] {
+	const out: { mimeType: string; data: string; caption: string }[] = [];
+	for (const win of ws.onScreen()) {
+		if (win.collapsed) continue;
+		const app = getApp(win.app);
+		const media = app.media?.(win);
+		if (media)
+			out.push({ mimeType: media.mimeType, data: media.data, caption: media.caption ?? `${win.id} ${win.app}` });
+	}
+	return out;
+}
+
 export function renderWorkspace(ws: Workspace): string {
 	// Budgets are shared out fresh each render, so the title bars and the slices
 	// below all reflect the same, current allocation.
@@ -414,8 +431,12 @@ function idleSteps(ws: Workspace): number {
 const STALL_WINDOW = 20;
 /** Identical repeats that earn a warning in the render… */
 const STALL_WARN = 3;
+/** …the count from which the repeated call itself is refused (`applyAction`)… */
+export const STALL_REFUSE = 6;
+/** How a refused repeat's note begins, so the stall detector can count it with the call it repeated. */
+export const REFUSED = "[refused]";
 /** …and the count at which the loop gives up rather than run to the step cap. */
-export const STALL_STOP = 6;
+export const STALL_STOP = 12;
 
 /**
  * The most-repeated recent action and how many times it recurred *identically*.
@@ -427,19 +448,30 @@ export const STALL_STOP = 6;
  * `idleSteps`, which only asks whether *something* changed, not whether the same
  * nothing keeps happening.
  */
-export function stall(ws: Workspace): { repeats: number; label: string } {
+export function stall(ws: Workspace): { repeats: number; label: string; tool: string; args: string } {
 	const recent = ws.data.recent.slice(-STALL_WINDOW);
 	const counts = new Map<string, { n: number; tool: string; args: string }>();
-	let best = { n: 0, tool: "", args: "" };
 	for (const entry of recent) {
+		if (entry.note.startsWith(REFUSED)) continue;
 		const key = JSON.stringify([entry.tool, entry.args, entry.note]);
 		const seen = counts.get(key) ?? { n: 0, tool: entry.tool, args: entry.args };
 		seen.n += 1;
 		counts.set(key, seen);
-		if (seen.n > best.n) best = seen;
 	}
+	// A refused repeat counts with the call it repeated: the stall did not end
+	// because the world declined to run it again.
+	for (const entry of recent) {
+		if (!entry.note.startsWith(REFUSED)) continue;
+		let group: { n: number; tool: string; args: string } | undefined;
+		for (const seen of counts.values()) {
+			if (seen.tool === entry.tool && seen.args === entry.args && (!group || seen.n > group.n)) group = seen;
+		}
+		if (group) group.n += 1;
+	}
+	let best = { n: 0, tool: "", args: "" };
+	for (const seen of counts.values()) if (seen.n > best.n) best = seen;
 	const args = best.args.length > 48 ? `${best.args.slice(0, 47)}…` : best.args;
-	return { repeats: best.n, label: `${best.tool}(${args})` };
+	return { repeats: best.n, label: `${best.tool}(${args})`, tool: best.tool, args: best.args };
 }
 
 /**

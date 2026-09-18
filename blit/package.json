@@ -52,6 +52,7 @@
 		"@umwelt/app-jira": "workspace:*",
 		"@umwelt/app-linear": "workspace:*",
 		"@umwelt/app-notion": "workspace:*",
+		"@umwelt/app-problem": "workspace:*",
 		"@umwelt/app-slack": "workspace:*",
 		"@umwelt/apps": "workspace:*",
 		"@umwelt/channels": "workspace:*",

@@ -70,3 +70,58 @@ describe("roles", () => {
 		assert.equal(noteOn(["chat", "files"]), false);
 	});
 });
+
+describe("a session with a problem instead of a conversation", () => {
+	test("the turn window says nobody is there, and the prompt does not offer a way to speak", async () => {
+		const ws = await workspace(["files", "editor", "terminal", "notes", "tasks", "journal"]);
+		const turn = ws.windows.find((win) => win.app === "turn");
+		assert.ok(turn);
+		const { renderWorkspace } = await import("@umwelt/core/render.ts");
+		const screen = renderWorkspace(ws);
+		assert.match(screen, /user: not here/);
+		assert.match(screen, /the run ends when the problem is solved/);
+		assert.doesNotMatch(screen, /unanswered/);
+		const prompt = systemPrompt(ws.data.config.apps);
+		assert.match(prompt, /Nobody is reading/);
+		assert.doesNotMatch(prompt, /chat_post/);
+		assert.ok(!toolsFor(ws.data.config.apps).some((tool) => tool.name === "wait"), "no wait without a conversation");
+		assert.ok(
+			toolsFor(["chat"]).some((tool) => tool.name === "wait"),
+			"wait is offered when there is someone to wait for",
+		);
+	});
+});
+
+describe("a picture on the screen", () => {
+	test("an image file read into the editor rides beside the screen as an image block", async () => {
+		const { writeFileSync } = await import("node:fs");
+		const { join } = await import("node:path");
+		const { applyAction } = await import("@umwelt/core/actions.ts");
+		const { fresh } = await import("@umwelt/core/context.ts");
+		const { imagesOf } = await import("@umwelt/core/render.ts");
+		const { ws } = await fixture({ apps: ["files", "editor", "terminal"] });
+		// The smallest valid PNG: 1×1, from the spec.
+		const png = Buffer.from(
+			"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+			"base64",
+		);
+		writeFileSync(join(ws.data.config.workdir, "figure.png"), png);
+		const action = await applyAction(ws, {
+			type: "toolCall",
+			id: "t1",
+			name: "read",
+			arguments: { path: "figure.png" },
+		});
+		assert.match(action.note, /an image/);
+		const images = imagesOf(ws);
+		assert.equal(images.length, 1);
+		assert.equal(images[0]?.mimeType, "image/png");
+		const shown = fresh.begin(ws, 1);
+		const content = shown.messages[0]?.content as { type: string }[];
+		assert.ok(
+			Array.isArray(content) && content.some((block) => block.type === "image"),
+			"the message carries the picture",
+		);
+		assert.match(shown.sent, /shown to you as a picture/);
+	});
+});

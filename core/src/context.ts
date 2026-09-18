@@ -24,18 +24,33 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import type { Message, ToolCall, ToolResultMessage } from "@earendil-works/pi-ai";
 import { getApp } from "./app.ts";
 import { hasFeature } from "./features.ts";
-import { composited, estimateTokens, renderWindow, renderWorkspace, screenStatus, trackDamage } from "./render.ts";
+import {
+	composited,
+	estimateTokens,
+	imagesOf,
+	renderWindow,
+	renderWorkspace,
+	screenStatus,
+	trackDamage,
+} from "./render.ts";
 import type { StepOutcome } from "./step.ts";
 import type { Workspace } from "./workspace.ts";
 
 export type ContextMode = "fresh" | "incremental";
 
 /** A block of the screen, with the cache flag the patched pi-ai converter reads. */
-export interface Block {
+export interface TextBlock {
 	type: "text";
 	text: string;
 	cacheControl?: true;
 }
+/** A picture beside the screen: an image file open in a window, for a model that can look. */
+export interface ImageBlock {
+	type: "image";
+	data: string;
+	mimeType: string;
+}
+export type Block = TextBlock | ImageBlock;
 
 /** What the model is shown this step, and the accounting of it. */
 export interface Shown {
@@ -105,8 +120,12 @@ export const fresh: ContextStrategy = {
 		const marks = cacheMarks(ws.data.cacheMark ?? 0, shared, prompt.length);
 		ws.data.cacheMark = marks[marks.length - 1] ?? 0;
 		const cut = splitForCache(prompt, marks);
+		// Pictures ride after the text, so the cache breakpoints inside the screen
+		// stand where they would without them; the caption is in the screen already.
+		const images = imagesOf(ws).map((image): Block => ({ type: "image", data: image.data, mimeType: image.mimeType }));
+		const blocks: Block[] = cut.length > 1 ? [...cut] : [{ type: "text", text: prompt }];
 		return {
-			messages: [user(cut.length > 1 ? cut : prompt)],
+			messages: [user(images.length ? [...blocks, ...images] : cut.length > 1 ? cut : prompt)],
 			sent: prompt,
 			total: estimateTokens(prompt),
 			reused: estimateTokens(prompt.slice(0, shared)),
@@ -139,9 +158,9 @@ const MIN_CACHE_BLOCK = 4800;
  * dropped, so a caller may pass candidates without having to reason about which
  * of them survived.
  */
-export function splitForCache(prompt: string, marks: number[]): Block[] {
+export function splitForCache(prompt: string, marks: number[]): TextBlock[] {
 	const cuts = [...new Set(marks.filter((at) => at > 0 && at < prompt.length))].sort((a, b) => a - b);
-	const blocks: Block[] = [];
+	const blocks: TextBlock[] = [];
 	let from = 0;
 	for (const at of cuts) {
 		blocks.push({ type: "text", text: prompt.slice(from, at), cacheControl: true });

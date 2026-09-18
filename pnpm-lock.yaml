@@ -348,6 +348,19 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  apps/problem:
+    dependencies:
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   apps/slack:
     dependencies:
       '@umwelt/channels':
@@ -539,6 +552,9 @@ importers:
       '@umwelt/app-notion':
         specifier: workspace:*
         version: link:../apps/notion
+      '@umwelt/app-problem':
+        specifier: workspace:*
+        version: link:../apps/problem
       '@umwelt/app-slack':
         specifier: workspace:*
         version: link:../apps/slack

@@ -1,0 +1,30 @@
+{
+	"name": "@umwelt/app-problem",
+	"version": "0.1.0",
+	"private": true,
+	"description": "The problem app: the problem statement on screen, and `solved` as the one way to end a run",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "apps/problem"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit"
+	},
+	"dependencies": {
+		"@umwelt/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2"
+	}
+}

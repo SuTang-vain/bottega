@@ -328,6 +328,10 @@ export interface WorkspaceData {
 	recent: ActionRecord[];
 	/** The last step on which something with consequences happened. */
 	lastChangeStep: number | null;
+	/** Consecutive provider failures on the step now being retried, and the last message; absent once a step succeeds. */
+	inferenceFailures?: { count: number; last: string; step: number };
+	/** The run's time budget, when the runtime was told one: when it is up (epoch ms) and how long it was; the turn window shows the time left. */
+	deadline?: { at: number; seconds: number };
 	/**
 	 * The agent has posted to the person, at some step of this workspace.
 	 *

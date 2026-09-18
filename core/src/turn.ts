@@ -75,8 +75,12 @@ function lines(ws: Workspace): string[] {
 	for (const act of (ws.data.fromUser ?? []).filter((act) => act.step >= ws.data.step)) {
 		out.push(`user: ${act.tool} → ${act.note}`);
 	}
-	if (!out.length)
-		out.push(input.anySaid ? "user: nothing new" : "user: nothing yet — no message, nothing on the board");
+	const nobody = !conversationApp(ws.data.config.apps);
+	if (!out.length) {
+		if (nobody)
+			out.push("user: not here — the assignment on the screen is the whole request, and no message will come");
+		else out.push(input.anySaid ? "user: nothing new" : "user: nothing yet — no message, nothing on the board");
+	}
 
 	// you: what happened since, and when you last spoke
 	const mine = input.step >= 0 ? ws.data.recent.filter((entry) => entry.step > input.step) : ws.data.recent;
@@ -106,8 +110,27 @@ function lines(ws: Workspace): string[] {
 			`! the user has heard nothing for ${quiet} steps — say where things stand, done or what is left, before checking anything else`,
 		);
 	}
+	// The clock, when there is one: a run that does not know its budget is
+	// killed mid-edit at the cap, and what it leaves is worse than what it had.
+	if (ws.data.deadline) {
+		const left = Math.max(0, Math.round((ws.data.deadline.at - Date.now()) / 60_000));
+		out.push(`time: ${left} min left of ${Math.round(ws.data.deadline.seconds / 60)}`);
+	}
+	// A provider that failed the last request is a fact the agent cannot see
+	// otherwise: the step simply never happened. Said here, so a refusal or an
+	// outage changes the next screen, which is what makes the retry a different
+	// request rather than the same one again.
+	const failed = ws.data.inferenceFailures;
+	if (failed?.count) {
+		out.push(
+			`! the provider failed the last ${failed.count} request(s): ${failed.last.slice(0, 120)} — ` +
+				"this step is a retry; if it keeps failing, do something different this step",
+		);
+	}
 	out.push(
-		"(nothing new from the user and nothing left unfinished on the screen means the turn is over — call `wait`, or nothing)",
+		nobody
+			? "(the run ends when the problem is solved and you say so — `solved` — or when a step makes no call)"
+			: "(nothing new from the user and nothing left unfinished on the screen means the turn is over — call `wait`, or nothing)",
 	);
 	return out;
 }

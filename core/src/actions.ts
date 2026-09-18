@@ -26,7 +26,7 @@ import {
 	toolOf,
 	type Verb,
 } from "./app.ts";
-import { slice } from "./render.ts";
+import { REFUSED, STALL_REFUSE, slice, stall } from "./render.ts";
 import { memoryApp } from "./roles.ts";
 import "./turn.ts";
 import type { Store } from "./store.ts";
@@ -170,7 +170,17 @@ export function toolsFor(apps: string[]): Tool[] {
 	const tools: Tool[] = [...wmTools(apps)];
 	const enabled = enabledApps(apps);
 	if (enabled.some((app) => app.installable)) tools.push(APP_TOOL);
-	for (const app of enabled) if (!app.installable) for (const verb of app.verbs) tools.push(toolOf(app, verb));
+	// Without a conversation there is nobody to wait for, so the turn's `wait`
+	// is not offered: the run ends when an app says it does (`solved`), or when
+	// a step makes no call at all.
+	const talk = enabled.some((app) => app.conversation);
+	for (const app of enabled) {
+		if (app.installable) continue;
+		for (const verb of app.verbs) {
+			if (!talk && app.builtin && verb.name === "wait") continue;
+			tools.push(toolOf(app, verb));
+		}
+	}
 	return tools;
 }
 
@@ -581,6 +591,21 @@ export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = 
 	const found = verbIndex(apps).get(call.name);
 	if (found) {
 		const { app, verb } = found;
+		// The same call with the same result, again and again, is refused before
+		// it ends the run: a refusal changes the screen, which is what a model
+		// stuck on re-reading a file it can already see needs. Measured: a
+		// production-planning run ended at 3.5 minutes on six identical reads.
+		const loop = stall(ws);
+		if (
+			actor === "agent" &&
+			loop.repeats >= STALL_REFUSE &&
+			loop.tool === call.name &&
+			loop.args === JSON.stringify(args)
+		) {
+			return {
+				note: `${REFUSED} ${call.name} has run ${loop.repeats} times with the same result — it is on the screen already; do something else`,
+			};
+		}
 		try {
 			return { note: await app.act({ verb: verb.name, args }, actCtx(ws, app.name, actor)) };
 		} catch (error) {

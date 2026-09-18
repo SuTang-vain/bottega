@@ -15,12 +15,12 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { type ParseArgsConfig, parseArgs } from "node:util";
-import { applyAction, toolsFor } from "@umwelt/core/actions.ts";
+import { applyAction, openWindow, toolsFor } from "@umwelt/core/actions.ts";
 import { ctxOf } from "@umwelt/core/app.ts";
 import { overheadTokens, systemPrompt } from "@umwelt/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@umwelt/core/record.ts";
 import { composited, costs, estimateTokens, paintOrder, renderWorkspace, slice } from "@umwelt/core/render.ts";
-import { openingLine, personSays, transcript } from "@umwelt/core/roles.ts";
+import { conversationApp, openingLine, personSays, transcript } from "@umwelt/core/roles.ts";
 import { captureFrame, type Frame } from "@umwelt/core/trajectory.ts";
 import {
 	DEFAULT_CONTEXT_BUDGET,
@@ -183,6 +183,7 @@ const COMMANDS: Record<string, Command> = {
 			retries: { type: "string" },
 			feature: { type: "string", multiple: true },
 			steps: { type: "string" },
+			deadline: { type: "string" },
 			quiet: { type: "boolean" },
 		},
 		async run(values, positionals) {
@@ -196,7 +197,21 @@ const COMMANDS: Record<string, Command> = {
 			// into the chat window was how this worked when the buffer was the
 			// conversation; now the buffer is a rendering of it, so a line written
 			// straight into it survives exactly until the window is drawn again.
-			personSays(ws, task, 0);
+			//
+			// Or not through a conversation at all: a session whose apps hold none
+			// but include `problem` is a run with nobody to talk to, and the task is
+			// the problem — one window, the words in full, no reply ever coming, and
+			// `solved` as the way the run ends.
+			if (conversationApp(ws.data.config.apps)) personSays(ws, task, 0);
+			else if (ws.data.config.apps.includes("problem")) await openWindow(ws, "problem", task);
+			else
+				throw new UsageError(
+					"solve needs somewhere to put the task: an app with a conversation, or `problem`, in --apps",
+				);
+			// The budget, when the caller has one: the screen then says how much
+			// time is left, which a run cannot otherwise know.
+			const deadline = Number(str(values, "deadline") ?? 0);
+			if (deadline > 0) ws.data.deadline = { at: Date.now() + deadline * 1000, seconds: deadline };
 			ws.save();
 
 			// Stamp the recording with what this run is, before the first step, so

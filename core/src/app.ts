@@ -360,6 +360,13 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	snapshot?(win: WindowState<S>, ctx: ViewCtx<C>): unknown;
 	/** Told after every step, once per window of this app that is not a result. */
 	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<C>): void;
+	/**
+	 * A picture the window holds, for a model that can look at one: the image
+	 * file open in an editor. Sent beside the screen, after the text, with the
+	 * window's lines standing in for it where the text is; absent for a window
+	 * that is only text, which is nearly all of them.
+	 */
+	media?(win: WindowState<S>): { mimeType: string; data: string; caption?: string } | undefined;
 
 	/** Set on the app the person and the agent talk through. */
 	conversation?: Conversation;

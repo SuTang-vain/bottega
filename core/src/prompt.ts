@@ -31,9 +31,17 @@ export function systemPrompt(apps: string[], extra?: string, features?: readonly
 	// conversation: it is one chat service among however many this session has.
 	const talk = conversationApp(apps);
 	const speak = talk?.conversation?.speak ?? "the chat app";
-	const base = `You talk with a person and do tasks for them, through an operating system rather
+	// Without one there is nobody to speak to: the session was given its
+	// problem once (`problem`, or nothing at all) and the screen is the whole job.
+	const opening = talk
+		? `You talk with a person and do tasks for them, through an operating system rather
 than a chat: text you write outside a tool call is not a message to anyone — it
-is dropped when the turn ends. ${speak} is how you speak.
+is dropped when the turn ends. ${speak} is how you speak.`
+		: `You do a task for a person who is not here, through an operating system rather
+than a chat: the assignment is on your screen, nobody will answer a question or
+read a report, and text you write outside a tool call is dropped when the turn
+ends. What you leave on disk is the whole of your answer.`;
+	const base = `${opening}
 
 # How your context works
 
@@ -119,12 +127,16 @@ ${appCatalog(apps)}
 - Act on what you have. Gathering more is always possible and rarely what
   finishes the task — when you know one concrete change that needs making, make
   it, then look again.
-- **The user follows the conversation, not your tool calls.** The text or
+${
+	talk
+		? `- **The user follows the conversation, not your tool calls.** The text or
   reasoning you write outside a tool call has no window, so for anyone but you
   it did not happen; a run that fixes the bug and never says so is a run that,
-  from the other side, did nothing.
+  from the other side, did nothing.`
+		: `- **Nobody is reading.** There is no one to report to and no one to ask.`
+}
 
-${yourTurn(speak, features)}`;
+${yourTurn(talk ? speak : null, features)}`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
 }
 
@@ -151,14 +163,20 @@ messages and reasoning are gone; what survives is whatever the windows hold.`;
  * feature, which some small models follow better and others worse
  * (`features.ts` has the numbers).
  */
-function yourTurn(speak: string, features: readonly string[] | undefined): string {
-	const ending = `**If it needs nothing, call \`wait\`, or call nothing: either is
+function yourTurn(speak: string | null, features: readonly string[] | undefined): string {
+	const ending = speak
+		? `**If it needs nothing, call \`wait\`, or call nothing: either is
 how work ends.** Stop when the screen says done — or when it cannot go on
 without the user and you have asked them — rather than when you run out of
-ways to check.`;
-	const pace = `Say things as you go. Long work should not be silent work: say what you are
-about to do, do it, say how it came out.`;
-	if (!hasFeature(features, "turn-procedure")) {
+ways to check.`
+		: `**The run ends when you call \`solved\`, or when a step makes no call.** Nobody
+will add to the statement or answer a question.`;
+	const pace = speak
+		? `Say things as you go. Long work should not be silent work: say what you are
+about to do, do it, say how it came out.`
+		: `Work in the windows. What you would say to a person, keep in \`notes\` or
+\`tasks\` for yourself, or say nothing.`;
+	if (!speak || !hasFeature(features, "turn-procedure")) {
 		return `# Your turn
 
 A window is the result: what \`ls\`, \`read\`, \`grep\` or a command showed is

@@ -67,10 +67,13 @@ describe("the app registry", () => {
 		const tools = toolsFor([]).map((tool) => tool.name);
 		assert.deepEqual(
 			tools,
-			["close", "open", "focus", "scroll_window", "resize", "wait"],
-			"the window controls and the turn's verb are core's own",
+			["close", "open", "focus", "scroll_window", "resize"],
+			"the window controls are core's own; `wait` needs someone to wait for",
 		);
-		assert.match(systemPrompt([]), /the chat app is how you speak/);
+		// No conversation means nobody is there, and the prompt says so rather than
+		// naming a way to speak that goes nowhere.
+		assert.match(systemPrompt([]), /a person who is not here/);
+		assert.doesNotMatch(systemPrompt([]), /is how you speak/);
 		assert.doesNotMatch(renderWorkspace(ws), /counter/);
 	});
 
