@@ -44,6 +44,9 @@ interface SessionResult {
  * wedge the run, because a benchmark waits out its whole timeout on a dead
  * process, so the loop exits cleanly and lets the caller report.
  */
+/** The most a turn may write, reasoning included: room for a long file, not for a runaway. */
+const MAX_OUTPUT_TOKENS = 32_000;
+
 /** How many times one step is asked again after the provider fails it, and the waits between. */
 const INFERENCE_RETRIES = 4;
 const RETRY_DELAYS_MS = [5_000, 15_000, 45_000, 90_000];
@@ -263,6 +266,12 @@ export async function step(
 						models.streamSimple(model, context, {
 							sessionId: `blit:${ws.name}`,
 							...(runtime.thinking ? { reasoning: runtime.thinking } : {}),
+							// A turn is a few tool calls; what a model may write is bounded so
+							// the request's ceiling is the prompt plus this, not the prompt plus
+							// the model's whole output allowance. Left unset, a provider added
+							// its own default and refused an 85k-token screen against a
+							// million-token window as "exceeded the context window".
+							maxTokens: Math.min(model.maxTokens, MAX_OUTPUT_TOKENS),
 							// So a person can stop a turn that is already in flight. Waiting for
 							// the model to finish before noticing is not an interrupt, it is a
 							// promise to interrupt later.
