@@ -1,0 +1,495 @@
+:root {
+	--ink: #1c1a17;
+	--paper: #f6f4ef;
+	--card: #fffefb;
+	--grey: #77726a;
+	--rule: #e2ddd3;
+	--soft: #eee9df;
+	--pass: #227a48;
+	--passbg: #dff1e5;
+	--fail: #b3423a;
+	--failbg: #f8e1de;
+	--run: #8f6a12;
+	--runbg: #f6ecd0;
+	--err: #6247a6;
+	--errbg: #e9e2f7;
+	--na: #c9c3b8;
+	--link: #2b4f8a;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--ink: #e8e4dc;
+		--paper: #151419;
+		--card: #1e1d23;
+		--grey: #9b968d;
+		--rule: #33313a;
+		--soft: #2a292f;
+		--pass: #6fcf95;
+		--passbg: #1d3a29;
+		--fail: #ee8078;
+		--failbg: #45231f;
+		--run: #dcb355;
+		--runbg: #3d3116;
+		--err: #b39ded;
+		--errbg: #2c2542;
+		--na: #4a4852;
+		--link: #8fb0e8;
+	}
+}
+* {
+	box-sizing: border-box;
+}
+body {
+	margin: 0;
+	background: var(--paper);
+	color: var(--ink);
+	font:
+		15px / 1.5 -apple-system,
+		BlinkMacSystemFont,
+		"Segoe UI",
+		Helvetica,
+		Arial,
+		sans-serif;
+}
+a {
+	color: var(--link);
+	text-decoration: none;
+}
+a:hover {
+	text-decoration: underline;
+}
+.mono {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 13px;
+}
+header.top {
+	display: flex;
+	align-items: center;
+	gap: 26px;
+	padding: 14px 24px;
+	border-bottom: 1px solid var(--rule);
+	background: var(--card);
+	position: sticky;
+	top: 0;
+	z-index: 5;
+}
+.brand {
+	font-weight: 700;
+	color: var(--ink);
+	letter-spacing: -0.01em;
+}
+nav a {
+	margin-right: 18px;
+	color: var(--grey);
+	font-weight: 500;
+}
+nav a.active {
+	color: var(--ink);
+}
+.status {
+	margin-left: auto;
+	color: var(--grey);
+	font-size: 13px;
+}
+main {
+	padding: 22px 24px 80px;
+	max-width: 1280px;
+	margin: 0 auto;
+}
+h1 {
+	font-size: 22px;
+	font-weight: 650;
+	margin: 0 0 4px;
+	letter-spacing: -0.01em;
+}
+h2 {
+	font-size: 12.5px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--grey);
+	margin: 34px 0 10px;
+}
+h3 {
+	font-size: 16px;
+	font-weight: 600;
+	margin: 18px 0 8px;
+}
+.sub {
+	color: var(--grey);
+	font-size: 14px;
+}
+.dim {
+	color: var(--grey);
+}
+.na {
+	color: var(--na);
+}
+.small {
+	font-size: 13px;
+}
+.card {
+	background: var(--card);
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	padding: 16px 18px;
+}
+.grid2 {
+	display: grid;
+	grid-template-columns: 1.25fr 1fr;
+	gap: 16px;
+}
+@media (max-width: 860px) {
+	.grid2 {
+		grid-template-columns: 1fr;
+	}
+}
+.big {
+	font-size: 26px;
+	font-weight: 650;
+	line-height: 1.15;
+	letter-spacing: -0.01em;
+}
+.stats {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 28px;
+	margin-top: 10px;
+}
+.stat b {
+	display: block;
+	font-size: 22px;
+	font-weight: 650;
+	font-variant-numeric: tabular-nums;
+}
+.stat span {
+	color: var(--grey);
+	font-size: 12px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+.kv {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 5px 14px;
+	font-size: 14px;
+	margin-top: 10px;
+	align-items: baseline;
+}
+.kv .k {
+	color: var(--grey);
+}
+.armrow {
+	display: grid;
+	grid-template-columns: 120px 1fr max-content;
+	gap: 12px;
+	align-items: center;
+	font-size: 14px;
+	margin-top: 8px;
+}
+.track {
+	height: 12px;
+	background: var(--soft);
+	border-radius: 6px;
+	overflow: hidden;
+	display: flex;
+	min-width: 120px;
+}
+.track i {
+	display: block;
+	height: 100%;
+}
+.track .p {
+	background: var(--pass);
+}
+.track .f {
+	background: var(--fail);
+}
+.track .r {
+	background: var(--run);
+}
+.track .e {
+	background: var(--err);
+}
+table {
+	border-collapse: collapse;
+	width: 100%;
+	font-variant-numeric: tabular-nums;
+	font-size: 14px;
+}
+th,
+td {
+	padding: 7px 10px;
+	text-align: left;
+	border-bottom: 1px solid var(--rule);
+	white-space: nowrap;
+	vertical-align: middle;
+}
+th {
+	color: var(--grey);
+	font-weight: 500;
+	font-size: 12px;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	cursor: default;
+}
+td.num,
+th.num {
+	text-align: right;
+}
+tr:last-child td {
+	border-bottom: 0;
+}
+tbody tr:hover td {
+	background: var(--soft);
+}
+.wrap {
+	overflow-x: auto;
+	background: var(--card);
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+}
+.rate {
+	font-size: 20px;
+	font-weight: 650;
+}
+.bar {
+	display: inline-block;
+	height: 9px;
+	width: 150px;
+	background: var(--soft);
+	border-radius: 5px;
+	overflow: hidden;
+	vertical-align: middle;
+}
+.bar i {
+	display: block;
+	height: 100%;
+	background: var(--pass);
+}
+.delta {
+	font-size: 12px;
+	margin-left: 6px;
+}
+.delta.up {
+	color: var(--pass);
+}
+.delta.down {
+	color: var(--fail);
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 9px;
+	border-radius: 12px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 1.5;
+	font-variant-numeric: tabular-nums;
+	color: inherit;
+}
+.chip.pass {
+	background: var(--passbg);
+	color: var(--pass);
+}
+.chip.fail {
+	background: var(--failbg);
+	color: var(--fail);
+}
+.chip.running {
+	background: var(--runbg);
+	color: var(--run);
+}
+.chip.error {
+	background: var(--errbg);
+	color: var(--err);
+}
+.chip small {
+	font-weight: 400;
+	opacity: 0.85;
+	font-size: 12px;
+}
+a.chip:hover {
+	filter: brightness(0.93);
+	text-decoration: none;
+}
+.pill {
+	display: inline-block;
+	padding: 1px 9px;
+	border-radius: 10px;
+	font-size: 12px;
+	font-weight: 600;
+	background: var(--soft);
+	color: var(--grey);
+}
+.pill.running {
+	background: var(--runbg);
+	color: var(--run);
+}
+.pill.finished {
+	background: var(--passbg);
+	color: var(--pass);
+}
+.pill.stopped {
+	background: var(--failbg);
+	color: var(--fail);
+}
+.pill.discarded {
+	background: var(--errbg);
+	color: var(--err);
+}
+.pass {
+	color: var(--pass);
+}
+.fail {
+	color: var(--fail);
+}
+.run {
+	color: var(--run);
+}
+.err {
+	color: var(--err);
+}
+pre {
+	background: var(--card);
+	border: 1px solid var(--rule);
+	border-radius: 10px;
+	padding: 12px 14px;
+	overflow-x: auto;
+	font-size: 12.5px;
+	line-height: 1.45;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.tabs {
+	display: flex;
+	gap: 4px;
+	margin: 16px 0 10px;
+}
+.tabs button {
+	border: 1px solid var(--rule);
+	background: var(--card);
+	color: var(--grey);
+	padding: 5px 12px;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 13px;
+	cursor: pointer;
+}
+.tabs button.active {
+	color: var(--ink);
+	border-color: var(--ink);
+}
+.ev {
+	border-left: 3px solid var(--rule);
+	padding: 6px 12px;
+	margin: 6px 0;
+	font-size: 13.5px;
+}
+.ev.call {
+	border-color: var(--link);
+}
+.ev.result {
+	border-color: var(--rule);
+	color: var(--grey);
+}
+.ev.text {
+	border-color: var(--pass);
+}
+.ev.think {
+	border-color: var(--na);
+	color: var(--grey);
+	font-style: italic;
+}
+.ev.user {
+	border-color: var(--run);
+}
+.ev.note {
+	border-color: var(--err);
+	color: var(--grey);
+}
+.ev .name {
+	font-weight: 600;
+}
+.ev pre {
+	margin: 4px 0 0;
+	padding: 6px 8px;
+	background: var(--soft);
+	border: 0;
+	max-height: 220px;
+	overflow: auto;
+	font-size: 12px;
+}
+.timing {
+	display: flex;
+	height: 14px;
+	border-radius: 7px;
+	overflow: hidden;
+	background: var(--soft);
+	margin: 6px 0;
+}
+.timing i {
+	display: block;
+	height: 100%;
+}
+.timing .s {
+	background: var(--na);
+}
+.timing .a {
+	background: var(--link);
+}
+.timing .v {
+	background: var(--run);
+}
+.legend {
+	color: var(--grey);
+	font-size: 13px;
+	margin: 4px 0 12px;
+}
+.controls {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	margin: 8px 0 12px;
+	font-size: 13px;
+	color: var(--grey);
+	flex-wrap: wrap;
+}
+input[type="text"],
+select {
+	font: inherit;
+	font-size: 13px;
+	padding: 4px 8px;
+	border: 1px solid var(--rule);
+	border-radius: 6px;
+	background: var(--card);
+	color: var(--ink);
+}
+.cardlist {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+	gap: 14px;
+}
+.attempt {
+	font-size: 13px;
+	color: var(--grey);
+	padding: 4px 0 4px 12px;
+	border-left: 2px solid var(--rule);
+	margin: 4px 0 4px 4px;
+}
+@media (max-width: 600px) {
+	main {
+		padding: 16px 16px 60px;
+	}
+	.bar {
+		width: 90px;
+	}
+	header.top {
+		gap: 14px;
+		padding: 12px 16px;
+	}
+	nav a {
+		margin-right: 10px;
+	}
+}
