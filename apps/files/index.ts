@@ -11,7 +11,7 @@
  * ever added to costs nothing it has already been paid for.
  */
 
-import { existsSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import {
 	type AppDef,
@@ -108,16 +108,41 @@ function globToRe(glob: string): RegExp {
 }
 
 /** Files under `path`, depth-first, skipping the directories nobody means to search. */
-function walkFiles(path: string, onFile: (p: string) => boolean): void {
+/** Directories no search wants: pseudo-filesystems and the machine's own plumbing. */
+const NEVER_WALK = new Set(["/proc", "/sys", "/dev", "/run", "/snap", "/var/lib/docker", "/var/cache"]);
+/** A walk's budget: entries visited, and wall time, before it stops with what it has. */
+const WALK_ENTRIES = 200_000;
+const WALK_MS = 20_000;
+
+/**
+ * Every regular file under `path`, depth first, until `onFile` says stop or the
+ * budget runs out. Symlinks are not followed: `/proc/1/root` is `/` again, and a
+ * walk from `/` that followed it never returned — one synchronous call held a
+ * run for an hour with nothing able to interrupt it (build-pov-ray, 2026-09-18).
+ * Returns why it stopped, or "" when it finished.
+ */
+function walkFiles(path: string, onFile: (p: string) => boolean): string {
+	const started = Date.now();
+	let seen = 0;
+	let stopped = "";
 	const visit = (p: string): boolean => {
+		if (++seen > WALK_ENTRIES) {
+			stopped = `stopped after ${WALK_ENTRIES} entries`;
+			return false;
+		}
+		if ((seen & 1023) === 0 && Date.now() - started > WALK_MS) {
+			stopped = `stopped after ${Math.round(WALK_MS / 1000)}s`;
+			return false;
+		}
 		let stat: Stats;
 		try {
-			stat = statSync(p);
+			stat = lstatSync(p);
 		} catch {
 			return true;
 		}
+		if (stat.isSymbolicLink()) return true;
 		if (stat.isDirectory()) {
-			if (SKIP.has(basename(p))) return true;
+			if (SKIP.has(basename(p)) || NEVER_WALK.has(p)) return true;
 			let names: string[];
 			try {
 				names = readdirSync(p).sort();
@@ -134,6 +159,7 @@ function walkFiles(path: string, onFile: (p: string) => boolean): void {
 		return onFile(p);
 	};
 	visit(path);
+	return stopped;
 }
 
 /** The most context `grep` shows around a match; more is a `read`. */
@@ -194,7 +220,7 @@ export function grepFiles(
 	let scanned = 0;
 	let matches = 0;
 
-	walkFiles(path, (p) => {
+	const cut = walkFiles(path, (p) => {
 		const rel = relative(root, p) || basename(p);
 		if (include && !include.test(rel)) return true;
 		let body: string;
@@ -261,7 +287,7 @@ export function grepFiles(
 	replaceBuffer(win, body);
 	win.scroll = 0;
 	return (
-		`${matches}${capped ? "+" : ""} match(es) in ${perFile.length} of ${scanned} file(s)` +
+		`${matches}${capped ? "+" : ""} match(es) in ${perFile.length} of ${scanned} file(s)${cut ? ` (${cut} — search a narrower path)` : ""}` +
 		`; \`ls\` returns to the listing`
 	);
 }
@@ -271,7 +297,7 @@ export function globFiles(win: WindowState<State>, glob: string, path: string, r
 	if (!existsSync(path)) throw new Error(`no such path: ${path}`);
 	const re = globToRe(glob);
 	const found: string[] = [];
-	walkFiles(path, (p) => {
+	const cut = walkFiles(path, (p) => {
 		const rel = relative(root, p) || basename(p);
 		if (re.test(rel)) found.push(rel);
 		return found.length < GREP_CAP;
@@ -284,7 +310,7 @@ export function globFiles(win: WindowState<State>, glob: string, path: string, r
 	win.title = `glob "${glob}"`;
 	replaceBuffer(win, found.length ? found.join("\n") : empty(`no file matching "${glob}"`));
 	win.scroll = 0;
-	return `${found.length} file(s) matching "${glob}"; \`ls\` returns to the listing`;
+	return `${found.length} file(s) matching "${glob}"${cut ? ` (${cut} — search a narrower path)` : ""}; \`ls\` returns to the listing`;
 }
 
 // Bare tool names, not `files_ls`: the system prompt teaches these three by

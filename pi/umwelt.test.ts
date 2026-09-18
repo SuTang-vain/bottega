@@ -415,6 +415,6 @@ test("an agent repeating one call with one result is stopped, the way blit stops
 	}
 	assert.match(ctx.notices.at(-1) ?? "", /looping: ls\(/);
 	const stopped = await result(fake, ctx);
-	assert.match(stopped.outcome, /^looping: ls\(.*×6$/);
+	assert.match(stopped.outcome, new RegExp(`^looping: ls\\(.*×${STALL_STOP}$`));
 	assert.equal(stopped.steps, STALL_STOP);
 });

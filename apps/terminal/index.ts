@@ -43,6 +43,43 @@ import {
 const PWD_MARKER = "__umwelt_pwd__";
 /** How much of one command's output is held before the oldest of it is let go. */
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Output with its binary lines replaced by one note each. A line is binary
+ * when a fair share of it is control characters or replacement characters —
+ * bytes that were never text. Runs of such lines fold into one note.
+ */
+export function withoutBinary(output: string): string {
+	const lines = output.split("\n");
+	const out: string[] = [];
+	let run = 0;
+	let bytes = 0;
+	const flush = () => {
+		if (run) out.push(`[${run} line(s) of binary output, ~${bytes} bytes, not shown]`);
+		run = 0;
+		bytes = 0;
+	};
+	for (const line of lines) {
+		if (line.length >= 8 && isBinary(line)) {
+			run += 1;
+			bytes += line.length;
+			continue;
+		}
+		flush();
+		out.push(line);
+	}
+	flush();
+	return out.join("\n");
+}
+
+function isBinary(line: string): boolean {
+	let bad = 0;
+	for (const ch of line) {
+		const code = ch.codePointAt(0) ?? 0;
+		if (code === 0xfffd || (code < 32 && code !== 9 && code !== 13) || (code >= 0x80 && code < 0xa0)) bad += 1;
+	}
+	return bad / line.length > 0.1;
+}
 const DEFAULT_TIMEOUT = 120;
 
 /** How much of a command fits in a title bar. */
@@ -127,6 +164,11 @@ function runBash(
 				output = lines.slice(0, at).join("\n");
 			}
 			if (timedOut) output += `\n[killed after ${seconds}s]`;
+			// Binary on the screen is a page of noise that costs tokens and shows
+			// nothing: a `cat` of a PNG, a `head` of an archive. Say what it was
+			// instead. Measured 2026-09-16: a run that catted twenty images put
+			// six hundred lines of it in front of the model.
+			output = withoutBinary(output);
 			done({ output: output.replace(/\n+$/, ""), cwd: nextCwd, code });
 		};
 
@@ -220,8 +262,21 @@ Each command gets a window; \`close terminal\` puts them all down at once.`,
 	async act(call, ctx) {
 		// The context hands back a window of this app typed as any app's.
 		const win = (await ctx.open(ctx.workdir)) as WindowState<State>;
-		const seconds = typeof call.args.timeout_seconds === "number" ? call.args.timeout_seconds : undefined;
-		const note = await runCommand(win, String(call.args.command ?? ""), seconds);
+		let seconds = typeof call.args.timeout_seconds === "number" ? call.args.timeout_seconds : undefined;
+		// A command may not be given more than a third of the time the run has
+		// left: one ten-minute install on a fifteen-minute budget left a run with
+		// nothing to hand in (adaptive-rejection-sampler, 2026-09-18).
+		let capped = "";
+		const deadline = ctx.ws.data.deadline;
+		if (deadline && seconds !== undefined) {
+			const left = Math.max(0, Math.floor((deadline.at - Date.now()) / 1000));
+			const most = Math.max(60, Math.floor(left / 3));
+			if (seconds > most) {
+				capped = ` (timeout capped to ${most}s: ${Math.round(left / 60)} min left in the run)`;
+				seconds = most;
+			}
+		}
+		const note = (await runCommand(win, String(call.args.command ?? ""), seconds)) + capped;
 		ctx.focus(win);
 		return note;
 	},

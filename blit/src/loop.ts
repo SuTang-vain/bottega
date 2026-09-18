@@ -44,6 +44,10 @@ interface SessionResult {
  * wedge the run, because a benchmark waits out its whole timeout on a dead
  * process, so the loop exits cleanly and lets the caller report.
  */
+/** How many times one step is asked again after the provider fails it, and the waits between. */
+const INFERENCE_RETRIES = 4;
+const RETRY_DELAYS_MS = [5_000, 15_000, 45_000, 90_000];
+
 export async function runSession(
 	ws: Workspace,
 	options: { limit: number; onStep?: (report: StepReport) => void },
@@ -55,8 +59,45 @@ export async function runSession(
 		try {
 			report = await step(ws);
 		} catch (error) {
-			outcome = `inference_error: ${error instanceof Error ? error.message : String(error)}`;
-			break;
+			const message = error instanceof Error ? error.message : String(error);
+			// A provider that refused or dropped one request has not ended the
+			// work: the workspace is untouched, so the step is asked again, with
+			// the failure on the screen so the retry is not the identical request.
+			// A screen that no longer fits is not a provider failure, and is not
+			// retried. Measured on Terminal-Bench 4.0 (2026-09-16): five of 48 runs
+			// ended on one of these — a content filter, a torn stream, a provider
+			// error, ninety seconds of silence — where pi and Claude Code carry on.
+			const failures = (ws.data.inferenceFailures?.count ?? 0) + 1;
+			if (failures > INFERENCE_RETRIES) {
+				outcome = `inference_error: ${message}`;
+				break;
+			}
+			// A screen the provider would not take is retried smaller: the budget
+			// drops by a third and the windows stand down to fit, which is what a
+			// person does when told "too long". Tokens are estimated here and
+			// counted there, and regex-dense text counts half again as much.
+			if (message.includes("no longer fits")) {
+				const before = ws.data.viewport.budget;
+				ws.data.viewport.budget = Math.max(16_000, Math.floor(before * 0.66));
+				console.error(
+					`! the provider refused the screen as too large; budget ${before} → ${ws.data.viewport.budget} for the retry`,
+				);
+			}
+			ws.data.inferenceFailures = { count: failures, last: message, step: ws.data.step };
+			ws.save();
+			const delay = RETRY_DELAYS_MS[failures - 1] ?? 60_000;
+			// Out loud, into the run's log: a retry that leaves no trace looks like
+			// an agent that stopped thinking (2026-09-18, a run that lost its last
+			// minutes this way and was killed at the cap).
+			console.error(
+				`! inference failed (${message.slice(0, 140)}) — retry ${failures} of ${INFERENCE_RETRIES} in ${delay / 1000}s`,
+			);
+			await new Promise((done) => setTimeout(done, delay));
+			continue;
+		}
+		if (ws.data.inferenceFailures) {
+			delete ws.data.inferenceFailures;
+			ws.save();
 		}
 		steps = report.step;
 		options.onStep?.(report);
@@ -175,6 +216,13 @@ async function streamWithWatchdog(
 	}
 }
 
+/** The message without its pictures, for a model that takes text only. */
+function textOnly<M extends { content: unknown }>(message: M): M {
+	if (!Array.isArray(message.content)) return message;
+	const content = (message.content as { type: string }[]).filter((block) => block.type !== "image");
+	return { ...message, content };
+}
+
 /** A provider that started answering and then lost the connection: worth asking again. */
 function brokenStream(message: AssistantMessage): boolean {
 	return (
@@ -197,7 +245,11 @@ export async function step(
 	const script = config.provider === FAUX_PROVIDER ? (ws.shiftScript() ?? "") : "";
 	const { models, model } = resolveTarget(config, script);
 
-	const context: Context = { systemPrompt: begun.systemPrompt, messages: begun.messages, tools };
+	// A model that cannot look at a picture is not sent one; the screen's own
+	// line for it says what it is missing.
+	const sees = (model as { input?: string[] }).input?.includes("image") ?? false;
+	const messages = sees ? begun.messages : begun.messages.map(textOnly);
+	const context: Context = { systemPrompt: begun.systemPrompt, messages, tools };
 	// A rate limit or a dropped connection should not end a conversation. pi
 	// classifies which failures are worth repeating and owns the backoff.
 	const runtime = runtimeOf(config);
@@ -246,9 +298,11 @@ export async function step(
 		// Overflow is the one failure this design is supposed to prevent, so name it
 		// for what it is rather than reporting a generic provider error.
 		if (isContextOverflow(assistant, model.contextWindow)) {
+			// The provider's own words go in: what it called an overflow is not
+			// always one (2026-09-18, a 76k-token screen against a 1M window).
 			throw new WorkspaceError(
 				`the screen no longer fits in ${model.contextWindow} tokens — lower the context budget ` +
-					`(\`blit set ${ws.name} --context N\`) or shrink a window`,
+					`(\`blit set ${ws.name} --context N\`) or shrink a window (provider: ${assistant.errorMessage ?? "no message"})`,
 			);
 		}
 		// The workspace is untouched, so recovery is always: fix, then retry.
