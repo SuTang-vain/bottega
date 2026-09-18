@@ -1,0 +1,4 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@r3,terminal-bench/reshard-c4-data,reshard-c4-data__bGtPSzM,fail,reward=0.0,,idle,41,698603,16568,404736,0.110470116,13037
+pi,terminal-bench/reshard-c4-data,reshard-c4-data__jkCxrWa,fail,reward=0.0,,,,634295,28833,495744,0.32627449,
+claude-code,terminal-bench/reshard-c4-data,reshard-c4-data__jmpfB9k,fail,,NonZeroAgentExitCodeError,,,None,None,None,None,

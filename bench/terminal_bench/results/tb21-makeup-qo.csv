@@ -1,0 +1,4 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@r3,terminal-bench/query-optimize,query-optimize__MWk9GQN,pass,reward=1.0,,idle,15,346222,4459,94464,0.081444984,13673
+pi,terminal-bench/query-optimize,query-optimize__X5K3iQt,fail,reward=0.0,,,,25977,3230,17792,0.02354247,
+claude-code,terminal-bench/query-optimize,query-optimize__76mhuVT,fail,reward=0.0,,,,318807,13711,162944,1.2035619999999998,

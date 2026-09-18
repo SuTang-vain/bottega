@@ -1,4 +1,4 @@
-"""The per-task matrix of one comparison with harness errors set apart: `full_table.py blit=<job> pi=<job> …`.
+"""The per-task matrix of one comparison with harness errors set apart: `full_table.py blit=<job>[,<make-up job>…] pi=… …`.
 A trial is a pass, a fail, a grader that could not reach the network, or another harness exception;
 the comparison stands on the tasks every arm finished cleanly."""
 
@@ -51,18 +51,20 @@ def status(t):
     return s, mins, ar.get("n_input_tokens") or 0, ar.get("n_output_tokens") or 0
 
 
-arms = dict(a.split("=", 1) for a in sys.argv[1:])
+# `arm=job,job,…`: later jobs are make-ups, and their trials replace the earlier ones for a task.
+arms = {a: js.split(",") for a, js in (x.split("=", 1) for x in sys.argv[1:])}
 table = collections.defaultdict(dict)
 cost = collections.defaultdict(lambda: [0, 0])
-for a, j in arms.items():
-    for t in glob.glob(f"{JOBS}/{j}/*/"):
-        if not os.path.exists(t + "result.json"):
-            continue
-        n = os.path.basename(t.rstrip("/")).split("__")[0]
-        s, m, i, o = status(t.rstrip("/"))
-        table[n][a] = (s, m)
-        cost[a][0] += i
-        cost[a][1] += o
+for a, jobs in arms.items():
+    for j in jobs:
+        for t in glob.glob(f"{JOBS}/{j}/*/"):
+            if not os.path.exists(t + "result.json"):
+                continue
+            n = os.path.basename(t.rstrip("/")).split("__")[0]
+            s, m, i, o = status(t.rstrip("/"))
+            table[n][a] = (s, m)
+            cost[a][0] += i
+            cost[a][1] += o
 tasks = sorted(table)
 
 

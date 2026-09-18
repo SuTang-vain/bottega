@@ -1,0 +1,159 @@
+{
+  "campaign": {
+    "night": "2026-09-16 · blit vs pi vs Claude Code on Terminal-Bench 4.0 and an Aider polyglot sample",
+    "machine": "AWS m7i.12xlarge · 48 vCPU · 185 GB · ap-southeast-1",
+    "network": "containers reach OpenRouter and nothing else (from 07:29 UTC)",
+    "harnesses": "blit-brief = blit, 64k context, the assignment in a window · pi 0.84.4 · Claude Code 2.1.272, all through OpenRouter",
+    "budgets": "agent 30 min per Terminal-Bench trial (official: 8 h), verifier ×2, one attempt",
+    "dev set": "Terminal-Bench 2.1, thirteen mid-difficulty tasks (suite-2.1-mid.txt); iterate blit here, return to 4.0 for the report",
+    "tb21": "2026-09-18 · Terminal-Bench 2.1 · blit r3 vs pi vs Claude Code · DeepSeek V4.1 Flash · closed network, graders offline · make-ups folded in"
+  },
+  "groups": {
+    "tb21-full-flash": {
+      "note": "Terminal-Bench 2.1, all 89 tasks, DeepSeek V4.1 Flash, agent timeout = task.toml, graders x2; make-ups folded in: blit 46/84 · pi 60/84 · Claude Code 53/84 on the 84 tasks clean for every arm",
+      "runs": [
+        "0918-080856-blit-r3",
+        "0918-080856-pi",
+        "0918-090250-claude-code",
+        "0918-162138-blit-r3",
+        "0918-162138-pi",
+        "0918-162138-claude-code",
+        "0918-173118-blit-r3",
+        "0918-173118-pi",
+        "0918-173118-claude-code",
+        "0918-180740-blit-r3",
+        "0918-190735-blit-r3",
+        "0918-190735-pi",
+        "0918-190735-claude-code"
+      ]
+    }
+  },
+  "runs": {
+    "0916-051602-blit": {
+      "note": "blit in chat mode, the first schedule; kept as history, the chat mode is not measured after 07:47"
+    },
+    "0916-061117-blit": {
+      "kept": false,
+      "note": "pilot: two tasks, DeepSeek"
+    },
+    "0916-061117-pi": {
+      "kept": false,
+      "note": "pilot: two tasks, DeepSeek"
+    },
+    "0916-061117-claude-code": {
+      "kept": false,
+      "note": "pilot: two tasks, DeepSeek"
+    },
+    "0916-061958-blit": {
+      "kept": false,
+      "note": "pilot: two tasks, DeepSeek, after the catalog fix"
+    },
+    "0916-061958-blit-brief": {
+      "kept": false,
+      "note": "pilot: two tasks, brief mode"
+    },
+    "0916-063326-blit": {
+      "kept": false,
+      "note": "aborted: Docker ran out of network subnets; 60 of 120 trials never started"
+    },
+    "0916-063326-blit-brief": {
+      "kept": false,
+      "note": "aborted: Docker ran out of network subnets"
+    },
+    "0916-063326-pi": {
+      "kept": false,
+      "note": "aborted: Docker ran out of network subnets"
+    },
+    "0916-063326-claude-code": {
+      "kept": false,
+      "note": "aborted: Docker ran out of network subnets"
+    },
+    "0916-064718-blit": {
+      "kept": false,
+      "note": "discarded: the containers had the internet; pi and Claude Code fetched the hidden Exercism tests from GitHub"
+    },
+    "0916-064718-blit-brief": {
+      "kept": false,
+      "note": "discarded: the containers had the internet"
+    },
+    "0916-064718-pi": {
+      "kept": false,
+      "note": "discarded: curl'd the Exercism tests from GitHub in several tasks"
+    },
+    "0916-064718-claude-code": {
+      "kept": false,
+      "note": "discarded: WebFetch'd the Exercism tests from GitHub in 10 of 30 tasks, passed all 10"
+    },
+    "0916-072948-blit": {
+      "kept": false,
+      "note": "stopped at 07:47 UTC after 24 of 30 trials: the chat mode of blit is not measured any more"
+    },
+    "0916-140750-blit-brief": {
+      "kept": false,
+      "note": "stopped: a Sonnet baseline in brief mode was not needed; the main run's Opus and DeepSeek results are the baseline"
+    },
+    "0916-135200-blit-problem": {
+      "kept": false,
+      "note": "stopped after 5 of 8 at the user's request (Opus pilot not authorized); fin-saccr-rwa passed, the rest killed"
+    },
+    "0918-031742-blit-r2": {
+      "kept": false,
+      "note": "discarded: 2.1 graders could not fetch uv/Python from GitHub behind the allow-list"
+    },
+    "0918-031742-pi": {
+      "kept": false,
+      "note": "discarded: Terminal-Bench 2.1 graders could not fetch uv/Python from GitHub behind the allow-list; rerun after pre-seeding them"
+    },
+    "0918-031742-claude-code": {
+      "kept": false,
+      "note": "discarded: Terminal-Bench 2.1 graders could not fetch uv/Python from GitHub behind the allow-list; rerun after pre-seeding them"
+    },
+    "0918-033131-pi": {
+      "kept": false,
+      "note": "smoke test of 2.1 grading with the pre-seeded uv and Python (passed)"
+    },
+    "0918-080856-claude-code": {
+      "kept": false,
+      "note": "discarded: Claude Code's WebSearch/WebFetch went looking for the benchmark's own solutions on GitHub (regex-chess: tasks/regex-chess/solution/solve.sh, a jsDelivr mirror); rerun with those tools disabled"
+    },
+    "0918-162138-blit-r3": {
+      "note": "make-up: the four graders that clone from GitHub, run with GitHub allowed; agent logs audited, no fetches"
+    },
+    "0918-162138-pi": {
+      "note": "make-up: the four graders that clone from GitHub, run with GitHub allowed; agent logs audited, no fetches"
+    },
+    "0918-162138-claude-code": {
+      "note": "make-up: the four graders that clone from GitHub, run with GitHub allowed; agent logs audited, no fetches"
+    },
+    "0918-173118-blit-r3": {
+      "note": "make-up: reshard-c4-data with Hugging Face allowed; the grader still fails (CloudFront) — ungradable for every arm"
+    },
+    "0918-173118-pi": {
+      "note": "make-up: reshard-c4-data with Hugging Face allowed; ungradable for every arm"
+    },
+    "0918-173118-claude-code": {
+      "note": "make-up: reshard-c4-data with Hugging Face allowed; ungradable for every arm"
+    },
+    "0918-180740-blit-r3": {
+      "note": "make-up: build-pov-ray (hung on a symlink loop in the main run, fixed) and regex-chess (provider 400 on context, fixed after this run — still a harness error here)"
+    },
+    "0918-190735-blit-r3": {
+      "note": "make-up: query-optimize rerun for all arms after a harness-side timeout"
+    },
+    "0918-190735-pi": {
+      "note": "make-up: query-optimize rerun for all arms"
+    },
+    "0918-190735-claude-code": {
+      "note": "make-up: query-optimize rerun for all arms"
+    },
+    "0918-080856-blit-r3": {
+      "note": "Terminal-Bench 2.1 full run, DeepSeek V4.1 Flash, agent timeout from task.toml, graders x2"
+    },
+    "0918-080856-pi": {
+      "note": "Terminal-Bench 2.1 full run, DeepSeek V4.1 Flash, agent timeout from task.toml, graders x2"
+    },
+    "0918-090250-claude-code": {
+      "note": "Terminal-Bench 2.1 full run, DeepSeek V4.1 Flash, agent timeout from task.toml, graders x2"
+    }
+  }
+}

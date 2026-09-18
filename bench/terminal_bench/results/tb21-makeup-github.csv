@@ -1,0 +1,13 @@
+agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
+blit@r3,terminal-bench/fix-ocaml-gc,fix-ocaml-gc__iHKMPHt,pass,reward=1.0,,idle,276,16418169,118343,7790976,2.776915356000001,50444
+blit@r3,terminal-bench/pytorch-model-cli,pytorch-model-cli__un4RNNB,fail,reward=0.0,,idle,38,755922,21639,477824,0.11226314399999998,19316
+blit@r3,terminal-bench/sam-cell-seg,sam-cell-seg__PRjHZfJ,fail,reward=0.0,,idle,32,1021953,21784,522496,0.17911287600000006,31176
+blit@r3,terminal-bench/train-fasttext,train-fasttext__nSYxsmn,fail,reward=0.0,AgentTimeoutError,killed,40,2214169,12164,1633536,0.19858791599999998,50583
+pi,terminal-bench/fix-ocaml-gc,fix-ocaml-gc__cmHA4VD,pass,reward=1.0,,,,1767657,25907,1601664,0.51758759,
+pi,terminal-bench/pytorch-model-cli,pytorch-model-cli__ho96a6g,fail,reward=0.0,,,,481129,17247,364160,0.23837415,
+pi,terminal-bench/sam-cell-seg,sam-cell-seg__ymurY5z,fail,reward=0.0,,,,4192745,70866,4032640,1.08078615,
+pi,terminal-bench/train-fasttext,train-fasttext__PqNVVoK,fail,reward=0.0,AgentTimeoutError,,,503067,19090,302976,0.31492261,
+claude-code,terminal-bench/fix-ocaml-gc,fix-ocaml-gc__YwgPCtK,pass,reward=1.0,,,,4759946,36042,1200512,19.298476000000004,
+claude-code,terminal-bench/pytorch-model-cli,pytorch-model-cli__U5Ax86H,fail,reward=0.0,,,,1060625,19827,689792,2.6947359999999994,
+claude-code,terminal-bench/sam-cell-seg,sam-cell-seg__3yi5Xqx,fail,reward=0.0,,,,12245318,109095,11550208,11.978028999999994,
+claude-code,terminal-bench/train-fasttext,train-fasttext__JngqsFb,fail,reward=0.0,AgentTimeoutError,,,1631581,24920,767360,None,
