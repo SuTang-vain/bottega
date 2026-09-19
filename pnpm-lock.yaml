@@ -237,6 +237,31 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  apps/install:
+    dependencies:
+      '@umwelt/channels':
+        specifier: workspace:*
+        version: link:../channels
+      '@umwelt/cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@umwelt/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@umwelt/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+      '@umwelt/tracker':
+        specifier: workspace:*
+        version: link:../tracker
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   apps/jira:
     dependencies:
       '@umwelt/core':
@@ -570,6 +595,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
+      '@umwelt/install':
+        specifier: workspace:*
+        version: link:../apps/install
       '@umwelt/mcp':
         specifier: workspace:*
         version: link:../apps/mcp
@@ -665,6 +693,9 @@ importers:
       '@umwelt/core':
         specifier: workspace:*
         version: link:../core
+      '@umwelt/install':
+        specifier: workspace:*
+        version: link:../apps/install
       '@umwelt/mcp':
         specifier: workspace:*
         version: link:../apps/mcp

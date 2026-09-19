@@ -1,5 +1,6 @@
 {
 	"name": "github",
+	"version": "0.1.0",
 	"label": "GitHub",
 	"about": "Issues and pull requests of the repository, through the gh command.",
 	"summary": "the repository's issues and pull requests on GitHub: `issues` and `prs` list them, `issue` and `pr` open one with its comments, `comment`, `create` and `close` act and redraw",
@@ -12,7 +13,10 @@
 			"name": "issues",
 			"description": "The repository's issues: number, title, labels, age.",
 			"params": {
-				"state?": { "description": "open, closed or all.", "default": "open" },
+				"state?": {
+					"description": "open, closed or all.",
+					"default": "open"
+				},
 				"search?": "Words to search for."
 			},
 			"argv": ["issue", "list", "--state", "{state}", "--limit", "30", "--search={search?}"],
@@ -21,58 +25,82 @@
 		{
 			"name": "issue",
 			"description": "One issue, with its comments.",
-			"params": { "number": "The issue number." },
+			"params": {
+				"number": "The issue number."
+			},
 			"argv": ["issue", "view", "{number}", "--comments"],
 			"window": "issue {number}"
 		},
 		{
 			"name": "prs",
 			"description": "The repository's pull requests: number, title, branch, age.",
-			"params": { "state?": { "description": "open, closed, merged or all.", "default": "open" } },
+			"params": {
+				"state?": {
+					"description": "open, closed, merged or all.",
+					"default": "open"
+				}
+			},
 			"argv": ["pr", "list", "--state", "{state}", "--limit", "30"],
 			"window": "pull requests"
 		},
 		{
 			"name": "pr",
 			"description": "One pull request: its description, its comments, its checks.",
-			"params": { "number": "The pull request number." },
+			"params": {
+				"number": "The pull request number."
+			},
 			"argv": ["pr", "view", "{number}", "--comments"],
 			"window": "pr {number}"
 		},
 		{
 			"name": "diff",
 			"description": "A pull request's changes, as a patch.",
-			"params": { "number": "The pull request number." },
+			"params": {
+				"number": "The pull request number."
+			},
 			"argv": ["pr", "diff", "{number}"],
 			"window": "pr {number} diff"
 		},
 		{
 			"name": "checks",
 			"description": "A pull request's checks and their state.",
-			"params": { "number": "The pull request number." },
+			"params": {
+				"number": "The pull request number."
+			},
 			"argv": ["pr", "checks", "{number}"],
 			"window": "pr {number} checks"
 		},
 		{
 			"name": "comment",
 			"description": "Say something on an issue or a pull request. Its window is drawn again.",
-			"params": { "number": "The issue or pull request number.", "text": "The comment, in markdown." },
+			"params": {
+				"number": "The issue or pull request number.",
+				"text": "The comment, in markdown."
+			},
 			"argv": ["issue", "comment", "{number}", "--body", "{text}"],
 			"refresh": ["issue {number}", "pr {number}"]
 		},
 		{
 			"name": "create",
 			"description": "Open a new issue.",
-			"params": { "title": "The title.", "body?": "The description, in markdown." },
+			"params": {
+				"title": "The title.",
+				"body?": "The description, in markdown."
+			},
 			"argv": ["issue", "create", "--title", "{title}", "--body={body?}"],
 			"refresh": "issues"
 		},
 		{
 			"name": "close",
 			"description": "Close an issue, saying why.",
-			"params": { "number": "The issue number.", "comment?": "A closing comment." },
+			"params": {
+				"number": "The issue number.",
+				"comment?": "A closing comment."
+			},
 			"argv": ["issue", "close", "{number}", "--comment={comment?}"],
 			"refresh": ["issues", "issue {number}"]
 		}
-	]
+	],
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
 }

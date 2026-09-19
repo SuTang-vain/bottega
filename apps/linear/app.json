@@ -1,5 +1,6 @@
 {
 	"name": "linear",
+	"version": "0.1.0",
 	"label": "Linear",
 	"about": "A Linear workspace's issues, projects and comments, through Linear's own MCP server.",
 	"summary": "Linear: the workspace's teams, issues, comments, projects and documents — list and get them into windows, save to create or change them; an issue window is drawn again after you change it",
@@ -45,5 +46,7 @@
 		"save_issue": ["issue {id}", "issues"],
 		"save_comment": ["comments {issueId}", "issue {issueId}"],
 		"save_document": ["document {id}", "documents"]
-	}
+	},
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
 }

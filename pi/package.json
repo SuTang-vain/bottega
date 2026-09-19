@@ -41,6 +41,7 @@
 		"@umwelt/apps": "workspace:*",
 		"@umwelt/cli": "workspace:*",
 		"@umwelt/core": "workspace:*",
+		"@umwelt/install": "workspace:*",
 		"@umwelt/mcp": "workspace:*"
 	},
 	"devDependencies": {

@@ -14,6 +14,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { type ParseArgsConfig, parseArgs } from "node:util";
 import { applyAction, openWindow, toolsFor } from "@umwelt/core/actions.ts";
 import { ctxOf } from "@umwelt/core/app.ts";
@@ -29,7 +30,8 @@ import {
 	Workspace,
 	WorkspaceError,
 } from "@umwelt/core/workspace.ts";
-import { addApp, appsDir, authApp, installApps, installedManifests, removeApp, signOutApp } from "./apps.ts";
+import { appsDir, check, installed, kindOf, type Plan, remove, stage, update } from "@umwelt/install/index.ts";
+import { addApp, authApp, installApps, signOutApp } from "./apps.ts";
 import { refreshCatalog } from "./catalog.ts";
 import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor } from "./config.ts";
 import { runSession } from "./loop.ts";
@@ -41,7 +43,7 @@ import { readSettings } from "./settings.ts";
 import { blitStore } from "./store.ts";
 import { renderTraceHtml } from "./trace.ts";
 
-installApps();
+await installApps();
 const store = blitStore();
 
 const ORDERS = ["stable", "spatial"] as const;
@@ -59,6 +61,17 @@ interface Command {
 }
 
 // -- helpers ------------------------------------------------------------------
+
+/** A package, put to the person: what it is, where it came from, and what it can reach. */
+function describePlan(plan: Plan): string[] {
+	const { manifest, origin } = plan;
+	return [
+		`${manifest.label ?? manifest.name} (${manifest.name}) ${manifest.version ?? ""} — a ${plan.kind}${manifest.author ? `, by ${manifest.author}` : ""}`,
+		`  ${manifest.about ?? manifest.summary}`,
+		`  from ${origin.source}${origin.commit ? ` @ ${origin.commit.slice(0, 12)}` : ""}${plan.replaces ? ` — replaces ${plan.replaces}` : ""}`,
+		...plan.reach.map((line) => `  · ${line}`),
+	];
+}
 
 function str(values: Values, name: string): string | undefined {
 	const value = values[name];
@@ -540,14 +553,50 @@ const COMMANDS: Record<string, Command> = {
 	},
 
 	app: {
-		summary: "the apps on this machine: a manifest each under ~/.blit/apps, and a browser sign-in for a remote one",
-		usage: "blit app list | add <manifest.json> | remove <name> | auth <name> | signout <name>",
-		async run(_values, positionals) {
+		summary: "the apps on this machine: packages under ~/.umwelt/apps, from a path, a repository or a URL",
+		usage:
+			"blit app list | add <source> [--as name] [--yes] | update [name] | remove <name> | info <source> | " +
+			"check [dir] | auth <name> | signout <name>",
+		options: { as: { type: "string" }, yes: { type: "boolean" } },
+		async run(values, positionals) {
 			const [verb, target] = positionals;
+			// Put to the person after the fetch and before anything is in place: what it is, and what it can reach.
+			const confirm = async (plan: Plan): Promise<boolean> => {
+				console.log(describePlan(plan).join("\n"));
+				if (values.yes === true || !plan.runsCode) return true;
+				if (!process.stdin.isTTY) throw new UsageError("this app runs code here; say --yes to install it unasked");
+				const asking = createInterface({ input: process.stdin, output: process.stdout });
+				const answer = await asking.question("install it? [y/N] ");
+				asking.close();
+				return /^y(es)?$/i.test(answer.trim());
+			};
 			if (verb === "add") {
-				if (!target) throw new UsageError("give the manifest to install");
-				const { name, path } = addApp(target);
-				console.log(`installed ${name} — ${path}`);
+				if (!target) throw new UsageError("give a source: a path, owner/repo[/dir][@ref], or a git or manifest URL");
+				const entry = await addApp(target, { confirm, ...(str(values, "as") ? { as: str(values, "as") } : {}) });
+				console.log(entry ? `installed ${entry.name} ${entry.receipt.version} — ${entry.dir}` : "not installed");
+				return;
+			}
+			if (verb === "info") {
+				if (!target) throw new UsageError("give the source to look at");
+				// Fetched and read; nothing of it runs and nothing is put in place.
+				const staged = await stage(target);
+				console.log(describePlan(staged).join("\n"));
+				staged.discard();
+				return;
+			}
+			if (verb === "update") {
+				for (const result of await update(target, { confirm }))
+					console.log(
+						result.changed
+							? `${result.name}: ${result.from} → ${result.to}`
+							: `${result.name}: ${result.from}, current`,
+					);
+				return;
+			}
+			if (verb === "check") {
+				const { lines, warnings } = await check(target ?? ".");
+				console.log(lines.join("\n"));
+				for (const warning of warnings) console.log(`! ${warning}`);
 				return;
 			}
 			if (verb === "auth") {
@@ -563,21 +612,21 @@ const COMMANDS: Record<string, Command> = {
 			}
 			if (verb === "remove") {
 				if (!target) throw new UsageError("give the app to remove");
-				console.log(`removed ${removeApp(target)}`);
+				console.log(`removed ${remove(target)}`);
 				return;
 			}
 			if (verb === "list" || verb === undefined) {
-				const installed = installedManifests();
-				for (const entry of installed) {
-					const spec = entry.spec;
-					const what = "server" in spec ? ("url" in spec.server ? spec.server.url : spec.server.command) : spec.command;
-					console.log(`${entry.name.padEnd(12)} ${what.padEnd(40)} ${entry.path}`);
-				}
-				if (!installed.length)
-					console.log(`no installed apps — blit app add <manifest.json> puts one under ${appsDir()}`);
+				const problems: string[] = [];
+				const entries = installed(undefined, problems);
+				for (const entry of entries)
+					console.log(
+						`${entry.name.padEnd(14)} ${entry.receipt.version.padEnd(9)} ${kindOf(entry.manifest).padEnd(8)} ${entry.receipt.source}`,
+					);
+				for (const problem of problems) console.log(`! ${problem}`);
+				if (!entries.length) console.log(`no installed apps — blit app add <source> puts one under ${appsDir()}`);
 				return;
 			}
-			throw new UsageError(`blit app takes list, add, remove, auth or signout, not '${verb}'`);
+			throw new UsageError(`blit app has no '${verb}': ${this.usage}`);
 		},
 	},
 	models: {

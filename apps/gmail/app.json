@@ -1,5 +1,6 @@
 {
 	"name": "gmail",
+	"version": "0.1.0",
 	"label": "Gmail",
 	"about": "Gmail, through Google's own MCP server: search, read, draft.",
 	"summary": "Gmail through Google's own server: search and read mail, draft and send replies",
@@ -23,5 +24,7 @@
 		},
 		"required": ["clientId", "clientSecret"]
 	},
-	"budget": 500
+	"budget": 500,
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
 }

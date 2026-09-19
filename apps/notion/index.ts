@@ -3,4 +3,4 @@
 import { readFileSync } from "node:fs";
 import { mcpApp } from "@umwelt/mcp/index.ts";
 
-export const notion = mcpApp(JSON.parse(readFileSync(new URL("./notion.json", import.meta.url), "utf8")));
+export const notion = mcpApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));

@@ -48,6 +48,7 @@ import { isSpeaking, personSays } from "@umwelt/core/roles.ts";
 import { applyCall, type BegunStep, beginStep, finishStep, runEnded, settledOutcome } from "@umwelt/core/step.ts";
 import { envStore, type Store } from "@umwelt/core/store.ts";
 import { DEFAULT_CONTEXT_BUDGET, screenBudget, Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { registerInstalled, umweltHome } from "@umwelt/install/index.ts";
 
 /** What `UMWELT_CONTEXT` asks the request to cost, as `blit --context` does; a bench sets it so two runtimes get one screen. */
 function contextAsked(): number | undefined {
@@ -57,6 +58,8 @@ function contextAsked(): number | undefined {
 
 installStandardApps();
 registerApps(...([slack, discord, git, github, browser, linear, notion, jira, calendar, gmail] as AppDef[]));
+// The packages installed on this machine are every runtime's, not blit's: `UMWELT_APPS` may name one.
+for (const { name, error } of await registerInstalled()) if (error) console.error(`skipping app ${name}: ${error}`);
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";
@@ -96,7 +99,10 @@ function screenFor(ctx: ExtensionContext, config: WorkspaceConfig): number {
  * pi user configures pi, not another program. `PI_UMWELT_HOME` moves it.
  */
 function store(): Store {
-	return envStore(process.env.PI_UMWELT_HOME ?? join(homedir(), ".pi", "agent", "umwelt"));
+	const moved = process.env.PI_UMWELT_HOME;
+	const own = envStore(moved ?? join(homedir(), ".pi", "agent", "umwelt"));
+	// What apps keep for a project is every runtime's here — unless this one's home was moved and that one was not.
+	return { ...own, shared: moved && !process.env.UMWELT_HOME ? own.root : umweltHome() };
 }
 
 /** One workspace per pi session, in this extension's store. */

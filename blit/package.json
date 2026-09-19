@@ -58,6 +58,7 @@
 		"@umwelt/channels": "workspace:*",
 		"@umwelt/cli": "workspace:*",
 		"@umwelt/core": "workspace:*",
+		"@umwelt/install": "workspace:*",
 		"@umwelt/mcp": "workspace:*",
 		"@umwelt/ui": "workspace:*",
 		"highlight.js": "^11.12.0",

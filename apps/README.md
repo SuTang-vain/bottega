@@ -142,9 +142,12 @@ or a second tracker is another backend, not another app.
 
 Three ways, from least code to most, in [`docs/writing-an-app.md`](../docs/writing-an-app.md):
 a **manifest** for a program on the machine — a JSON file naming the command,
-its verbs and where each one's output goes, installed with `blit app add`; a
+its verbs and where each one's output goes; a
 **backend** for a chat service or a tracker — the four or five calls the
 service answers, behind the `channels` or `tracker` library; or a **full
 app**, `index.ts` for core and `view.tsx` for the desktop, when the window
 is a new kind of thing. The contract and the boundaries are in
-[`docs/architecture.md`](../docs/architecture.md).
+[`docs/architecture.md`](../docs/architecture.md). Whichever way, it is a
+package — a directory with `app.json` — published by pushing it and installed
+with `blit app add owner/repo`; `install/` is the library that does it, and
+`install/examples/handoff` a whole third-party app.

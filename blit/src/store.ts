@@ -18,6 +18,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { envStore, keyVar, type Store } from "@umwelt/core/store.ts";
+import { umweltHome } from "@umwelt/install/index.ts";
 
 export function blitHome(): string {
 	return process.env.BLIT_HOME ?? join(homedir(), ".blit");
@@ -173,6 +174,9 @@ export function blitStore(): Store {
 		loadKeys();
 		store = {
 			...envStore(blitHome()),
+			// What apps keep for a project or the machine is every runtime's, as the apps
+			// are — unless blit's home was moved and that one was not: a test, a bench.
+			shared: process.env.BLIT_HOME && !process.env.UMWELT_HOME ? blitHome() : umweltHome(),
 			config: (app) => readApps()[app] ?? {},
 			setConfig: (app, values) => writeApps(app, values),
 			setSecret: (id, value) => writeKeyVar(keyVar(id), value === undefined || value === "" ? null : value),

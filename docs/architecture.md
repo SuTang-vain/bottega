@@ -10,7 +10,7 @@ divided so that it stays that.
 | --- | --- |
 | `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the tools it makes of the apps' verbs and the window controls, the two halves of a step around the model call, and the recording of steps. Owns one app, the turn (`turn.ts`), whose state is the world itself — what the user did since the last step, what the agent did since, and `wait`, the verb that ends a turn — in every session and never chosen. Otherwise names no app, reaches no model, and reads nothing of the environment but the runtime contract (`UMWELT_RESULT_FILE`, `UMWELT_TRACE_DIR`, `UMWELT_TRACE_GIT`). The switches a person may turn on are `features.ts`, each documented there with what it measured; a workspace carries the names it turned on. |
 | `ui/` | What a window is drawn with for a person: the view contract an app's `view.tsx` meets (`view.ts`), the components, the palette. React, loaded only by a runtime that has a page. |
-| `apps/*` | One package an app. `channels`, `tracker`, `cli` and `mcp` are libraries an app is built from, not apps: a chat service, a list of work, a program on this machine as a manifest, an MCP server as a manifest. `@umwelt/apps` (`apps/standard`) is the set that ships, and holds the tests that need apps to render. |
+| `apps/*` | One package an app. `channels`, `tracker`, `cli` and `mcp` are libraries an app is built from, not apps: a chat service, a list of work, a program on this machine as a manifest, an MCP server as a manifest. `install` is the library that makes a directory with `app.json` an app — fetched from a path, a repository or a URL, kept under `~/.umwelt/apps/` for every runtime, loaded, updated, removed ([`app-platform.md`](app-platform.md)). `@umwelt/apps` (`apps/standard`) is the set that ships, and holds the tests that need apps to render. |
 | `blit/` | A runtime with its own loop and its own front end: the step that asks a model, the desktop that draws two screens, and the headless command a bench drives. Its settings, keys and model wiring are its own. |
 | `pi/` | The same world inside pi's loop and pi's terminal, as an extension. Deliberately small: every app on, nothing to configure. It is the check that the contract holds for a loop that is not blit's, and the second runtime a bench measures. |
 | `bench/` | How runtimes are measured: Terminal-Bench 2.0 through Harbor, an earlier in-process A/B, and hand-written tasks with machine checks. |
@@ -96,6 +96,18 @@ cannot be enabled, and `setApps` says which. A runtime with a page draws the
 form from the schema; a runtime without one is configured by its environment.
 An optional `verify(config)` lets the app try the settings against the
 service when a person saves them.
+
+## Where an app keeps things
+
+A service's state is the service's, and a window is a view of it. State that
+is local has a scope the app chooses: `ctx.dataDir("session" | "project" |
+"machine")` is the app's own directory at that reach — under the session;
+or, for the other two, under `store.shared`, which blit and pi both point at
+`~/.umwelt` so that a project's state is one thing whichever runtime opened
+it — and never beside the app's code, which an update replaces. `shared(path, make)` is a
+JSON document written under a lock and by rename, with a `stamp` a window
+compares in `onStep`: two agents and the person work one document, and each
+looks rather than being told.
 
 ## What a runtime is
 

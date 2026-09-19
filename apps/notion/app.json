@@ -1,5 +1,6 @@
 {
 	"name": "notion",
+	"version": "0.1.0",
 	"label": "Notion",
 	"about": "Notion pages and databases, through Notion's own MCP server.",
 	"summary": "Notion: search pages and databases, fetch a page into a window, create and update pages and comments; a page window is drawn again after you change it",
@@ -35,5 +36,7 @@
 		"notion-update-page": ["page {page_id}"],
 		"notion-create-comment": ["comments {page_id}", "page {page_id}"],
 		"notion-create-pages": ["recent pages", "private pages"]
-	}
+	},
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
 }

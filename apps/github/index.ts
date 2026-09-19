@@ -3,4 +3,4 @@
 import { readFileSync } from "node:fs";
 import { cliApp } from "@umwelt/cli/index.ts";
 
-export const github = cliApp(JSON.parse(readFileSync(new URL("./github.json", import.meta.url), "utf8")));
+export const github = cliApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));

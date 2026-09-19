@@ -1,5 +1,6 @@
 {
 	"name": "git",
+	"version": "0.1.0",
 	"label": "Git",
 	"about": "The repository's status, history and changes, as windows that stay current.",
 	"summary": "the repository: `status` and `log` are live windows, `diff`, `show` and `patch` open one each; `add`, `commit` and `checkout` redraw them",
@@ -101,5 +102,7 @@
 			"argv": ["checkout", "-b={create?}", "{branch}"],
 			"refresh": ["status", "log"]
 		}
-	]
+	],
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
 }

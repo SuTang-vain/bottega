@@ -1,7 +1,8 @@
 # Writing an app
 
 An app owns windows: it decides what one shows, what can be done to it, and
-what happens then. Four ways to write one, from least code to most. Pick
+what happens then. However it is written it is published and installed one
+way ([below](#publishing-and-installing)). Four ways to write one, from least code to most. Pick
 the first that fits; each of the ones that ship was written the cheapest
 way that held.
 
@@ -59,10 +60,9 @@ Its verbs are reached through the text tool — `app(git, "show HEAD~1")` —
 so installing one changes neither the tool schemas nor the system prompt,
 and it can be added to a running session.
 
-Install it: `blit app add git.json` copies it under `~/.blit/apps/`, every
-session and the desktop's Settings › Apps find it, `blit app list` and
-`blit app remove` manage it. In this repository, an app that ships as a
-manifest is the JSON file and a three-line `index.ts` that reads it.
+Install it: `blit app add ./git` — see [Publishing and installing](#publishing-and-installing).
+In this repository, an app that ships as a manifest is a package like any
+other, `apps/git/app.json`, and a three-line `index.ts` that reads it.
 
 What a manifest cannot do: parse the program's output into structure (the
 window is the program's own text, which is what the model reads anyway),
@@ -113,8 +113,9 @@ protocol never had to say — which window a result belongs in:
 
 Linear, Notion, Jira, Calendar and Gmail ship this way, at forty to sixty
 lines of JSON each: the server, a curated `tools` list (a server offers
-sixty; a session wants fifteen), the window rules. The same manifest
-installs with `blit app add`.
+sixty; a session wants fifteen), the window rules. Nothing of such an app
+runs here, so the manifest is the whole package, and a service can publish
+its own by serving that one file: `blit app add https://…/app.json`.
 
 ## A chat service or a tracker: a backend
 
@@ -155,6 +156,59 @@ The standard apps are the examples: the terminal (270 lines) for a program
 whose output is the window, the editor (484) for a window that owns its
 body, the chat (117 over the channels library) for a conversation.
 
+## Publishing and installing
+
+A package is a directory with `app.json` at its root: one of the two
+manifests above, or — for an app that is code — a manifest naming the module
+whose default export is the `AppDef`:
+
+```json
+{
+  "name": "handoff",
+  "version": "0.1.0",
+  "summary": "notes left for whoever works in this project next …",
+  "about": "Notes that agents and people in one project leave for each other.",
+  "author": "…", "license": "Apache-2.0",
+  "main": "index.ts"
+}
+```
+
+`blit app check` reads one the way an install will: the catalog an agent
+will see, what a person will be told it can reach, what a reader would want
+that is missing. A module is written exactly like the apps here — it imports
+`@umwelt/core/app.ts`, or a library such as `@umwelt/tracker/index.ts`, by
+name, and the host supplies them. It runs as TypeScript, unbuilt, on Node's
+own modules and the contract: nothing is installed from npm, so an app that
+needs a library is a server, in whatever language has it.
+[`apps/install/examples/handoff`](../apps/install/examples/handoff) is a
+whole one in a hundred lines, and the place to start from.
+
+**To publish, push it.** A repository with `app.json` at its root, or in a
+directory of it, is a package; a tag is a release. Anyone installs it with
+
+```text
+blit app add owner/repo[/dir][@ref]      a GitHub repository
+blit app add https://host/x.git//dir#ref any git remote
+blit app add https://host/app.json       a lone manifest: a program or a server
+blit app add ./my-app                    a directory or a manifest on this machine
+```
+
+and is shown, before anything is put in place, what it is and what it can
+reach — one program, one host, or, for code, everything the person can.
+`--as <name>` installs a program or a server under another name, which is how
+one machine has two accounts of one service. `blit app list`, `update
+[name]`, `remove <name>`, `info <source>`.
+
+Packages live under `~/.umwelt/apps/<name>/`, for every runtime on the
+machine (`UMWELT_HOME` moves it). An update replaces the directory whole, so
+keep nothing in it: state goes where `ctx.dataDir` says, below — for a
+project or the machine that is `~/.umwelt/` too, so every runtime sees it.
+Settings and secrets stay in each runtime's own store.
+
+An installed app is always reached through `app(name, "verb …")` and listed
+on the screen, so it can be added to a running session; and the desktop gives
+the person the same line to type, so it has a person-side from the start.
+
 ## What the framework gives every app
 
 - **Windows, not results.** A verb's output lands in a window and stays;
@@ -166,9 +220,12 @@ body, the chat (117 over the channels library) for a conversation.
 - **Settings and secrets.** An app declares what it needs as a schema; the
   runtime asks for it, keeps a secret where secrets go, and hands the app
   `ctx.config`. An app never reads the environment.
-- **A shared list, a shared channel.** State that lives in a service or a
-  file with the project is seen by every session and every person on it;
-  the agent is told nothing, it looks, and its windows say what it saw.
+- **A shared list, a shared channel.** State that lives in a service is seen
+  by everyone on the service. State that is local has a scope the app
+  chooses — `ctx.dataDir("session" | "project" | "machine")` — and
+  `shared(path, make)` is a JSON document several sessions write safely and
+  whose `stamp` a window compares in `onStep`; the agent is told nothing, it
+  looks, and its windows say what it saw.
 - **Tests without the world.** `setExec` stands in for every program an
   app runs, and the assertion is the rendered screen; an MCP app is tested
   against a small server of its own on stdio.

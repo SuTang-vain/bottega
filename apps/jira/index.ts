@@ -3,4 +3,4 @@
 import { readFileSync } from "node:fs";
 import { mcpApp } from "@umwelt/mcp/index.ts";
 
-export const jira = mcpApp(JSON.parse(readFileSync(new URL("./jira.json", import.meta.url), "utf8")));
+export const jira = mcpApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));

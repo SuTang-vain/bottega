@@ -3,4 +3,4 @@
 import { readFileSync } from "node:fs";
 import { mcpApp } from "@umwelt/mcp/index.ts";
 
-export const gmail = mcpApp(JSON.parse(readFileSync(new URL("./gmail.json", import.meta.url), "utf8")));
+export const gmail = mcpApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));

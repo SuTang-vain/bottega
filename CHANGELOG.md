@@ -5,6 +5,27 @@ using umwelt; the commit log says why.
 
 ## Unreleased
 
+- **An app is a package, published by pushing it.** A directory with
+  `app.json` — a program, an MCP server, or now a module of code — installs
+  from a path, `owner/repo[/dir][@ref]`, or a git or manifest URL: `blit app
+  add`, which shows what the app is and what it can reach
+  before anything is put in place, and asks before installing code. Packages
+  live under `~/.umwelt/apps/` for every runtime, blit and pi alike, with a
+  receipt of the commit fetched; `blit app update`, `remove`, `info`, and
+  `check` for writing one. `--as` installs a second
+  account of a service under another name. A module imports
+  `@umwelt/core/app.ts` by name like the apps that ship, and the host supplies
+  it. **Breaking:** manifests under `~/.blit/apps/*.json` are no longer read —
+  `blit app add` each again; the shipped manifests are now `apps/*/app.json`.
+- **Local state has a scope, and sessions share it safely.**
+  `ctx.dataDir("session" | "project" | "machine")` is an app's own directory,
+  apart from its code, and beyond a session under `~/.umwelt` for every
+  runtime; `shared()` is a JSON document several sessions write
+  under a lock, with a stamp a window checks after every step — so two agents
+  and the person work one list and each sees the other's changes.
+- **Every installed app has a person-side.** The desktop draws, for an app
+  with no panel of its own, the line the agent would write, with the app's
+  verbs as its hint; what is typed is recorded as the person's.
 - **A program on this machine is an app, from a manifest.** `@umwelt/cli`
   turns a declaration — the command, its verbs with their parameters, the
   window each verb's output belongs in — into an app: the same title is the
@@ -13,8 +34,7 @@ using umwelt; the commit log says why.
   Three ship as manifests: `git` (status and log as live windows), `github`
   (issues and pull requests through `gh`) and `browser` (a page the agent
   drives through agent-browser, as a tree of elements with refs). `blit app
-  add <manifest.json>` installs one under `~/.blit/apps/`, where sessions and
-  the desktop's Settings › Apps find it; `blit app list` and `remove`.
+  add` installs one; `blit app list` and `remove`.
 - **An MCP server is an app, from a manifest.** `@umwelt/mcp` reaches a
   server — remote by URL, or a program on stdio — and its tools are the
   verbs: one the server marks read-only is a look whose answer stays in a

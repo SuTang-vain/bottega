@@ -3,4 +3,4 @@
 import { readFileSync } from "node:fs";
 import { mcpApp } from "@umwelt/mcp/index.ts";
 
-export const calendar = mcpApp(JSON.parse(readFileSync(new URL("./calendar.json", import.meta.url), "utf8")));
+export const calendar = mcpApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));
