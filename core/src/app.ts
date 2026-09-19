@@ -14,7 +14,18 @@
  * workspace ignores the rest.
  */
 
-import { isAbsolute, relative, resolve } from "node:path";
+import {
+	closeSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { type Static, type Tool, type TSchema, Type } from "@earendil-works/pi-ai";
 import { setMaxContentSource, setMinContentSource } from "./layout.ts";
 import { configVar, type Store } from "./store.ts";
@@ -32,6 +43,15 @@ export type Actor = "agent" | "user";
 
 /* ── contexts ────────────────────────────────────────────────────────────── */
 
+/**
+ * How far what an app keeps is shared. `session`: this chat alone. `project`:
+ * every session of this working directory, so a second agent or the person's
+ * next chat opens onto the same thing. `machine`: every project here. State a
+ * service holds has no scope at all — the service is where it lives, and a
+ * window is a view of it.
+ */
+export type Scope = "session" | "project" | "machine";
+
 /** What every hook gets: the world, who is acting on it, and the app's own settings. */
 export interface Ctx<C = Record<string, unknown>> {
 	ws: Workspace;
@@ -41,6 +61,13 @@ export interface Ctx<C = Record<string, unknown>> {
 	step: number;
 	/** The app's settings, resolved: what `config` declared, filled in by the runtime. */
 	config: C;
+	/**
+	 * The directory that is this app's alone at a scope, never beside the app's
+	 * code: an update replaces the code and leaves this. A session's is in the
+	 * session; a project's and the machine's are under `store.shared`, so every
+	 * runtime here sees them. Not created until something is written.
+	 */
+	dataDir(scope: Scope): string;
 }
 
 /** The slice of a window's buffer the model was shown this turn, for a snapshot to mark. */
@@ -168,12 +195,19 @@ export interface Conversation {
 
 /** Every hook's context, for one actor and — when the hook is an app's — that app's settings. */
 export function ctxOf(ws: Workspace, actor: Actor = "agent", app?: AnyApp): Ctx {
+	const owner = app?.name ?? "_";
 	return {
 		ws,
 		workdir: ws.data.config.workdir,
 		actor,
 		step: ws.data.step,
 		config: app ? resolveConfig(ws.store, app) : {},
+		dataDir: (scope) => {
+			if (scope === "session") return join(ws.root, "apps", owner);
+			const base = { ...ws.store, root: ws.store.shared ?? ws.store.root };
+			if (scope === "project") return join(Workspace.projectDir(base, ws.data.config.workdir), "apps", owner);
+			return join(base.root, "data", owner);
+		},
 	};
 }
 
@@ -568,6 +602,83 @@ export function appState<T>(win: WindowState, key: string, make: () => T, valid?
  */
 export function projectDirOf(ws: Workspace): string {
 	return Workspace.projectDir(ws.store, ws.data.config.workdir);
+}
+
+/* ── state several sessions share ────────────────────────────────────────── */
+
+/**
+ * A JSON document more than one process works on: two agents in two sessions,
+ * and the person's hands in a third. `update` is read-change-write under a
+ * lock, written by rename, so no writer sees half of another's; `stamp` is
+ * cheap and changes whenever the document does, so a window can ask in
+ * `onStep` whether what it drew is still what is there.
+ */
+export interface Shared<T> {
+	read(): T;
+	/** Change it: mutate what is handed in, or return the replacement. Returns what was written. */
+	update(change: (value: T) => T | undefined): T;
+	/** Changes when the document does; empty before it exists. */
+	stamp(): string;
+}
+
+const LOCK_STALE_MS = 5000;
+const LOCK_WAIT_MS = 3000;
+
+function locked<R>(path: string, body: () => R): R {
+	const lock = `${path}.lock`;
+	const deadline = Date.now() + LOCK_WAIT_MS;
+	for (;;) {
+		try {
+			closeSync(openSync(lock, "wx"));
+			break;
+		} catch {
+			// A holder that died leaves its lock behind; past a few seconds it is nobody's.
+			try {
+				if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { force: true });
+			} catch {}
+			if (Date.now() > deadline) throw new AppError(`${path} is held by another session`);
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
+		}
+	}
+	try {
+		return body();
+	} finally {
+		rmSync(lock, { force: true });
+	}
+}
+
+/** The document at `path`, which `make` starts when nothing is there or what is there does not parse. */
+export function shared<T>(path: string, make: () => T): Shared<T> {
+	const read = (): T => {
+		if (!existsSync(path)) return make();
+		try {
+			return JSON.parse(readFileSync(path, "utf8")) as T;
+		} catch {
+			return make();
+		}
+	};
+	return {
+		read,
+		update(change) {
+			mkdirSync(dirname(path), { recursive: true });
+			return locked(path, () => {
+				const current = read();
+				const next = change(current) ?? current;
+				const scratch = `${path}.${process.pid}.tmp`;
+				writeFileSync(scratch, `${JSON.stringify(next, null, "\t")}\n`);
+				renameSync(scratch, path);
+				return next;
+			});
+		},
+		stamp() {
+			try {
+				const stat = statSync(path);
+				return `${stat.mtimeMs}:${stat.size}`;
+			} catch {
+				return "";
+			}
+		},
+	};
 }
 
 export { childEnv, type Exec, ExecError, type ExecOptions, run, setExec } from "./exec.ts";

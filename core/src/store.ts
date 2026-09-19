@@ -15,6 +15,12 @@
 export interface Store {
 	/** Sessions live under `<root>/projects/<project slug>/<session id>/`. */
 	root: string;
+	/**
+	 * Where what apps keep beyond one session lives, when that is not this
+	 * runtime's alone: two runtimes on one machine that name the same place
+	 * share a project's state as they share its files. Absent, `root`.
+	 */
+	shared?: string;
 	/** A secret by id — `slack-token`, `my-proxy` — or nothing. */
 	secret(id: string): string | undefined;
 	/** The ids of every secret whose id starts with a prefix, lower-case and dash-separated. */

@@ -1,12 +1,23 @@
 /** Core with no apps in it, and with one it has never heard of. */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace, callFromText, personActs, setApps, toolsFor } from "./actions.ts";
-import { type AppDef, getApp, knownApps, missingConfig, registerApps, resolveConfig, StringEnum, Type } from "./app.ts";
+import {
+	type AppDef,
+	ctxOf,
+	getApp,
+	knownApps,
+	missingConfig,
+	registerApps,
+	resolveConfig,
+	StringEnum,
+	shared,
+	Type,
+} from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
@@ -257,5 +268,48 @@ describe("an app's settings", () => {
 			delete process.env.UMWELT_NEEDY_LOUD;
 			Object.assign(process.env, saved);
 		}
+	});
+});
+
+describe("what an app keeps", () => {
+	test("has a directory of its own at each scope, apart from every other app's, and nothing is made until written", async () => {
+		registerApps(counter);
+		const ws = await workspace(["counter"]);
+		const ctx = ctxOf(ws, "agent", getApp("counter"));
+		const dirs = (["session", "project", "machine"] as const).map((scope) => ctx.dataDir(scope));
+		assert.equal(new Set(dirs).size, 3);
+		for (const dir of dirs) {
+			assert.ok(dir.startsWith(ws.store.root) && dir.endsWith(join("", "counter")), dir);
+			assert.equal(existsSync(dir), false);
+		}
+		assert.ok(dirs[0]?.startsWith(ws.root));
+	});
+
+	test("as a shared document: writers take turns, a broken file starts over, and the stamp moves with it", () => {
+		const root = mkdtempSync(join(tmpdir(), "umwelt-shared-"));
+		roots.push(root);
+		const path = join(root, "deep", "list.json");
+		const one = shared<{ items: string[] }>(path, () => ({ items: [] }));
+		const two = shared<{ items: string[] }>(path, () => ({ items: [] }));
+		assert.equal(one.stamp(), "");
+		assert.deepEqual(one.read(), { items: [] });
+		one.update((doc) => void doc.items.push("a"));
+		const stamped = two.stamp();
+		assert.notEqual(stamped, "");
+		two.update((doc) => ({ items: [...doc.items, "b"] }));
+		assert.deepEqual(one.read(), { items: ["a", "b"] });
+		assert.notEqual(one.stamp(), stamped);
+		// A refusal inside a change writes nothing and lets go of the lock.
+		assert.throws(() =>
+			one.update(() => {
+				throw new Error("no");
+			}),
+		);
+		assert.deepEqual(
+			two.update((doc) => doc),
+			{ items: ["a", "b"] },
+		);
+		writeFileSync(path, "{ half");
+		assert.deepEqual(one.read(), { items: [] });
 	});
 });

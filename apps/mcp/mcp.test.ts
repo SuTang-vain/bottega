@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { getApp, registerApps } from "@umwelt/core/app.ts";
+import { ctxOf, getApp, registerApps } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { envStore } from "@umwelt/core/store.ts";
 import type { Workspace } from "@umwelt/core/workspace.ts";
@@ -121,13 +121,7 @@ describe("the server as an app", () => {
 		getApp("counter").onStep?.(
 			win,
 			{ step: 1, text: "", thinking: "", actions: [] },
-			{
-				ws,
-				workdir: ws.data.config.workdir,
-				actor: "agent",
-				step: 1,
-				config: {},
-			},
+			ctxOf(ws, "agent", getApp("counter")),
 		);
 		assert.notEqual(win.lines[0], before);
 		assert.match(win.lines[0] ?? "", /^resource says \d+$/);

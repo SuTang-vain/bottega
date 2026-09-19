@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { ExecError, getApp, registerApps, setExec } from "@umwelt/core/app.ts";
+import { ctxOf, ExecError, getApp, registerApps, setExec } from "@umwelt/core/app.ts";
 import { renderWorkspace } from "@umwelt/core/render.ts";
 import { envStore } from "@umwelt/core/store.ts";
 import type { Workspace } from "@umwelt/core/workspace.ts";
@@ -256,13 +256,7 @@ describe("the program", () => {
 		getApp("clock").onStep?.(
 			win,
 			{ step: 1, text: "", thinking: "", actions: [] },
-			{
-				ws,
-				workdir: ws.data.config.workdir,
-				actor: "agent",
-				step: 1,
-				config: {},
-			},
+			ctxOf(ws, "agent", getApp("clock")),
 		);
 		assert.notEqual(win.lines[0], "first");
 		assert.match(win.lines[0] ?? "", /^\d+/);
