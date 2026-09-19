@@ -1,6 +1,6 @@
 /** The github app: a program as an app, from its manifest. The manifest is the app; this file names it. */
 
 import { readFileSync } from "node:fs";
-import { cliApp } from "@umwelt/cli/index.ts";
+import { cliApp } from "@bottega/cli/index.ts";
 
-export const github = cliApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));
+export const github = cliApp(JSON.parse(readFileSync(new URL("./agent-app.json", import.meta.url), "utf8")));

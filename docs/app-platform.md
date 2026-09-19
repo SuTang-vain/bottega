@@ -2,7 +2,8 @@
 
 How an app is packaged, published, installed and shared — by agents, by the
 person, by several of each — and why it is this way. `writing-an-app.md` is
-the how-to; this is the record behind it: what was looked at, what was tried,
+the how-to and [`spec/agent-app.md`](../spec/agent-app.md) the specification;
+this is the record behind both: what was looked at, what was tried,
 what was decided, and what was deliberately left.
 
 ## The question
@@ -13,7 +14,7 @@ publish it without asking, and have anyone else install it the same way
 whatever kind of app it is — so that there can be an ecosystem of apps an
 agent and a person both work in, the way there is of command-line tools.
 
-Before this, "installing" was copying one JSON file into `~/.blit/apps/`. It
+Before this, "installing" was copying one JSON file into the runtime's home. It
 had no version and no memory of where it came from, so nothing could be
 updated; it belonged to one runtime; an app with code could not be installed
 at all, because its imports resolve only inside this workspace; and an app
@@ -36,11 +37,11 @@ desktop when the desktop is built.
 
 ## What was decided
 
-### A package is a directory with `app.json`
+### A package is a directory with `agent-app.json`
 
 One manifest, three kinds, told apart by the one key that says how the app
-runs — `command` (a program, `@umwelt/cli`), `server` (an MCP server,
-`@umwelt/mcp`), `main` (a module whose default export is the `AppDef`). The
+runs — `command` (a program, `@bottega/cli`), `server` (an MCP server,
+`@bottega/mcp`), `main` (a module whose default export is the `AppDef`). The
 two manifest formats that existed are unchanged inside; what is new is that
 they and code are the same thing to install, list, update and remove, and
 that every manifest may say `version`, `author`, `license`, `homepage`.
@@ -49,9 +50,9 @@ An envelope (`{"runs": {"kind": "program", …}}`) was considered and dropped:
 the three kinds already differ by exactly one key, and a manifest with two of
 them is refused by name.
 
-The apps that ship as manifests are now this layout too — `apps/linear/app.json`
+The apps that ship as manifests are now this layout too — `apps/linear/agent-app.json`
 — so each is installable from this repository as it stands
-(`blit app add botiverse/umwelt/apps/linear --as linear-work`), which is also
+(`bottega app add botiverse/umwelt/apps/linear --as linear-work`), which is also
 the test that the format carries real apps.
 
 ### Publishing is `git push`
@@ -70,24 +71,25 @@ where it has a commit.
 
 ### Installed once for the machine, not once per runtime
 
-Packages live under `~/.umwelt/apps/<name>/` (`UMWELT_HOME` moves it), and
-`@umwelt/install` is a library both blit and the pi extension load them
+Packages live under `~/.bottega/apps/<name>/` (`BOTTEGA_HOME` moves it), and
+`@bottega/install` is a library both bottega and the pi extension load them
 through. The apps on a machine are the person's, as programs on a `PATH`
 are; a front end is a way of looking at them. So what belongs to an app lives in four
 places, by who owns them:
 
 | what | where | whose |
 | --- | --- | --- |
-| the package: `app.json`, code, the receipt | `~/.umwelt/apps/<name>/` | the machine's; replaced whole by `update` |
-| what the app keeps for a project or the machine | `~/.umwelt/projects/<project>/apps/<name>/`, `~/.umwelt/data/<name>/` | the machine's; never touched by `update` |
+| the package: `agent-app.json`, code, the receipt | `~/.bottega/apps/<name>/` | the machine's; replaced whole by `update` |
+| what the app keeps for a project or the machine | `~/.bottega/projects/<project>/apps/<name>/`, `~/.bottega/data/<name>/` | the machine's; never touched by `update` |
 | what it keeps for one session | `<session>/apps/<name>/` | the runtime's, with the session |
-| settings and secrets | the runtime's store (`~/.blit/apps.json`, `~/.blit/.env`) | the runtime's, with every other app's |
+| settings and secrets | the runtime's store (`~/.bottega/apps.json`, `~/.bottega/.env`) | the runtime's, with every other app's |
 
 The second row was wrong in the first version, and the way it was wrong is
 worth keeping: state went under each runtime's own store, so an app
-"installed once for the machine" kept one list for blit and another for pi
-in the same project. A store now names a `shared` root beside its own, and
-both runtimes name `~/.umwelt`.
+"installed once for the machine" kept one list for the desktop and another
+for pi in the same project. A store now names a `shared` root beside its own,
+and pi names `~/.bottega`; the desktop's own root is `~/.bottega`, so for it
+the two are one directory.
 
 Beside the manifest, `add` writes a receipt — the source as given, and for a
 repository the commit. `update` fetches the source again and replaces the
@@ -144,10 +146,10 @@ the app its manifest names — before it replaces one that does.
 ### A module imports the contract by name, and gets the host's
 
 An installed module is written exactly like one that ships:
-`import { type AppDef, Type } from "@umwelt/core/app.ts"`, and
-`@umwelt/tracker/index.ts` for a library. Out in `~/.umwelt/apps` those names
-resolve to nothing, so `@umwelt/install` registers a resolve hook
-(`module.registerHooks`, three lines) that answers `@umwelt/*` from the host
+`import { type AppDef, Type } from "@bottega/core/app.ts"`, and
+`@bottega/tracker/index.ts` for a library. Out in `~/.bottega/apps` those names
+resolve to nothing, so `@bottega/install` registers a resolve hook
+(`module.registerHooks`, three lines) that answers `@bottega/*` from the host
 and only from the host, because two copies of core would be two registries. It is what
 `vscode` is to an extension. Tried before it was relied on: a module in a
 temporary directory, type-stripped, registered into the host's registry.
@@ -197,9 +199,38 @@ the person's like any panel's action. It is the least a person-side can be,
 and it is there for every program, server and module without its author
 writing anything.
 
+### The names
+
+The format is **Agent App**, the manifest `agent-app.json`, and the project
+— core, runtime, command, desktop, home directory, environment — is
+**Bottega**, and nothing else.
+
+- *Agent App* is two plain words whose second is a countable noun, the way
+  "MCP server" and "Agent Skill" are; nobody will abbreviate it, and inside
+  the ecosystem it is just "an app". `app.json` was the manifest's first name
+  and collides with other tools' at a repository's root, so the file says the
+  category, and its `$schema` URL carries the project.
+- The core's first name was a biologist's word for the world as an organism
+  perceives and acts on it — which is the idea, and was hard to say; the
+  runtime's was a graphics term for painting onto a screen, which is an
+  implementation detail. A *bottega* was a Renaissance master's workshop,
+  where master and apprentices worked on the same piece (Verrocchio set
+  aside zones of a painting for his apprentices; the young Leonardo's angel
+  in the *Baptism of Christ* is the usual example). That is the collaboration
+  this is for — a person and their agents, on the same work, either of them
+  the master at a given moment — and most of these apps are tools of work.
+  In Italian the word only means "workshop"; the rest is what the
+  institution was.
+- One name rather than three, because the distinction between a core, a
+  runtime and a product is the author's and not the reader's. Inside the
+  repository the packages are `@bottega/*` and the runtime's is `bottega`.
+- The module kind is the one place the format is not neutral: a module
+  imports `@bottega/core/app.ts`. The specification says so, as a
+  conformance level, rather than pretending otherwise.
+
 ## What was taken back out
 
-The first version of `@umwelt/install` was 820 lines and is now 620. Each of
+The first version of `@bottega/install` was 820 lines and is now 620. Each of
 these was written, then removed, and the test suite and the walk-through
 (write, check, push, add, update, run in two sessions) were run without it:
 
@@ -209,7 +240,7 @@ these was written, then removed, and the test suite and the walk-through
 | `init`, with a template for each kind | 95 | a second copy of the example app, which would have had to be kept true separately. The how-to has the two manifests, and `examples/handoff` is the module. |
 | `npm install --ignore-scripts` for a module's dependencies | 20 | untested, and used by nothing. It also quietly made the trust statement false: "runs `index.ts`" is not what a package with forty transitive dependencies does. An app that needs a library is a server. |
 | a version stamp on the module's import URL, so an update is seen without a restart | 2 | half a feature: it reloaded the entry file and none of what the entry file imports. |
-| a fallback in the resolve hook to the package's own `@umwelt/*` | 6 | with nothing installed from npm, it could never be taken. |
+| a fallback in the resolve hook to the package's own `@bottega/*` | 6 | with nothing installed from npm, it could never be taken. |
 | `add` refusing by throwing, and `info` and `update` matching the message | 25 | an inelegance, not a feature: `info` was an install that was told no. `stage()` now fetches and reads, and returns the plan with `install()` and `discard()` on it; `add`, `info` and `update` are each a few lines over it. |
 
 And what was tested by removal and kept:
@@ -226,7 +257,7 @@ And what was tested by removal and kept:
 ## What was left
 
 - **Views in a package.** The shape is known: `view` in the manifest,
-  bundled at install with React and `@umwelt/ui` supplied by the host, loaded
+  bundled at install with React and `@bottega/ui` supplied by the host, loaded
   by app id. For a remote app the honest form is MCP Apps' `ui://` resources
   in a sandboxed frame. Neither is built.
 - **Out-of-process modules**, which is what would make a declared permission
@@ -235,8 +266,8 @@ And what was tested by removal and kept:
 - **npm dependencies for a module.** Left out on purpose until a confined
   way to run one exists.
 - **Verbs declared statically for a module**, so a store can list what an app
-  does without importing it. `blit app check` prints the catalog; writing it
+  does without importing it. `bottega app check` prints the catalog; writing it
   into the manifest and holding the code to it is the next step.
 - **Signatures.** A receipt records a commit, which says what was fetched and
   not who wrote it.
-- **The desktop has no "install from…" sheet**; `blit app add` is the way in.
+- **The desktop has no "install from…" sheet**; `bottega app add` is the way in.

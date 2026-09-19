@@ -34,7 +34,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
 /** One parameter, as a manifest spells it: the description alone, or with a default. */
 export type CliParam = string | { description: string; default?: string };

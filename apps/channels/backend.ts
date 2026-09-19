@@ -11,7 +11,7 @@
  * of the app.
  */
 
-import { type Ctx, run as coreRun, setExec as coreSetExec, type Schema } from "@umwelt/core/app.ts";
+import { type Ctx, run as coreRun, setExec as coreSetExec, type Schema } from "@bottega/core/app.ts";
 
 export interface Channel {
 	/** The service's own id. Every other call takes this, not the name. */
@@ -152,7 +152,7 @@ export type Exec = (argv: string[], seconds?: number, input?: string) => Promise
 
 /**
  * Stand in for every program, or `null` to run them again. The seam is core's
- * (`setExec` in `@umwelt/core/app.ts`); this spells it the way the adapters
+ * (`setExec` in `@bottega/core/app.ts`); this spells it the way the adapters
  * here call it.
  */
 export function setExec(fn: Exec | null): void {

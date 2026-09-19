@@ -31,7 +31,7 @@ was measured, and what was deliberately not done.
 ```
 
 - `type` is one of `feat fix refactor perf style docs test build ci chore revert`.
-- `scope` is one of `core apps blit desktop pi bench docs ci deps`, or omitted for
+- `scope` is one of `core apps bottega desktop pi bench docs ci deps`, or omitted for
   a change that spans the repository.
 - The description starts lowercase, has no trailing period, and is a sentence
   with the reason in it — `feat(core): give every command its own window, not
@@ -47,19 +47,19 @@ was measured, and what was deliberately not done.
 
 - TypeScript runs on Node's type stripping: relative imports carry `.ts`, no
   build step, `erasableSyntaxOnly`. The one exception is the desktop's page,
-  React and TSX under `blit/desktop/renderer/src/`, which esbuild bundles into
-  `renderer/dist/` (`pnpm --filter blit build:renderer`; `start`, `dev` and
-  `app` run it first). Its components are `@umwelt/ui`, and an app's view
+  React and TSX under `bottega/desktop/renderer/src/`, which esbuild bundles into
+  `renderer/dist/` (`pnpm --filter bottega build:renderer`; `start`, `dev` and
+  `app` run it first). Its components are `@bottega/ui`, and an app's view
   draws with the same kit rather than its own controls. Packages import each
-  other by name (`@umwelt/core/workspace.ts`, `blit/loop.ts`), never by
+  other by name (`@bottega/core/workspace.ts`, `bottega/loop.ts`), never by
   relative path across package boundaries.
 - Where a change belongs follows from the boundaries in
   `docs/architecture.md`: `core/` knows no model, no runtime and no app; an
   app is `verbs` and one `act`, reaches core only through
-  `@umwelt/core/app.ts`, and keeps its core side and its view side apart; the
+  `@bottega/core/app.ts`, and keeps its core side and its view side apart; the
   desktop's page looks a view up by app id and never names an app. Biome
   enforces the import fence. A change that teaches core a runtime's name, or
-  `blit/desktop` an app's, is in the wrong place.
+  `bottega/desktop` an app's, is in the wrong place.
 - Biome formats and lints TypeScript, JavaScript, JSON and CSS; ruff does the
   bench's Python. Do not hand-format.
 - Tests assert on what the model would see — the rendered screen — and on

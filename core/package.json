@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/core",
+	"name": "@bottega/core",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The agent's world: windows, apps, the screen they are rendered into, and the two halves of a step around it",

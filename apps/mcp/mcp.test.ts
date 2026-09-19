@@ -11,11 +11,11 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { ctxOf, getApp, registerApps } from "@umwelt/core/app.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import type { Workspace } from "@umwelt/core/workspace.ts";
+import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
+import { ctxOf, getApp, registerApps } from "@bottega/core/app.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { envStore } from "@bottega/core/store.ts";
+import type { Workspace } from "@bottega/core/workspace.ts";
 import { disconnect, isMcpSpec, type McpSpec, mcpApp } from "./index.ts";
 
 const SERVER = new URL("./test-server.ts", import.meta.url).pathname;
@@ -48,7 +48,7 @@ after(async () => {
 });
 
 async function workspace(app: string): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-mcp-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-mcp-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-problem",
+	"name": "@bottega/app-problem",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The problem app: the problem statement on screen, and `solved` as the one way to end a run",
@@ -21,7 +21,7 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*"
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

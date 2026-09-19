@@ -31,7 +31,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 import type { Note } from "./shape.ts";
 
 type State = {

@@ -1,6 +1,6 @@
 /** The agent's notes, for a person to read. */
 
-import type { AppView } from "@umwelt/ui/view.ts";
+import type { AppView } from "@bottega/ui/view.ts";
 import "./view.css";
 import { isNotesData, type NotesData } from "./shape.ts";
 

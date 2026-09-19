@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-browser",
+	"name": "@bottega/app-browser",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The browser app: a web browser the agent drives through agent-browser, one window per tab",
@@ -22,7 +22,7 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*"
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

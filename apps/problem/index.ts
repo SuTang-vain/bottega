@@ -15,7 +15,7 @@
  * Opened with the statement as its argument: `openWindow(ws, "problem", text)`.
  */
 
-import { type AppDef, appState, replaceBuffer, Type, type WindowState } from "@umwelt/core/app.ts";
+import { type AppDef, appState, replaceBuffer, Type, type WindowState } from "@bottega/core/app.ts";
 
 type State = {
 	/** The statement, verbatim. */

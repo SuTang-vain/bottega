@@ -27,7 +27,7 @@ export type Exec = (argv: string[], options: Required<ExecOptions>) => Promise<s
 const DEFAULT_SECONDS = 30;
 
 /** The harness's own secrets, by the names its store writes them under. */
-const SECRET = /^UMWELT_KEY_|_API_KEY$/;
+const SECRET = /^BOTTEGA_KEY_|_API_KEY$/;
 
 /** This process's environment, without the keys. */
 export function childEnv(): NodeJS.ProcessEnv {

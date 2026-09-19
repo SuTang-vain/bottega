@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-github",
+	"name": "@bottega/app-github",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The GitHub app: issues and pull requests through gh",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/cli": "workspace:*",
-		"@umwelt/core": "workspace:*"
+		"@bottega/cli": "workspace:*",
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

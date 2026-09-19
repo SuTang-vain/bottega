@@ -2,10 +2,10 @@
  *
  * An operating system is mostly an agreement about what a program on disk
  * looks like and where it goes. This is that agreement for apps. A package is
- * a directory with `app.json` (`manifest.ts`); it comes from a path, a git
- * repository or a URL (`source.ts`); it is kept under `~/.umwelt/apps/<name>/`
+ * a directory with `agent-app.json` (`manifest.ts`); it comes from a path, a git
+ * repository or a URL (`source.ts`); it is kept under `~/.bottega/apps/<name>/`
  * with a note of exactly what was fetched; and every runtime on the machine —
- * blit, the pi extension, whatever comes third — loads the same directory, so
+ * bottega, the pi extension, whatever comes third — loads the same directory, so
  * an app is installed once for the person and not once per front end.
  *
  * Three rules hold the rest up:
@@ -26,9 +26,9 @@ import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { type CliSpec, cliApp } from "@umwelt/cli/index.ts";
-import { type AppDef, registerApps, usageOf } from "@umwelt/core/app.ts";
-import { type McpSpec, mcpApp } from "@umwelt/mcp/index.ts";
+import { type CliSpec, cliApp } from "@bottega/cli/index.ts";
+import { type AppDef, registerApps, usageOf } from "@bottega/core/app.ts";
+import { type McpSpec, mcpApp } from "@bottega/mcp/index.ts";
 import {
 	InstallError,
 	type Kind,
@@ -54,12 +54,12 @@ export {
 } from "./manifest.ts";
 export { type Origin, parseSource, type Source } from "./source.ts";
 
-/** Where the machine's apps live, whichever runtime is asking: `$UMWELT_HOME`, or `~/.umwelt`. */
-export function umweltHome(): string {
-	return process.env.UMWELT_HOME || join(homedir(), ".umwelt");
+/** Where the machine's apps live, whichever runtime is asking: `$BOTTEGA_HOME`, or `~/.bottega`. */
+export function bottegaHome(): string {
+	return process.env.BOTTEGA_HOME || join(homedir(), ".bottega");
 }
 
-export function appsDir(home = umweltHome()): string {
+export function appsDir(home = bottegaHome()): string {
 	return join(home, "apps");
 }
 
@@ -90,7 +90,7 @@ function receiptOf(dir: string): Receipt {
 }
 
 /** Every package under the apps directory, by name. One that does not read is reported and skipped. */
-export function installed(home = umweltHome(), problems?: string[]): Installed[] {
+export function installed(home = bottegaHome(), problems?: string[]): Installed[] {
 	const root = appsDir(home);
 	if (!existsSync(root)) return [];
 	const found: Installed[] = [];
@@ -114,8 +114,8 @@ let hooked = false;
 
 /**
  * A module app is written like one that ships: it imports the contract as
- * `@umwelt/core/app.ts`, and a library as `@umwelt/tracker/index.ts`. Out in
- * `~/.umwelt/apps` those names resolve to nothing, so they are resolved from
+ * `@bottega/core/app.ts`, and a library as `@bottega/tracker/index.ts`. Out in
+ * `~/.bottega/apps` those names resolve to nothing, so they are resolved from
  * here — the host's own copy, which is also the only copy that may be used:
  * two cores would be two registries. It is what `vscode` is to an extension.
  */
@@ -125,7 +125,7 @@ function hostContract(): void {
 	const host = import.meta.url;
 	registerHooks({
 		resolve: (specifier, context, next) =>
-			next(specifier, specifier.startsWith("@umwelt/") ? { ...context, parentURL: host } : context),
+			next(specifier, specifier.startsWith("@bottega/") ? { ...context, parentURL: host } : context),
 	});
 }
 
@@ -163,7 +163,7 @@ export async function loadPackage(dir: string, manifest: Manifest = readManifest
 		const loaded = (await import(pathToFileURL(main).href)) as { default?: unknown };
 		if (!isAppDef(loaded.default))
 			throw new InstallError(
-				`${manifest.name}: the default export of ${(manifest as ModuleSpec).main} is not an app (see AppDef in @umwelt/core/app.ts)`,
+				`${manifest.name}: the default export of ${(manifest as ModuleSpec).main} is not an app (see AppDef in @bottega/core/app.ts)`,
 			);
 		if (loaded.default.name !== manifest.name)
 			throw new InstallError(
@@ -175,7 +175,7 @@ export async function loadPackage(dir: string, manifest: Manifest = readManifest
 }
 
 /** Register every installed package. One that fails to load is reported, and the rest still load. */
-export async function registerInstalled(home = umweltHome()): Promise<{ name: string; error?: string }[]> {
+export async function registerInstalled(home = bottegaHome()): Promise<{ name: string; error?: string }[]> {
 	const problems: string[] = [];
 	const report: { name: string; error?: string }[] = [];
 	for (const entry of installed(home, problems)) {
@@ -226,7 +226,7 @@ function versionOf(manifest: Manifest, commit?: string): string {
 
 /** Fetch a source and read it. Nothing is in place, and nothing of the package has run. */
 export async function stage(sourceText: string, options: AddOptions = {}): Promise<Staged> {
-	const home = options.home ?? umweltHome();
+	const home = options.home ?? bottegaHome();
 	const source = parseSource(sourceText, options.cwd);
 	const scratch = staging();
 	const staged = join(scratch, "package");
@@ -287,7 +287,7 @@ export async function add(sourceText: string, options: AddOptions = {}): Promise
 	return staged.install();
 }
 
-export function remove(name: string, home = umweltHome()): string {
+export function remove(name: string, home = bottegaHome()): string {
 	const entry = installed(home).find((candidate) => candidate.name === name);
 	if (!entry) throw new InstallError(`no installed app named '${name}'`);
 	rmSync(entry.dir, { recursive: true, force: true });
@@ -307,7 +307,7 @@ export interface Updated {
  * own: what runs on this machine changes when the person says so.
  */
 export async function update(name: string | undefined, options: AddOptions = {}): Promise<Updated[]> {
-	const home = options.home ?? umweltHome();
+	const home = options.home ?? bottegaHome();
 	const all = installed(home);
 	const chosen = name ? all.filter((entry) => entry.name === name) : all;
 	if (name && !chosen.length) throw new InstallError(`no installed app named '${name}'`);

@@ -26,7 +26,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 import type { FilesEntry } from "./shape.ts";
 
 /** What a files window keeps: the question, where it was asked, and the answer, one entry per buffer line. */

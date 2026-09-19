@@ -232,7 +232,7 @@ export function secretId(app: string, field: string): string {
 
 /**
  * An app's settings, as its hooks see them: each field from the environment
- * first (`UMWELT_SLACK_BASE_URL`; a secret as `UMWELT_KEY_SLACK_TOKEN`), then
+ * first (`BOTTEGA_SLACK_BASE_URL`; a secret as `BOTTEGA_KEY_SLACK_TOKEN`), then
  * the runtime's store, then the schema's default. A number or a boolean named
  * in the environment is read as one.
  */

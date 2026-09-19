@@ -31,8 +31,8 @@
  * scope this no longer asks for.
  */
 
-import { type Backend, BackendError, type Channel, type Message, run } from "@umwelt/channels/backend.ts";
-import { type Static, Type } from "@umwelt/core/app.ts";
+import { type Backend, BackendError, type Channel, type Message, run } from "@bottega/channels/backend.ts";
+import { type Static, Type } from "@bottega/core/app.ts";
 
 const DEFAULT_API = "https://slack.com/api";
 

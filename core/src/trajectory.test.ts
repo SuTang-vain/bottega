@@ -15,7 +15,7 @@ import type { Workspace, WorkspaceConfig } from "./workspace.ts";
 const roots: string[] = [];
 
 async function workspace(apps: string[]): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-frame-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-frame-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

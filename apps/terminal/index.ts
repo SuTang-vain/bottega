@@ -38,9 +38,9 @@ import {
 	tailOf,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
-const PWD_MARKER = "__umwelt_pwd__";
+const PWD_MARKER = "__bottega_pwd__";
 /** How much of one command's output is held before the oldest of it is let go. */
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 
@@ -87,13 +87,13 @@ const TITLE_WIDTH = 60;
 
 /**
  * The harness's own secrets, by the names its store writes them under: a
- * provider's key is `<PROVIDER>_API_KEY`, and an app's is `UMWELT_KEY_<APP>_<FIELD>`.
+ * provider's key is `<PROVIDER>_API_KEY`, and an app's is `BOTTEGA_KEY_<APP>_<FIELD>`.
  * A command the agent runs must not read them — `env` in a terminal window is
  * one screen away from a key in a transcript — and nothing a command does
  * needs the key the model is answering on. What else the shell exported is
  * the operator's, and stays.
  */
-const SECRET = /^UMWELT_KEY_|_API_KEY$/;
+const SECRET = /^BOTTEGA_KEY_|_API_KEY$/;
 
 /** The environment a command gets: this process's, without the keys. */
 function childEnv(): NodeJS.ProcessEnv {
@@ -120,7 +120,7 @@ function runBash(
 	seconds: number,
 ): Promise<{ output: string; cwd: string; code: number }> {
 	// The marker survives a failing command, so `cd` still takes effect.
-	const script = `${command}\n__umwelt_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__umwelt_status`;
+	const script = `${command}\n__bottega_status=$?\nprintf '\\n%s%s\\n' '${PWD_MARKER}' "$PWD"\nexit $__bottega_status`;
 	return new Promise((done) => {
 		// Its own process group, so a command that starts a server can be killed
 		// along with what it started. Killing only bash leaves the child holding
@@ -194,7 +194,7 @@ function runBash(
 			if (settled) return;
 			settled = true;
 			clearTimeout(timer);
-			done({ output: `umwelt: failed to start bash: ${error.message}`, cwd, code: 127 });
+			done({ output: `bottega: failed to start bash: ${error.message}`, cwd, code: 127 });
 		});
 		child.on("close", (code) => finish(code ?? 0));
 	});

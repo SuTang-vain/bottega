@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-notes",
+	"name": "@bottega/app-notes",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The notes app: what the agent has learned, kept past the windows that taught it",
@@ -21,8 +21,8 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

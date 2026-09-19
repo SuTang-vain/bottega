@@ -7,9 +7,9 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { AGENT } from "@umwelt/app-chat/index.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
+import { AGENT } from "@bottega/app-chat/index.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { isSpeaking, personSays, transcript } from "@bottega/core/roles.ts";
 import { act as agent, fixture as base, block, type FixtureOptions, person, windowOf } from "./testing.ts";
 
 const fixture = (options: FixtureOptions = {}) => base({ files: { "a.py": "print(1)\n" }, ...options });

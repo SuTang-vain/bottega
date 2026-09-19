@@ -1,8 +1,8 @@
 {
-	"name": "@umwelt/install",
+	"name": "@bottega/install",
 	"version": "0.1.0",
 	"private": true,
-	"description": "A library: an app as a package — a directory with app.json — fetched from a path, a git repository or a URL, kept on this machine, and loaded",
+	"description": "A library: an app as a package — a directory with agent-app.json — fetched from a path, a git repository or a URL, kept on this machine, and loaded",
 	"license": "Apache-2.0",
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"repository": {
@@ -22,11 +22,11 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/channels": "workspace:*",
-		"@umwelt/cli": "workspace:*",
-		"@umwelt/core": "workspace:*",
-		"@umwelt/mcp": "workspace:*",
-		"@umwelt/tracker": "workspace:*"
+		"@bottega/channels": "workspace:*",
+		"@bottega/cli": "workspace:*",
+		"@bottega/core": "workspace:*",
+		"@bottega/mcp": "workspace:*",
+		"@bottega/tracker": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

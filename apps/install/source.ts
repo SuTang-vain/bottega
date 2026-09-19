@@ -1,13 +1,13 @@
 /** Where a package comes from, and fetching it.
  *
- * Publishing is `git push`: a repository with `app.json` at its root — or in
+ * Publishing is `git push`: a repository with `agent-app.json` at its root — or in
  * a directory of it, so one repository can hold many — is a package, a tag is
  * a release, and nothing is uploaded anywhere. What `add` takes:
  *
  *   ./my-app  ./git.json             a directory, or a lone manifest, on this machine
  *   owner/repo[/dir][@ref]           a GitHub repository; also `github:owner/repo…`
  *   https://host/repo.git[//dir][#ref]   any git remote; also `git@…`, `ssh://…`, `file://…`
- *   https://host/path/app.json       a lone manifest over HTTPS — a service can publish its own
+ *   https://host/path/agent-app.json       a lone manifest over HTTPS — a service can publish its own
  *
  * A fetch lands in a staging directory and says exactly what it got — the
  * commit, not the branch — so what is installed can be named again.
@@ -64,7 +64,7 @@ function git(args: string[], cwd?: string): string {
 
 /** A scratch directory the caller removes. */
 export function staging(): string {
-	return mkdtempSync(join(tmpdir(), "umwelt-app-"));
+	return mkdtempSync(join(tmpdir(), "bottega-app-"));
 }
 
 /** Fetch a source into `into`, which becomes the package directory. */

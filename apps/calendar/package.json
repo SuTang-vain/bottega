@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-calendar",
+	"name": "@bottega/app-calendar",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The calendar app: Google Calendar, through Google's own MCP server: events, free time, invitations.",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/mcp": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/mcp": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

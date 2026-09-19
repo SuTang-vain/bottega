@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@earendil-works/pi-ai@0.84.4': 7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7
+  '@earendil-works/pi-ai@0.84.4': eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19
 
 importers:
 
@@ -26,13 +26,13 @@ importers:
 
   apps/board:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/tracker':
+      '@bottega/tracker':
         specifier: workspace:*
         version: link:../tracker
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -51,7 +51,7 @@ importers:
 
   apps/browser:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -64,10 +64,10 @@ importers:
 
   apps/calendar:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../mcp
     devDependencies:
@@ -80,7 +80,7 @@ importers:
 
   apps/channels:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -93,13 +93,13 @@ importers:
 
   apps/chat:
     dependencies:
-      '@umwelt/channels':
+      '@bottega/channels':
         specifier: workspace:*
         version: link:../channels
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -118,7 +118,7 @@ importers:
 
   apps/cli:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -131,10 +131,10 @@ importers:
 
   apps/discord:
     dependencies:
-      '@umwelt/channels':
+      '@bottega/channels':
         specifier: workspace:*
         version: link:../channels
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -147,10 +147,10 @@ importers:
 
   apps/editor:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -169,10 +169,10 @@ importers:
 
   apps/files:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -191,10 +191,10 @@ importers:
 
   apps/git:
     dependencies:
-      '@umwelt/cli':
+      '@bottega/cli':
         specifier: workspace:*
         version: link:../cli
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -207,10 +207,10 @@ importers:
 
   apps/github:
     dependencies:
-      '@umwelt/cli':
+      '@bottega/cli':
         specifier: workspace:*
         version: link:../cli
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -223,10 +223,10 @@ importers:
 
   apps/gmail:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../mcp
     devDependencies:
@@ -239,19 +239,19 @@ importers:
 
   apps/install:
     dependencies:
-      '@umwelt/channels':
+      '@bottega/channels':
         specifier: workspace:*
         version: link:../channels
-      '@umwelt/cli':
+      '@bottega/cli':
         specifier: workspace:*
         version: link:../cli
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../mcp
-      '@umwelt/tracker':
+      '@bottega/tracker':
         specifier: workspace:*
         version: link:../tracker
     devDependencies:
@@ -264,10 +264,10 @@ importers:
 
   apps/jira:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../mcp
     devDependencies:
@@ -280,10 +280,10 @@ importers:
 
   apps/journal:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -302,10 +302,10 @@ importers:
 
   apps/linear:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../mcp
     devDependencies:
@@ -318,12 +318,12 @@ importers:
 
   apps/mcp:
     dependencies:
+      '@bottega/core':
+        specifier: workspace:*
+        version: link:../../core
       '@modelcontextprotocol/sdk':
         specifier: ^1.20.0
         version: 1.30.0(zod@4.6.2)
-      '@umwelt/core':
-        specifier: workspace:*
-        version: link:../../core
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -337,10 +337,10 @@ importers:
 
   apps/notes:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -359,10 +359,10 @@ importers:
 
   apps/notion:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../mcp
     devDependencies:
@@ -375,7 +375,7 @@ importers:
 
   apps/problem:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -388,10 +388,10 @@ importers:
 
   apps/slack:
     dependencies:
-      '@umwelt/channels':
+      '@bottega/channels':
         specifier: workspace:*
         version: link:../channels
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
     devDependencies:
@@ -404,37 +404,37 @@ importers:
 
   apps/standard:
     dependencies:
-      '@umwelt/app-board':
+      '@bottega/app-board':
         specifier: workspace:*
         version: link:../board
-      '@umwelt/app-chat':
+      '@bottega/app-chat':
         specifier: workspace:*
         version: link:../chat
-      '@umwelt/app-editor':
+      '@bottega/app-editor':
         specifier: workspace:*
         version: link:../editor
-      '@umwelt/app-files':
+      '@bottega/app-files':
         specifier: workspace:*
         version: link:../files
-      '@umwelt/app-journal':
+      '@bottega/app-journal':
         specifier: workspace:*
         version: link:../journal
-      '@umwelt/app-notes':
+      '@bottega/app-notes':
         specifier: workspace:*
         version: link:../notes
-      '@umwelt/app-tasks':
+      '@bottega/app-tasks':
         specifier: workspace:*
         version: link:../tasks
-      '@umwelt/app-terminal':
+      '@bottega/app-terminal':
         specifier: workspace:*
         version: link:../terminal
-      '@umwelt/channels':
+      '@bottega/channels':
         specifier: workspace:*
         version: link:../channels
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -453,13 +453,13 @@ importers:
 
   apps/tasks:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/tracker':
+      '@bottega/tracker':
         specifier: workspace:*
         version: link:../tracker
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -478,10 +478,10 @@ importers:
 
   apps/terminal:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -500,10 +500,10 @@ importers:
 
   apps/tracker:
     dependencies:
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
       react:
@@ -522,18 +522,18 @@ importers:
 
   bench:
     dependencies:
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.4
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
-      '@umwelt/apps':
+      '@bottega/apps':
         specifier: workspace:*
         version: link:../apps/standard
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../core
-      blit:
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.4
+        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+      bottega:
         specifier: workspace:*
-        version: link:../blit
+        version: link:../bottega
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -542,68 +542,68 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  blit:
+  bottega:
     dependencies:
       '@base-ui/react':
         specifier: ^1.8.0
         version: 1.8.0(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
-      '@earendil-works/pi-ai':
-        specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
-      '@umwelt/app-browser':
+      '@bottega/app-browser':
         specifier: workspace:*
         version: link:../apps/browser
-      '@umwelt/app-calendar':
+      '@bottega/app-calendar':
         specifier: workspace:*
         version: link:../apps/calendar
-      '@umwelt/app-discord':
+      '@bottega/app-discord':
         specifier: workspace:*
         version: link:../apps/discord
-      '@umwelt/app-git':
+      '@bottega/app-git':
         specifier: workspace:*
         version: link:../apps/git
-      '@umwelt/app-github':
+      '@bottega/app-github':
         specifier: workspace:*
         version: link:../apps/github
-      '@umwelt/app-gmail':
+      '@bottega/app-gmail':
         specifier: workspace:*
         version: link:../apps/gmail
-      '@umwelt/app-jira':
+      '@bottega/app-jira':
         specifier: workspace:*
         version: link:../apps/jira
-      '@umwelt/app-linear':
+      '@bottega/app-linear':
         specifier: workspace:*
         version: link:../apps/linear
-      '@umwelt/app-notion':
+      '@bottega/app-notion':
         specifier: workspace:*
         version: link:../apps/notion
-      '@umwelt/app-problem':
+      '@bottega/app-problem':
         specifier: workspace:*
         version: link:../apps/problem
-      '@umwelt/app-slack':
+      '@bottega/app-slack':
         specifier: workspace:*
         version: link:../apps/slack
-      '@umwelt/apps':
+      '@bottega/apps':
         specifier: workspace:*
         version: link:../apps/standard
-      '@umwelt/channels':
+      '@bottega/channels':
         specifier: workspace:*
         version: link:../apps/channels
-      '@umwelt/cli':
+      '@bottega/cli':
         specifier: workspace:*
         version: link:../apps/cli
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../core
-      '@umwelt/install':
+      '@bottega/install':
         specifier: workspace:*
         version: link:../apps/install
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../apps/mcp
-      '@umwelt/ui':
+      '@bottega/ui':
         specifier: workspace:*
         version: link:../ui
+      '@earendil-works/pi-ai':
+        specifier: ^0.84.3
+        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       highlight.js:
         specifier: ^11.12.0
         version: 11.12.0
@@ -643,7 +643,7 @@ importers:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.3
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -654,55 +654,55 @@ importers:
 
   pi:
     dependencies:
-      '@umwelt/app-browser':
+      '@bottega/app-browser':
         specifier: workspace:*
         version: link:../apps/browser
-      '@umwelt/app-calendar':
+      '@bottega/app-calendar':
         specifier: workspace:*
         version: link:../apps/calendar
-      '@umwelt/app-discord':
+      '@bottega/app-discord':
         specifier: workspace:*
         version: link:../apps/discord
-      '@umwelt/app-git':
+      '@bottega/app-git':
         specifier: workspace:*
         version: link:../apps/git
-      '@umwelt/app-github':
+      '@bottega/app-github':
         specifier: workspace:*
         version: link:../apps/github
-      '@umwelt/app-gmail':
+      '@bottega/app-gmail':
         specifier: workspace:*
         version: link:../apps/gmail
-      '@umwelt/app-jira':
+      '@bottega/app-jira':
         specifier: workspace:*
         version: link:../apps/jira
-      '@umwelt/app-linear':
+      '@bottega/app-linear':
         specifier: workspace:*
         version: link:../apps/linear
-      '@umwelt/app-notion':
+      '@bottega/app-notion':
         specifier: workspace:*
         version: link:../apps/notion
-      '@umwelt/app-slack':
+      '@bottega/app-slack':
         specifier: workspace:*
         version: link:../apps/slack
-      '@umwelt/apps':
+      '@bottega/apps':
         specifier: workspace:*
         version: link:../apps/standard
-      '@umwelt/cli':
+      '@bottega/cli':
         specifier: workspace:*
         version: link:../apps/cli
-      '@umwelt/core':
+      '@bottega/core':
         specifier: workspace:*
         version: link:../core
-      '@umwelt/install':
+      '@bottega/install':
         specifier: workspace:*
         version: link:../apps/install
-      '@umwelt/mcp':
+      '@bottega/mcp':
         specifier: workspace:*
         version: link:../apps/mcp
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.4
-        version: 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       '@earendil-works/pi-coding-agent':
         specifier: ^0.84.4
         version: 0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
@@ -2809,7 +2809,7 @@ snapshots:
 
   '@earendil-works/pi-agent-core@0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
     dependencies:
-      '@earendil-works/pi-ai': 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+      '@earendil-works/pi-ai': 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       '@earendil-works/pi-telemetry': 0.84.4
       diff: 8.0.4
       ignore: 7.0.5
@@ -2823,7 +2823,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
+  '@earendil-works/pi-ai@0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
     dependencies:
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.2)
       '@aws-sdk/client-bedrock-runtime': 3.1048.0
@@ -2850,7 +2850,7 @@ snapshots:
   '@earendil-works/pi-coding-agent@0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
     dependencies:
       '@earendil-works/pi-agent-core': 0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
-      '@earendil-works/pi-ai': 0.84.4(patch_hash=7ffa00a158942fad72cf5c51cfc0e81c2e1655aa4a26e7448d4ff70de0e4aba7)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+      '@earendil-works/pi-ai': 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       '@earendil-works/pi-client': 0.84.4
       '@earendil-works/pi-protocol': 0.84.4
       '@earendil-works/pi-tui': 0.84.4

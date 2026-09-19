@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/tracker",
+	"name": "@bottega/tracker",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The tracker library: a list of work the person and the agent both act on, as an app, for any backend",
@@ -21,8 +21,8 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"peerDependencies": {
 		"react": "^19"

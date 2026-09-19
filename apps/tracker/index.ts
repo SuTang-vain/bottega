@@ -25,7 +25,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
 import { type Item, MARK, type Status, type TrackerData } from "./model.ts";
 

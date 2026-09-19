@@ -1,0 +1,12 @@
+{
+	"$schema": "https://bottega.botiverse.build/schema/agent-app-1.json",
+	"name": "handoff",
+	"version": "0.1.0",
+	"label": "Handoff",
+	"summary": "notes left for whoever works in this project next — another agent, a later session, the person: `leave` one when you stop with something unfinished, `take` one when you pick it up; everyone here sees the same list",
+	"about": "Notes that agents and people working in the same project leave for each other, across sessions.",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0",
+	"homepage": "https://github.com/botiverse/umwelt/tree/main/apps/install/examples/handoff",
+	"main": "index.ts"
+}

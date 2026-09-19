@@ -82,7 +82,7 @@ function arms(runIds, _tasks) {
 	for (const a of Object.values(byLabel))
 		for (const id of a.runs)
 			for (const t of trialsOf(id)) if (!a.map[t.task] || t.status !== "running") a.map[t.task] = t;
-	const order = ["blit@brief", "blit@problem", "blit@r2", "blit", "pi", "claude-code"];
+	const order = ["bottega@brief", "bottega@problem", "bottega@r2", "bottega", "pi", "claude-code"];
 	return Object.values(byLabel).sort(
 		(x, y) => ((order.indexOf(x.label) + 99) % 99) - ((order.indexOf(y.label) + 99) % 99),
 	);

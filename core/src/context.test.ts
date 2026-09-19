@@ -136,7 +136,7 @@ const ledger: AppDef = {
 registerApps(knob, stone, ledger);
 
 async function workspace(features: Feature[], budget = 8000): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-context-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-context-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

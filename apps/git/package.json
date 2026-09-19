@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-git",
+	"name": "@bottega/app-git",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The git app: status, log and diffs as live windows",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/cli": "workspace:*",
-		"@umwelt/core": "workspace:*"
+		"@bottega/cli": "workspace:*",
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

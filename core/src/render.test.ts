@@ -46,7 +46,7 @@ const knob: AppDef<{ n: number }> = {
 registerApps(knob);
 
 async function workspace(): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-render-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-render-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

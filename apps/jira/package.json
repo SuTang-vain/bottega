@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-jira",
+	"name": "@bottega/app-jira",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The jira app: Jira issues and Confluence pages, through Atlassian's own MCP server.",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/mcp": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/mcp": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

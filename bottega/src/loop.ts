@@ -1,0 +1,337 @@
+/** One step of the loop.
+ *
+ * The whole point in ten lines:
+ *
+ *     render the workspace  ->  one inference  ->  apply the actions
+ *
+ * What the context handed to the model holds is the context strategy's to say
+ * (`core/src/context.ts`): by default exactly one user message — this turn's
+ * screenshot — so the prompt cannot grow with time, only with screen size.
+ * Continuity lives in the windows: the tabs an editor holds open, the directory
+ * a file manager is sitting in, the conversation in the chat window.
+ */
+
+import { toolsFor } from "@bottega/core/actions.ts";
+import type { Action } from "@bottega/core/app.ts";
+import { applyCall, beginStep, finishStep, runEnded, type StepReport, splitAssistant } from "@bottega/core/step.ts";
+import { type Workspace, WorkspaceError } from "@bottega/core/workspace.ts";
+import {
+	type AssistantMessage,
+	type AssistantMessageEventStream,
+	type Context,
+	isContextOverflow,
+	type RetryPolicy,
+	retryAssistantCall,
+} from "@earendil-works/pi-ai";
+import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
+import { runtimeOf } from "./runtime.ts";
+
+interface SessionResult {
+	/** The last step actually taken. */
+	steps: number;
+	/** Why the session ended: `done`, `idle`, `steps_exhausted`, `looping: …`, `inference_error: …`. */
+	outcome: string;
+}
+
+/**
+ * Step until the agent yields, the budget runs out, or it starts circling.
+ *
+ * This lives here rather than in the CLI because *when a run ends* is a property
+ * of the harness, not of one command. The world says when the agent has ended
+ * a run — by yielding, or by circling — and names the ending (`runEnded`), so
+ * that a run under pi ends the same way and says the same word. What is this
+ * loop's own is the failure it alone can see: an inference error must not
+ * wedge the run, because a benchmark waits out its whole timeout on a dead
+ * process, so the loop exits cleanly and lets the caller report.
+ */
+/** How many times one step is asked again after the provider fails it, and the waits between. */
+const INFERENCE_RETRIES = 4;
+const RETRY_DELAYS_MS = [5_000, 15_000, 45_000, 90_000];
+
+export async function runSession(
+	ws: Workspace,
+	options: { limit: number; onStep?: (report: StepReport) => void },
+): Promise<SessionResult> {
+	let steps = 0;
+	let outcome = "steps_exhausted";
+	for (let i = 0; i < options.limit; i += 1) {
+		let report: StepReport;
+		try {
+			report = await step(ws);
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			// A provider that refused or dropped one request has not ended the
+			// work: the workspace is untouched, so the step is asked again, with
+			// the failure on the screen so the retry is not the identical request.
+			// A screen that no longer fits is not a provider failure, and is not
+			// retried. Measured on Terminal-Bench 4.0 (2026-09-16): five of 48 runs
+			// ended on one of these — a content filter, a torn stream, a provider
+			// error, ninety seconds of silence — where pi and Claude Code carry on.
+			const failures = (ws.data.inferenceFailures?.count ?? 0) + 1;
+			if (failures > INFERENCE_RETRIES) {
+				outcome = `inference_error: ${message}`;
+				break;
+			}
+			// A screen the provider would not take is retried smaller: the budget
+			// drops by a third and the windows stand down to fit, which is what a
+			// person does when told "too long". Tokens are estimated here and
+			// counted there, and regex-dense text counts half again as much.
+			if (message.includes("no longer fits")) {
+				const before = ws.data.viewport.budget;
+				ws.data.viewport.budget = Math.max(16_000, Math.floor(before * 0.66));
+				console.error(
+					`! the provider refused the screen as too large; budget ${before} → ${ws.data.viewport.budget} for the retry`,
+				);
+			}
+			ws.data.inferenceFailures = { count: failures, last: message, step: ws.data.step };
+			ws.save();
+			const delay = RETRY_DELAYS_MS[failures - 1] ?? 60_000;
+			// Out loud, into the run's log: a retry that leaves no trace looks like
+			// an agent that stopped thinking (2026-09-18, a run that lost its last
+			// minutes this way and was killed at the cap).
+			console.error(
+				`! inference failed (${message.slice(0, 140)}) — retry ${failures} of ${INFERENCE_RETRIES} in ${delay / 1000}s`,
+			);
+			await new Promise((done) => setTimeout(done, delay));
+			continue;
+		}
+		if (ws.data.inferenceFailures) {
+			delete ws.data.inferenceFailures;
+			ws.save();
+		}
+		steps = report.step;
+		options.onStep?.(report);
+		const ended = runEnded(report);
+		if (ended) {
+			outcome = ended;
+			break;
+		}
+	}
+	return { steps, outcome };
+}
+
+/**
+ * How long the provider may stay *silent* before the call is treated as dead.
+ *
+ * Silence, not total duration. The first version of this was a 180s cap on the
+ * whole call, which is wrong in both directions: a stalled connection can hold
+ * one open for hours, and a real answer can legitimately take longer than that.
+ * Measured on the session that prompted it: the agent was writing a document, the
+ * response streamed 732 chunks over **256 seconds**, and the longest gap between
+ * chunks was 0.6s. A cap would have killed it four minutes in, every time.
+ *
+ * `BOTTEGA_IDLE_TIMEOUT_MS` overrides it.
+ */
+function idleTimeoutMs(): number {
+	// Read per call, not once at import: a constant frozen at module load cannot be
+	// overridden by anything that happens afterwards, which includes every test
+	// that would like this to fire in two seconds rather than ninety.
+	return Number(process.env.BOTTEGA_IDLE_TIMEOUT_MS) || 90_000;
+}
+
+/**
+ * What a step is doing right now, for a front end that wants to say so.
+ *
+ * Two states, and the type is the argument: either a tool call has a name — in
+ * which case *that* is what is happening — or the model is producing text
+ * nobody will read, which is thinking whatever the stream calls it.
+ *
+ * There used to be more. `calling` and `acting` distinguished the model writing
+ * out `sh pytest -q` from the shell running it, which is a fact about the
+ * harness and not about the work: it is one wait, and by far the longer half is
+ * the writing. `writing` distinguished prose from reasoning, which matters to
+ * nobody either — the only thing a person ever sees is what the agent posts into
+ * the conversation, so loose prose is the model muttering to itself.
+ */
+export interface Progress {
+	/** Characters of thinking, prose and tool arguments so far. */
+	chars: number;
+	/** The tool this step is on, from the moment the provider names it. */
+	action?: string;
+	arguments?: Record<string, unknown>;
+}
+
+/**
+ * What the stream has got to, named as early as the provider names it.
+ *
+ * A tool call is *mostly* the wait for the model to write it: the arguments of
+ * an `sh` or a `write` are the bulk of a step's latency, and the action at the
+ * end takes milliseconds. So the moment the partial message says which tool this
+ * is, that is what the step is doing — reporting a character count until the
+ * call lands describes the typing rather than the work.
+ *
+ * The count comes from the deltas themselves, not from `partial`, which
+ * reported 53 characters for two and a half minutes: the growing text of a tool
+ * call lives on the event's `delta` and lands in `partial` only when the block
+ * closes. A progress line that does not move is worse than none — it says
+ * "stuck" rather than "working".
+ */
+function progressOf(
+	event: { type: string; delta?: string; contentIndex?: number; partial?: { content?: unknown[] } },
+	before: number,
+): Progress {
+	const chars = before + (typeof event.delta === "string" ? event.delta.length : 0);
+	if (!event.type.startsWith("toolcall")) return { chars };
+	const block = event.partial?.content?.[event.contentIndex ?? -1] as
+		| { name?: string; arguments?: Record<string, unknown> }
+		| undefined;
+	return { chars, action: block?.name, arguments: block?.arguments };
+}
+
+/**
+ * One model call, streamed, with a watchdog on the gaps between events.
+ *
+ * Streamed, though only the finished message is used. Two things need the
+ * events: a watchdog that can tell a working call from a dead one, and a
+ * caller that would like to say which it is while it happens. Neither is
+ * possible from a promise that resolves once, at the end. `starved` says the
+ * watchdog ended the call, which the message itself cannot: it only says
+ * `aborted`, and a person's stop looks the same.
+ */
+async function streamWithWatchdog(
+	open: (watchdog: AbortSignal) => AssistantMessageEventStream,
+	onProgress?: (progress: Progress) => void,
+): Promise<{ message: AssistantMessage; starved: boolean }> {
+	const watchdog = new AbortController();
+	let starved = false;
+	const stream = open(watchdog.signal);
+	const bark = () =>
+		setTimeout(() => {
+			starved = true;
+			watchdog.abort();
+		}, idleTimeoutMs());
+	let timer = bark();
+	let chars = 0;
+	try {
+		for await (const event of stream) {
+			clearTimeout(timer);
+			timer = bark();
+			const progress = progressOf(event, chars);
+			chars = progress.chars;
+			onProgress?.(progress);
+		}
+		return { message: await stream.result(), starved };
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+/** The message without its pictures, for a model that takes text only. */
+function textOnly<M extends { content: unknown }>(message: M): M {
+	if (!Array.isArray(message.content)) return message;
+	const content = (message.content as { type: string }[]).filter((block) => block.type !== "image");
+	return { ...message, content };
+}
+
+/** A provider that started answering and then lost the connection: worth asking again. */
+function brokenStream(message: AssistantMessage): boolean {
+	return (
+		message.stopReason === "error" &&
+		/stream error|h2 protocol|ECONNRESET|socket hang up|upstream error|terminated|network error/i.test(
+			message.errorMessage ?? "",
+		)
+	);
+}
+
+export async function step(
+	ws: Workspace,
+	signal?: AbortSignal,
+	onProgress?: (progress: Progress) => void,
+): Promise<StepReport> {
+	const config = ws.data.config;
+	const tools = toolsFor(config.apps);
+	const begun = beginStep(ws);
+
+	const script = config.provider === FAUX_PROVIDER ? (ws.shiftScript() ?? "") : "";
+	const { models, model } = resolveTarget(config, script);
+
+	// A model that cannot look at a picture is not sent one; the screen's own
+	// line for it says what it is missing.
+	const sees = (model as { input?: string[] }).input?.includes("image") ?? false;
+	const messages = sees ? begun.messages : begun.messages.map(textOnly);
+	const context: Context = { systemPrompt: begun.systemPrompt, messages, tools };
+	// A rate limit or a dropped connection should not end a conversation. pi
+	// classifies which failures are worth repeating and owns the backoff.
+	const runtime = runtimeOf(config);
+	const retry: RetryPolicy = { enabled: runtime.retries > 0, maxRetries: runtime.retries, baseDelayMs: 1000 };
+	let starved = false;
+	const ask = () =>
+		retryAssistantCall(
+			async () => {
+				const streamed = await streamWithWatchdog(
+					(watchdog) =>
+						models.streamSimple(model, context, {
+							sessionId: `bottega:${ws.name}`,
+							...(runtime.thinking ? { reasoning: runtime.thinking } : {}),
+							// So a person can stop a turn that is already in flight. Waiting for
+							// the model to finish before noticing is not an interrupt, it is a
+							// promise to interrupt later.
+							signal: signal ? AbortSignal.any([signal, watchdog]) : watchdog,
+						}),
+					onProgress,
+				);
+				starved = streamed.starved;
+				return streamed.message;
+			},
+			retry,
+			undefined,
+		);
+	let assistant = await ask();
+	// A stream that broke mid-answer is not an answer, and pi's retry does not
+	// see it — the call "succeeded" with an error inside. The workspace is
+	// untouched, so the step is asked again, a few times, before giving up.
+	// Measured on one evening: five of seven deepseek runs died to one.
+	for (let attempt = 1; attempt <= runtime.retries && brokenStream(assistant) && !signal?.aborted; attempt += 1) {
+		await new Promise((done) => setTimeout(done, 1000 * attempt));
+		assistant = await ask();
+	}
+	if (assistant.stopReason === "error" || assistant.stopReason === "aborted") {
+		// The watchdog, not a person. Said plainly, because the shape of this
+		// failure from the outside is silence: the request is open, nothing
+		// arrives, and without a name for it the session looks like an agent that
+		// has stopped thinking rather than a provider that has stopped answering.
+		if (starved && !signal?.aborted) {
+			throw new WorkspaceError(
+				`${config.provider} went quiet for ${idleTimeoutMs() / 1000}s mid-answer — the workspace is untouched, so say anything to try the step again`,
+			);
+		}
+		// Overflow is the one failure this design is supposed to prevent, so name it
+		// for what it is rather than reporting a generic provider error.
+		if (isContextOverflow(assistant, model.contextWindow)) {
+			// The provider's own words go in: what it called an overflow is not
+			// always one (2026-09-18, a 76k-token screen against a 1M window).
+			throw new WorkspaceError(
+				`the screen no longer fits in ${model.contextWindow} tokens — lower the context budget ` +
+					`(\`bottega set ${ws.name} --context N\`) or shrink a window (provider: ${assistant.errorMessage ?? "no message"})`,
+			);
+		}
+		// The workspace is untouched, so recovery is always: fix, then retry.
+		throw new WorkspaceError(
+			`inference ${assistant.stopReason}: ${assistant.errorMessage ?? "no error message from the provider"}`,
+		);
+	}
+
+	const { calls } = splitAssistant(assistant.content);
+	const actions: Action[] = [];
+	for (const call of calls) {
+		// Said before the tool runs — the same sentence as while it was being
+		// written, because from the outside it is the same thing still happening.
+		onProgress?.({ chars: 0, action: call.name, arguments: call.arguments as Record<string, unknown> });
+		actions.push(await applyCall(ws, tools, call));
+	}
+
+	// A turn with no tool calls is the end of the turn, and the only end there is.
+	//
+	// There used to be a `done` tool, and it was a tool for the harness's benefit
+	// rather than the agent's: something had to tell the loop to stop spending.
+	// But a model that has finished already signals it the way every model does —
+	// it stops calling tools — and making it also remember a verb bought nothing
+	// and cost a failure mode: the run that does the work and then burns its step
+	// budget because nobody said the word.
+	//
+	// The text of that turn is *not* a message. Text and thinking are the same
+	// thing here — neither has a window, so neither exists for anyone but the
+	// model. Posting into the conversation is the only way to speak, because saying something is an
+	// action taken in an app, like everything else the agent does.
+	return finishStep(ws, begun, { message: assistant, actions });
+}

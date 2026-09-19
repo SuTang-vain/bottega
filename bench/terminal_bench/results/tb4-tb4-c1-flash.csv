@@ -1,12 +1,12 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-blit@brief,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__JUjpTLh,fail,reward=0.0,,idle,45,2697703,27619,2044416,0.24139539599999998,46539
-blit@brief,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__puScitU,fail,reward=0.0,,"looping: read({"path":"/app/packet/OUTPUT_SCHEMA.md","offset"…) ×6",279,17964886,89764,11400704,2.145375624,52326
-blit@brief,terminal-bench/music-harmony,music-harmony__6Z3k5rj,fail,reward=0.0,,idle,168,11149186,152138,6510336,1.6132826160000002,54180
-blit@brief,terminal-bench/nextjs-performance,nextjs-performance__LyQdC4U,fail,reward=0.0,,idle,60,2027534,25006,1285632,0.2602915919999999,41338
-blit@brief,terminal-bench/photonic-waveguide-routing,photonic-waveguide-routing__ESAYjyX,fail,reward=0.0,NonZeroAgentExitCodeError,inference_error: inference error: JSON error injected into SSE stream,9,154262,3368,93440,0.02284884,12675
-blit@brief,terminal-bench/production-planning,production-planning__u7Q8kyX,fail,reward=0.0,,idle,101,8234400,82048,3500160,1.5397305599999993,53631
-blit@brief,terminal-bench/roy-polymorph-cn,roy-polymorph-cn__sohDrHc,fail,reward=0.0,,idle,33,899412,23953,681088,0.09832732799999999,22144
-blit@brief,terminal-bench/vllm-deepseek-streaming,vllm-deepseek-streaming__G5U3Hhz,fail,reward=0.0,,idle,150,8839206,41921,4304000,1.4366909999999997,53370
+bottega@brief,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__JUjpTLh,fail,reward=0.0,,idle,45,2697703,27619,2044416,0.24139539599999998,46539
+bottega@brief,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__puScitU,fail,reward=0.0,,"looping: read({"path":"/app/packet/OUTPUT_SCHEMA.md","offset"…) ×6",279,17964886,89764,11400704,2.145375624,52326
+bottega@brief,terminal-bench/music-harmony,music-harmony__6Z3k5rj,fail,reward=0.0,,idle,168,11149186,152138,6510336,1.6132826160000002,54180
+bottega@brief,terminal-bench/nextjs-performance,nextjs-performance__LyQdC4U,fail,reward=0.0,,idle,60,2027534,25006,1285632,0.2602915919999999,41338
+bottega@brief,terminal-bench/photonic-waveguide-routing,photonic-waveguide-routing__ESAYjyX,fail,reward=0.0,NonZeroAgentExitCodeError,inference_error: inference error: JSON error injected into SSE stream,9,154262,3368,93440,0.02284884,12675
+bottega@brief,terminal-bench/production-planning,production-planning__u7Q8kyX,fail,reward=0.0,,idle,101,8234400,82048,3500160,1.5397305599999993,53631
+bottega@brief,terminal-bench/roy-polymorph-cn,roy-polymorph-cn__sohDrHc,fail,reward=0.0,,idle,33,899412,23953,681088,0.09832732799999999,22144
+bottega@brief,terminal-bench/vllm-deepseek-streaming,vllm-deepseek-streaming__G5U3Hhz,fail,reward=0.0,,idle,150,8839206,41921,4304000,1.4366909999999997,53370
 pi,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__N6jfrrk,fail,reward=0.0,,,,2832936,110058,2550016,1.1170085600000002,
 pi,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__3geZKuq,fail,reward=0.0,,,,9743832,117885,9394560,2.306478,
 pi,terminal-bench/music-harmony,music-harmony__3csUuDW,fail,reward=0.0,,,,11067251,225890,10891648,2.8130465299999994,

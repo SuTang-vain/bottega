@@ -1,0 +1,109 @@
+{
+	"$schema": "https://bottega.botiverse.build/schema/agent-app-1.json",
+	"name": "git",
+	"version": "0.1.0",
+	"label": "Git",
+	"about": "The repository's status, history and changes, as windows that stay current.",
+	"summary": "the repository: `status` and `log` are live windows, `diff`, `show` and `patch` open one each; `add`, `commit` and `checkout` redraw them",
+	"guidance": "The status and log windows are drawn again after every step, so what they show is current — do not run `git status` in the terminal to check.",
+	"command": "git",
+	"install": "brew install git",
+	"startup": "status",
+	"verbs": [
+		{
+			"name": "status",
+			"description": "The working tree: branch, staged and unstaged files. Kept live.",
+			"argv": ["status", "--short", "--branch"],
+			"window": "status",
+			"live": true
+		},
+		{
+			"name": "log",
+			"description": "Recent commits, one line each. Kept live.",
+			"params": {
+				"n?": {
+					"description": "How many commits.",
+					"default": "20"
+				}
+			},
+			"argv": ["log", "--oneline", "--decorate", "-n", "{n}"],
+			"window": "log",
+			"live": true
+		},
+		{
+			"name": "diff",
+			"description": "What changed and is not committed, as a patch; one path or all of them. Kept live.",
+			"params": {
+				"path?": "One file or directory; absent, everything."
+			},
+			"argv": ["diff", "--", "{path?}"],
+			"window": "diff {path?}",
+			"live": true
+		},
+		{
+			"name": "staged",
+			"description": "What is staged for the next commit, as a patch. Kept live.",
+			"argv": ["diff", "--cached"],
+			"window": "staged",
+			"live": true
+		},
+		{
+			"name": "show",
+			"description": "One commit: its message and which files it touched.",
+			"params": {
+				"ref": "A commit: a hash, HEAD~2, a tag."
+			},
+			"argv": ["show", "--stat", "{ref}"],
+			"window": "show {ref}"
+		},
+		{
+			"name": "patch",
+			"description": "One commit's full patch, or one file's part of it.",
+			"params": {
+				"ref": "A commit: a hash, HEAD~2, a tag.",
+				"path?": "One file; absent, the whole patch."
+			},
+			"argv": ["show", "--patch", "{ref}", "--", "{path?}"],
+			"window": "patch {ref} {path?}"
+		},
+		{
+			"name": "blame",
+			"description": "Who last changed each line of a file.",
+			"params": {
+				"path": "The file."
+			},
+			"argv": ["blame", "--date=short", "--", "{path}"],
+			"window": "blame {path}"
+		},
+		{
+			"name": "add",
+			"description": "Stage files for the next commit.",
+			"params": {
+				"paths": "Paths, separated by spaces; '.' for everything."
+			},
+			"argv": ["add", "--", "{paths...}"],
+			"refresh": ["status", "staged"]
+		},
+		{
+			"name": "commit",
+			"description": "Commit what is staged, with a message.",
+			"params": {
+				"message": "The commit message: one line saying what changed and why."
+			},
+			"argv": ["commit", "-m", "{message}"],
+			"refresh": ["status", "log", "staged"]
+		},
+		{
+			"name": "checkout",
+			"description": "Switch to a branch, creating it when asked.",
+			"params": {
+				"branch": "The branch.",
+				"create?": "'yes' to create it first."
+			},
+			"argv": ["checkout", "-b={create?}", "{branch}"],
+			"refresh": ["status", "log"]
+		}
+	],
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
+}

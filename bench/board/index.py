@@ -22,7 +22,7 @@ import tomllib
 
 # List prices per million tokens (input, output), and the cached-input discount, so every harness's
 # cost is computed the same way from the same tokens. Claude Code prices whatever model it is given
-# as if it were Claude, and pi and blit price by their own catalogs; the numbers were not comparable.
+# as if it were Claude, and pi and bottega price by their own catalogs; the numbers were not comparable.
 PRICES = {
     "anthropic/claude-opus-5": (5.0, 25.0, 0.1),
     "anthropic/claude-haiku-4.5": (1.0, 5.0, 0.1),
@@ -121,8 +121,8 @@ class Trial:
 @dataclass
 class Run:
     id: str
-    agent: str  # harness label, e.g. "blit-brief" — the job dir's suffix
-    agent_class: str  # "umwelt_agent:BlitAgent"
+    agent: str  # harness label, e.g. "bottega-brief" — the job dir's suffix
+    agent_class: str  # "bottega_agent:BottegaAgent"
     agent_kwargs: dict = field(default_factory=dict)
     model: str = ""
     benchmark: str = ""
@@ -301,13 +301,23 @@ def read_run(jdir: Path, notes: dict, now: float) -> tuple[Run, list[Trial]]:
     # The arm's label: what bench.py named the job. "<stamp>-<label>" with the stamp MMDD-HHMMSS.
     m = re.match(r"^\d{4}-\d{6}-(.+)$", run_id)
     label = m.group(1) if m else run_id
-    # bench.py names an arm `blit@r2` — the harness, then its configuration — and
-    # spells it `blit-r2` in the job directory, where `@` is not welcome. Until the
+    # bench.py names an arm `bottega@r2` — the harness, then its configuration — and
+    # spells it `bottega-r2` in the job directory, where `@` is not welcome. Until the
     # run's own manifest says the label, read it back the same way.
-    for base in ("blit", "pi", "claude-code"):
-        if label.startswith(base + "-") and label != base:
-            label = f"{base}@{label[len(base) + 1 :]}"
-            break
+    # A job recorded under a former name (`trials.FORMER`) is listed under today's.
+    for was, base in (
+        ("blit", "bottega"),
+        ("bottega", "bottega"),
+        ("pi", "pi"),
+        ("claude-code", "claude-code"),
+    ):
+        if label == was:
+            label = base
+        elif label.startswith(was + "-"):
+            label = f"{base}@{label[len(was) + 1 :]}"
+        else:
+            continue
+        break
     trials = [read_trial(run_id, d, now) for d in sorted(jdir.iterdir()) if d.is_dir()]
     model = re.sub(r"^openrouter/", "", agents[0].get("model_name", ""))
     for t in trials:
@@ -425,7 +435,7 @@ def scan(
 # One shape for every harness: a list of events, each {"kind": text|call|result|note, ...}.
 
 
-def _blit_step_calls(tdir: Path) -> dict[int, list[str]]:
+def _bottega_step_calls(tdir: Path) -> dict[int, list[str]]:
     """The calls of each step as the model wrote them — `- read({"path": …})` lines in the
     recorded response — since the trace keeps the result of an action but not its arguments."""
     out: dict[int, list[str]] = {}
@@ -445,11 +455,11 @@ def _blit_step_calls(tdir: Path) -> dict[int, list[str]]:
     return out
 
 
-def _blit_transcript(tdir: Path, limit: int) -> list[dict]:
+def _bottega_transcript(tdir: Path, limit: int) -> list[dict]:
     trace = tdir / "agent" / "trajectory" / "trace.jsonl"
     out: list[dict] = []
     if trace.exists():
-        calls = _blit_step_calls(tdir)
+        calls = _bottega_step_calls(tdir)
         for line in trace.read_text(errors="replace").splitlines():
             try:
                 e = json.loads(line)
@@ -485,13 +495,21 @@ def _blit_transcript(tdir: Path, limit: int) -> list[dict]:
                     }
                 )
         return out
-    log = tdir / "agent" / "blit.log"
-    if log.exists():
+    # The log is named after the harness, and a recording keeps the name it was made under.
+    log = next(
+        (
+            f
+            for f in (tdir / "agent" / n for n in ("bottega.log", "blit.log"))
+            if f.exists()
+        ),
+        None,
+    )
+    if log:
         for line in log.read_text(errors="replace").splitlines():
             if line.startswith("· "):
                 name, _, note = line[2:].partition(" → ")
                 out.append({"kind": "call", "name": name, "result": note[:limit]})
-            elif line.strip() and not line.startswith("UMWELT_RESULT"):
+            elif line.strip() and "_RESULT {" not in line[:24]:
                 out.append({"kind": "text", "text": line[:limit]})
     return out
 
@@ -596,13 +614,13 @@ def _claude_transcript(tdir: Path, limit: int) -> list[dict]:
 def transcript(run: Run, trial: Trial, limit: int = 4000) -> list[dict]:
     tdir = Path(trial.dir)
     cls = run.agent_class
-    if "Blit" in cls or "Umwelt" in cls:
-        return _blit_transcript(tdir, limit)
+    if "Bottega" in cls or "Bottega" in cls:
+        return _bottega_transcript(tdir, limit)
     if "Pi" in cls:
         return _pi_transcript(tdir, limit)
     if "Claude" in cls:
         return _claude_transcript(tdir, limit)
-    return _blit_transcript(tdir, limit)
+    return _bottega_transcript(tdir, limit)
 
 
 def verifier_output(trial: Trial, limit: int = 20000) -> str:

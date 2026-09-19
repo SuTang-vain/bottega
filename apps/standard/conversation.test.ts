@@ -11,11 +11,11 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { AGENT } from "@umwelt/app-chat/index.ts";
-import { append, conversation } from "@umwelt/app-chat/log.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { personSays } from "@umwelt/core/roles.ts";
-import { Workspace } from "@umwelt/core/workspace.ts";
+import { AGENT } from "@bottega/app-chat/index.ts";
+import { append, conversation } from "@bottega/app-chat/log.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import { Workspace } from "@bottega/core/workspace.ts";
 import { act, fixture, windowOf } from "./testing.ts";
 
 const APPS = ["chat", "journal"];
@@ -51,7 +51,7 @@ describe("the conversation store", () => {
 	test("reading never creates the log", async () => {
 		const { ws } = await fixture({ apps: APPS });
 		assert.deepEqual(conversation(ws), []);
-		assert.equal(existsSync(logOf(ws)), false, "`blit list` opens every session in a project to read one line");
+		assert.equal(existsSync(logOf(ws)), false, "`bottega list` opens every session in a project to read one line");
 	});
 
 	test("a torn last line loses itself and nothing else", async () => {

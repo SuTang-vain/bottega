@@ -1,11 +1,11 @@
-/** app.json — what a package says about itself, readable without running any of it.
+/** agent-app.json — what a package says about itself, readable without running any of it.
  *
- * A package is a directory with `app.json` at its root, and the manifest is
+ * A package is a directory with `agent-app.json` at its root, and the manifest is
  * of one of three kinds, told apart by the one key that says how the app
  * runs:
  *
- *   `command` + `verbs`   a program on this machine           (`@umwelt/cli`)
- *   `server`              an MCP server, here or remote       (`@umwelt/mcp`)
+ *   `command` + `verbs`   a program on this machine           (`@bottega/cli`)
+ *   `server`              an MCP server, here or remote       (`@bottega/mcp`)
  *   `main`                a module whose default export is the app
  *
  * The first two are the whole app: nothing of the package is executed to
@@ -20,8 +20,8 @@
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { type CliSpec, isCliSpec } from "@umwelt/cli/index.ts";
-import { isMcpSpec, type McpSpec } from "@umwelt/mcp/index.ts";
+import { type CliSpec, isCliSpec } from "@bottega/cli/index.ts";
+import { isMcpSpec, type McpSpec } from "@bottega/mcp/index.ts";
 
 /** What every manifest may carry beside what makes it an app. */
 export interface PackageMeta {
@@ -46,7 +46,7 @@ export interface ModuleSpec {
 export type Manifest = (CliSpec | McpSpec | ModuleSpec) & PackageMeta;
 export type Kind = "program" | "server" | "module";
 
-export const MANIFEST = "app.json";
+export const MANIFEST = "agent-app.json";
 
 export class InstallError extends Error {}
 

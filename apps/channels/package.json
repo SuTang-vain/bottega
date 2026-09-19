@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/channels",
+	"name": "@bottega/channels",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The channels library: a chat service with channels, as an app, for any backend",
@@ -21,7 +21,7 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*"
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

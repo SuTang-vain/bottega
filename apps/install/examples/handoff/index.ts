@@ -17,7 +17,7 @@ import {
 	shared,
 	Type,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
 interface Note {
 	id: string;

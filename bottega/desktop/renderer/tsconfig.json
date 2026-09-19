@@ -1,0 +1,16 @@
+{
+	"extends": "../../../tsconfig.base.json",
+	"compilerOptions": {
+		// The page runs in Chromium with `contextIsolation` on: no Node, no
+		// `require`, nothing but the DOM and what `preload.cjs` puts on `window`
+		// (declared in `src/bottega.d.ts`). So: browser libs, and no node types.
+		"lib": ["es2024", "dom", "dom.iterable"],
+		"types": [],
+		"jsx": "react-jsx",
+		// esbuild bundles `src/` into `dist/app.js`; tsc only checks.
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true
+	},
+	"include": ["src/**/*.ts", "src/**/*.tsx", "../../../ui/css.d.ts"]
+}

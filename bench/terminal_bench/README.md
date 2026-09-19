@@ -1,4 +1,4 @@
-# Terminal-Bench — blit next to Claude Code and pi
+# Terminal-Bench — bottega next to Claude Code and pi
 
 [Terminal-Bench](https://www.tbench.ai) compares *harnesses*: the agent is
 pluggable, the tasks and the grading are not, and Claude Code, Codex, pi and
@@ -22,7 +22,7 @@ harbor`). Docker with room for a couple of dozen containers — the tasks are
 an amd64 machine (`ops/user-data.sh` bootstraps one on EC2). Two fetch
 scripts fill the offline bundles the adapters upload: `fetch-node.sh` for
 the node runtimes, both architectures, and `fetch-agents.sh` for Claude Code
-and pi. blit's live provider catalog (`~/.blit/catalog`) rides into the
+and pi. bottega's live provider catalog (`~/.bottega/catalog`) rides into the
 container too, because pi's bundled list is as old as the pinned dependency.
 
 ```sh
@@ -43,7 +43,7 @@ and writes one CSV. Run it with Harbor's own Python.
 
 ```sh
 python bench.py --dataset terminal-bench/terminal-bench-2-1 --suite suite-2.1-mid.txt \
-  --arm 'blit@r3:context=64000;apps=problem,files,editor,terminal,notes,tasks,journal' \
+  --arm 'bottega@r3:context=64000;apps=problem,files,editor,terminal,notes,tasks,journal' \
   --arm pi --arm 'claude-code:disallowed_tools=WebFetch,WebSearch' \
   --model deepseek/deepseek-v4.1-flash --csv results/tb21-dev.csv \
   --timeout-x 2 --agent-timeout-x 1 --concurrency 4
@@ -53,7 +53,7 @@ An arm is `harness@label:key=value;key=value` — the label keeps two
 configurations of one harness apart in the jobs and the CSV; keys are the
 adapter's kwargs (Harbor's own for pi and Claude Code). `--timeout-x` scales
 the graders' time, `--agent-timeout-x` the agents' alone: 2.1 tasks declare
-15–60 minutes, 4.0 tasks eight hours. blit is told its budget per task
+15–60 minutes, 4.0 tasks eight hours. bottega is told its budget per task
 (`--deadline`, from `task.toml` times the multiplier) so the screen can show
 the time left. Every job gets a `run.json` saying what it was. Arms start 30
 seconds apart, because Harbor's task-package cache races when several runs
@@ -108,8 +108,8 @@ tests never ran.
 
 ## The adapters
 
-`umwelt_agent.py` uploads node and this repository as one tarball each —
-built once per process, not per trial — and runs `blit solve` with the
+`bottega_agent.py` uploads node and this repository as one tarball each —
+built once per process, not per trial — and runs `bottega solve` with the
 runtime contract pointed under `/logs/agent`, so the summary and the
 trajectory of every step survive the container, including when the trial
 times out. The launcher is mode 755, because one image runs the agent as

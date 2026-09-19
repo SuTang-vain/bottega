@@ -7,18 +7,18 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isBoardData } from "@umwelt/app-board/shape.ts";
-import { isChatData } from "@umwelt/app-chat/shape.ts";
-import { isEditorData } from "@umwelt/app-editor/shape.ts";
-import { isFilesData } from "@umwelt/app-files/shape.ts";
-import { isJournalData } from "@umwelt/app-journal/shape.ts";
-import { isNotesData } from "@umwelt/app-notes/shape.ts";
-import { isTasksData } from "@umwelt/app-tasks/shape.ts";
-import { isTerminalData } from "@umwelt/app-terminal/shape.ts";
-import { recordStep } from "@umwelt/core/actions.ts";
-import { ctxOf, getApp, type View, type WindowState } from "@umwelt/core/app.ts";
-import { personSays } from "@umwelt/core/roles.ts";
-import type { Workspace } from "@umwelt/core/workspace.ts";
+import { isBoardData } from "@bottega/app-board/shape.ts";
+import { isChatData } from "@bottega/app-chat/shape.ts";
+import { isEditorData } from "@bottega/app-editor/shape.ts";
+import { isFilesData } from "@bottega/app-files/shape.ts";
+import { isJournalData } from "@bottega/app-journal/shape.ts";
+import { isNotesData } from "@bottega/app-notes/shape.ts";
+import { isTasksData } from "@bottega/app-tasks/shape.ts";
+import { isTerminalData } from "@bottega/app-terminal/shape.ts";
+import { recordStep } from "@bottega/core/actions.ts";
+import { ctxOf, getApp, type View, type WindowState } from "@bottega/core/app.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import type { Workspace } from "@bottega/core/workspace.ts";
 import { act, fixture as base, person, windowOf } from "./testing.ts";
 
 const VIEW: View = { from: 1, to: 50, total: 50, cost: 10 };

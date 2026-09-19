@@ -1,6 +1,10 @@
-# umwelt
+# Bottega
 
 **An agent harness where the context is a screen of app windows, not a transcript.**
+
+A *bottega* was a Renaissance master's workshop, where master and apprentices
+worked on the same piece. This is that, for you and your agents: a workshop of
+apps that both of you can see and both of you can use.
 
 [![ci](https://github.com/botiverse/umwelt/actions/workflows/ci.yml/badge.svg)](https://github.com/botiverse/umwelt/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -12,7 +16,7 @@ rendered fresh against a token budget — and nothing else. There is no
 transcript to grow, truncate or compact. The screen is a projection of the
 world; the world is never the screen.
 
-![the blit desktop: a conversation on the left, the agent's windows on the right, in the order they are painted into the prompt](docs/desktop.png)
+![the bottega desktop: a conversation on the left, the agent's windows on the right, in the order they are painted into the prompt](docs/desktop.png)
 
 > **This is an agent that runs shell commands and edits files on your
 > machine, as you, without asking.** Run it in a container or a disposable
@@ -23,7 +27,7 @@ world; the world is never the screen.
 
 Every mainstream harness keeps a message list: user, assistant, tool call,
 tool result, forever. The prompt grows with time, and the only tools for
-shaping it are truncation and summaries. umwelt separates what the list
+shaping it are truncation and summaries. bottega separates what the list
 conflates. **State** lives in apps. **Context** is drawn from that state each
 turn, sized in tokens. So:
 
@@ -44,10 +48,10 @@ Node 24 or later and pnpm 11 (`corepack enable` picks the pinned version).
 ```sh
 git clone https://github.com/botiverse/umwelt.git && cd umwelt
 pnpm install                 # links the packages, applies patches/, installs the hooks
-pnpm --filter blit start     # the desktop: open a folder, talk to an agent about it
+pnpm --filter bottega start     # the desktop: open a folder, talk to an agent about it
 ```
 
-A key goes in `~/.blit/.env` or the environment; the desktop's Settings
+A key goes in `~/.bottega/.env` or the environment; the desktop's Settings
 writes it for you. Any one of `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`, `GEMINI_API_KEY` is enough, and an endpoint of your own
 can be added in Settings.
@@ -55,12 +59,12 @@ can be added in Settings.
 Headless, one task in one working directory, until the agent stops:
 
 ```sh
-node blit/src/cli.ts solve --provider openrouter --model anthropic/claude-sonnet-4.5 \
+node bottega/src/cli.ts solve --provider openrouter --model anthropic/claude-sonnet-4.5 \
   --workdir ~/some/project -- "make the failing test pass, then tell me what was wrong"
 ```
 
 The same world inside [pi](https://github.com/earendil-works/pi-mono)'s
-loop and terminal: `pi -e pi/umwelt.ts`.
+loop and terminal: `pi -e pi/bottega.ts`.
 
 ## How a turn works
 
@@ -92,8 +96,9 @@ window it learned it from.
 | | |
 | --- | --- |
 | [`core/`](core/) | The world: windows, the render, the app contract, the two halves of a step. Knows no model and no app. |
-| [`apps/`](apps/) | The apps, one package each: files, editor, terminal, chat, notes, tasks, journal, board, Slack. |
-| [`blit/`](blit/) | The reference runtime: an Electron desktop with its own loop, and a headless command line. |
+| [`apps/`](apps/) | The apps, one package each: files, editor, terminal, chat, notes, tasks, journal, board, Slack — and `install`, which fetches, keeps and loads the ones other people write. |
+| [`spec/`](spec/) | The [Agent App specification](spec/agent-app.md): what a package is, what `agent-app.json` holds, how one is published and installed. |
+| [`bottega/`](bottega/) | The reference runtime: an Electron desktop with its own loop, and a headless command line. |
 | [`pi/`](pi/) | The same world inside pi's loop, as an extension. |
 | [`ui/`](ui/) | The components a window is drawn with for a person. |
 | [`bench/`](bench/) | Terminal-Bench 2.0 next to Claude Code and pi, and the smaller benchmarks the design was tuned on. |
@@ -101,7 +106,7 @@ window it learned it from.
 
 ## Status
 
-Experimental. On Terminal-Bench 2.0 with claude-opus-5, blit solves within a
+Experimental. On Terminal-Bench 2.0 with claude-opus-5, bottega solves within a
 few trials of Claude Code and pi on the same tasks, with a screen a third the
 size of a transcript; the cost story is in [`bench/`](bench/) with its
 caveats. Interfaces will change before 1.0. What is stable is the claim.

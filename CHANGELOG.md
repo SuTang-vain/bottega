@@ -1,49 +1,72 @@
 # Changelog
 
 The packages version together. Each entry says what changed for a person
-using umwelt; the commit log says why.
+using bottega; the commit log says why.
 
 ## Unreleased
 
+- **The project is Bottega, and only Bottega.** A bottega was a Renaissance
+  master's workshop, where master and apprentices worked on the same piece;
+  this is that, for a person and their agents. The core was called `umwelt`
+  and the runtime `blit`; both names are gone from the code, the packages
+  (`@bottega/*`, `bottega`), the command (`bottega`), the desktop
+  (`Bottega.app`), the environment (`BOTTEGA_*`) and the documentation. What
+  a person has to do, once:
+  `mv ~/.blit ~/.bottega` (sessions, keys, settings — one home now, with
+  installed apps and what they keep beside them); in `~/.bottega/.env`,
+  `UMWELT_KEY_` becomes `BOTTEGA_KEY_`; an environment that set `UMWELT_*` or
+  `BLIT_*` sets `BOTTEGA_*`; the pi extension is `pi -e pi/bottega.ts` and
+  keeps its sessions under `~/.pi/agent/bottega`. The repository keeps its
+  address. Bench recordings keep the names they were made under, and
+  `trials.FORMER` is the one place that reads them.
+- **Agent App is a specification.** [`spec/agent-app.md`](spec/agent-app.md)
+  says what a package is, what `agent-app.json` holds (the manifest's new
+  name; `app.json` collided with other tools'), how one is published,
+  installed and updated, where its state goes, and what a host must do with
+  it — with a JSON Schema beside it, and every manifest that ships naming it.
+- **A program is handed the person's settings.** A `command` app's `env` maps
+  an environment variable to a template over its `config` — `"GH_TOKEN":
+  "{token}"` — the way a server's already did. Before, a program app could
+  ask for a key and never receive it.
 - **An app is a package, published by pushing it.** A directory with
-  `app.json` — a program, an MCP server, or now a module of code — installs
-  from a path, `owner/repo[/dir][@ref]`, or a git or manifest URL: `blit app
+  `agent-app.json` — a program, an MCP server, or now a module of code — installs
+  from a path, `owner/repo[/dir][@ref]`, or a git or manifest URL: `bottega app
   add`, which shows what the app is and what it can reach
   before anything is put in place, and asks before installing code. Packages
-  live under `~/.umwelt/apps/` for every runtime, blit and pi alike, with a
-  receipt of the commit fetched; `blit app update`, `remove`, `info`, and
+  live under `~/.bottega/apps/` for every runtime, bottega and pi alike, with a
+  receipt of the commit fetched; `bottega app update`, `remove`, `info`, and
   `check` for writing one. `--as` installs a second
   account of a service under another name. A module imports
-  `@umwelt/core/app.ts` by name like the apps that ship, and the host supplies
-  it. **Breaking:** manifests under `~/.blit/apps/*.json` are no longer read —
-  `blit app add` each again; the shipped manifests are now `apps/*/app.json`.
+  `@bottega/core/app.ts` by name like the apps that ship, and the host supplies
+  it. **Breaking:** manifests under `~/.bottega/apps/*.json` are no longer read —
+  `bottega app add` each again; the shipped manifests are now `apps/*/agent-app.json`.
 - **Local state has a scope, and sessions share it safely.**
   `ctx.dataDir("session" | "project" | "machine")` is an app's own directory,
-  apart from its code, and beyond a session under `~/.umwelt` for every
+  apart from its code, and beyond a session under `~/.bottega` for every
   runtime; `shared()` is a JSON document several sessions write
   under a lock, with a stamp a window checks after every step — so two agents
   and the person work one list and each sees the other's changes.
 - **Every installed app has a person-side.** The desktop draws, for an app
   with no panel of its own, the line the agent would write, with the app's
   verbs as its hint; what is typed is recorded as the person's.
-- **A program on this machine is an app, from a manifest.** `@umwelt/cli`
+- **A program on this machine is an app, from a manifest.** `@bottega/cli`
   turns a declaration — the command, its verbs with their parameters, the
   window each verb's output belongs in — into an app: the same title is the
   same window redrawn, a verb that changes the world names the windows to
   draw again, and a window marked live is drawn again after every step.
   Three ship as manifests: `git` (status and log as live windows), `github`
   (issues and pull requests through `gh`) and `browser` (a page the agent
-  drives through agent-browser, as a tree of elements with refs). `blit app
-  add` installs one; `blit app list` and `remove`.
-- **An MCP server is an app, from a manifest.** `@umwelt/mcp` reaches a
+  drives through agent-browser, as a tree of elements with refs). `bottega app
+  add` installs one; `bottega app list` and `remove`.
+- **An MCP server is an app, from a manifest.** `@bottega/mcp` reaches a
   server — remote by URL, or a program on stdio — and its tools are the
   verbs: one the server marks read-only is a look whose answer stays in a
   window, named by the manifest's rule (`issue {id}`) or after the call;
   any other is an act that answers in a line and draws the windows again. A
   resource is a window, redrawn when the server says it changed. A remote
-  server signs in with OAuth once, `blit app auth <name>`, tokens in the
+  server signs in with OAuth once, `bottega app auth <name>`, tokens in the
   store. Five ship this way: Linear, Notion, Jira & Confluence, Google
-  Calendar, Gmail. `blit app add` takes this kind of manifest too.
+  Calendar, Gmail. `bottega app add` takes this kind of manifest too.
 - **The browser is one window per tab.** Written by hand over
   `agent-browser`, which is already shaped like this harness: a tab is a
   window, its body the page's elements with refs, the active tab drawn
@@ -74,10 +97,10 @@ using umwelt; the commit log says why.
   a provider that started answering and lost the connection; the step is
   tried again, up to the retry count, since the workspace is untouched.
 - **The READMEs are written for a reader.** The root README is one page:
-  what umwelt is, why, how to try it, what is here. A package README says
+  what bottega is, why, how to try it, what is here. A package README says
   what the package is and how to use it, and an index — the apps, the
   benchmarks — gives each entry a heading of its own rather than a row in a
-  table. The design record that lived in `blit/README.md`, with the
+  table. The design record that lived in `bottega/README.md`, with the
   measurements behind each decision, is `docs/design.md`; the notes on the
   cache, the stall signals and the verb matrix moved beside it. File maps are
   gone from the READMEs; `docs/architecture.md` says how the code is divided.
@@ -130,8 +153,8 @@ using umwelt; the commit log says why.
   points, so only what is certainly said elsewhere or wrong went.
 - **Features: switches a person may turn on.** `core/src/features.ts` lists
   them, each with what it changes and what it measured; all are off by
-  default. `blit solve --feature <name>`, `defaults.features` in
-  `~/.blit/settings.json`, and *Advanced › Configure* under Settings › New
+  default. `bottega solve --feature <name>`, `defaults.features` in
+  `~/.bottega/settings.json`, and *Advanced › Configure* under Settings › New
   chats. The first is `turn-procedure`, which turns the prompt's closing
   section into a numbered decision procedure (+9 points for qwen3.8-flash,
   −4 for gpt-5.6-luna, −5 for MiniMax-M3).
@@ -158,42 +181,42 @@ using umwelt; the commit log says why.
   field for anything marked secret (shown only as set or not), a list for a
   choice, a checkbox for a flag, with the app's own titles and descriptions;
   what the app marked advanced waits behind an `Advanced` toggle. `Save`
-  keeps a secret in `~/.blit/.env` as `UMWELT_KEY_<APP>_<FIELD>` and the rest
-  in `~/.blit/apps.json`; `UMWELT_<APP>_<FIELD>` in the environment wins over
+  keeps a secret in `~/.bottega/.env` as `BOTTEGA_KEY_<APP>_<FIELD>` and the rest
+  in `~/.bottega/apps.json`; `BOTTEGA_<APP>_<FIELD>` in the environment wins over
   the file, as a key in the shell wins over `.env`; `Check`, where the app
   offers it, asks the service who the settings belong to before they are
   kept. An app still missing a required setting cannot be added to a chat,
   and the chat sheet says what it needs and where — `Slack needs token —
   Settings › Apps`. Slack is configured once per machine, in that pane or
-  with `UMWELT_KEY_SLACK_TOKEN` and `UMWELT_SLACK_BASE_URL`: the per-chat
-  Slack account picker, the Accounts pane and `blit solve --slack` are gone,
+  with `BOTTEGA_KEY_SLACK_TOKEN` and `BOTTEGA_SLACK_BASE_URL`: the per-chat
+  Slack account picker, the Accounts pane and `bottega solve --slack` are gone,
   and `SLACK_BOT_TOKEN`/`SLACK_TOKEN` are no longer read.
 - **Both runtimes end a run in the same words, and leave the same line.** How
   a run ended is the world's to say: `done` when the agent stopped after
   speaking, `idle` when it stopped without a word, `looping: …` when it
   repeated one call with one result past the stall guard — and the pi
-  extension now stops such a run through pi's abort, as blit's own loop
-  breaks. Both print one `UMWELT_RESULT {…}` line on stdout beside the
+  extension now stops such a run through pi's abort, as bottega's own loop
+  breaks. Both print one `BOTTEGA_RESULT {…}` line on stdout beside the
   result file, so a log tells a run that stopped from one that was stopped.
   Under pi the screen goes to the model cut at core's cache marks, so the
-  settled prefix is cached there as it is under blit.
+  settled prefix is cached there as it is under bottega.
 - **A provider that goes quiet mid-answer is given up on** after 90 seconds
   of silence — silence between chunks, not total time, so a long answer that
-  keeps arriving is never cut off. `BLIT_IDLE_TIMEOUT_MS` sets it.
-- **Gone:** `blit watch`, which parsed a title-bar format core no longer
+  keeps arriving is never cut off. `BOTTEGA_IDLE_TIMEOUT_MS` sets it.
+- **Gone:** `bottega watch`, which parsed a title-bar format core no longer
   emits; the terminal front end's `/exit`, `/quit`, `/delete` and `/help`,
   which outlived the front end; and the `input-history.txt` a session kept
-  for it. `blit --help` lists what is left.
+  for it. `bottega --help` lists what is left.
 - **Scrubbing moves only the agent's screen.** Picking a past step shows what
   the model saw then; the person's screen stays on now, so the board can be
   ticked and the conversation continued while looking back. Panels no longer
   take a `frozen` flag.
-- **blit goes through your proxy.** Node's `fetch` ignores `HTTPS_PROXY`
-  unless told to, so from some networks blit connected directly and was
+- **bottega goes through your proxy.** Node's `fetch` ignores `HTTPS_PROXY`
+  unless told to, so from some networks bottega connected directly and was
   refused where `curl` got through — OpenRouter answers a direct connection
   from some regions with "not available in your region". The command line
   now honours `HTTPS_PROXY`/`HTTP_PROXY`/`NO_PROXY`; the desktop asks the
-  system for its proxy when the environment names none. `blit solve` also
+  system for its proxy when the environment names none. `bottega solve` also
   says so and exits 1 when the model never answered, instead of printing
   nothing.
 - **The system prompt names no app.** What an app has to say about using it
@@ -222,10 +245,10 @@ using umwelt; the commit log says why.
   `[user] board_add(…)` for a tick on the board and `[user] app(app=board
   input=…)` for pi's `/act`, and the fixed overhead before any window is
   drawn is 7,282 tokens for the default apps (3,051 prompt, 4,231 schemas;
-  measured 2026-09-09), held under 8,000 by `blit/src/overhead.test.ts`.
+  measured 2026-09-09), held under 8,000 by `bottega/src/overhead.test.ts`.
 - **apps** — every app is a package of its own under `apps/`
-  (`@umwelt/app-editor`, `@umwelt/app-chat`, …), built on the contract in
-  `@umwelt/core/app.ts` and on nothing else of core. `@umwelt/apps` is the
+  (`@bottega/app-editor`, `@bottega/app-chat`, …), built on the contract in
+  `@bottega/core/app.ts` and on nothing else of core. `@bottega/apps` is the
   standard set; a runtime installs it, or registers its own. Core ships no
   apps and names none: it finds the conversation and the memory by role.
   Each app projects its window for a person as well as for the model, so
@@ -233,7 +256,7 @@ using umwelt; the commit log says why.
 - **core** — the `syscall` vocabulary is gone: the agent's actions are the
   window controls and whatever the enabled apps contribute.
 - **A board the person and the agent share.** `tasks` stays the agent's own
-  plan; `board` is a list of work both sides act on, built on `@umwelt/tracker`
+  plan; `board` is a list of work both sides act on, built on `@bottega/tracker`
   — a list as an app over a backend, the way `channels` is a conversation —
   over a file kept with the project, so every chat in a directory opens onto
   the same board. Both sides act on it: the person from a panel on their
@@ -252,9 +275,9 @@ using umwelt; the commit log says why.
 - **Every line says whose it is.** The chat window names the agent
   `agent (you)` and the person `user`; the journal marks each action
   `[agent (you)]` or `[user]`. The desktop's cards use the same words.
-- **The runtime contract names the apps.** `UMWELT_APPS` joins
-  `UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`: the bench hands every runtime
-  one app set — the local apps, no board — and `blit solve` and the pi
+- **The runtime contract names the apps.** `BOTTEGA_APPS` joins
+  `BOTTEGA_RESULT_FILE` and `BOTTEGA_TRACE_DIR`: the bench hands every runtime
+  one app set — the local apps, no board — and `bottega solve` and the pi
   extension both honour it.
 - **The pi extension runs every app.** The whole standard set is on, Slack
   too when `SLACK_BOT_TOKEN` is in the environment, and nothing is
@@ -264,13 +287,13 @@ using umwelt; the commit log says why.
   conversation and the panels of the apps that give them a hand — beside the
   agent's, which holds the steps, the meter and the windows as the model sees
   them. Each app draws its own window and, when it has a person-side, its own
-  panel (`view.tsx` and `view.css`, on the contract in `@umwelt/ui`); the conversation is
+  panel (`view.tsx` and `view.css`, on the contract in `@bottega/ui`); the conversation is
   the chat app's panel, and the desktop draws no app itself. Both screens are
   made of the same card: on the person's it is tinted with its app and has
   their hands in it, on the agent's it carries its cost and folds. A step
   scrubbed back is drawn from its frame by the same code that draws now, so
   "as the model saw it" is what the model saw.
-- **One kit, `@umwelt/ui`.** The button, field, checkbox, chip and tag the
+- **One kit, `@bottega/ui`.** The button, field, checkbox, chip and tag the
   desktop's own pages are drawn with are a package, with the palette, and an
   app's view draws with the same ones — a box to tick on the board is the box
   in the settings. An app's hue is declared in its own stylesheet, so the page
@@ -292,22 +315,21 @@ using umwelt; the commit log says why.
   asks for the apps and the accounts too, on a new chat and
   on a running one, where changing them takes effect on the next screen. Its
   model list is asked of the services again when the cached catalog is six
-  hours old or more, as `blit models` asks every time.
-- **blit has a settings file.** `~/.blit/settings.json` holds what is not a
+  hours old or more, as `bottega models` asks every time.
+- **bottega has a settings file.** `~/.bottega/settings.json` holds what is not a
   secret: the endpoints you added (was `providers.json`), which of a brand's
-  services a shared key is for (was `BLIT_SERVICE_*` in the key file), and
+  services a shared key is for (was a variable in the key file), and
   what a new session starts with — provider, model, reasoning effort, context
   budget, apps. The default provider and model are honoured by the desktop
-  and by `blit solve` alike, from one `config.ts`; a `solve` session is keyed
+  and by `bottega solve` alike, from one `config.ts`; a `solve` session is keyed
   by `--workdir` like every other. The key file holds keys and nothing else.
 - **The store belongs to the runtime.** Core owns no directory and reads no
   environment: a runtime hands each workspace a `Store` (its root, and how to
-  answer for a secret). blit's is `~/.blit` — `BLIT_HOME` now names that
+  answer for a secret). bottega's is `~/.bottega` — `BOTTEGA_HOME` now names that
   directory itself — with `.env` beside the sessions, read from there and from
   the environment only, never from the working directory. The pi extension
-  keeps its sessions under `~/.pi/agent/umwelt`. `~/.umwelt`, `UMWELT_HOME`,
-  `BLIT_KEY_*`, `BLIT_RESULT_FILE` and `VIEWPORT_TRACE_*` are gone; a key
-  file spelling `BLIT_KEY_` needs a one-time rename to `UMWELT_KEY_`.
+  keeps its sessions under `~/.pi/agent/bottega`. The spellings the harness
+  used under its first name, `VIEWPORT_TRACE_*` among them, are gone.
 
 ## 0.1.0 — 2026-09-04
 
@@ -317,20 +339,20 @@ The first tagged state, and the first one meant for other people's machines.
   them (files, editor, terminal, notes, tasks, journal, chat and Slack), the
   render that projects them into one screen against a token budget, the
   window controls, and the two halves of a step around the
-  model call. Imported as `@umwelt/core/*.ts`.
-- **blit** — the app: an Electron desktop with its own loop inside, and the
-  headless `blit solve` the benchmarks drive. Renders sandboxed; refuses
+  model call. Imported as `@bottega/core/*.ts`.
+- **bottega** — the app: an Electron desktop with its own loop inside, and the
+  headless `bottega solve` the benchmarks drive. Renders sandboxed; refuses
   navigation and foreign frames; shows raw HTML in a reply as text.
-- **pi-umwelt** — the same world inside pi, as an extension: pi's loop and
+- **pi-bottega** — the same world inside pi, as an extension: pi's loop and
   terminal, one screen per model call, no compaction. Honours the runtime
-  contract, so the bench measures it beside blit.
-- **bench** — Terminal-Bench 2.0 through Harbor with blit, pi-umwelt, Claude
+  contract, so the bench measures it beside bottega.
+- **bench** — Terminal-Bench 2.0 through Harbor with bottega, pi-bottega, Claude
   Code, Codex and pi on identical tasks, containers and model; the earlier
   in-process A/B; five hand-written tasks with machine checks.
-- **The runtime contract** — `UMWELT_RESULT_FILE` and `UMWELT_TRACE_DIR`: a
+- **The runtime contract** — `BOTTEGA_RESULT_FILE` and `BOTTEGA_TRACE_DIR`: a
   runtime that steps through core leaves a summary and a trajectory a bench
   can read without knowing which runtime it was.
-- **The store** is `~/.umwelt` (an existing `~/.blit` keeps working) and keys
-  are `UMWELT_KEY_<id>` (old names still read). `UMWELT_HOME` moves it.
+- **The store** is `~/.bottega` (an existing `~/.bottega` keeps working) and keys
+  are `BOTTEGA_KEY_<id>` (old names still read). `BOTTEGA_HOME` moves it.
 - Apache-2.0. Conventional Commits, checked on commit and in CI. Biome for
   TypeScript, ruff for Python. 181 tests, all offline.

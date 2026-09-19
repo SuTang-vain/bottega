@@ -67,7 +67,7 @@ const knob: AppDef = {
 registerApps(talk, knob);
 
 async function workspace(): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-turn-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-turn-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

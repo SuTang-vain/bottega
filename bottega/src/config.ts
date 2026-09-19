@@ -1,0 +1,151 @@
+/** What a new session starts with, decided once for the desktop and the command line.
+ *
+ * The desktop and the headless command each made a workspace of their own, and
+ * the two drifted: the same setting spelled twice is two defaults, and the
+ * settings file grew keys — a default provider and model — that neither ever
+ * read. So the config is made here, from what was chosen, then what the
+ * settings file says, then what the front end decides for itself.
+ *
+ * Two things a front end does decide for itself, on purpose. The context:
+ * 256k for the headless command, because a harness being measured should be
+ * given the whole window; 64k for the desktop, because somebody talking to an
+ * agent wants the cheaper, faster, sharper screen, and the point of this
+ * experiment is that a bounded screen forces useful choices. And the reasoning
+ * effort: `off` for the command, which the bench runs without a `--thinking`
+ * flag, so its baseline is measured with reasoning off; `medium` for the
+ * desktop, where a person is waiting on the answer and wants it thought about.
+ */
+
+import { existsSync, mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+import { DEFAULT_APPS } from "@bottega/apps/index.ts";
+import { bootstrapWorkspace } from "@bottega/core/actions.ts";
+import { getApp, missingConfig } from "@bottega/core/app.ts";
+import { FEATURES, isFeature } from "@bottega/core/features.ts";
+import { overheadTokens } from "@bottega/core/prompt.ts";
+import { type Order, screenBudget, type Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { FAUX_PROVIDER, knownModel } from "./models.ts";
+import type { Runtime, Thinking } from "./runtime.ts";
+import { type Settings, settingsFile } from "./settings.ts";
+import { bottegaStore } from "./store.ts";
+
+export class ConfigError extends Error {}
+
+/** What was chosen for a session, by a flag or a dialog. Everything absent is defaulted. */
+export interface WorkspaceChoice {
+	provider?: string;
+	model?: string | null;
+	baseUrl?: string | null;
+	thinking?: Thinking | null;
+	workdir: string;
+	apps?: string[];
+	order?: Order;
+	retries?: number;
+	contextBudget?: number;
+	instructions?: string | null;
+	/** Features to turn on, by name; an unknown name is a `ConfigError`. */
+	features?: string[];
+}
+
+/** What a front end decides for itself when neither the choice nor the settings say. */
+export interface OwnDefaults {
+	contextBudget: number;
+	thinking: Thinking;
+	/** A last resort for the provider: what the keys on this machine suggest, if anything. */
+	suggest?: () => { provider: string; model?: string | null } | null;
+}
+
+function pickTarget(
+	choice: WorkspaceChoice,
+	defaults: Settings["defaults"],
+	suggest: OwnDefaults["suggest"],
+): { provider: string; model: string | null } {
+	if (choice.provider) {
+		// The offline provider has one model, so nobody should have to name it.
+		const fallback = choice.provider === FAUX_PROVIDER ? FAUX_PROVIDER : null;
+		return { provider: choice.provider, model: choice.model ?? fallback };
+	}
+	if (defaults.provider) return { provider: defaults.provider, model: choice.model ?? defaults.model ?? null };
+	const suggested = suggest?.();
+	if (suggested) return { provider: suggested.provider, model: choice.model ?? suggested.model ?? null };
+	throw new ConfigError(
+		`no provider to run on — pass one (\`bottega models\` lists them), set defaults.provider in ${settingsFile()}, ` +
+			"or add a key for one",
+	);
+}
+
+/** Merge a choice, the settings and the front end's own defaults into one config. */
+export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, own: OwnDefaults): WorkspaceConfig {
+	const { provider, model } = pickTarget(choice, settings.defaults, own.suggest);
+	const thinking = choice.thinking ?? settings.defaults.thinking ?? own.thinking;
+	// The choice beats the bench's `BOTTEGA_APPS`, which beats what the settings
+	// say, which beats the whole standard set.
+	const named = process.env.BOTTEGA_APPS?.split(",")
+		.map((app) => app.trim())
+		.filter(Boolean);
+	const base = named?.length ? named : (settings.defaults.apps ?? [...DEFAULT_APPS]);
+	const apps = [...new Set(choice.apps ?? base)];
+	const instructions = choice.instructions ?? null;
+	const features = choice.features ?? settings.defaults.features ?? [];
+	const unknown = features.filter((name) => !isFeature(name));
+	if (unknown.length) {
+		throw new ConfigError(
+			`no feature named ${unknown.join(", ")} — the features are ${Object.keys(FEATURES).join(", ")}`,
+		);
+	}
+	const runtime: Runtime = {
+		baseUrl: choice.baseUrl ?? null,
+		thinking: thinking === "off" ? null : thinking,
+		retries: choice.retries ?? 3,
+	};
+	return {
+		provider,
+		model,
+		runtime,
+		workdir: resolve(choice.workdir),
+		apps,
+		order: choice.order ?? "stable",
+		contextBudget: choice.contextBudget ?? settings.defaults.context ?? own.contextBudget,
+		instructions: instructions?.trim() ? instructions : null,
+		...(features.length ? { features: features.filter(isFeature) } : {}),
+	};
+}
+
+/**
+ * How much screen a configuration affords: what was asked for, clamped by what
+ * the model can hold. Recomputed whenever either changes, which is what makes
+ * the context size something you can turn on a session that already exists —
+ * the screen is a projection of the apps, not a record of them, so it can
+ * simply be projected again at a different size.
+ */
+export function screenFor(config: WorkspaceConfig): number {
+	return screenBudget(
+		{ ...config, model: knownModel(config) },
+		overheadTokens(config.apps, config.instructions, config.features),
+	);
+}
+
+/**
+ * A fresh session in `config.workdir`, its directory made and its apps checked
+ * before anything is written — that each exists, and that each has what it
+ * declared it needs, in the words core refuses with. Keyed by the working
+ * directory, as every session is: one directory per project under the home.
+ */
+export async function createWorkspace(
+	name: string,
+	config: WorkspaceConfig,
+	options: { bare?: boolean } = {},
+): Promise<Workspace> {
+	if (!existsSync(config.workdir)) mkdirSync(config.workdir, { recursive: true });
+	const store = bottegaStore();
+	for (const app of config.apps) {
+		const missing = missingConfig(store, getApp(app)); // fail early on a typo, or on a token nobody gave
+		if (missing.length) throw new ConfigError(`${app} needs ${missing.join(", ")} — set it up first`);
+	}
+	return bootstrapWorkspace(name, config, {
+		store,
+		budget: screenFor(config),
+		cwd: config.workdir,
+		bare: options.bare,
+	});
+}

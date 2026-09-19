@@ -1,4 +1,4 @@
-"""The per-task matrix of one comparison with harness errors set apart: `full_table.py blit=<job> pi=<job> …`.
+"""The per-task matrix of one comparison with harness errors set apart: `full_table.py bottega=<job> pi=<job> …`.
 A trial is a pass, a fail, a grader that could not reach the network, or another harness exception;
 the comparison stands on the tasks every arm finished cleanly."""
 

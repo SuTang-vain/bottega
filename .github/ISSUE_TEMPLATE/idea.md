@@ -13,4 +13,4 @@ cost less. If you have a number, put the number.
 
 ## What it would touch
 
-`core/`, `blit/`, `pi/`, `bench/` — and whether it changes what the model sees.
+`core/`, `bottega/`, `pi/`, `bench/` — and whether it changes what the model sees.

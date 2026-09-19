@@ -4,8 +4,8 @@
  * place a person can reach it, so it has to be reachable.
  */
 
-import { Panel, Window } from "@umwelt/tracker/view.tsx";
-import type { AppView } from "@umwelt/ui/view.ts";
+import { Panel, Window } from "@bottega/tracker/view.tsx";
+import type { AppView } from "@bottega/ui/view.ts";
 import { type BoardData, isBoardData } from "./shape.ts";
 import "./view.css";
 

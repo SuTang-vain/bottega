@@ -12,11 +12,11 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { ctxOf, ExecError, getApp, registerApps, setExec } from "@umwelt/core/app.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import type { Workspace } from "@umwelt/core/workspace.ts";
+import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
+import { ctxOf, ExecError, getApp, registerApps, setExec } from "@bottega/core/app.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { envStore } from "@bottega/core/store.ts";
+import type { Workspace } from "@bottega/core/workspace.ts";
 import { type CliSpec, cliApp, isCliSpec } from "./index.ts";
 
 const roots: string[] = [];
@@ -85,7 +85,7 @@ beforeEach(() => {
 });
 
 async function workspace(apps = ["vc"]): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-cli-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-cli-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

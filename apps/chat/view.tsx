@@ -7,11 +7,11 @@
  * role and may be a command to the runtime rather than a message.
  */
 
-import { Button, IconButton } from "@umwelt/ui/Button.tsx";
-import { Textarea } from "@umwelt/ui/Field.tsx";
-import { Send } from "@umwelt/ui/glyphs.tsx";
-import type { AppView, Host, PanelProps, WindowProps } from "@umwelt/ui/view.ts";
-import { useSame } from "@umwelt/ui/view.ts";
+import { Button, IconButton } from "@bottega/ui/Button.tsx";
+import { Textarea } from "@bottega/ui/Field.tsx";
+import { Send } from "@bottega/ui/glyphs.tsx";
+import type { AppView, Host, PanelProps, WindowProps } from "@bottega/ui/view.ts";
+import { useSame } from "@bottega/ui/view.ts";
 import { type FormEvent, useLayoutEffect, useMemo, useRef } from "react";
 import "./view.css";
 import { type ChatData, isChatData, type Turn } from "./shape.ts";

@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/mcp",
+	"name": "@bottega/mcp",
 	"version": "0.1.0",
 	"private": true,
 	"description": "A library: an MCP server as an app, its tools as verbs and its resources as windows",
@@ -23,7 +23,7 @@
 	},
 	"dependencies": {
 		"@modelcontextprotocol/sdk": "^1.20.0",
-		"@umwelt/core": "workspace:*"
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

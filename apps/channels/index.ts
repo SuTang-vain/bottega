@@ -44,7 +44,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 import type { Backend, Channel, Message } from "./backend.ts";
 
 /** How much of a channel one window asks for. An app-level policy, not a service's. */

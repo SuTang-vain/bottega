@@ -28,7 +28,7 @@ iso = lambda s: datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
 now = time.time()
 anomalies = []
 summary = []
-for arm in ("blit-r3", "pi", "claude-code"):
+for arm in ("bottega-r3", "pi", "claude-code"):
     j = f"{JOBS}/{stamp}-{arm}"
     if not os.path.isdir(j):
         summary.append(f"{arm}: no job dir")
@@ -84,8 +84,8 @@ for arm in ("blit-r3", "pi", "claude-code"):
                 anomalies.append(f"{arm}/{name}: grader network failure ({m.group(0).strip()})")
         elif rw is None and e in ("", "RewardFileNotFoundError"):
             anomalies.append(f"{arm}/{name}: no verifier output and no reward")
-        if arm.startswith("blit"):
-            log = t + "agent/blit.log"
+        if arm.startswith("bottega"):
+            log = t + "agent/bottega.log"
             if os.path.exists(log):
                 txt = read_text(log)
                 n = txt.count("inference failed")
@@ -100,7 +100,7 @@ for arm in ("blit-r3", "pi", "claude-code"):
     # leak audit: an agent fetching benchmark files from GitHub
     for t in sorted(glob.glob(j + "/*/")):
         name = os.path.basename(t.rstrip("/")).split("__")[0]
-        for lf in ("agent/blit.log", "agent/claude-code.txt"):
+        for lf in ("agent/bottega.log", "agent/claude-code.txt"):
             f = t + lf
             if os.path.exists(f):
                 txt = read_text(f)

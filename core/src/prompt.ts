@@ -217,7 +217,7 @@ ${pace}`;
  * Paid on every step whatever the windows hold, and the number every screen
  * budget is derived from — so it is worked out here, once, rather than by each
  * runtime adding the same two estimates in its own words. The ceiling on it is
- * blit's `overhead.test.ts`.
+ * bottega's `overhead.test.ts`.
  */
 export function overheadTokens(apps: string[], instructions?: string | null, features?: readonly string[]): number {
 	return (

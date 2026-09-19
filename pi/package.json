@@ -1,8 +1,8 @@
 {
-	"name": "@umwelt/pi",
+	"name": "@bottega/pi",
 	"version": "0.1.0",
 	"private": true,
-	"description": "umwelt as a pi extension \u2014 pi's loop and screen, the world from core",
+	"description": "bottega as a pi extension \u2014 pi's loop and screen, the world from core",
 	"keywords": [
 		"pi",
 		"extension",
@@ -28,21 +28,21 @@
 		"test": "node --test *.test.ts"
 	},
 	"dependencies": {
-		"@umwelt/app-browser": "workspace:*",
-		"@umwelt/app-calendar": "workspace:*",
-		"@umwelt/app-discord": "workspace:*",
-		"@umwelt/app-git": "workspace:*",
-		"@umwelt/app-github": "workspace:*",
-		"@umwelt/app-gmail": "workspace:*",
-		"@umwelt/app-jira": "workspace:*",
-		"@umwelt/app-linear": "workspace:*",
-		"@umwelt/app-notion": "workspace:*",
-		"@umwelt/app-slack": "workspace:*",
-		"@umwelt/apps": "workspace:*",
-		"@umwelt/cli": "workspace:*",
-		"@umwelt/core": "workspace:*",
-		"@umwelt/install": "workspace:*",
-		"@umwelt/mcp": "workspace:*"
+		"@bottega/app-browser": "workspace:*",
+		"@bottega/app-calendar": "workspace:*",
+		"@bottega/app-discord": "workspace:*",
+		"@bottega/app-git": "workspace:*",
+		"@bottega/app-github": "workspace:*",
+		"@bottega/app-gmail": "workspace:*",
+		"@bottega/app-jira": "workspace:*",
+		"@bottega/app-linear": "workspace:*",
+		"@bottega/app-notion": "workspace:*",
+		"@bottega/app-slack": "workspace:*",
+		"@bottega/apps": "workspace:*",
+		"@bottega/cli": "workspace:*",
+		"@bottega/core": "workspace:*",
+		"@bottega/install": "workspace:*",
+		"@bottega/mcp": "workspace:*"
 	},
 	"devDependencies": {
 		"@earendil-works/pi-ai": "^0.84.4",

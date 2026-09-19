@@ -1,6 +1,6 @@
 /** What a step tells a runtime, and what a runtime works out from it.
  *
- * The pieces here used to live in each runtime — blit's loop and the pi
+ * The pieces here used to live in each runtime — bottega's loop and the pi
  * extension each sorted the model's blocks, decided the screen budget and
  * named a run's ending in their own words. Now core says them once, and these
  * pin what it says — and where a step's cache breakpoints go, and that cutting

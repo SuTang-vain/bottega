@@ -26,7 +26,7 @@ import type { Workspace, WorkspaceConfig } from "./workspace.ts";
 const roots: string[] = [];
 
 async function workspace(apps: string[]): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-app-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-app-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
@@ -255,8 +255,8 @@ describe("an app's settings", () => {
 	test("the environment fills a secret and a setting, and the hook reads them typed", async () => {
 		registerApps(counter, needy);
 		const saved = { ...process.env };
-		process.env.UMWELT_KEY_NEEDY_TOKEN = "xoxb-1";
-		process.env.UMWELT_NEEDY_LOUD = "true";
+		process.env.BOTTEGA_KEY_NEEDY_TOKEN = "xoxb-1";
+		process.env.BOTTEGA_NEEDY_LOUD = "true";
 		try {
 			const ws = await workspace(["counter"]);
 			assert.deepEqual(resolveConfig(ws.store, getApp("needy")), { token: "xoxb-1", region: "eu", loud: true });
@@ -264,8 +264,8 @@ describe("an app's settings", () => {
 			const done = await applyAction(ws, { type: "toolCall", id: "t", name: "needy_add", arguments: {} });
 			assert.equal(done.note, "xoxb-1 in eu loudly");
 		} finally {
-			delete process.env.UMWELT_KEY_NEEDY_TOKEN;
-			delete process.env.UMWELT_NEEDY_LOUD;
+			delete process.env.BOTTEGA_KEY_NEEDY_TOKEN;
+			delete process.env.BOTTEGA_NEEDY_LOUD;
 			Object.assign(process.env, saved);
 		}
 	});
@@ -286,7 +286,7 @@ describe("what an app keeps", () => {
 	});
 
 	test("as a shared document: writers take turns, a broken file starts over, and the stamp moves with it", () => {
-		const root = mkdtempSync(join(tmpdir(), "umwelt-shared-"));
+		const root = mkdtempSync(join(tmpdir(), "bottega-shared-"));
 		roots.push(root);
 		const path = join(root, "deep", "list.json");
 		const one = shared<{ items: string[] }>(path, () => ({ items: [] }));

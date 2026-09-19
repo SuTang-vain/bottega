@@ -9,8 +9,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Actor, noSuch, projectDirOf, type Workspace } from "@umwelt/core/app.ts";
-import { type Backend, type Item, trackerApp } from "@umwelt/tracker/index.ts";
+import { type Actor, noSuch, projectDirOf, type Workspace } from "@bottega/core/app.ts";
+import { type Backend, type Item, trackerApp } from "@bottega/tracker/index.ts";
 
 interface File {
 	next: number;

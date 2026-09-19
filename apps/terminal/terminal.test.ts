@@ -13,10 +13,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, openWindow } from "@umwelt/core/actions.ts";
-import { registerApps } from "@umwelt/core/app.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { applyAction, openWindow } from "@bottega/core/actions.ts";
+import { registerApps } from "@bottega/core/app.ts";
+import { envStore } from "@bottega/core/store.ts";
+import { Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
 import { terminal } from "./index.ts";
 
 registerApps(terminal);
@@ -25,7 +25,7 @@ const roots: string[] = [];
 
 // Sessions live under a home directory, and a test's must not be the person's:
 // without this every temporary workspace leaves a project directory behind in
-// ~/.blit, and a suite that has run a few hundred times leaves a few hundred.
+// ~/.bottega, and a suite that has run a few hundred times leaves a few hundred.
 
 async function fixture(): Promise<Workspace> {
 	const root = mkdtempSync(join(tmpdir(), "viewport-sh-"));
@@ -73,19 +73,19 @@ describe("sh", () => {
 	test("a command does not see the keys the harness runs on", async () => {
 		const ws = await fixture();
 		process.env.OPENROUTER_API_KEY = "sk-or-not-for-the-agent";
-		process.env.UMWELT_KEY_SLACK_TOKEN = "xoxb-not-for-the-agent";
-		process.env.UMWELT_TEST_PLAIN = "an ordinary variable";
+		process.env.BOTTEGA_KEY_SLACK_TOKEN = "xoxb-not-for-the-agent";
+		process.env.BOTTEGA_TEST_PLAIN = "an ordinary variable";
 		try {
 			await sh(ws, "env");
 			const shown = lastTerminal(ws)?.lines.join("\n") ?? "";
 			assert.doesNotMatch(shown, /sk-or-not-for-the-agent/, "a provider key reached the command");
 			assert.doesNotMatch(shown, /xoxb-not-for-the-agent/, "an app's secret reached the command");
-			assert.match(shown, /UMWELT_TEST_PLAIN=an ordinary variable/, "a plain variable was withheld");
+			assert.match(shown, /BOTTEGA_TEST_PLAIN=an ordinary variable/, "a plain variable was withheld");
 			assert.match(shown, /^PATH=/m, "the path was withheld");
 		} finally {
 			delete process.env.OPENROUTER_API_KEY;
-			delete process.env.UMWELT_KEY_SLACK_TOKEN;
-			delete process.env.UMWELT_TEST_PLAIN;
+			delete process.env.BOTTEGA_KEY_SLACK_TOKEN;
+			delete process.env.BOTTEGA_TEST_PLAIN;
 		}
 	});
 

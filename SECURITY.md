@@ -2,7 +2,7 @@
 
 ## What this software does to your machine
 
-umwelt is an agent harness. The agent it runs is a language model, and the
+bottega is an agent harness. The agent it runs is a language model, and the
 model acts through tools that have the same power you do:
 
 - **`sh` runs any shell command**, as your user, with your environment, in the
@@ -12,15 +12,15 @@ model acts through tools that have the same power you do:
   relative to the working directory or absolute. Nothing confines them to the
   project.
 - **API keys are read from the environment and from the store's `.env`**
-  (`~/.blit/.env`; `BLIT_HOME` moves the store). Every variable in that file is
+  (`~/.bottega/.env`; `BOTTEGA_HOME` moves the store). Every variable in that file is
   loaded into the process; one already exported in the shell wins. A `.env` in
   the working directory is never read. The desktop writes keys to that file
   with mode `0600`.
 - **Chat integrations act as the account whose token you give them.** A Slack
   token is a permission model; the agent can post as that account in every
-  channel the token can see. The token lives in `~/.blit/.env` as
-  `UMWELT_KEY_SLACK_TOKEN`, put there by the desktop's **Settings › Apps** or
-  by hand; an app's other settings go to `~/.blit/apps.json`, written with
+  channel the token can see. The token lives in `~/.bottega/.env` as
+  `BOTTEGA_KEY_SLACK_TOKEN`, put there by the desktop's **Settings › Apps** or
+  by hand; an app's other settings go to `~/.bottega/apps.json`, written with
   the same mode. Neither file is read from the working directory.
 
 What the model does with these tools is decided by the model, from the task
@@ -39,7 +39,7 @@ as untrusted, because the agent will not.
   not a budget.
 - Do not point it at a working directory that contains secrets, and do not
   keep unrelated secrets in a `.env` on the path above it.
-- Read what it did. The journal window, the trajectory (`UMWELT_TRACE_DIR`)
+- Read what it did. The journal window, the trajectory (`BOTTEGA_TRACE_DIR`)
   and the desktop's frame inspector exist so that nothing the agent did is
   invisible afterwards.
 

@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-chat",
+	"name": "@bottega/app-chat",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The chat app: the person the agent works for, as a chat service with one conversation",
@@ -21,9 +21,9 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/channels": "workspace:*",
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/channels": "workspace:*",
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

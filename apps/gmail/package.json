@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-gmail",
+	"name": "@bottega/app-gmail",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The gmail app: Gmail, through Google's own MCP server: search, read, draft.",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/mcp": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/mcp": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

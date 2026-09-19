@@ -1,7 +1,7 @@
 """Compare configurations of one harness against each other.
 
 `report.py` answers "how do three harnesses compare"; this answers "did adding
-something to blit change anything", which needs different numbers. Outcome
+something to bottega change anything", which needs different numbers. Outcome
 alone cannot settle it: three identical 20-task runs scored 18/20 each and failed
 *different* tasks, so on three tasks the pass count is noise wearing a number.
 
@@ -243,7 +243,7 @@ def main() -> None:
 
     by_arm: dict[str, list[Run]] = {}
     for job in dirs:
-        # jobs/0810-0139-blit-notes → blit-notes
+        # jobs/0810-0139-blit-notes → blit-notes: a recording keeps the name it was made under
         arm = job.name.split("-", 2)[-1]
         runs = collect(job, arm)
         if runs:

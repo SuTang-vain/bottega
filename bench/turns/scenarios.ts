@@ -20,7 +20,7 @@
  *     writes the answer as text outside a tool call, instead of posting it.
  */
 
-import type { FauxTurn } from "@umwelt/core/faux.ts";
+import type { FauxTurn } from "@bottega/core/faux.ts";
 
 export interface Call {
 	name: string;

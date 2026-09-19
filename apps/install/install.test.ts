@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace, personActs, recordStep } from "@umwelt/core/actions.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import type { WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { applyAction, bootstrapWorkspace, personActs, recordStep } from "@bottega/core/actions.ts";
+import { envStore } from "@bottega/core/store.ts";
+import type { WorkspaceConfig } from "@bottega/core/workspace.ts";
 import {
 	add,
 	check,
@@ -14,6 +14,7 @@ import {
 	loadPackage,
 	type Plan,
 	parseSource,
+	readManifest,
 	registerInstalled,
 	remove,
 	stage,
@@ -26,7 +27,7 @@ after(() => {
 });
 
 function scratch(): string {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-install-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-install-"));
 	roots.push(root);
 	return root;
 }
@@ -56,7 +57,7 @@ const TODO = {
 function repository(root: string): string {
 	const repo = join(root, "repo");
 	mkdirSync(join(repo, "apps/todo"), { recursive: true });
-	writeFileSync(join(repo, "apps/todo/app.json"), JSON.stringify(TODO));
+	writeFileSync(join(repo, "apps/todo/agent-app.json"), JSON.stringify(TODO));
 	cpSync(new URL("./examples/handoff", import.meta.url), join(repo, "apps/handoff"), { recursive: true });
 	git(repo, "init", "--quiet", "-b", "main");
 	git(repo, "add", ".");
@@ -88,9 +89,9 @@ describe("a source", () => {
 			dir: "tools/todo",
 			ref: "main",
 		});
-		assert.deepEqual(parseSource("https://acme.dev/.well-known/umwelt/app.json", root), {
+		assert.deepEqual(parseSource("https://acme.dev/.well-known/bottega/agent-app.json", root), {
 			kind: "url",
-			url: "https://acme.dev/.well-known/umwelt/app.json",
+			url: "https://acme.dev/.well-known/bottega/agent-app.json",
 		});
 		assert.throws(() => parseSource("todo", root), /not a path that exists, owner\/repo, or a URL/);
 	});
@@ -168,7 +169,7 @@ describe("installing", () => {
 		assert.deepEqual(await update("todo", { home }), [{ name: "todo", from: "1.0.0", to: "1.0.0", changed: false }]);
 
 		const tracking = await add(`file://${repo}//apps/todo`, { home });
-		writeFileSync(join(repo, "apps/todo/app.json"), JSON.stringify({ ...TODO, version: "1.1.0" }));
+		writeFileSync(join(repo, "apps/todo/agent-app.json"), JSON.stringify({ ...TODO, version: "1.1.0" }));
 		git(repo, "commit", "--quiet", "-am", "second");
 		assert.deepEqual(await update(undefined, { home }), [{ name: "todo", from: "1.0.0", to: "1.1.0", changed: true }]);
 		assert.notEqual(installed(home)[0]?.receipt.commit, tracking?.receipt.commit);
@@ -192,7 +193,7 @@ describe("a module from someone else", () => {
 			},
 		});
 		assert.equal(asked?.runsCode, true);
-		// The installed copy is nowhere near this repository's node_modules: `@umwelt/core/app.ts` is the host's.
+		// The installed copy is nowhere near this repository's node_modules: `@bottega/core/app.ts` is the host's.
 		assert.ok(!join(home, "apps").startsWith(process.cwd()));
 		assert.deepEqual(await registerInstalled(home), [{ name: "handoff" }]);
 
@@ -256,6 +257,26 @@ describe("a module from someone else", () => {
 		await assert.rejects(add(pkg, { home }), /is not an app/);
 		assert.equal(installed(home)[0]?.name, "handoff");
 		assert.match(readFileSync(join(home, "apps/handoff/index.ts"), "utf8"), /const handoff/);
+	});
+});
+
+describe("the packages that ship", () => {
+	test("are each a valid manifest that names the schema, under the name its directory has", () => {
+		const apps = new URL("../", import.meta.url);
+		const shipped = readdirSync(apps).filter((dir) => existsSync(new URL(`${dir}/agent-app.json`, apps)));
+		assert.deepEqual(shipped, ["calendar", "git", "github", "gmail", "jira", "linear", "notion"]);
+		const schema = JSON.parse(readFileSync(new URL("../../spec/agent-app-1.schema.json", import.meta.url), "utf8"));
+		for (const dir of shipped) {
+			const manifest = readManifest(new URL(`${dir}/`, apps).pathname) as unknown as Record<string, unknown>;
+			assert.equal(manifest.name, dir);
+			assert.equal(manifest.$schema, schema.$id);
+			// Nothing the schema does not know: a typo in a field is silence otherwise.
+			assert.deepEqual(
+				Object.keys(manifest).filter((key) => !(key in schema.properties)),
+				[],
+				dir,
+			);
+		}
 	});
 });
 

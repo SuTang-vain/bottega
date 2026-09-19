@@ -1,6 +1,6 @@
 /** The terminal's window, for a person: the command, its exit code, its output. */
 
-import { type AppView, inView } from "@umwelt/ui/view.ts";
+import { type AppView, inView } from "@bottega/ui/view.ts";
 import "./view.css";
 import { isTerminalData, type TerminalData } from "./shape.ts";
 

@@ -15,9 +15,9 @@ machine is now *computed* rather than learned by exhausting the box.
     python bench.py --pick 4 --dry-run
 
     # three harnesses, four tasks, one trial each
-    python bench.py --pick 4 --agents blit,claude-code,pi
+    python bench.py --pick 4 --agents bottega,claude-code,pi
 
-Only blit needs a local adapter (`blit_agent.py`), which Harbor loads by
+Only bottega needs a local adapter (`bottega_agent.py`), which Harbor loads by
 import path exactly as the old driver did.
 """
 
@@ -70,7 +70,7 @@ TASKS_DIR = tasks_dir_of(DATASET)
 # over the network inside every trial's container, which on these emulated
 # images costs minutes to tens of minutes each time and is thrown away with the
 # container. `offline_agents` subclasses them to upload a cached artifact
-# instead, exactly as blit's adapter does, and changes nothing else.
+# instead, exactly as bottega's adapter does, and changes nothing else.
 AGENTS: dict[str, str] = trials.HARBOR_AGENT
 
 # Everything is pointed at OpenRouter so the weights, the provider and the rate
@@ -81,12 +81,12 @@ OPENROUTER_BASE = "https://openrouter.ai/api"
 
 
 def base_agent(label: str) -> str:
-    """The harness behind a label. `blit@notes` is blit, configured."""
+    """The harness behind a label. `bottega@notes` is bottega, configured."""
     return label.split("@", 1)[0]
 
 
 def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
-    """`blit@notes:apps=chat,editor;steps=200` → label and agent kwargs.
+    """`bottega@notes:apps=chat,editor;steps=200` → label and agent kwargs.
 
     Semicolons separate kwargs because the values themselves contain commas —
     `apps` is a comma-separated list, and the obvious separator is already taken.
@@ -364,7 +364,7 @@ def run_agent(
     """One harness end to end, into its own job. Never raises — a failure is
     recorded on the AgentRun so the other harnesses still report."""
     out = AgentRun(label)
-    # `blit@notes` is the blit adapter configured one particular way. The
+    # `bottega@notes` is the bottega adapter configured one particular way. The
     # arm is part of the label so two configurations of one harness land in two
     # jobs and two sets of CSV rows, and can never be averaged together.
     base = base_agent(label)
@@ -389,7 +389,7 @@ def run_agent(
         # Harbor's built-in agents install themselves over the network *inside*
         # the trial container, and the 2.0 images are amd64 — so on an Apple
         # Silicon host that `npm install -g` runs emulated and blows the default
-        # 360s. blit installs offline from an uploaded tarball and never
+        # 360s. bottega installs offline from an uploaded tarball and never
         # needs this, which is exactly why it must be granted: otherwise the
         # comparison measures install strategy, not harness.
         "--agent-setup-timeout-multiplier",
@@ -631,7 +631,7 @@ def main() -> None:
         help="task id (repeatable); must exist in the dataset",
     )
     ap.add_argument(
-        "--agents", default="blit,claude-code", help="comma-separated subset of: " + ", ".join(AGENTS)
+        "--agents", default="bottega,claude-code", help="comma-separated subset of: " + ", ".join(AGENTS)
     )
     ap.add_argument("--trials", type=int, default=1, help="attempts per task")
     ap.add_argument(
@@ -668,7 +668,7 @@ def main() -> None:
         dest="arms",
         metavar="LABEL[:K=V;K=V]",
         help="one configuration of one harness, e.g. "
-        "'blit@bare:apps=chat,files,editor,terminal,tasks,journal'. "
+        "'bottega@bare:apps=chat,files,editor,terminal,tasks,journal'. "
         "Repeat for an A/B; replaces --agents. Each arm gets its own job "
         "and its own CSV label, so arms are never averaged together.",
     )
@@ -842,11 +842,11 @@ def main() -> None:
 
             time.sleep(labels.index(label) * 30)
         kwargs = dict(arms.get(label) or {})
-        # blit is told its budget: the tightest agent timeout in the suite, after
+        # bottega is told its budget: the tightest agent timeout in the suite, after
         # the multipliers, so the screen can say how much time is left. A run that
         # is killed mid-edit at the cap leaves a worse state than one that stops;
         # measured on atrx-vep-crispr (2026-09-17) twice.
-        if base_agent(label) == "blit" and "deadline" not in kwargs:
+        if base_agent(label) == "bottega" and "deadline" not in kwargs:
             kwargs["deadline_x"] = str(
                 args.agent_timeout_x if args.agent_timeout_x is not None else args.timeout_x
             )

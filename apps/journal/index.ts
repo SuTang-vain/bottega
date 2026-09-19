@@ -41,7 +41,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 import type { JournalEntry as Entry } from "./shape.ts";
 
 /** Characters of an entry's summary before it is elided. */

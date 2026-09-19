@@ -33,7 +33,7 @@ import {
 	takeWithin,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
 /** Lines of context shown around the region an operation touched. */
 const AROUND = 6;

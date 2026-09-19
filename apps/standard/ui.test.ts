@@ -17,12 +17,12 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { AGENT } from "@umwelt/app-chat/index.ts";
-import { conversation } from "@umwelt/app-chat/log.ts";
-import { KEPT_LOCKED, recordStep } from "@umwelt/core/actions.ts";
-import { estimateTokens, NO_ROOM, renderWorkspace } from "@umwelt/core/render.ts";
-import { personSays } from "@umwelt/core/roles.ts";
-import type { Workspace } from "@umwelt/core/workspace.ts";
+import { AGENT } from "@bottega/app-chat/index.ts";
+import { conversation } from "@bottega/app-chat/log.ts";
+import { KEPT_LOCKED, recordStep } from "@bottega/core/actions.ts";
+import { estimateTokens, NO_ROOM, renderWorkspace } from "@bottega/core/render.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import type { Workspace } from "@bottega/core/workspace.ts";
 import { act, fixture as base, block, windowOf } from "./testing.ts";
 
 const FILES: Record<string, string> = {

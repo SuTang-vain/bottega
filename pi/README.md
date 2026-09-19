@@ -1,32 +1,32 @@
 # pi
 
-umwelt as a [pi](https://github.com/earendil-works/pi-mono) extension.
+bottega as a [pi](https://github.com/earendil-works/pi-mono) extension.
 
 pi owns the loop, the terminal, the session file and the retries. This
 extension owns what the model sees: before every call it discards pi's
-transcript and hands over the rendered screen, the way blit's own loop
+transcript and hands over the rendered screen, the way bottega's own loop
 does. The tools are core's, one per verb of every standard app and `app`
 for an installed one; every step is recorded into the same kind of
 workspace, frames and journal included. Nothing is configured here on
-purpose: it exists to show the apps run under a loop that is not blit's,
+purpose: it exists to show the apps run under a loop that is not bottega's,
 and to run them on a bench.
 
 ```sh
 pnpm install            # at the workspace root; pi loads the TypeScript through jiti
-pi -e pi/umwelt.ts      # interactive
-pi -p --model openrouter/anthropic/claude-haiku-4.5 -e pi/umwelt.ts "make hello.txt say hi" < /dev/null
+pi -e pi/bottega.ts      # interactive
+pi -p --model openrouter/anthropic/claude-haiku-4.5 -e pi/bottega.ts "make hello.txt say hi" < /dev/null
 ```
 
-Three commands: `/umwelt` says where the workspace is and how big the
+Three commands: `/bottega` says where the workspace is and how big the
 screen is; `/screen` puts the agent's screen into the transcript; `/act
 <app> <input>` is your hands on an app — `/act board add write the
 changelog` lands on the board as yours and starts a turn for the agent to
 look.
 
-Every standard app is on, and Slack too when `UMWELT_KEY_SLACK_TOKEN` is in
-the environment; `UMWELT_APPS` names the set exactly, which is how a bench
+Every standard app is on, and Slack too when `BOTTEGA_KEY_SLACK_TOKEN` is in
+the environment; `BOTTEGA_APPS` names the set exactly, which is how a bench
 hands every runtime the same one. The workspace lives under
-`~/.pi/agent/umwelt/` (`PI_UMWELT_HOME` moves it), keyed by the project
+`~/.pi/agent/bottega/` (`PI_BOTTEGA_HOME` moves it), keyed by the project
 directory and named after the pi session.
 
 ## What pi gives, and what it cannot
@@ -41,6 +41,6 @@ What pi keeps in its session file is a transcript for a person: prompts,
 replies, tool rows. The model never sees it again, so pi's own context
 percentage is about that file, not about the request.
 
-On the bench this is `--agents pi-umwelt` in
+On the bench this is `--agents pi-bottega` in
 [`bench/terminal_bench`](../bench/terminal_bench/): the same result file
-and the same trajectory a `blit solve` leaves, so one reader measures both.
+and the same trajectory a `bottega solve` leaves, so one reader measures both.

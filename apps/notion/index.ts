@@ -1,6 +1,6 @@
 /** The Notion app: its MCP server as an app, from the manifest. The manifest is the app; this file names it. */
 
 import { readFileSync } from "node:fs";
-import { mcpApp } from "@umwelt/mcp/index.ts";
+import { mcpApp } from "@bottega/mcp/index.ts";
 
-export const notion = mcpApp(JSON.parse(readFileSync(new URL("./app.json", import.meta.url), "utf8")));
+export const notion = mcpApp(JSON.parse(readFileSync(new URL("./agent-app.json", import.meta.url), "utf8")));

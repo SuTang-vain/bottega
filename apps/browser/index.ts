@@ -24,7 +24,7 @@ import {
 	Type,
 	type Verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
 const PROGRAM = "agent-browser";
 const INSTALL = "npm install -g agent-browser && agent-browser install";
@@ -139,7 +139,7 @@ const VERBS: Verb[] = [
 
 /** Every workspace drives a browser of its own. */
 function session(ctx: Ctx): string {
-	return `umwelt-${ctx.ws.name}`;
+	return `bottega-${ctx.ws.name}`;
 }
 
 function argvOf(ctx: Ctx, ...args: string[]): string[] {

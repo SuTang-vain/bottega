@@ -1,4 +1,4 @@
-"""Where blit's runs lost their time and steps, over every trial of the full 2.1 run — the harness's
+"""Where bottega's runs lost their time and steps, over every trial of the full 2.1 run — the harness's
 frictions, not the tasks': how runs ended, refused/failed actions by kind, re-reads of what was on
 screen, long single actions, provider stalls."""
 
@@ -31,7 +31,7 @@ passed = set()
 notes_total = 0
 for t in sorted(glob.glob(JOBS + "/*/")):
     name = os.path.basename(t.rstrip("/")).split("__")[0]
-    log = t + "agent/blit.log"
+    log = t + "agent/bottega.log"
     if not os.path.exists(log):
         continue
     txt = read_text(log)

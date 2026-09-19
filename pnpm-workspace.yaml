@@ -2,7 +2,7 @@ packages:
   - core
   - ui
   - apps/*
-  - blit
+  - bottega
   - pi
   - bench
 

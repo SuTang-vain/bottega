@@ -1,6 +1,6 @@
 /** What the tasks app's snapshot looks like, and how to tell one. Plain TS, so a test can ask without a page. */
 
-import { isTrackerData, type TrackerData } from "@umwelt/tracker/model.ts";
+import { isTrackerData, type TrackerData } from "@bottega/tracker/model.ts";
 
 export type TasksData = TrackerData;
 

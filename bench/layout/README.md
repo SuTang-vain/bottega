@@ -27,7 +27,7 @@ Two things, both in core:
 ## The replay
 
 `replay.ts` reads every recorded session — the desktop's under
-`~/.blit/projects`, the Terminal-Bench jobs under `../terminal_bench/jobs`
+`~/.bottega/projects`, the Terminal-Bench jobs under `../terminal_bench/jobs`
 from the one-command-one-window design on — and re-emits each step's
 screen from its frame (`frames.jsonl`: every window's block as the model
 read it, when it last changed) under each paint order and each strategy.

@@ -1,8 +1,9 @@
 # Writing an app
 
 An app owns windows: it decides what one shows, what can be done to it, and
-what happens then. However it is written it is published and installed one
-way ([below](#publishing-and-installing)). Four ways to write one, from least code to most. Pick
+what happens then. However it is written it is an **Agent App**: published
+and installed one way ([below](#publishing-and-installing)), to a format with
+a specification of its own ([`spec/agent-app.md`](../spec/agent-app.md)). Four ways to write one, from least code to most. Pick
 the first that fits; each of the ones that ship was written the cheapest
 way that held.
 
@@ -10,7 +11,7 @@ way that held.
 
 Most of what an agent reaches for already exists as a command line. A
 manifest names the program, its verbs, and the window each verb's output
-belongs in; `@umwelt/cli` makes the app. This is `git` as it ships, cut
+belongs in; `@bottega/cli` makes the app. This is `git` as it ships, cut
 down:
 
 ```json
@@ -53,16 +54,18 @@ down:
 - `startup` names a verb to run when a session opens, so its window is
   there from step one. `install` is what the agent is told when the
   program is missing. `config` takes the same schema an app's settings
-  take, for a program that needs a key.
+  take, for a program that needs a key, and `env` hands it over:
+  `"env": { "GH_TOKEN": "{token}" }` — the environment, never the command
+  line.
 
 Every manifest app also gets `refresh`, which redraws all of its windows.
 Its verbs are reached through the text tool — `app(git, "show HEAD~1")` —
 so installing one changes neither the tool schemas nor the system prompt,
 and it can be added to a running session.
 
-Install it: `blit app add ./git` — see [Publishing and installing](#publishing-and-installing).
+Install it: `bottega app add ./git` — see [Publishing and installing](#publishing-and-installing).
 In this repository, an app that ships as a manifest is a package like any
-other, `apps/git/app.json`, and a three-line `index.ts` that reads it.
+other, `apps/git/agent-app.json`, and a three-line `index.ts` that reads it.
 
 What a manifest cannot do: parse the program's output into structure (the
 window is the program's own text, which is what the model reads anyway),
@@ -73,7 +76,7 @@ show. When one of those is the point, write a backend or an app.
 
 Most collaborative tools now run an MCP server of their own — Linear,
 Notion, Atlassian, Google Workspace, GitHub, Slack — and a server's tools
-are already verbs: a name, a description, a JSON schema. `@umwelt/mcp`
+are already verbs: a name, a description, a JSON schema. `@bottega/mcp`
 takes a manifest naming the server and makes the app, learning the tools
 when the server is reached. What the manifest adds is the one thing the
 protocol never had to say — which window a result belongs in:
@@ -97,7 +100,7 @@ protocol never had to say — which window a result belongs in:
   drawn again at the next step without anyone asking.
 - `server` is a URL for a remote server or `{ "command", "args" }` for one
   run here on stdio. A remote server authorizes with OAuth: Sign in under
-  Settings › Apps, or `blit app auth <name>`, opens the browser, the person
+  Settings › Apps, or `bottega app auth <name>`, opens the browser, the person
   consents once, and the tokens stay in the store. A server that does not
   register clients dynamically — Google's — takes a `clientId` and
   `clientSecret` through `config`.
@@ -115,7 +118,7 @@ Linear, Notion, Jira, Calendar and Gmail ship this way, at forty to sixty
 lines of JSON each: the server, a curated `tools` list (a server offers
 sixty; a session wants fifteen), the window rules. Nothing of such an app
 runs here, so the manifest is the whole package, and a service can publish
-its own by serving that one file: `blit app add https://…/app.json`.
+its own by serving that one file: `bottega app add https://…/agent-app.json`.
 
 ## A chat service or a tracker: a backend
 
@@ -158,7 +161,7 @@ body, the chat (117 over the channels library) for a conversation.
 
 ## Publishing and installing
 
-A package is a directory with `app.json` at its root: one of the two
+A package is a directory with `agent-app.json` at its root: one of the two
 manifests above, or — for an app that is code — a manifest naming the module
 whose default export is the `AppDef`:
 
@@ -173,36 +176,36 @@ whose default export is the `AppDef`:
 }
 ```
 
-`blit app check` reads one the way an install will: the catalog an agent
+`bottega app check` reads one the way an install will: the catalog an agent
 will see, what a person will be told it can reach, what a reader would want
 that is missing. A module is written exactly like the apps here — it imports
-`@umwelt/core/app.ts`, or a library such as `@umwelt/tracker/index.ts`, by
+`@bottega/core/app.ts`, or a library such as `@bottega/tracker/index.ts`, by
 name, and the host supplies them. It runs as TypeScript, unbuilt, on Node's
 own modules and the contract: nothing is installed from npm, so an app that
 needs a library is a server, in whatever language has it.
 [`apps/install/examples/handoff`](../apps/install/examples/handoff) is a
 whole one in a hundred lines, and the place to start from.
 
-**To publish, push it.** A repository with `app.json` at its root, or in a
+**To publish, push it.** A repository with `agent-app.json` at its root, or in a
 directory of it, is a package; a tag is a release. Anyone installs it with
 
 ```text
-blit app add owner/repo[/dir][@ref]      a GitHub repository
-blit app add https://host/x.git//dir#ref any git remote
-blit app add https://host/app.json       a lone manifest: a program or a server
-blit app add ./my-app                    a directory or a manifest on this machine
+bottega app add owner/repo[/dir][@ref]      a GitHub repository
+bottega app add https://host/x.git//dir#ref any git remote
+bottega app add https://host/agent-app.json       a lone manifest: a program or a server
+bottega app add ./my-app                    a directory or a manifest on this machine
 ```
 
 and is shown, before anything is put in place, what it is and what it can
 reach — one program, one host, or, for code, everything the person can.
 `--as <name>` installs a program or a server under another name, which is how
-one machine has two accounts of one service. `blit app list`, `update
+one machine has two accounts of one service. `bottega app list`, `update
 [name]`, `remove <name>`, `info <source>`.
 
-Packages live under `~/.umwelt/apps/<name>/`, for every runtime on the
-machine (`UMWELT_HOME` moves it). An update replaces the directory whole, so
+Packages live under `~/.bottega/apps/<name>/`, for every runtime on the
+machine (`BOTTEGA_HOME` moves it). An update replaces the directory whole, so
 keep nothing in it: state goes where `ctx.dataDir` says, below — for a
-project or the machine that is `~/.umwelt/` too, so every runtime sees it.
+project or the machine that is `~/.bottega/` too, so every runtime sees it.
 Settings and secrets stay in each runtime's own store.
 
 An installed app is always reached through `app(name, "verb …")` and listed

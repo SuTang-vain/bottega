@@ -2,12 +2,12 @@
  *
  * Core owns no directory and reads no environment. A runtime hands every
  * workspace a `Store`: the root its sessions are written under, and a way to
- * ask for a secret by id. blit's store is `~/.blit` with a key file beside the
+ * ask for a secret by id. bottega's store is `~/.bottega` with a key file beside the
  * sessions; a bench container's is a scratch directory with the secrets in
  * its environment; a host harness's is wherever that harness keeps things.
  *
  * What core does fix is the spelling of a secret when it travels as an
- * environment variable — `UMWELT_KEY_<ID>` — because that is the one form an
+ * environment variable — `BOTTEGA_KEY_<ID>` — because that is the one form an
  * app and any runtime have to agree on for a container to be configured.
  */
 
@@ -33,19 +33,19 @@ export interface Store {
 	setSecret?(id: string, value: string | undefined): void;
 }
 
-/** The environment variable a setting that is not a secret travels in: `slack`/`baseUrl` → `UMWELT_SLACK_BASE_URL`. */
+/** The environment variable a setting that is not a secret travels in: `slack`/`baseUrl` → `BOTTEGA_SLACK_BASE_URL`. */
 export function configVar(app: string, field: string): string {
 	const words = field.replace(/([a-z0-9])([A-Z])/g, "$1_$2");
-	return `UMWELT_${keySuffix(app)}_${keySuffix(words)}`;
+	return `BOTTEGA_${keySuffix(app)}_${keySuffix(words)}`;
 }
 
-export const KEY_PREFIX = "UMWELT_KEY_";
+export const KEY_PREFIX = "BOTTEGA_KEY_";
 
 function keySuffix(id: string): string {
 	return id.toUpperCase().replace(/[^A-Z0-9]+/g, "_");
 }
 
-/** The environment variable a secret travels in: `my-proxy` → `UMWELT_KEY_MY_PROXY`. */
+/** The environment variable a secret travels in: `my-proxy` → `BOTTEGA_KEY_MY_PROXY`. */
 export function keyVar(id: string): string {
 	return `${KEY_PREFIX}${keySuffix(id)}`;
 }
@@ -59,10 +59,10 @@ export function envStore(root: string, env: NodeJS.ProcessEnv = process.env): St
 	return {
 		root,
 		secret: (id) => env[keyVar(id)] || undefined,
-		// Settings an environment names: `UMWELT_SLACK_BASE_URL=…`. The field is
+		// Settings an environment names: `BOTTEGA_SLACK_BASE_URL=…`. The field is
 		// found by its variable, so the caller passes what it is looking for.
 		config: (app) => {
-			const head = `UMWELT_${keySuffix(app)}_`;
+			const head = `BOTTEGA_${keySuffix(app)}_`;
 			const values: Record<string, unknown> = {};
 			for (const [name, value] of Object.entries(env)) {
 				if (name.startsWith(head) && !name.startsWith(KEY_PREFIX) && value) values[name.slice(head.length)] = value;

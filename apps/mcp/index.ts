@@ -18,11 +18,25 @@
  *
  * Remote servers authorize with OAuth. The tokens live in the runtime's
  * store beside every other secret; the person consents once in a browser —
- * Sign in under Settings › Apps in the desktop, or `blit app auth <name>` —
+ * Sign in under Settings › Apps in the desktop, or `bottega app auth <name>` —
  * and nothing here reads a key from a file.
  */
 
 import { createServer } from "node:http";
+import {
+	type ActCtx,
+	type AppDef,
+	type Ctx,
+	childEnv,
+	empty,
+	replaceBuffer,
+	type Schema,
+	type Store,
+	stateString,
+	Type,
+	type Verb,
+	type WindowState,
+} from "@bottega/core/app.ts";
 import { type OAuthClientProvider, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -40,20 +54,6 @@ import {
 	type Tool,
 	ToolListChangedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js";
-import {
-	type ActCtx,
-	type AppDef,
-	type Ctx,
-	childEnv,
-	empty,
-	replaceBuffer,
-	type Schema,
-	type Store,
-	stateString,
-	Type,
-	type Verb,
-	type WindowState,
-} from "@umwelt/core/app.ts";
 
 export interface McpSpec {
 	name: string;
@@ -148,7 +148,7 @@ async function open(
 	config: Record<string, unknown>,
 	transport?: Transport,
 ): Promise<Connection> {
-	const client = new Client({ name: "umwelt", version: "0.1.0" });
+	const client = new Client({ name: "bottega", version: "0.1.0" });
 	await client.connect(transport ?? transportFor(spec, store, config), { timeout: TIMEOUT_MS });
 	const capabilities = client.getServerCapabilities() ?? {};
 	const connection: Connection = {
@@ -218,7 +218,7 @@ export async function disconnect(name: string): Promise<void> {
 function explain(spec: McpSpec, error: unknown): Error {
 	if (error instanceof UnauthorizedError || (error instanceof Error && /401|unauthorized/i.test(error.message))) {
 		return new McpError(
-			`${spec.name} needs you to sign in — Settings › Apps in the desktop, or \`blit app auth ${spec.name}\``,
+			`${spec.name} needs you to sign in — Settings › Apps in the desktop, or \`bottega app auth ${spec.name}\``,
 		);
 	}
 	if (error instanceof Error && /ENOENT/.test(error.message) && !isRemote(spec.server)) {
@@ -732,7 +732,7 @@ class StoreAuth implements OAuthClientProvider {
 
 	get clientMetadata(): OAuthClientMetadata {
 		return {
-			client_name: "umwelt",
+			client_name: "bottega",
 			redirect_uris: [this.redirectUrl],
 			grant_types: ["authorization_code", "refresh_token"],
 			response_types: ["code"],
