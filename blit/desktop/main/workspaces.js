@@ -10,7 +10,7 @@
 import { statSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_APPS } from "@umwelt/apps/index.ts";
-import { getApp, knownApps, missingConfig } from "@umwelt/core/app.ts";
+import { getApp, knownApps, missingConfig, usageOf } from "@umwelt/core/app.ts";
 import { FEATURES } from "@umwelt/core/features.ts";
 import { openingLine } from "@umwelt/core/roles.ts";
 import { Workspace } from "@umwelt/core/workspace.ts";
@@ -22,7 +22,7 @@ import { THINKING_LEVELS } from "../../src/runtime.ts";
 import { readSettings } from "../../src/settings.ts";
 import { blitStore } from "../../src/store.ts";
 
-installApps();
+await installApps();
 
 /**
  * A context is a budget, not a capacity, and 64k is a working desk.
@@ -175,6 +175,8 @@ export async function catalog() {
 				// A remote server is signed in to, in the browser, rather than given a key.
 				signIn: remote,
 				signedIn: remote && signedIn(name, blitStore()),
+				// An app behind the text door has no panel of its own; the page draws the door.
+				...(app.installable ? { usage: app.verbs.map(usageOf) } : {}),
 			};
 		}),
 	};

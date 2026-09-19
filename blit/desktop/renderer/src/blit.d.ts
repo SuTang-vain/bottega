@@ -193,6 +193,8 @@ interface BlitAppChoice {
 	signIn?: boolean;
 	/** …and whether it has been, on this machine. */
 	signedIn?: boolean;
+	/** Its verbs as the lines that call them, when it is reached through the text door: the person's door too. */
+	usage?: string[];
 }
 
 /* -- credentials: `src/keys.ts` ---------------------------------------------- */

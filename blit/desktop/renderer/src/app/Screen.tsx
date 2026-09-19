@@ -1,8 +1,10 @@
 /** The two screens: the agent's, one window one card in the order the model reads them; and the person's. */
 
+import { TextInput } from "@umwelt/ui/Field.tsx";
 import { Lock } from "@umwelt/ui/glyphs.tsx";
 import type { Host } from "@umwelt/ui/view.ts";
-import { memo } from "react";
+import { memo, useState } from "react";
+import { appLabel, useShelf } from "../state.ts";
 import { WindowCard } from "./Card.tsx";
 import { tokens } from "./format.ts";
 import type { Drawn } from "./views.ts";
@@ -102,16 +104,61 @@ export function Screen({ drawn, step }: { drawn: Drawn[]; step: number }) {
 }
 
 /**
+ * The person's hand in an app that ships no panel — an installed program, a
+ * server, somebody's module: the line the agent would write, written by the
+ * person. One door, so every app has a person-side the day it is installed,
+ * and what is typed here is recorded as theirs like any panel's action.
+ */
+function Door({ app, usage }: { app: string; usage: string[] }) {
+	const [line, setLine] = useState("");
+	// Queued, and applied when the agent is between steps: how it came out is in the journal, as theirs.
+	const send = () => {
+		const input = line.trim();
+		if (!input) return;
+		setLine("");
+		void window.blit.act("app", { app, input });
+	};
+	return (
+		<article className="win hand door" style={{ "--app": `var(--${app}, var(--ink3))` } as React.CSSProperties}>
+			<header>
+				<span className="app">{appLabel(useShelf(), app)}</span>
+			</header>
+			<div className="body">
+				<TextInput
+					mono
+					value={line}
+					placeholder={usage[0] ?? "verb …"}
+					title={usage.join("\n")}
+					onChange={(event) => setLine(event.target.value)}
+					onKeyDown={(event) => {
+						if (event.key === "Enter" && !event.nativeEvent.isComposing) send();
+					}}
+				/>
+				<pre className="plain door-usage">{usage.join("\n")}</pre>
+			</div>
+		</article>
+	);
+}
+
+/**
  * The person's screen: the same cards, with the person's hands on them. The
  * conversation's card takes what the others leave, so the box you type into
  * stays at the bottom edge, where a chat keeps it.
  */
-export function HandScreen({ drawn, host }: { drawn: Drawn[]; host: Host }) {
+export function HandScreen({ drawn, host, apps }: { drawn: Drawn[]; host: Host; apps: string[] }) {
+	const shelf = useShelf();
+	const doors = apps.flatMap((id) => {
+		const usage = shelf?.apps.find((app) => app.id === id)?.usage;
+		return usage?.length ? [{ id, usage }] : [];
+	});
 	const act = async (name: string, args?: Record<string, unknown>) => {
 		await window.blit.act(name, args ?? {});
 	};
 	return (
 		<div className="screen mine">
+			{doors.map((door) => (
+				<Door key={door.id} app={door.id} usage={door.usage} />
+			))}
 			{[...drawn]
 				.sort((a, b) => Number(Boolean(a.view?.fills)) - Number(Boolean(b.view?.fills)))
 				.map(({ win, view }) =>
