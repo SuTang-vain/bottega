@@ -113,10 +113,10 @@ export function reachOf(manifest: Manifest): string[] {
 		];
 	if (kind === "program") {
 		const spec = manifest as CliSpec;
-		const secrets = secretsOf(spec.config);
+		const handed = Object.keys(spec.env ?? {});
 		return [
 			`runs \`${spec.command}\` on this machine, in the working directory, and nothing else`,
-			...(secrets.length ? [`is handed the settings you give it: ${secrets.join(", ")}`] : []),
+			...(handed.length ? [`hands it the settings you give, as ${handed.join(", ")} in its environment`] : []),
 		];
 	}
 	const spec = manifest as McpSpec;
@@ -129,11 +129,6 @@ export function reachOf(manifest: Manifest): string[] {
 		`runs \`${[spec.server.command, ...(spec.server.args ?? [])].join(" ")}\` on this machine and talks to it`,
 		"that program has your reach: install it only if you would run it yourself",
 	];
-}
-
-function secretsOf(schema: unknown): string[] {
-	const properties = (schema as { properties?: Record<string, unknown> } | undefined)?.properties ?? {};
-	return Object.keys(properties);
 }
 
 /** Whether installing means trusting code: a module, or a server started here. */

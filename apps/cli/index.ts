@@ -86,6 +86,12 @@ export interface CliSpec {
 	budget?: number;
 	/** What the program needs from the person, as `AppDef.config` takes it. */
 	config?: Schema;
+	/**
+	 * How a setting reaches the program: its environment, each value a template
+	 * over `config` — `{ "GH_TOKEN": "{token}" }`. A variable whose setting is
+	 * absent is not set. Never the command line, where every process can read it.
+	 */
+	env?: Record<string, string>;
 	/** A verb to run when the app opens at the start of a session, so its window is there from step one. */
 	startup?: string;
 	verbs: CliVerb[];
@@ -110,10 +116,10 @@ export class CliError extends Error {}
 // -- running the program ------------------------------------------------------
 
 /** Blocking, for a live window: redrawn inside a step, where nothing can wait. */
-function runSync(argv: string[], cwd: string): string {
+function runSync(argv: string[], cwd: string, env: Record<string, string>): string {
 	const result = spawnSync(argv[0] as string, argv.slice(1), {
 		cwd,
-		env: childEnv(),
+		env: { ...childEnv(), ...env },
 		timeout: LIVE_TIMEOUT * 1000,
 		encoding: "utf8",
 	});
@@ -200,9 +206,25 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 	const verbs = new Map(spec.verbs.map((verb) => [verb.name, verb]));
 	const install = spec.install ? ` — install it: ${spec.install}` : "";
 
+	/** The program's environment from the person's settings; a variable with nothing to fill it is left out. */
+	const envOf = (ctx: Ctx): Record<string, string> => {
+		const env: Record<string, string> = {};
+		const values: Record<string, string> = {};
+		for (const [key, value] of Object.entries(ctx.config))
+			if (value !== undefined && value !== "") values[key] = String(value);
+		for (const [name, template] of Object.entries(spec.env ?? {})) {
+			const filled = fill(
+				template.replace(SLOT, (_, key: string) => `{${key}?}`),
+				values,
+			);
+			if (typeof filled === "string") env[name] = filled;
+		}
+		return env;
+	};
+
 	const run = async (argv: string[], ctx: Ctx, seconds: number): Promise<string> => {
 		try {
-			return await exec(argv, { cwd: ctx.workdir, seconds });
+			return await exec(argv, { cwd: ctx.workdir, seconds, env: envOf(ctx) });
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			if (message.includes("is not installed")) throw new CliError(`${message}${install}`);
@@ -342,7 +364,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		onStep(win, _event, ctx) {
 			if (!win.state.live || !Array.isArray(win.state.argv) || !win.state.argv.length) return;
 			try {
-				draw(win, win.state.key, win.state.argv, runSync(win.state.argv, ctx.workdir), true);
+				draw(win, win.state.key, win.state.argv, runSync(win.state.argv, ctx.workdir, envOf(ctx)), true);
 			} catch (error) {
 				replaceBuffer(win, `[${error instanceof Error ? error.message : String(error)}]`);
 			}

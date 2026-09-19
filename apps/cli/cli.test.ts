@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
-import { ctxOf, ExecError, getApp, registerApps, setExec } from "@bottega/core/app.ts";
+import { ctxOf, ExecError, getApp, registerApps, setExec, Type } from "@bottega/core/app.ts";
 import { renderWorkspace } from "@bottega/core/render.ts";
 import { envStore } from "@bottega/core/store.ts";
 import type { Workspace } from "@bottega/core/workspace.ts";
@@ -220,6 +220,36 @@ describe("refreshing", () => {
 });
 
 describe("the program", () => {
+	test("is handed the person's settings in its environment, never on its command line", async () => {
+		registerApps(
+			cliApp({
+				name: "hub",
+				summary: "a service behind a key",
+				command: "hub",
+				config: Type.Object({
+					token: Type.String({ title: "Token", description: "The key.", secret: true }),
+					host: Type.Optional(Type.String({ title: "Host", description: "Where it is." })),
+				}),
+				env: { HUB_TOKEN: "{token}", HUB_HOST: "https://{host}" },
+				verbs: [{ name: "me", description: "Who the key belongs to.", argv: ["whoami"], window: "me" }],
+			}),
+		);
+		process.env.BOTTEGA_KEY_HUB_TOKEN = "s3cret";
+		let seen: { argv: string[]; env: Record<string, string> } | undefined;
+		setExec(async (argv, { env }) => {
+			seen = { argv, env };
+			return "octocat";
+		});
+		try {
+			const ws = await workspace(["hub"]);
+			await applyAction(ws, { type: "toolCall", id: "t", name: "app", arguments: { app: "hub", input: "me" } });
+		} finally {
+			delete process.env.BOTTEGA_KEY_HUB_TOKEN;
+		}
+		// The setting it has is set; the one it lacks leaves no half-filled variable behind.
+		assert.deepEqual(seen, { argv: ["hub", "whoami"], env: { HUB_TOKEN: "s3cret" } });
+	});
+
 	test("one that is not installed is named, with how to get it", async () => {
 		const ws = await workspace();
 		setExec(async () => {

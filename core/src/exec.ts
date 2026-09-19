@@ -20,6 +20,8 @@ export interface ExecOptions {
 	input?: string;
 	/** Where to run it. Absent, here. */
 	cwd?: string;
+	/** Added to the program's environment, over this process's: how an app's setting reaches the program it runs. */
+	env?: Record<string, string>;
 }
 
 export type Exec = (argv: string[], options: Required<ExecOptions>) => Promise<string>;
@@ -56,12 +58,17 @@ export function run(argv: string[], options: ExecOptions = {}): Promise<string> 
 		seconds: options.seconds ?? DEFAULT_SECONDS,
 		input: options.input ?? "",
 		cwd: options.cwd ?? process.cwd(),
+		env: options.env ?? {},
 	});
 }
 
-function spawnExec(argv: string[], { seconds, input, cwd }: Required<ExecOptions>): Promise<string> {
+function spawnExec(argv: string[], { seconds, input, cwd, env }: Required<ExecOptions>): Promise<string> {
 	return new Promise((done, fail) => {
-		const child = spawn(argv[0] as string, argv.slice(1), { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+		const child = spawn(argv[0] as string, argv.slice(1), {
+			cwd,
+			env: { ...childEnv(), ...env },
+			stdio: ["pipe", "pipe", "pipe"],
+		});
 		child.stdin.end(input);
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
