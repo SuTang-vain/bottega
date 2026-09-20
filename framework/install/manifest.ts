@@ -120,11 +120,17 @@ export function reachOf(manifest: Manifest): string[] {
 		];
 	}
 	const spec = manifest as McpSpec;
-	if ("url" in spec.server)
+	if ("url" in spec.server) {
+		const sent = Object.keys(spec.server.headers ?? {});
+		const keyed = sent.some((name) => name.toLowerCase() === "authorization");
 		return [
 			`talks to ${new URL(spec.server.url).host} and runs nothing here`,
-			"signs in through your browser; what it may do there is what you consent to there",
+			...(sent.length
+				? [`sends it the settings you give, as the ${sent.join(", ")} header${sent.length > 1 ? "s" : ""}`]
+				: []),
+			...(keyed ? [] : ["signs in through your browser; what it may do there is what you consent to there"]),
 		];
+	}
 	return [
 		`runs \`${[spec.server.command, ...(spec.server.args ?? [])].join(" ")}\` on this machine and talks to it`,
 		"that program has your reach: install it only if you would run it yourself",

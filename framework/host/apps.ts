@@ -30,9 +30,10 @@ import {
 } from "@bottega/install/index.ts";
 import { authorize, type McpSpec, signOut } from "@bottega/mcp/index.ts";
 
-/** A manifest that talks to a remote server: the kind that signs in rather than takes a key. */
+/** A manifest over a remote server a person signs in to — not one that is given a key in its headers. */
 function isRemote(manifest: Manifest): manifest is McpSpec & { server: { url: string } } {
-	return "server" in manifest && "url" in manifest.server;
+	if (!("server" in manifest) || !("url" in manifest.server)) return false;
+	return !Object.keys(manifest.server.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
 }
 
 /**

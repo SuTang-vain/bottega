@@ -64,7 +64,18 @@ export interface McpSpec {
 	summary: string;
 	guidance?: string;
 	/** A program to run and talk to on stdio, or a remote server's URL. */
-	server: { command: string; args?: string[]; env?: Record<string, string> } | { url: string };
+	server:
+		| { command: string; args?: string[]; env?: Record<string, string> }
+		| {
+				url: string;
+				/**
+				 * Headers every request carries, each a template over `config`:
+				 * `{ "Authorization": "Bearer {token}" }`. For a server that takes a key
+				 * rather than signing in; with an `Authorization` header there is no
+				 * OAuth. A header whose setting is absent is not sent.
+				 */
+				headers?: Record<string, string>;
+		  };
 	/**
 	 * What the person supplies, as `AppDef.config` takes it. A remote server
 	 * that does not register clients dynamically needs `clientId` (and maybe
@@ -121,15 +132,34 @@ const connections = new Map<string, Promise<Connection>>();
 /** Windows a notification named, to be drawn again; `onStep` applies what was read since. */
 const arrived = new Map<string, Map<string, string>>();
 
-function isRemote(server: McpSpec["server"]): server is { url: string } {
+function isRemote(server: McpSpec["server"]): server is { url: string; headers?: Record<string, string> } {
 	return "url" in server;
 }
 
 /** The transport a spec names, with the store's tokens behind a remote one. */
+/** A remote server's headers from the person's settings; one whose setting is absent is left out, not sent half-filled. */
+export function headersOf(
+	templates: Record<string, string> = {},
+	config: Record<string, unknown>,
+): Record<string, string> {
+	const headers: Record<string, string> = {};
+	for (const [name, template] of Object.entries(templates)) {
+		const slots = [...template.matchAll(SLOT)].map((match) => match[1] as string);
+		if (slots.some((slot) => config[slot] === undefined || config[slot] === "")) continue;
+		headers[name] = template.replace(SLOT, (_, slot: string) => String(config[slot]));
+	}
+	return headers;
+}
+
 function transportFor(spec: McpSpec, store: Store, config: Record<string, unknown>): Transport {
 	if (isRemote(spec.server)) {
+		const headers = headersOf(spec.server.headers, config);
+		// A server given a key is not also signed in to: a 401 is then the key's
+		// fault, to be said, and not the start of a consent page nobody asked for.
+		const keyed = Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
 		return new StreamableHTTPClientTransport(new URL(spec.server.url), {
-			authProvider: new StoreAuth(spec, store, config),
+			...(keyed ? {} : { authProvider: new StoreAuth(spec, store, config) }),
+			requestInit: { headers },
 		});
 	}
 	const env: Record<string, string> = {};

@@ -80,6 +80,9 @@
 						"url": {
 							"type": "string",
 							"format": "uri"
+						},
+						"headers": {
+							"$ref": "#/$defs/env"
 						}
 					},
 					"additionalProperties": false
@@ -190,7 +193,7 @@
 			"additionalProperties": {
 				"type": "string"
 			},
-			"description": "Environment variable → a template over `config`: `{ \"GH_TOKEN\": \"{token}\" }`. A variable whose setting is absent is not set."
+			"description": "A name — an environment variable, or a header — to a template over `config`: `{ \"GH_TOKEN\": \"{token}\" }`. One whose setting is absent is not set."
 		},
 		"config": {
 			"type": "object",

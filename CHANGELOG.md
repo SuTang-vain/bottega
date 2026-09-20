@@ -45,6 +45,9 @@ using bottega; the commit log says why.
   git, GitHub, Linear, Notion, Jira, Calendar, Gmail — are each
   `apps/<name>/agent-app.json` and nothing beside it, loaded the way an
   installed package is.
+- **An MCP server that takes a key.** `"server": { "url", "headers": {
+  "Authorization": "Bearer {token}" } }` sends a setting as a header, the way
+  a program's `env` hands one over; such a server is never sent to OAuth.
 - **A program is handed the person's settings.** A `command` app's `env` maps
   an environment variable to a template over its `config` — `"GH_TOKEN":
   "{token}"` — the way a server's already did. Before, a program app could

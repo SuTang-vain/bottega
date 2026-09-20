@@ -102,7 +102,9 @@ protocol never had to say — which window a result belongs in:
 - `server` is a URL for a remote server or `{ "command", "args" }` for one
   run here on stdio. A remote server authorizes with OAuth: Sign in under
   Settings › Apps, or `bottega app auth <name>`, opens the browser, the person
-  consents once, and the tokens stay in the store. A server that does not
+  consents once, and the tokens stay in the store. A server that takes a
+  key instead says where it goes — `"headers": { "Authorization": "Bearer
+  {token}" }`, with `token` a secret in `config` — and is never signed in to. A server that does not
   register clients dynamically — Google's — takes a `clientId` and
   `clientSecret` through `config`.
 - Every MCP app also has `describe <verb>`, which opens what a tool takes

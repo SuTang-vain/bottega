@@ -214,7 +214,7 @@ answer belongs in — the one thing the protocol does not.
 
 | field | required | type | meaning |
 | --- | --- | --- | --- |
-| `server` | yes | object | `{ "url" }` for a remote server over streamable HTTP, or `{ "command", "args"?, "env"? }` for one run here on stdio. `env` values are templates over `config` (§6.2). |
+| `server` | yes | object | `{ "url", "headers"? }` for a remote server over streamable HTTP, or `{ "command", "args"?, "env"? }` for one run here on stdio. `headers` and `env` values are templates over `config` (§6.2). |
 | `windows` | no | object | Tool name → window title, a template over the tool's arguments: `{ "get_issue": "issue {id}" }`. |
 | `refresh` | no | object | Tool name → titles to draw again after it; templates. Absent, every open window of the app. |
 | `tools` | no | string[] | The tools to offer. Absent, every tool the server lists. A server offers sixty; a session wants fifteen. |
@@ -228,7 +228,10 @@ answer belongs in — the one thing the protocol does not.
   subscriptions, the window is drawn again when the server says it changed.
 - A remote server is authorized with OAuth in the person's browser, once.
   Tokens are the host's to keep, with its other secrets; they MUST NOT be
-  written into the package.
+  written into the package. A server that takes a key instead declares it as
+  a header — `"headers": { "Authorization": "Bearer {token}" }` — and a host
+  MUST NOT start OAuth for a server whose manifest gives it an
+  `Authorization` header: a refusal is then the key's to answer for.
 - A tool set every tool of which shares a prefix MAY be shown without it.
 - Every `server` app also has `describe <verb>`, which opens a tool's full
   description and parameters in a window, and `refresh`.
@@ -284,8 +287,8 @@ environment or files for one. The host asks, stores and hands over.
 
 ### 6.2 Handing them over
 
-A `command` app's `env`, and a stdio `server`'s `server.env`, map an
-environment variable to a template over the settings:
+A `command` app's `env`, a stdio `server`'s `server.env` and a remote
+`server`'s `server.headers` map a name to a template over the settings:
 
 ```json
 "config": { "type": "object", "required": ["token"],
@@ -293,8 +296,8 @@ environment variable to a template over the settings:
 "env": { "GH_TOKEN": "{token}" }
 ```
 
-A variable whose template names a setting that is absent MUST NOT be set. A
-setting MUST NOT be placed on a command line. A module reads its settings
+A variable or a header whose template names a setting that is absent MUST NOT
+be set. A setting MUST NOT be placed on a command line. A module reads its settings
 from the context its hooks are given.
 
 ### 6.3 Configuring a host without a person
@@ -353,7 +356,8 @@ To install a source, a host MUST, in this order:
    not from anything the package claims:
    - `command`: it runs that one program, in the working directory; and
      which environment variables it hands it.
-   - `server` with a `url`: it talks to that one host and runs nothing here.
+   - `server` with a `url`: it talks to that one host and runs nothing here;
+     and which headers it sends the person's settings in.
    - `server` with a `command`: it runs that command line here, with the
      person's reach.
    - `main`: it runs code in the host, with the person's reach.

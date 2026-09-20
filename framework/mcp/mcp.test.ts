@@ -8,15 +8,17 @@
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
-import { ctxOf, getApp, registerApps } from "@bottega/core/app.ts";
+import { ctxOf, getApp, registerApps, Type } from "@bottega/core/app.ts";
 import { renderWorkspace } from "@bottega/core/render.ts";
 import { envStore } from "@bottega/core/store.ts";
 import type { Workspace } from "@bottega/core/workspace.ts";
-import { disconnect, isMcpSpec, type McpSpec, mcpApp } from "./index.ts";
+import { disconnect, headersOf, isMcpSpec, type McpSpec, mcpApp } from "./index.ts";
 
 const SERVER = new URL("./test-server.ts", import.meta.url).pathname;
 
@@ -158,5 +160,45 @@ describe("the server as an app", () => {
 		assert.ok(isMcpSpec(counter));
 		assert.ok(isMcpSpec({ name: "x", summary: "y", server: { url: "https://example.com/mcp" } }));
 		assert.ok(!isMcpSpec({ name: "x", summary: "y" }));
+	});
+});
+
+describe("a remote server that takes a key", () => {
+	test("is sent the person's settings as headers, and one with no setting behind it is not sent", () => {
+		const templates = { Authorization: "Bearer {token}", "X-Workspace": "{workspace}" };
+		assert.deepEqual(headersOf(templates, { token: "k-123" }), { Authorization: "Bearer k-123" });
+		assert.deepEqual(headersOf(templates, { token: "k-123", workspace: "acme" }), {
+			Authorization: "Bearer k-123",
+			"X-Workspace": "acme",
+		});
+		assert.deepEqual(headersOf(undefined, { token: "k-123" }), {});
+	});
+
+	test("the key is on the wire, and a refusal is the key's to answer for — no consent page opens", async () => {
+		const seen: (string | undefined)[] = [];
+		const server = createServer((request, response) => {
+			seen.push(request.headers.authorization);
+			response.writeHead(401).end();
+		});
+		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+		const { port } = server.address() as AddressInfo;
+		try {
+			registerApps(
+				mcpApp({
+					name: "keyed",
+					summary: "a service behind a key",
+					server: { url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: "Bearer {token}" } },
+					config: Type.Object({ token: Type.String({ title: "Token", description: "The key.", secret: true }) }),
+				}),
+			);
+			process.env.BOTTEGA_KEY_KEYED_TOKEN = "k-123";
+			const ws = await workspace("keyed");
+			const note = await say(ws, "keyed", "refresh");
+			assert.equal(seen[0], "Bearer k-123");
+			assert.doesNotMatch(note, /sign in|authoriz(e|ation) (page|in your browser)/i);
+		} finally {
+			delete process.env.BOTTEGA_KEY_KEYED_TOKEN;
+			server.close();
+		}
 	});
 });
