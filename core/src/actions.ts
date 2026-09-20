@@ -12,7 +12,7 @@
  */
 
 import { basename } from "node:path";
-import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
+import { type Tool, type ToolCall, Type, validateToolCall } from "@earendil-works/pi-ai";
 import {
 	type ActCtx,
 	type Action,
@@ -610,7 +610,13 @@ export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = 
 			};
 		}
 		try {
-			return { note: await app.act({ verb: verb.name, args }, actCtx(ws, app.name, actor)) };
+			// Checked here, where the agent's call, a line of text and the person's hand
+			// all arrive, so that what a handler is typed to receive is what it receives.
+			const checked = validateToolCall([toolOf(app, verb)], { ...call, name: toolName(app, verb), arguments: args });
+			const ctx = actCtx(ws, app.name, actor);
+			if (verb.run) return { note: await verb.run(checked, ctx) };
+			if (!app.act) throw new Error(`${app.name} declares '${verb.name}' and cannot do it`);
+			return { note: await app.act({ verb: verb.name, args: checked }, ctx) };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			// An app prints its errors in its own window, the way a shell does, so

@@ -17,6 +17,7 @@ import {
 	StringEnum,
 	shared,
 	Type,
+	verb,
 } from "./app.ts";
 import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace } from "./render.ts";
@@ -268,6 +269,63 @@ describe("an app's settings", () => {
 			delete process.env.BOTTEGA_NEEDY_LOUD;
 			Object.assign(process.env, saved);
 		}
+	});
+});
+
+describe("a verb's arguments", () => {
+	/** A verb with a number, a fixed set and an optional word: enough for every kind of mistake. */
+	const typed: AppDef = {
+		name: "typed",
+		summary: "a verb whose arguments are typed",
+		verbs: [
+			verb({
+				name: "move",
+				description: "Move something.",
+				params: Type.Object({
+					by: Type.Number({ description: "How far." }),
+					to: StringEnum(["left", "right"] as const, { description: "Which way." }),
+					label: Type.Optional(Type.String({ description: "A name for it." })),
+				}),
+				run({ by, to, label }) {
+					// What the schema says, the handler has — no cast, and the compiler holds it to that.
+					const step: number = by;
+					const side: "left" | "right" = to;
+					const name: string | undefined = label;
+					// @ts-expect-error — a number has no `trim`
+					by.trim;
+					// @ts-expect-error — `up` is not one of the set
+					const wrong: "up" = to;
+					void wrong;
+					return `${step} ${side} ${name ?? "-"}`;
+				},
+			}),
+			verb({
+				name: "bad",
+				description: "A handler that reads what was never declared.",
+				params: Type.Object({ text: Type.String({ description: "Words." }) }),
+				// @ts-expect-error — `missing` is not a parameter of this verb
+				run: ({ missing }) => String(missing),
+			}),
+		],
+	};
+
+	test("reach the handler as the schema types them, whoever called", async () => {
+		registerApps(typed);
+		const ws = await workspace(["typed"]);
+		const call = (args: Record<string, unknown>) => ({
+			type: "toolCall" as const,
+			id: "t",
+			name: "typed_move",
+			arguments: args,
+		});
+		assert.equal((await applyAction(ws, call({ by: 2, to: "left" }))).note, "2 left -");
+		// A line of text is coerced by the schema on its way in.
+		const line = callFromText(["typed"], "typed", "move 3 right label=box");
+		assert.equal((await applyAction(ws, line)).note, "3 right box");
+		// The person's hand comes through the same door, and is held to the same schema:
+		// before this, only the agent's calls were checked.
+		assert.match((await personActs(ws, call({ by: "far", to: "left" }))).note, /failed|must be number|by/i);
+		assert.match((await personActs(ws, call({ by: 1, to: "up" }))).note, /failed|to/i);
 	});
 });
 

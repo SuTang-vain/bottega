@@ -97,13 +97,14 @@ export interface OpenOptions {
  * file, `sh` in a terminal of its own, `add` in the app's front door — and the
  * agent never names a window to work in.
  */
-export interface ActCtx<C = Record<string, unknown>> extends Ctx<C> {
+export interface ActCtx<C = Record<string, unknown>, S extends Record<string, unknown> = Record<string, unknown>>
+	extends Ctx<C> {
 	/** The app's front door: its primary window, or the only one, or a new one. */
-	door(): Promise<WindowState>;
+	door(): Promise<WindowState<S>>;
 	/** The window of this app matching `match`, or a new one opened with `arg`. */
-	windowFor(match: (win: WindowState) => boolean, arg?: string): Promise<WindowState>;
+	windowFor(match: (win: WindowState) => boolean, arg?: string): Promise<WindowState<S>>;
 	/** A new window of this app, always. */
-	open(arg?: string): Promise<WindowState>;
+	open(arg?: string): Promise<WindowState<S>>;
 	/** A window of another app — how `files` hands a path to the `editor`. */
 	openWindow(app: string, arg?: string, options?: OpenOptions): Promise<WindowState>;
 	focus(win: WindowState): void;
@@ -112,25 +113,46 @@ export interface ActCtx<C = Record<string, unknown>> extends Ctx<C> {
 /* ── actions ─────────────────────────────────────────────────────────────── */
 
 /**
- * One thing an app can do, declared once.
+ * One thing an app can do, declared once: what it is called, what it takes,
+ * and what it does.
  *
  * Core makes it a tool named `<app>_<verb>` — `tool` names it otherwise, for
  * the handful whose bare name the prompt teaches — with `params` as the
  * schema and a description built from `description` and the app's summary, so
  * every tool says what it does and which window it belongs to.
+ *
+ * `run` is given the arguments *as the schema types them*: they have been
+ * checked against `params` at the one door every caller comes through — the
+ * agent's tool call, a line of text, the person's hand on a panel — so there
+ * is nothing to cast and nothing to check again.
  */
-export interface Verb {
+export interface Verb<P extends TSchema = TSchema, S extends Record<string, unknown> = any, C = any> {
 	name: string;
 	/** What it does and where the result lands, in a sentence or two. */
 	description: string;
 	/** `Type.Object({...})`, every property with a description. Absent for a verb that takes nothing. */
-	params?: TSchema;
+	params?: P;
 	/** The tool's name, when not `<app>_<verb>`. */
 	tool?: string;
 	/** Only looks; changes nothing. Stall detection and the idle clock skip it. */
 	navigation?: boolean;
 	/** Ends the agent's turn once it has run: the world stops stepping until something changes. */
 	yields?: boolean;
+	/** Do it. Returns one line saying what happened; throws to refuse. */
+	run?(args: Static<P>, ctx: ActCtx<C, S>): Promise<string> | string;
+}
+
+/**
+ * A verb, written where TypeScript can see its schema and its handler
+ * together: in a list of verbs each has its own parameters, and only a call
+ * can tie `run`'s arguments to `params` one verb at a time.
+ */
+export function verb<
+	P extends TSchema,
+	S extends Record<string, unknown> = Record<string, unknown>,
+	C = Record<string, unknown>,
+>(def: Verb<P, S, C>): Verb<P, S, C> {
+	return def;
 }
 
 /** A verb as called: its name and its validated arguments. */
@@ -368,10 +390,10 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 */
 	verify?(config: C): Promise<string> | string;
 
-	/** What can be done to it. Each becomes a tool. */
-	verbs: Verb[];
-	/** Do one of them. Returns one line saying what happened; throws to refuse. */
-	act(call: Call, ctx: ActCtx<C>): Promise<string> | string;
+	/** What can be done to it. Each becomes a tool, and does its own work in `run`. */
+	verbs: Verb<any, S, C>[];
+	/** Do one of the verbs that has no `run` of its own. On its way out: a verb's handler belongs on the verb. */
+	act?(call: Call, ctx: ActCtx<C, S>): Promise<string> | string;
 
 	/** Fill in a freshly created window: title, buffer, state. Absent, a window titled with the argument, or the app's name. */
 	open?(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;
@@ -411,7 +433,7 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * Set on the app that keeps findings: `close(note=…)` lands here, and core
 	 * offers that parameter only when some enabled app can take it.
 	 */
-	keep?(note: { text: string; source: string }, ctx: ActCtx<C>): Promise<string> | string;
+	keep?(note: { text: string; source: string }, ctx: ActCtx<C, S>): Promise<string> | string;
 }
 
 /* ── tools from verbs ────────────────────────────────────────────────────── */
