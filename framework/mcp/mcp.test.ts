@@ -123,7 +123,7 @@ describe("the server as an app", () => {
 		await say(ws, "counter", "add 1");
 		// The notification arrives on the connection; give it a moment, then step.
 		await new Promise((done) => setTimeout(done, 200));
-		getApp("counter").onStep?.(
+		await getApp("counter").onStep?.(
 			win,
 			{ step: 1, text: "", thinking: "", actions: [] },
 			ctxOf(ws, "agent", getApp("counter")),

@@ -46,7 +46,7 @@ describe("each app's snapshot is what its view draws", () => {
 		await act(ws, "notes_add", { text: "a.py prints twice", source: "a.py" });
 		await act(ws, "tasks_add", { text: "print three times", acceptance: "a.py prints 3 lines" });
 		await person(ws, "tasks_set", { id: "t1", status: "doing" });
-		recordStep(ws, 1, "thinking aloud", [{ name: "read", arguments: { path: "a.py" }, note: "w3: read" }]);
+		await recordStep(ws, 1, "thinking aloud", [{ name: "read", arguments: { path: "a.py" }, note: "w3: read" }]);
 
 		const of = (app: string) => snapshotOf(ws, windowOf(ws, app));
 		assert.ok(isChatData(of("chat")), "chat");

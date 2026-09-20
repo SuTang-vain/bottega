@@ -309,7 +309,7 @@ describe("the program", () => {
 		assert.match(await say(ws, "show a"), /fatal: not a repository/);
 	});
 
-	test("a live window is drawn again after a step, by the program itself", async () => {
+	test("a live window is drawn again after a step, by the program itself and without holding the process", async () => {
 		registerApps(
 			cliApp({
 				name: "clock",
@@ -318,19 +318,25 @@ describe("the program", () => {
 				verbs: [{ name: "now", description: "Now.", argv: ["+%s%N"], window: "now", live: true }],
 			}),
 		);
-		setExec(async () => "first");
+		let tick = 0;
+		const seen: number[] = [];
+		setExec(async (_argv, { seconds }) => {
+			seen.push(seconds);
+			tick += 1;
+			return `tick ${tick}`;
+		});
 		const ws = await workspace(["clock"]);
 		await applyAction(ws, { type: "toolCall", id: "t", name: "app", arguments: { app: "clock", input: "now" } });
 		const win = ws.windows.find((entry) => entry.app === "clock");
 		assert.ok(win);
-		assert.equal(win.lines[0], "first");
-		// After the step, the window is redrawn by running `date` for real.
-		getApp("clock").onStep?.(
+		assert.equal(win.lines[0], "tick 1");
+		// After the step the window asks again — through the same seam as any verb, and on a short leash.
+		await getApp("clock").onStep?.(
 			win,
 			{ step: 1, text: "", thinking: "", actions: [] },
 			ctxOf(ws, "agent", getApp("clock")),
 		);
-		assert.notEqual(win.lines[0], "first");
-		assert.match(win.lines[0] ?? "", /^\d+/);
+		assert.equal(win.lines[0], "tick 2");
+		assert.deepEqual(seen, [60, 10]);
 	});
 });

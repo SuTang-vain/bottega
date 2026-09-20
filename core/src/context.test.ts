@@ -175,7 +175,7 @@ async function step(ws: Workspace, ...calls: string[]) {
 		stopReason: calls.length ? "toolUse" : "stop",
 		timestamp: Date.now(),
 	};
-	const report = finishStep(ws, begun, { message, actions });
+	const report = await finishStep(ws, begun, { message, actions });
 	return { begun, report };
 }
 

@@ -54,7 +54,8 @@ down:
   open yet. A verb that changes the world says which windows it changed.
 - `live` on a window verb draws that window again after every step, so
   `git status` is current whoever edited the tree. Keep a live command
-  quick: it runs inside the step.
+  quick: the step waits for it — for every live window at once, ten seconds
+  at most.
 - `startup` names a verb to run when a session opens, so its window is
   there from step one. `install` is what the agent is told when the
   program is missing. `config` takes the same schema an app's settings

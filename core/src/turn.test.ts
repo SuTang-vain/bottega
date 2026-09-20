@@ -96,7 +96,7 @@ async function step(ws: Workspace, ...calls: { name: string; args?: Record<strin
 		const result = await applyAction(ws, call(entry.name, entry.args ?? {}));
 		actions.push({ name: entry.name, arguments: entry.args ?? {}, note: result.note });
 	}
-	recordStep(ws, ws.data.step, "", actions);
+	await recordStep(ws, ws.data.step, "", actions);
 }
 
 describe("the turn window", () => {

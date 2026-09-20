@@ -644,7 +644,7 @@ export async function personActs(ws: Workspace, call: ToolCall): Promise<ActionR
 	const result = await applyAction(ws, call, "user");
 	ws.data.fromUser ??= [];
 	ws.data.fromUser.push({ step: ws.data.step, tool: call.name, note: result.note });
-	recordStep(ws, ws.data.step, "", [
+	await recordStep(ws, ws.data.step, "", [
 		{ name: call.name, arguments: call.arguments as Record<string, unknown>, note: result.note, actor: "user" },
 	]);
 	return result;
@@ -682,7 +682,13 @@ function isConsequential(apps: string[], action: Action): boolean {
  * a stall; then every app that wants to know, once per window that is the app
  * itself and not a result.
  */
-export function recordStep(ws: Workspace, step: number, text: string, actions: Action[], thinking = ""): void {
+export async function recordStep(
+	ws: Workspace,
+	step: number,
+	text: string,
+	actions: Action[],
+	thinking = "",
+): Promise<void> {
 	if (!text.trim() && !thinking.trim() && !actions.length) return;
 	for (const action of actions) {
 		// The stall check asks whether the *agent* keeps doing the same thing.
@@ -692,9 +698,13 @@ export function recordStep(ws: Workspace, step: number, text: string, actions: A
 	if (ws.data.recent.length > RECENT_KEPT) ws.data.recent.splice(0, ws.data.recent.length - RECENT_KEPT);
 	const apps = ws.data.config.apps;
 	if (actions.some((action) => isConsequential(apps, action))) ws.data.lastChangeStep = step;
-	for (const win of ws.windows) {
-		if (win.result !== undefined) continue;
-		const app = getApp(win.app);
-		app.onStep?.(win, { step, text, thinking, actions }, ctxOf(ws, "agent", app));
-	}
+	// Together, not in turn: a window that asks a program or a server again is waiting, not working.
+	await Promise.all(
+		ws.windows
+			.filter((win) => win.result === undefined)
+			.map((win) => {
+				const app = getApp(win.app);
+				return app.onStep?.(win, { step, text, thinking, actions }, ctxOf(ws, "agent", app));
+			}),
+	);
 }

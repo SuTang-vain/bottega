@@ -235,7 +235,7 @@ describe("a module from someone else", () => {
 
 		// The other session was told nothing. Its next step looks, and sees.
 		assert.match(windowOf(two)?.lines[0] ?? "", /nothing left for you/);
-		recordStep(two, 1, "", [{ name: "wait", note: "" }]);
+		await recordStep(two, 1, "", [{ name: "wait", note: "" }]);
 		assert.match(windowOf(two)?.lines[0] ?? "", /^h1 .* — agent@one$/);
 
 		await applyAction(two, {
@@ -244,7 +244,7 @@ describe("a module from someone else", () => {
 			name: "app",
 			arguments: { app: "handoff", input: "take h1" },
 		});
-		recordStep(one, 1, "", [{ name: "wait", note: "" }]);
+		await recordStep(one, 1, "", [{ name: "wait", note: "" }]);
 		assert.match(windowOf(one)?.lines[0] ?? "", /nothing left for you/);
 		// The person's door is the agent's: the same line, recorded as theirs, and the other session sees who.
 		await personActs(one, {
@@ -253,7 +253,7 @@ describe("a module from someone else", () => {
 			name: "app",
 			arguments: { app: "handoff", input: "leave bump the changelog before you stop" },
 		});
-		recordStep(two, 2, "", [{ name: "wait", note: "" }]);
+		await recordStep(two, 2, "", [{ name: "wait", note: "" }]);
 		assert.match(windowOf(two)?.lines[0] ?? "", /^h2 {2}bump the changelog .* — the person$/);
 		// Another runtime on this machine — its own sessions, its own store — naming the same shared place.
 		const other = await bootstrapWorkspace("three", config, {

@@ -440,7 +440,7 @@ describe("chat", () => {
 describe("journal", () => {
 	test("every action is recorded as the call that was made", async () => {
 		const { ws } = await fixture();
-		recordStep(ws, 1, "looking for the bug", [
+		await recordStep(ws, 1, "looking for the bug", [
 			{ name: "edit", arguments: { path: "data.py", old: "q + p", new: "q * p" }, note: "edited data.py at line 7" },
 		]);
 		const screen = block(renderWorkspace(ws), windowOf(ws, "journal").id);
@@ -454,7 +454,7 @@ describe("journal", () => {
 	test("journal_find answers in its own window, and leaves the journal alone", async () => {
 		const { ws } = await fixture();
 		for (let i = 1; i <= 6; i += 1) {
-			recordStep(ws, i, "", [{ name: i % 2 ? "read" : "edit", arguments: { n: i }, note: `did ${i}` }]);
+			await recordStep(ws, i, "", [{ name: i % 2 ? "read" : "edit", arguments: { n: i }, note: `did ${i}` }]);
 		}
 		const journal = windowOf(ws, "journal").id;
 		assert.match(block(renderWorkspace(ws), journal), /6 operations/);
@@ -473,7 +473,7 @@ describe("journal", () => {
 		assert.doesNotMatch(shown, /read\(/);
 
 		// And the next action still records into the journal, not into the result.
-		recordStep(ws, 7, "", [{ name: "read", arguments: { n: 7 }, note: "did 7" }]);
+		await recordStep(ws, 7, "", [{ name: "read", arguments: { n: 7 }, note: "did 7" }]);
 		assert.match(block(renderWorkspace(ws), journal), /7 operations/);
 		assert.doesNotMatch(block(renderWorkspace(ws), (found[0] as { id: string }).id), /did 7/);
 	});
@@ -481,7 +481,7 @@ describe("journal", () => {
 	test("the journal renders as much as the budget allows, and nothing hides it", async () => {
 		const { ws } = await fixture();
 		for (let i = 1; i <= 20; i += 1) {
-			recordStep(ws, i, "", [{ name: "read", arguments: { line: i }, note: `to line ${i}` }]);
+			await recordStep(ws, i, "", [{ name: "read", arguments: { line: i }, note: `to line ${i}` }]);
 		}
 		const screen = block(renderWorkspace(ws), windowOf(ws, "journal").id);
 		// There used to be a third bound here — a sticky count of recent entries —
@@ -496,7 +496,7 @@ describe("journal", () => {
 
 	test("journal_expand opens one entry in full, in a window of its own", async () => {
 		const { ws } = await fixture();
-		recordStep(ws, 3, "", [
+		await recordStep(ws, 3, "", [
 			{ name: "write", arguments: { path: "x.py", content: "a".repeat(80) }, note: "wrote x.py" },
 		]);
 		const journal = windowOf(ws, "journal").id;
@@ -886,7 +886,7 @@ describe("window controls", () => {
 		personSays(ws, "align the parser with the spec", 0);
 		// Notes written early and left alone, then a file opened long after.
 		await act(ws, "notes_add", { text: "the schema lives in db.py" });
-		for (let step = 1; step <= 5; step += 1) recordStep(ws, step, "", []);
+		for (let step = 1; step <= 5; step += 1) await recordStep(ws, step, "", []);
 		ws.data.step = 5;
 		await act(ws, "read", { path: "data.py" });
 

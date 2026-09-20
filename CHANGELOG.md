@@ -45,6 +45,10 @@ using bottega; the commit log says why.
   git, GitHub, Linear, Notion, Jira, Calendar, Gmail — are each
   `apps/<name>/agent-app.json` and nothing beside it, loaded the way an
   installed package is.
+- **A live window no longer stops the world.** An app's `onStep` may take its
+  time, and a step waits for every window's at once; the program and browser
+  apps redrew theirs with a blocking call that froze the process — the
+  desktop with it — once per window, one after another.
 - **An older MCP server is still reached.** One that refuses streamable HTTP
   is asked over HTTP+SSE at the same URL.
 - **An MCP server knows where it is working.** A server started here runs in

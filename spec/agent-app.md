@@ -187,7 +187,7 @@ A verb:
 | `argv` | yes | string[] | The command line after the program (below). |
 | `window` | no | string | The title of the window the output belongs in; a template over the parameters. Present, the verb is a look. Absent, the verb answers with its first line of output and changes no window. |
 | `refresh` | no | string or string[] | Titles of windows to draw again after this verb; templates. Each reruns the command that drew it, fed what it was fed. |
-| `live` | no | boolean | Draw this verb's window again after every step. The command runs inside the step and MUST be quick. |
+| `live` | no | boolean | Draw this verb's window again after every step, so it is current when the agent next looks. A host waits for it, for all live windows at once and on a short timeout (10 s), so the command SHOULD be quick. |
 | `timeout` | no | number | Seconds the command may take. Default 60; a live redraw, 10. |
 | `stdin` | no | string | What the program reads on its standard input; a template over the parameters — `"{body}"`. For what a command line should not carry: a page of text, a patch, a query. |
 | `ok` | no | number[] | The exit codes that are an answer and not a failure. Default `[0]`; `grep` says "nothing matched" with 1. |

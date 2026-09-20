@@ -160,13 +160,13 @@ export interface StepOutcome {
  * trace. Everything the loop remembers about a step is written here, so a step
  * taken by another harness leaves the same record as one taken by `step`.
  */
-export function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome): StepReport {
+export async function finishStep(ws: Workspace, begun: BegunStep, outcome: StepOutcome): Promise<StepReport> {
 	const { step: stepNumber, sent: prompt, frame, damaged } = begun;
 	const { message, actions } = outcome;
 	const { text, thinking, calls } = splitAssistant(message.content);
 	const usage = message.usage;
 
-	recordStep(ws, stepNumber, text, actions, thinking);
+	await recordStep(ws, stepNumber, text, actions, thinking);
 	// A rejected call spoke to nobody: the note is `applyCall`'s own, below.
 	if (
 		actions.some(

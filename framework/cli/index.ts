@@ -20,12 +20,10 @@
  * program's own words are what the model reads.
  */
 
-import { spawnSync } from "node:child_process";
 import {
 	type ActCtx,
 	type AppDef,
 	type Ctx,
-	childEnv,
 	empty,
 	run as exec,
 	replaceBuffer,
@@ -127,25 +125,6 @@ const LIVE_TIMEOUT = 10;
 const MAX_LINES = 2000;
 
 export class CliError extends Error {}
-
-// -- running the program ------------------------------------------------------
-
-/** Blocking, for a live window: redrawn inside a step, where nothing can wait. */
-function runSync({ argv, input, ok = [0] }: Command, cwd: string, env: Record<string, string>): string {
-	const result = spawnSync(argv[0] as string, argv.slice(1), {
-		cwd,
-		env: { ...childEnv(), ...env },
-		timeout: LIVE_TIMEOUT * 1000,
-		encoding: "utf8",
-		...(input !== undefined ? { input } : {}),
-	});
-	if (result.error) throw result.error;
-	if (result.status === null || !ok.includes(result.status))
-		throw new CliError(
-			(result.stderr.trim() || result.stdout.trim() || `${argv[0]} exited ${result.status}`).slice(0, 4000),
-		);
-	return result.stdout;
-}
 
 // -- the declaration, read -----------------------------------------------------
 
@@ -393,10 +372,10 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 			const argv = win.state.argv;
 			return Array.isArray(argv) && argv.length ? `$ ${argv.join(" ").slice(0, 60)}` : "";
 		},
-		onStep(win, _event, ctx) {
+		async onStep(win, _event, ctx) {
 			if (!win.state.live || !Array.isArray(win.state.argv) || !win.state.argv.length) return;
 			try {
-				draw(win, win.state.key, win.state, runSync(win.state, ctx.workdir, envOf(ctx)), true);
+				draw(win, win.state.key, win.state, await run(win.state, ctx, LIVE_TIMEOUT), true);
 			} catch (error) {
 				replaceBuffer(win, `[${error instanceof Error ? error.message : String(error)}]`);
 			}

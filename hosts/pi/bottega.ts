@@ -272,7 +272,7 @@ export default function (pi: ExtensionAPI) {
 		if (!ws || !begun) return;
 		const message = event.message;
 		if (message.role !== "assistant") return;
-		const report = finishStep(ws, begun, { message, actions });
+		const report = await finishStep(ws, begun, { message, actions });
 		const called = actions.length > 0;
 		begun = undefined;
 		actions = [];

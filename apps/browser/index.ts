@@ -13,12 +13,10 @@
  * chats do not share a page.
  */
 
-import { spawnSync } from "node:child_process";
 import {
 	type ActCtx,
 	type AppDef,
 	type Ctx,
-	childEnv,
 	empty,
 	replaceBuffer,
 	run,
@@ -73,26 +71,17 @@ function answer(output: string): string {
 }
 
 async function browse(ctx: Ctx, ...args: string[]): Promise<string> {
+	return browseWithin(SECONDS, ctx, ...args);
+}
+
+async function browseWithin(seconds: number, ctx: Ctx, ...args: string[]): Promise<string> {
 	try {
-		return answer(await run(argvOf(ctx, ...args), { cwd: ctx.workdir, seconds: SECONDS }));
+		return answer(await run(argvOf(ctx, ...args), { cwd: ctx.workdir, seconds }));
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		if (message.includes("is not installed")) throw new BrowserError(`${message} — install it: ${INSTALL}`);
 		throw error;
 	}
-}
-
-/** The same, blocking, for the live redraw inside a step. */
-function browseSync(ctx: Ctx, ...args: string[]): string {
-	const result = spawnSync(PROGRAM, argvOf(ctx, ...args).slice(1), {
-		cwd: ctx.workdir,
-		env: childEnv(),
-		timeout: LIVE_SECONDS * 1000,
-		encoding: "utf8",
-	});
-	if (result.error) throw result.error;
-	if (result.status !== 0) throw new BrowserError(result.stderr.trim() || `${PROGRAM} exited ${result.status}`);
-	return answer(result.stdout);
 }
 
 async function tabs(ctx: Ctx): Promise<Tab[]> {
@@ -366,20 +355,25 @@ export const browser: AppDef<State> = {
 		return lines;
 	},
 
-	onStep(win, _event, ctx) {
+	async onStep(win, _event, ctx) {
 		// The active tab is looked at again after every step: the page may have moved on its own.
 		if (!win.state.active) return;
 		try {
+			const [title, url, snapshot] = await Promise.all([
+				browseWithin(LIVE_SECONDS, ctx, "get", "title"),
+				browseWithin(LIVE_SECONDS, ctx, "get", "url"),
+				browseWithin(LIVE_SECONDS, ctx, "snapshot", "-i"),
+			]);
 			drawTab(
 				win,
 				{
 					tabId: String(win.state.tab),
 					label: (win.state.label as string) || null,
-					title: browseSync(ctx, "get", "title").trim(),
-					url: browseSync(ctx, "get", "url").trim(),
+					title: title.trim(),
+					url: url.trim(),
 					active: true,
 				},
-				browseSync(ctx, "snapshot", "-i"),
+				snapshot,
 			);
 		} catch (error) {
 			replaceBuffer(win, `[${error instanceof Error ? error.message : String(error)}]`);

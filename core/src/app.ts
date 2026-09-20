@@ -420,8 +420,12 @@ export interface AppDef<
 	 * what a recording keeps of the window. Absent, the window's lines.
 	 */
 	snapshot?(win: WindowState<S>, ctx: ViewCtx<Settings<K>>): unknown;
-	/** Told after every step, once per window of this app that is not a result. */
-	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<Settings<K>>): void;
+	/**
+	 * Told after every step, once per window of this app that is not a result.
+	 * May take its time — a window that looks at the world again does — and the
+	 * step waits for every window's at once, so ten cost what the slowest does.
+	 */
+	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<Settings<K>>): void | Promise<void>;
 	/**
 	 * A picture the window holds, for a model that can look at one: the image
 	 * file open in an editor. Sent beside the screen, after the text, with the
