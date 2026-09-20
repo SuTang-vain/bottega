@@ -37,6 +37,7 @@ import {
 	Type,
 	tailOf,
 	type Verb,
+	verb,
 	type WindowState,
 } from "@bottega/core/app.ts";
 
@@ -221,8 +222,8 @@ export async function runCommand(win: WindowState<State>, command: string, secon
 
 // The bare name `sh`, not `terminal_sh`: the system prompt teaches it by the
 // name every agent already knows it by. Not navigation: a command changes things.
-const verbs: Verb[] = [
-	{
+const verbs: Verb<any, State>[] = [
+	verb({
 		name: "sh",
 		tool: "sh",
 		description:
@@ -235,7 +236,32 @@ const verbs: Verb[] = [
 			command: Type.String({ description: "The command." }),
 			timeout_seconds: Type.Optional(Type.Number({ description: "Kill it after this long (default 120)." })),
 		}),
-	},
+		// A window each, and never an existing one: a command's output is written
+		// once and then finished with, so the only way it can dirty a screen is by
+		// sharing a window with the next command. And the working directory each
+		// time: there is no session behind these windows carrying a current
+		// directory from one to the next.
+		async run({ command, timeout_seconds }, ctx) {
+			const win = await ctx.open(ctx.workdir);
+			let seconds = timeout_seconds;
+			// A command may not be given more than a third of the time the run has
+			// left: one ten-minute install on a fifteen-minute budget left a run with
+			// nothing to hand in (adaptive-rejection-sampler, 2026-09-18).
+			let capped = "";
+			const deadline = ctx.ws.data.deadline;
+			if (deadline && seconds !== undefined) {
+				const left = Math.max(0, Math.floor((deadline.at - Date.now()) / 1000));
+				const most = Math.max(60, Math.floor(left / 3));
+				if (seconds > most) {
+					capped = ` (timeout capped to ${most}s: ${Math.round(left / 60)} min left in the run)`;
+					seconds = most;
+				}
+			}
+			const note = (await runCommand(win, command, seconds)) + capped;
+			ctx.focus(win);
+			return note;
+		},
+	}),
 ];
 
 export const terminal: AppDef<State> = {
@@ -253,33 +279,6 @@ Each command gets a window; \`close terminal\` puts them all down at once.`,
 	// never again — which is the point of there being one per command.
 	defaults: { budget: 600, anchor: "bottom", minContent: 300 },
 	verbs,
-
-	// A window each, and never an existing one: a command's output is written
-	// once and then finished with, so the only way it can dirty a screen is by
-	// sharing a window with the next command. And the working directory each
-	// time: there is no session behind these windows carrying a current
-	// directory from one to the next.
-	async act(call, ctx) {
-		// The context hands back a window of this app typed as any app's.
-		const win = (await ctx.open(ctx.workdir)) as WindowState<State>;
-		let seconds = typeof call.args.timeout_seconds === "number" ? call.args.timeout_seconds : undefined;
-		// A command may not be given more than a third of the time the run has
-		// left: one ten-minute install on a fifteen-minute budget left a run with
-		// nothing to hand in (adaptive-rejection-sampler, 2026-09-18).
-		let capped = "";
-		const deadline = ctx.ws.data.deadline;
-		if (deadline && seconds !== undefined) {
-			const left = Math.max(0, Math.floor((deadline.at - Date.now()) / 1000));
-			const most = Math.max(60, Math.floor(left / 3));
-			if (seconds > most) {
-				capped = ` (timeout capped to ${most}s: ${Math.round(left / 60)} min left in the run)`;
-				seconds = most;
-			}
-		}
-		const note = (await runCommand(win, String(call.args.command ?? ""), seconds)) + capped;
-		ctx.focus(win);
-		return note;
-	},
 
 	open(arg, win, ctx) {
 		// A directory the agent names by hand is checked, because a typo should be

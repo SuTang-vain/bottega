@@ -287,16 +287,39 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		}
 	};
 
+	/** Run one verb of the manifest: its window drawn or its first line answered, then what it says it changed. */
+	const perform = async (verb: CliVerb, args: Record<string, unknown>, ctx: ActCtx): Promise<string> => {
+		const values = valuesOf(verb, args);
+		let note: string;
+		if (verb.window) note = await show(verb, values, ctx);
+		else {
+			const output = await run(argvOf(spec.command, verb, values), ctx, verb.timeout ?? DEFAULT_TIMEOUT);
+			const first = output.split("\n").find((line) => line.trim()) ?? "";
+			note = first ? first.trim().slice(0, 200) : "done";
+		}
+		const targets = typeof verb.refresh === "string" ? [verb.refresh] : (verb.refresh ?? []);
+		for (const template of targets) await redraw(titleOf(template, values), values, ctx);
+		return note;
+	};
+
+	// The schemas come from a manifest, so a handler's arguments are what the
+	// manifest says and nothing TypeScript can know: a record, read by name.
 	const declared: Verb[] = spec.verbs.map((verb) => ({
 		name: verb.name,
 		description: verb.description,
 		params: paramsOf(verb).schema,
 		navigation: Boolean(verb.window) && !verb.refresh,
+		run: (args: Record<string, unknown>, ctx: ActCtx) => perform(verb, args, ctx),
 	}));
 	declared.push({
 		name: "refresh",
 		description: `Draw every open ${name} window again, from the command that drew it.`,
 		navigation: true,
+		async run(_args, ctx: ActCtx) {
+			const mine = ctx.ws.windows.filter((win) => win.app === name && stateString(win, "key"));
+			for (const win of mine) await redraw(stateString(win, "key"), {}, ctx);
+			return `${mine.length} window(s) redrawn`;
+		},
 	});
 
 	return {
@@ -310,26 +333,6 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		defaults: { budget: spec.budget ?? 400 },
 		...(spec.startup ? { openAtStart: spec.startup } : {}),
 		verbs: declared,
-		async act(call, ctx) {
-			if (call.verb === "refresh") {
-				const mine = ctx.ws.windows.filter((win) => win.app === name && stateString(win, "key"));
-				for (const win of mine) await redraw(stateString(win, "key"), {}, ctx);
-				return `${mine.length} window(s) redrawn`;
-			}
-			const verb = verbs.get(call.verb);
-			if (!verb) throw new CliError(`${name} has no verb '${call.verb}'`);
-			const values = valuesOf(verb, call.args);
-			let note: string;
-			if (verb.window) note = await show(verb, values, ctx);
-			else {
-				const output = await run(argvOf(spec.command, verb, values), ctx, verb.timeout ?? DEFAULT_TIMEOUT);
-				const first = output.split("\n").find((line) => line.trim()) ?? "";
-				note = first ? first.trim().slice(0, 200) : "done";
-			}
-			const targets = typeof verb.refresh === "string" ? [verb.refresh] : (verb.refresh ?? []);
-			for (const template of targets) await redraw(titleOf(template, values), values, ctx);
-			return note;
-		},
 		async open(arg, win, ctx) {
 			// Opened by a verb: the verb draws it next. Opened at the start of a
 			// session: the startup verb draws it now.

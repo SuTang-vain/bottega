@@ -40,6 +40,7 @@ import {
 	type StepEvent,
 	Type,
 	type Verb,
+	verb,
 	type WindowState,
 } from "@bottega/core/app.ts";
 import type { JournalEntry as Entry } from "./shape.ts";
@@ -245,8 +246,8 @@ async function expand(win: WindowState, id: string, ctx: ActCtx): Promise<string
 	return `${id} in full — ${found.id}`;
 }
 
-const verbs: Verb[] = [
-	{
+const verbs: Verb<any, State>[] = [
+	verb({
 		name: "find",
 		description:
 			"Search the journal. The matches open in a window of their own, so the recent activity stays where it " +
@@ -258,8 +259,10 @@ const verbs: Verb[] = [
 			since_step: Type.Optional(Type.Number({ description: "Only steps at or after this one." })),
 		}),
 		navigation: true,
-	},
-	{
+		run: async ({ query, tool, since_step }, ctx) =>
+			find(await ctx.door(), { query: query?.trim() ?? "", tool: tool?.trim() ?? "", since: since_step ?? 0 }, ctx),
+	}),
+	verb({
 		name: "expand",
 		description:
 			"Show one journal entry in full — its arguments and its complete result — in a window of its own. " +
@@ -267,7 +270,8 @@ const verbs: Verb[] = [
 			"earlier; `close` the window when you are done with it.",
 		params: Type.Object({ entry: Type.String({ description: "Entry id, e.g. 's12.3'." }) }),
 		navigation: true,
-	},
+		run: async ({ entry }, ctx) => expand(await ctx.door(), entry.trim(), ctx),
+	}),
 ];
 
 export const journal: AppDef<State> = {
@@ -291,27 +295,6 @@ working. \`journal_find\` searches it and \`journal_expand\` opens one entry in 
 	defaults: { budget: 450, anchor: "bottom", locked: true, volatile: true, transcript: true, maxContent: 12_000 },
 	openAtStart: "",
 	verbs,
-
-	async act(call, ctx) {
-		const win = await ctx.door();
-		const args = call.args;
-		switch (call.verb) {
-			case "find":
-				return find(
-					win,
-					{
-						query: String(args.query ?? "").trim(),
-						tool: String(args.tool ?? "").trim(),
-						since: Number(args.since_step ?? 0) || 0,
-					},
-					ctx,
-				);
-			case "expand":
-				return expand(win, String(args.entry ?? "").trim(), ctx);
-			default:
-				throw new Error(`journal: no verb '${call.verb}'`);
-		}
-	},
 
 	open(_arg, win) {
 		win.state.entries = [];

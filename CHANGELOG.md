@@ -24,9 +24,15 @@ using bottega; the commit log says why.
   name; `app.json` collided with other tools'), how one is published,
   installed and updated, where its state goes, and what a host must do with
   it — with a JSON Schema beside it, and every manifest that ships naming it.
-- **An app is a name, a summary, verbs and `act`.** `defaults`, `open`,
-  `status` and a verb's `params` are optional, with the values nearly every
-  app was writing out. `shared().update` returns what the change returns.
+- **A verb does its own work, and its arguments are typed.** An app is a
+  name, a summary and verbs; each verb carries `run(args, ctx)`, with `args`
+  typed from its `params` schema, and `act` — one function switching on a
+  verb's name over untyped arguments — is gone. Arguments are validated for
+  every caller, where before only the agent's tool calls were: a person's
+  action with a wrong argument is now refused. `defaults`, `open`, `status`
+  and a verb's `params` are optional. `shared().update` returns what the
+  change returns. **Breaking for a module app:** move each `case` of `act`
+  into its verb's `run`.
 - **What you tell an app, you tell it once.** The pi extension reads the same
   app settings and app secrets the desktop writes (`~/.bottega`), where it
   used to be configured by its environment alone; its sessions stay under

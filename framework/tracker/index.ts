@@ -14,6 +14,7 @@
  */
 
 import {
+	type ActCtx,
 	type Actor,
 	type AppDef,
 	appState,
@@ -24,10 +25,11 @@ import {
 	StringEnum,
 	Type,
 	type Verb,
+	verb,
 	type WindowState,
 } from "@bottega/core/app.ts";
 
-import { type Item, MARK, type Status, type TrackerData } from "./model.ts";
+import { type Item, MARK, type TrackerData } from "./model.ts";
 
 export type { Actor, Item, Status, TrackerData } from "./model.ts";
 export { isTrackerData, MARK } from "./model.ts";
@@ -69,53 +71,6 @@ export type State = { items: Item[] };
 
 const id = Type.String({ description: "The item's id, as the window shows it: 't3' on the plan, 'b3' on the board." });
 
-const VERBS: Verb[] = [
-	{
-		name: "list",
-		description: "The whole list, fresh from where it lives. The window is redrawn from it.",
-		navigation: true,
-	},
-	{
-		name: "add",
-		description: "A new item, with the concrete check that will decide it is done. The window shows it with its id.",
-		params: Type.Object({
-			text: Type.String({ description: "What to do: 'write the migration'." }),
-			acceptance: Type.Optional(
-				Type.String({
-					description:
-						"The check that decides it is done, exact: 'alembic upgrade head exits 0', not 'migration works'.",
-				}),
-			),
-		}),
-	},
-	{
-		name: "set",
-		description:
-			"Move an item: 'doing' takes it on (the one you were doing goes back to todo), 'done' finishes it once " +
-			"its acceptance has actually been checked, 'dropped' abandons it, 'todo' reopens it. Say how it came " +
-			"out, or why.",
-		params: Type.Object({
-			id,
-			status: StringEnum(["todo", "doing", "done", "dropped"], { description: "Where it goes." }),
-			note: Type.Optional(
-				Type.String({
-					description: "How the check came out ('ran in 40s', '401 on the old token'), or why it was dropped.",
-				}),
-			),
-		}),
-	},
-	{
-		name: "edit",
-		description: "Reword an item. Its id, state and check stay.",
-		params: Type.Object({ id, text: Type.String({ description: "The new wording." }) }),
-	},
-	{
-		name: "remove",
-		description: "Take an item off the list for good.",
-		params: Type.Object({ id }),
-	},
-];
-
 function items(win: WindowState<State>): Item[] {
 	return appState(win, "items", () => [], Array.isArray);
 }
@@ -137,13 +92,106 @@ function redraw(win: WindowState<State>, list: Item[], app: string): void {
 	replaceBuffer(win, lines.join("\n"));
 }
 
-function text(args: Record<string, unknown>, key: string): string {
-	const value = args[key];
-	return typeof value === "string" ? value.trim() : "";
-}
-
 export function trackerApp<C = Record<string, unknown>>(backend: Backend<C>): AppDef<State, C> {
 	const name = backend.name;
+	const say = (item: Item, did: string, by: Actor) => `${item.id} ${did}${by === "user" ? " (by the person)" : ""}`;
+	/** The list, fresh from where it lives, drawn in the app's front door. */
+	const refresh = async (ctx: ActCtx<C, State>) => {
+		const list = await backend.list(ctx);
+		redraw(await ctx.door(), list, name);
+		return list;
+	};
+	const idOf = (verbName: string, given: string) => {
+		const value = given.trim();
+		if (!value) throw new Error(`${verbName} takes an item id, as the window shows it`);
+		return value;
+	};
+	const verbs: Verb<any, State, C>[] = [
+		verb({
+			name: "list",
+			description: "The whole list, fresh from where it lives. The window is redrawn from it.",
+			navigation: true,
+			async run(_args, ctx) {
+				const list = await refresh(ctx);
+				return `${list.length} item(s) in ${name}`;
+			},
+		}),
+		verb({
+			name: "add",
+			description: "A new item, with the concrete check that will decide it is done. The window shows it with its id.",
+			params: Type.Object({
+				text: Type.String({ description: "What to do: 'write the migration'." }),
+				acceptance: Type.Optional(
+					Type.String({
+						description:
+							"The check that decides it is done, exact: 'alembic upgrade head exits 0', not 'migration works'.",
+					}),
+				),
+			}),
+			async run({ text, acceptance }, ctx) {
+				const what = text.trim();
+				if (!what) throw new Error("add takes what to put on the list");
+				const item = await backend.add(ctx, { text: what, acceptance: acceptance?.trim() ?? "" }, ctx.actor);
+				await refresh(ctx);
+				return say(item, `added: ${item.text}${item.acceptance ? ` (check: ${item.acceptance})` : ""}`, ctx.actor);
+			},
+		}),
+		verb({
+			name: "set",
+			description:
+				"Move an item: 'doing' takes it on (the one you were doing goes back to todo), 'done' finishes it once " +
+				"its acceptance has actually been checked, 'dropped' abandons it, 'todo' reopens it. Say how it came " +
+				"out, or why.",
+			params: Type.Object({
+				id,
+				status: StringEnum(["todo", "doing", "done", "dropped"] as const, { description: "Where it goes." }),
+				note: Type.Optional(
+					Type.String({
+						description: "How the check came out ('ran in 40s', '401 on the old token'), or why it was dropped.",
+					}),
+				),
+			}),
+			async run({ id: given, status, note: said }, ctx) {
+				const by = ctx.actor;
+				const id = idOf("set", given);
+				const note = said?.trim() ?? "";
+				// One thing is being done at a time: starting another puts the last one back.
+				if (status === "doing") {
+					for (const other of await backend.list(ctx)) {
+						if (other.status === "doing" && other.id !== id)
+							await backend.update(ctx, other.id, { status: "todo" }, by);
+					}
+				}
+				const item = await backend.update(ctx, id, { status, ...(note ? { note } : {}) }, by);
+				await refresh(ctx);
+				return say(item, `${status}${note ? ` — ${note}` : ""}`, by);
+			},
+		}),
+		verb({
+			name: "edit",
+			description: "Reword an item. Its id, state and check stay.",
+			params: Type.Object({ id, text: Type.String({ description: "The new wording." }) }),
+			async run({ id: given, text }, ctx) {
+				const id = idOf("edit", given);
+				const wording = text.trim();
+				if (!wording) throw new Error("edit takes the item's new text");
+				const item = await backend.update(ctx, id, { text: wording }, ctx.actor);
+				await refresh(ctx);
+				return say(item, `now reads: ${item.text}`, ctx.actor);
+			},
+		}),
+		verb({
+			name: "remove",
+			description: "Take an item off the list for good.",
+			params: Type.Object({ id }),
+			async run({ id: given }, ctx) {
+				const id = idOf("remove", given);
+				await backend.remove(ctx, id, ctx.actor);
+				await refresh(ctx);
+				return `${id} removed${ctx.actor === "user" ? " (by the person)" : ""}`;
+			},
+		}),
+	];
 	return {
 		name,
 		label: backend.label,
@@ -158,65 +206,7 @@ export function trackerApp<C = Record<string, unknown>>(backend: Backend<C>): Ap
 		// put away is a list the person is still editing into the dark.
 		defaults: { budget: backend.budget ?? 450, locked: true, volatile: true },
 		openAtStart: "",
-		verbs: VERBS,
-		async act(call, ctx) {
-			const by = ctx.actor;
-			const say = (item: Item, did: string) => `${item.id} ${did}${by === "user" ? " (by the person)" : ""}`;
-			const refresh = async () => {
-				const list = await backend.list(ctx);
-				redraw((await ctx.door()) as WindowState<State>, list, name);
-				return list;
-			};
-			const idOf = () => {
-				const value = text(call.args, "id");
-				if (!value) throw new Error(`${call.verb} takes an item id, as the window shows it`);
-				return value;
-			};
-			switch (call.verb) {
-				case "list": {
-					const list = await refresh();
-					return `${list.length} item(s) in ${name}`;
-				}
-				case "add": {
-					const what = text(call.args, "text");
-					if (!what) throw new Error("add takes what to put on the list");
-					const item = await backend.add(ctx, { text: what, acceptance: text(call.args, "acceptance") }, by);
-					await refresh();
-					return say(item, `added: ${item.text}${item.acceptance ? ` (check: ${item.acceptance})` : ""}`);
-				}
-				case "set": {
-					const id = idOf();
-					const status = text(call.args, "status") as Status;
-					const note = text(call.args, "note");
-					// One thing is being done at a time: starting another puts the last one back.
-					if (status === "doing") {
-						for (const other of await backend.list(ctx)) {
-							if (other.status === "doing" && other.id !== id)
-								await backend.update(ctx, other.id, { status: "todo" }, by);
-						}
-					}
-					const item = await backend.update(ctx, id, { status, ...(note ? { note } : {}) }, by);
-					await refresh();
-					return say(item, `${status}${note ? ` — ${note}` : ""}`);
-				}
-				case "edit": {
-					const id = idOf();
-					const wording = text(call.args, "text");
-					if (!wording) throw new Error("edit takes the item's new text");
-					const item = await backend.update(ctx, id, { text: wording }, by);
-					await refresh();
-					return say(item, `now reads: ${item.text}`);
-				}
-				case "remove": {
-					const id = idOf();
-					await backend.remove(ctx, id, by);
-					await refresh();
-					return `${id} removed${by === "user" ? " (by the person)" : ""}`;
-				}
-				default:
-					throw new Error(`${name} has no verb '${call.verb}'`);
-			}
-		},
+		verbs,
 		open(_arg, win) {
 			win.title = backend.title ?? backend.label ?? name;
 			redraw(win, [], name);

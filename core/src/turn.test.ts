@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { applyAction, bootstrapWorkspace, personActs, recordStep, yieldsTurn } from "./actions.ts";
-import { type AppDef, type Conversation, registerApps, type Turn, Type } from "./app.ts";
+import { type AppDef, type Conversation, registerApps, type Turn, Type, verb } from "./app.ts";
 import { renderWorkspace } from "./render.ts";
 import { personSays } from "./roles.ts";
 import { envStore } from "./store.ts";
@@ -36,33 +36,30 @@ const talk: AppDef = {
 	summary: "a chat",
 	defaults: { budget: 200, anchor: "bottom", locked: true },
 	openAtStart: "",
-	verbs: [{ name: "say", tool: "say", description: "Say it.", params: Type.Object({ text: Type.String() }) }],
-	act(call, ctx) {
-		const win = ctx.ws.windows.find((entry) => entry.app === "talk");
-		if (!win) return "no window";
-		(win.state.turns as Turn[]).push({
-			id: `m${Date.now()}`,
-			step: ctx.step,
-			who: "agent",
-			text: String(call.args.text),
-		});
-		return "said";
-	},
+	verbs: [
+		verb({
+			name: "say",
+			tool: "say",
+			description: "Say it.",
+			params: Type.Object({ text: Type.String() }),
+			run({ text }, ctx) {
+				const win = ctx.ws.windows.find((entry) => entry.app === "talk");
+				if (!win) return "no window";
+				(win.state.turns as Turn[]).push({ id: `m${Date.now()}`, step: ctx.step, who: "agent", text });
+				return "said";
+			},
+		}),
+	],
 	open(_arg, win) {
 		win.state.turns = [];
 	},
-	status: () => "",
 	conversation: role,
 };
 /** An app with one plain verb, so the turn window has something to report. */
 const knob: AppDef = {
 	name: "knob",
 	summary: "a knob",
-	defaults: { budget: 100, anchor: "top" },
-	verbs: [{ name: "twist", description: "Twist it.", params: Type.Object({}) }],
-	act: () => "twisted once",
-	open: () => {},
-	status: () => "",
+	verbs: [{ name: "twist", description: "Twist it.", run: () => "twisted once" }],
 };
 registerApps(talk, knob);
 

@@ -148,7 +148,7 @@ app is then one line: `channelsApp(discordBackend)`.
 
 When the window is a new kind of thing — a file with regions, a command
 with an exit code, a conversation — write the app itself. `index.ts`
-declares the verbs with typed parameters and does them in one `act`, fills
+declares the verbs, each with typed parameters and the `run` that does it, fills
 a window in `open`, projects it for the model in `status`, `chrome` or
 `body`, and hands a front end its structure in `snapshot`; `view.tsx` draws
 that structure for a person, with a `Panel` when the person has hands in
@@ -156,8 +156,11 @@ it; `shape.ts` is the snapshot's type, shared by both sides and importing
 neither. The contract is `core/src/app.ts` and every helper an app may use
 is exported there; the boundaries are in [`architecture.md`](architecture.md).
 
-What an app must have is four things: a `name`, a `summary`, its `verbs`
-and the `act` that does them. Everything else is there to be reached for:
+What an app must have is three things: a `name`, a `summary` and its
+`verbs`, each written `verb({ name, description, params, run })` so that
+`run`'s arguments are typed from `params` — nothing to cast, and nothing to
+check again, since they were validated on the way in. Everything else is
+there to be reached for:
 `open` when a new window needs filling (absent, it is titled and empty),
 `status` for the title bar, `defaults` for a window that is not an ordinary
 one — a budget other than 300 tokens, anchored at its end, locked — and a

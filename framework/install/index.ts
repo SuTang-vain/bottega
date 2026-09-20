@@ -147,7 +147,7 @@ function isAppDef(value: unknown): value is AppDef {
 		typeof def.name === "string" &&
 		typeof def.summary === "string" &&
 		Array.isArray(def.verbs) &&
-		typeof def.act === "function"
+		def.verbs.every((verb) => typeof verb?.name === "string" && typeof verb.run === "function")
 	);
 }
 

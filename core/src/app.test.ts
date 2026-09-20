@@ -42,18 +42,17 @@ const counter: AppDef<{ n: number }> = {
 	defaults: { budget: 100, anchor: "top" },
 	openAtStart: "0",
 	verbs: [
-		{
+		verb({
 			name: "add",
 			description: "Add to the count. The window shows the new total.",
 			params: Type.Object({ by: Type.Optional(Type.Number({ description: "How much; 1 when left out." })) }),
-		},
+			async run({ by = 1 }, ctx) {
+				const win = await ctx.door();
+				win.state.n += by;
+				return `now ${win.state.n}`;
+			},
+		}),
 	],
-	async act(call, ctx) {
-		const win = await ctx.door();
-		const by = typeof call.args.by === "number" ? call.args.by : 1;
-		win.state.n = Number(win.state.n) + by;
-		return `now ${win.state.n}`;
-	},
 	open(arg, win) {
 		win.state.n = Number(arg) || 0;
 		win.title = "counter";
@@ -111,7 +110,10 @@ describe("the app registry", () => {
 	});
 
 	test("a refused verb is a note and a line in the window, not a throw", async () => {
-		registerApps({ ...counter, act: () => Promise.reject(new Error("no")) });
+		registerApps({
+			...counter,
+			verbs: [{ ...counter.verbs[0], name: "add", description: "…", run: () => Promise.reject(new Error("no")) }],
+		});
 		const ws = await workspace(["counter"]);
 		const done = await applyAction(ws, { type: "toolCall", id: "t", name: "counter_add", arguments: {} });
 		assert.equal(done.note, "counter_add failed: no");
@@ -170,6 +172,7 @@ describe("an installable app", () => {
 						status: StringEnum(["todo", "done"], { description: "Where." }),
 						note: Type.Optional(Type.String({ description: "How." })),
 					}),
+					run: () => "moved",
 				},
 			],
 		});
@@ -217,6 +220,7 @@ describe("an installable app", () => {
 						text: Type.String({ description: "What to say." }),
 						loud: Type.Optional(Type.Boolean({ description: "Shout." })),
 					}),
+					run: () => "said",
 				},
 			],
 		});
@@ -239,11 +243,13 @@ describe("an app's settings", () => {
 			region: Type.Optional(Type.String({ title: "Region", default: "eu", description: "Where." })),
 			loud: Type.Optional(Type.Boolean({ title: "Loud", description: "Whether." })),
 		}),
-		async act(_call, ctx) {
-			const win = await ctx.door();
-			win.state.n = Number(win.state.n) + 1;
-			return `${ctx.config.token} in ${ctx.config.region}${ctx.config.loud ? " loudly" : ""}`;
-		},
+		verbs: [
+			{
+				name: "add",
+				description: "Say what the settings are.",
+				run: (_args, ctx) => `${ctx.config.token} in ${ctx.config.region}${ctx.config.loud ? " loudly" : ""}`,
+			},
+		],
 	};
 
 	test("a required secret missing keeps the app out, and says so", async () => {

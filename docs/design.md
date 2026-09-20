@@ -55,8 +55,8 @@ pretending to a dimension that does not exist.
 
 ### A verb, and the two doors to it
 
-An app declares `verbs` — a name, a description, a typed parameter schema —
-and does all of them in one `act`. No app registers a tool; core decides how
+An app declares `verbs` — a name, a description, a typed parameter schema,
+and the `run` that does it. No app registers a tool; core decides how
 each verb is reached, and there are two ways.
 
 A **standard** app's verbs are tools of their own, `<app>_<verb>` with the
@@ -80,7 +80,7 @@ those — so an app that shipped tools of its own could not be added to a runnin
 session. The line is parsed against the verb's own schema — required
 parameters positional in declared order, the last taking the rest of
 the line verbatim, optional ones `key=value` before it — and dispatched to
-the same `act` a tool call reaches. Its catalog is a block at the top of the
+the same `run` a tool call reaches. Its catalog is a block at the top of the
 screen, not the prompt:
 
 ```text

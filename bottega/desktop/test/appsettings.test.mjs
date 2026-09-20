@@ -39,9 +39,6 @@ registerApps({
 	}),
 	verify: (config) => `acting as ${String(config.token).slice(0, 4)} at ${config.baseUrl} (${config.region})`,
 	verbs: [],
-	act: () => "nothing",
-	open: () => {},
-	status: () => "",
 });
 
 const shell = { ...process.env };

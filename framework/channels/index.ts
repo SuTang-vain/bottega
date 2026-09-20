@@ -43,6 +43,7 @@ import {
 	stateString,
 	Type,
 	type Verb,
+	verb,
 	type WindowState,
 } from "@bottega/core/app.ts";
 import type { Backend, Channel, Message } from "./backend.ts";
@@ -452,50 +453,135 @@ const handleParam = Type.Number({ description: "A message by its handle on scree
  * thing the agent does all session, and making it name a channel it has no
  * choice about would be a tax on every turn plus a new way to fail.
  */
-function verbsFor<C>(backend: Backend<C>): Verb[] {
+function verbsFor<C extends Record<string, unknown>>(backend: Backend<C>): Verb<any, State, C>[] {
+	type Act = ActCtx<C, State>;
+
+	/** Say it in a channel — the one named, or a solo service's only one. */
+	const post = async (named: string | undefined, text: string, ctx: Act): Promise<string> => {
+		const at = await home(ctx);
+		const channel = await target(backend, ctx, at, named);
+		const message = textArg(text, "say");
+		await backend.post(ctx, channel.id, message);
+		// Read it back rather than appending it. What the service accepted is
+		// the truth — it may have rewritten the text, and it certainly assigned
+		// the id a reply will need.
+		const win = await channelWindow(backend, ctx, channel);
+		await project(backend, ctx, at, win);
+		ctx.focus(win);
+		const where = backend.solo ? "sent" : `sent to #${channel.name}`;
+		return `${where} (${message.length} chars) — ${win.id}`;
+	};
+
+	/** Search a channel's history, into a window of its own. */
+	const search = async (named: string | undefined, text: string, ctx: Act): Promise<string> => {
+		const at = await home(ctx);
+		const channel = await target(backend, ctx, at, named);
+		const query = textArg(text, "look for").trim();
+		const wanted = query.toLowerCase();
+		const deep = await fetchMessages(backend, ctx, at, channel.id, undefined, REACH);
+		const hits = deep.filter((message) => message.text.toLowerCase().includes(wanted));
+		const label = backend.solo ? `${backend.name} "${query}"` : `#${channel.name} "${query}"`;
+		// A window of its own, so the conversation stays where it was.
+		// Filtering it in place would hide the last thing anyone said, which is
+		// usually the part being answered.
+		const win = await result(ctx, backend.name, label, `find:${channel.id}:${wanted}`);
+		render(win, hits, names(at));
+		if (!hits.length) replaceBuffer(win, `(nothing in the last ${deep.length} messages matches ${label})`);
+		win.scroll = 0;
+		ctx.focus(win);
+		return `${hits.length} of the last ${deep.length} message(s) match ${label} — in ${win.id}`;
+	};
+
+	const refresh = async (ctx: Act): Promise<string> => {
+		const at = await home(ctx);
+		const open = ctx.ws.windows.filter((win) => win.app === backend.name && kindOf(backend, win) !== "list");
+		let total = 0;
+		for (const win of open) total += await project(backend, ctx, at, win);
+		if (directory(at).length) {
+			await fetchChannels(backend, ctx, at);
+			renderList(backend, ctx, at);
+		}
+		return open.length
+			? `re-read ${open.length} window(s), ${total} message(s)`
+			: `nothing open to re-read — ${hint(backend, "open", "#channel")}`;
+	};
+
 	if (backend.solo) {
 		return [
-			{
+			verb({
 				name: "post",
 				description: "Say it to them; this is the only thing they ever see. The conversation window shows it.",
 				params: Type.Object({ text: Type.String({ description: "What to say." }) }),
-			},
-			{
+				run: ({ text }, ctx: Act) => post(undefined, text, ctx),
+			}),
+			verb({
 				name: "find",
 				description: "Search the conversation. The matches open in a window of their own.",
 				params: Type.Object({ query: Type.String({ description: "Text to look for, case-insensitively." }) }),
 				navigation: true,
-			},
-			{
+				run: ({ query }, ctx: Act) => search(undefined, query, ctx),
+			}),
+			verb({
 				name: "refresh",
 				description: "Re-read the conversation.",
 				navigation: true,
-			},
+				run: (_args, ctx: Act) => refresh(ctx),
+			}),
 		];
 	}
 	return [
-		{
+		verb({
 			name: "list",
 			description: "Fetch the channel list, or refresh it. The list window shows it.",
 			navigation: true,
-		},
-		{
+			async run(_args, ctx: Act) {
+				const at = await home(ctx);
+				const channels = await fetchChannels(backend, ctx, at);
+				renderList(backend, ctx, at);
+				ctx.focus(at);
+				return `${channels.length} channel(s) in ${at.id}`;
+			},
+		}),
+		verb({
 			name: "open",
 			description: "Show a channel's recent messages in a window of its own.",
 			params: Type.Object({ channel: channelParam }),
 			navigation: true,
-		},
-		{
+			async run({ channel: named }, ctx: Act) {
+				const at = await home(ctx);
+				const channel = await find(backend, ctx, at, named);
+				// Read first. Nothing is opened for a channel that refuses to be read.
+				const messages = await fetchMessages(backend, ctx, at, channel.id);
+				const win = await channelWindow(backend, ctx, channel);
+				render(win, messages, names(at), moreBehind(messages));
+				win.scroll = 0;
+				renderList(backend, ctx, at);
+				ctx.focus(win);
+				return `#${channel.name}: ${messages.length} message(s) in ${win.id}`;
+			},
+		}),
+		verb({
 			name: "join",
 			description: "Become able to read and post in a channel the list marks `not joined`.",
 			params: Type.Object({ channel: channelParam }),
-		},
-		{
+			async run({ channel: named }, ctx: Act) {
+				const at = await home(ctx);
+				const channel = await find(backend, ctx, at, named);
+				if (!backend.join) throw new Error(`${backend.name} has no way to join a channel by itself`);
+				await backend.join(ctx, channel.id);
+				// The directory holds `member`, and it just changed.
+				await fetchChannels(backend, ctx, at);
+				renderList(backend, ctx, at);
+				return `joined #${channel.name} — ${hint(backend, "open", `#${channel.name}`)} to read it`;
+			},
+		}),
+		verb({
 			name: "post",
 			description: "Say something in a channel. Its window shows the message as the service kept it.",
 			params: Type.Object({ channel: channelParam, text: Type.String({ description: "What to say." }) }),
-		},
-		{
+			run: ({ channel, text }, ctx: Act) => post(channel, text, ctx),
+		}),
+		verb({
 			name: "find",
 			description: "Search a channel's history. The matches open in a window of their own.",
 			params: Type.Object({
@@ -503,14 +589,26 @@ function verbsFor<C>(backend: Backend<C>): Verb[] {
 				query: Type.String({ description: "Text to look for, case-insensitively." }),
 			}),
 			navigation: true,
-		},
-		{
+			run: ({ channel, query }, ctx: Act) => search(channel, query, ctx),
+		}),
+		verb({
 			name: "thread",
 			description: "Open the thread hanging off a message, in a window of its own. The channel has to be open.",
 			params: Type.Object({ channel: channelParam, n: handleParam }),
 			navigation: true,
-		},
-		{
+			async run({ channel: named, n }, ctx: Act) {
+				const at = await home(ctx);
+				const channel = await find(backend, ctx, at, named);
+				const ts = messageAt(shown(backend, ctx, channel), n);
+				const messages = await fetchMessages(backend, ctx, at, channel.id, ts);
+				const win = await threadWindow(backend, ctx, channel, ts);
+				render(win, messages, names(at), moreBehind(messages));
+				win.scroll = 0;
+				ctx.focus(win);
+				return `#${channel.name} thread: ${messages.length} message(s) in ${win.id}`;
+			},
+		}),
+		verb({
 			name: "reply",
 			description: "Say something in the thread under a message. The thread window shows it.",
 			params: Type.Object({
@@ -518,27 +616,49 @@ function verbsFor<C>(backend: Backend<C>): Verb[] {
 				n: handleParam,
 				text: Type.String({ description: "What to say." }),
 			}),
-		},
-		{
+			async run({ channel: named, n, text }, ctx: Act) {
+				const at = await home(ctx);
+				const channel = await find(backend, ctx, at, named);
+				const message = textArg(text, "say");
+				const ts = messageAt(shown(backend, ctx, channel), n);
+				await backend.post(ctx, channel.id, message, ts);
+				const win = await threadWindow(backend, ctx, channel, ts);
+				const count = await project(backend, ctx, at, win);
+				// The channel changed too: the message this hangs off now carries one
+				// more reply, and its window is still showing the count from before.
+				// A projection that refreshes only what the verb was aimed at leaves a
+				// number on screen that is quietly wrong, which is worse than stale —
+				// nothing about it looks stale.
+				await project(backend, ctx, at, shown(backend, ctx, channel));
+				ctx.focus(win);
+				return `replied in #${channel.name} [${n}] — ${count} message(s) in ${win.id}`;
+			},
+		}),
+		verb({
 			name: "refresh",
 			description: "Re-read every channel and thread window that is open, and the list.",
 			navigation: true,
-		},
+			run: (_args, ctx: Act) => refresh(ctx),
+		}),
 	];
 }
 
 /** The channel a verb acts on: the one named, or a solo service's only one. */
-async function target<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState, named: unknown): Promise<Channel> {
+async function target<C>(
+	backend: Backend<C>,
+	ctx: Ctx<C>,
+	home: WindowState,
+	named: string | undefined,
+): Promise<Channel> {
 	if (backend.solo) {
 		const only = (await fetchChannels(backend, ctx, home))[0];
 		if (!only) throw new Error(`${backend.name} has no conversation`);
 		return only;
 	}
-	return find(backend, ctx, home, String(named ?? ""));
+	return find(backend, ctx, home, named ?? "");
 }
 
-function textArg(value: unknown, what: string): string {
-	const text = String(value ?? "");
+function textArg(text: string, what: string): string {
 	if (!text.trim()) throw new Error(`nothing to ${what}`);
 	return text;
 }
@@ -577,118 +697,6 @@ export function channelsApp<C extends Record<string, unknown> = Record<string, u
 			...(backend.defaults?.maxContent ? { maxContent: backend.defaults.maxContent } : {}),
 		},
 		verbs: verbsFor(backend),
-
-		async act(call, ctx) {
-			const { args } = call;
-			const at = await home(ctx);
-
-			switch (call.verb) {
-				case "list": {
-					const channels = await fetchChannels(backend, ctx, at);
-					renderList(backend, ctx, at);
-					ctx.focus(at);
-					return `${channels.length} channel(s) in ${at.id}`;
-				}
-
-				case "open": {
-					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
-					// Read first. Nothing is opened for a channel that refuses to be read.
-					const messages = await fetchMessages(backend, ctx, at, channel.id);
-					const win = await channelWindow(backend, ctx, channel);
-					render(win, messages, names(at), moreBehind(messages));
-					win.scroll = 0;
-					renderList(backend, ctx, at);
-					ctx.focus(win);
-					return `#${channel.name}: ${messages.length} message(s) in ${win.id}`;
-				}
-
-				case "join": {
-					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
-					if (!backend.join) throw new Error(`${backend.name} has no way to join a channel by itself`);
-					await backend.join(ctx, channel.id);
-					// The directory holds `member`, and it just changed.
-					await fetchChannels(backend, ctx, at);
-					renderList(backend, ctx, at);
-					return `joined #${channel.name} — ${hint(backend, "open", `#${channel.name}`)} to read it`;
-				}
-
-				case "post": {
-					const channel = await target(backend, ctx, at, args.channel);
-					const message = textArg(args.text, "say");
-					await backend.post(ctx, channel.id, message);
-					// Read it back rather than appending it. What the service accepted is
-					// the truth — it may have rewritten the text, and it certainly assigned
-					// the id a reply will need.
-					const win = await channelWindow(backend, ctx, channel);
-					await project(backend, ctx, at, win);
-					ctx.focus(win);
-					const where = backend.solo ? "sent" : `sent to #${channel.name}`;
-					return `${where} (${message.length} chars) — ${win.id}`;
-				}
-
-				case "find": {
-					const channel = await target(backend, ctx, at, args.channel);
-					const query = textArg(args.query, "look for").trim();
-					const wanted = query.toLowerCase();
-					const deep = await fetchMessages(backend, ctx, at, channel.id, undefined, REACH);
-					const hits = deep.filter((message) => message.text.toLowerCase().includes(wanted));
-					const label = backend.solo ? `${backend.name} "${query}"` : `#${channel.name} "${query}"`;
-					// A window of its own, so the conversation stays where it was.
-					// Filtering it in place would hide the last thing anyone said, which is
-					// usually the part being answered.
-					const win = await result(ctx, backend.name, label, `find:${channel.id}:${wanted}`);
-					render(win, hits, names(at));
-					if (!hits.length) replaceBuffer(win, `(nothing in the last ${deep.length} messages matches ${label})`);
-					win.scroll = 0;
-					ctx.focus(win);
-					return `${hits.length} of the last ${deep.length} message(s) match ${label} — in ${win.id}`;
-				}
-
-				case "thread": {
-					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
-					const ts = messageAt(shown(backend, ctx, channel), Number(args.n));
-					const messages = await fetchMessages(backend, ctx, at, channel.id, ts);
-					const win = await threadWindow(backend, ctx, channel, ts);
-					render(win, messages, names(at), moreBehind(messages));
-					win.scroll = 0;
-					ctx.focus(win);
-					return `#${channel.name} thread: ${messages.length} message(s) in ${win.id}`;
-				}
-
-				case "reply": {
-					const channel = await find(backend, ctx, at, String(args.channel ?? ""));
-					const message = textArg(args.text, "say");
-					const ts = messageAt(shown(backend, ctx, channel), Number(args.n));
-					await backend.post(ctx, channel.id, message, ts);
-					const win = await threadWindow(backend, ctx, channel, ts);
-					const count = await project(backend, ctx, at, win);
-					// The channel changed too: the message this hangs off now carries one
-					// more reply, and its window is still showing the count from before.
-					// A projection that refreshes only what the verb was aimed at leaves a
-					// number on screen that is quietly wrong, which is worse than stale —
-					// nothing about it looks stale.
-					await project(backend, ctx, at, shown(backend, ctx, channel));
-					ctx.focus(win);
-					return `replied in #${channel.name} [${Number(args.n)}] — ${count} message(s) in ${win.id}`;
-				}
-
-				case "refresh": {
-					const open = ctx.ws.windows.filter((win) => win.app === backend.name && kindOf(backend, win) !== "list");
-					let total = 0;
-					for (const win of open) total += await project(backend, ctx, at, win);
-					if (directory(at).length) {
-						await fetchChannels(backend, ctx, at);
-						renderList(backend, ctx, at);
-					}
-					return open.length
-						? `re-read ${open.length} window(s), ${total} message(s)`
-						: `nothing open to re-read — ${hint(backend, "open", "#channel")}`;
-				}
-
-				default:
-					throw new Error(`${backend.name} has no verb '${call.verb}'`);
-			}
-		},
 
 		open(arg, win) {
 			const named = arg.trim();

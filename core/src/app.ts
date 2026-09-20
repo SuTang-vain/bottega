@@ -6,8 +6,9 @@
  * module. An app that imports anything else of core is coupled to how core
  * happens to be built this week, and Biome refuses the import.
  *
- * Actions are *verbs*. An app declares them once, with typed parameters, and
- * core makes each one a named tool for the model — `editor_read`, `board_add`
+ * Actions are *verbs*. An app declares them once — typed parameters, and the
+ * handler those types flow into — and core makes each one a named tool for
+ * the model — `editor_read`, `board_add`
  * — so a small model is never asked to compose a command line, and the person
  * reaches the same verb through the same door. Every hook takes its subject
  * first and a context last; the contexts nest, so an app that needs only the
@@ -139,7 +140,7 @@ export interface Verb<P extends TSchema = TSchema, S extends Record<string, unkn
 	/** Ends the agent's turn once it has run: the world stops stepping until something changes. */
 	yields?: boolean;
 	/** Do it. Returns one line saying what happened; throws to refuse. */
-	run?(args: Static<P>, ctx: ActCtx<C, S>): Promise<string> | string;
+	run(args: Static<P>, ctx: ActCtx<C, S>): Promise<string> | string;
 }
 
 /**
@@ -153,12 +154,6 @@ export function verb<
 	C = Record<string, unknown>,
 >(def: Verb<P, S, C>): Verb<P, S, C> {
 	return def;
-}
-
-/** A verb as called: its name and its validated arguments. */
-export interface Call {
-	verb: string;
-	args: Record<string, unknown>;
 }
 
 /** One action of a step, as the world records it and apps are told about it. */
@@ -392,8 +387,6 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 
 	/** What can be done to it. Each becomes a tool, and does its own work in `run`. */
 	verbs: Verb<any, S, C>[];
-	/** Do one of the verbs that has no `run` of its own. On its way out: a verb's handler belongs on the verb. */
-	act?(call: Call, ctx: ActCtx<C, S>): Promise<string> | string;
 
 	/** Fill in a freshly created window: title, buffer, state. Absent, a window titled with the argument, or the app's name. */
 	open?(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;

@@ -24,7 +24,6 @@ test("a host inside another program has the machine's app settings, its own sess
 			host: Type.String({ title: "Host", description: "Where." }),
 		}),
 		verbs: [],
-		act: () => "",
 	};
 	registerApps(hub);
 

@@ -96,9 +96,6 @@ describe("＋", () => {
 			installable: true,
 			config: Type.Object({ token: Type.String({ title: "Token", description: "The one.", secret: true }) }),
 			verbs: [],
-			act: () => "",
-			open: () => {},
-			status: () => "",
 		});
 		await assert.rejects(
 			createWorkspace(dir, { provider: "faux", model: "faux", apps: ["chat", "needy"] }),

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { bootstrapWorkspace, recordStep } from "./actions.ts";
-import { type AppDef, registerApps, Type } from "./app.ts";
+import { type AppDef, registerApps } from "./app.ts";
 import { renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
 import type { Workspace, WorkspaceConfig } from "./workspace.ts";
@@ -32,15 +32,13 @@ const knob: AppDef<{ n: number }> = {
 	defaults: { budget: 100, anchor: "top" },
 	openAtStart: "0",
 	verbs: [
-		{ name: "turn", description: "Turn the knob.", params: Type.Object({}) },
-		{ name: "look", description: "Look at the knob.", params: Type.Object({}), navigation: true },
+		{ name: "turn", description: "Turn the knob.", run: () => "done" },
+		{ name: "look", description: "Look at the knob.", navigation: true, run: () => "done" },
 	],
-	act: () => "done",
 	open(_arg, win) {
 		win.state = { n: 0 };
 		win.lines = ["0"];
 	},
-	status: () => "",
 };
 
 registerApps(knob);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { bootstrapWorkspace } from "./actions.ts";
-import { type AppDef, registerApps, Type } from "./app.ts";
+import { type AppDef, registerApps } from "./app.ts";
 import { renderFrame, renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
@@ -29,12 +29,17 @@ const counter: AppDef<{ n: number }> = {
 	summary: "a number",
 	defaults: { budget: 100, anchor: "top" },
 	openAtStart: "0",
-	verbs: [{ name: "add", description: "Add one.", params: Type.Object({}) }],
-	async act(_call, ctx) {
-		const win = await ctx.door();
-		win.state.n = Number(win.state.n) + 1;
-		return `now ${win.state.n}`;
-	},
+	verbs: [
+		{
+			name: "add",
+			description: "Add one.",
+			async run(_args, ctx) {
+				const win = await ctx.door();
+				win.state.n += 1;
+				return `now ${win.state.n}`;
+			},
+		},
+	],
 	open(arg, win) {
 		win.state.n = Number(arg) || 0;
 		win.title = "counter";
@@ -49,12 +54,16 @@ const log: AppDef<Record<string, never>> = {
 	summary: "lines, newest at the bottom",
 	defaults: { budget: 80, anchor: "bottom" },
 	openAtStart: "",
-	verbs: [{ name: "say", description: "Append a line.", params: Type.Object({}) }],
-	async act(_call, ctx) {
-		const win = await ctx.door();
-		win.lines.push("said");
-		return "ok";
-	},
+	verbs: [
+		{
+			name: "say",
+			description: "Append a line.",
+			async run(_args, ctx) {
+				(await ctx.door()).lines.push("said");
+				return "ok";
+			},
+		},
+	],
 	open(_arg, win) {
 		win.title = "log";
 	},

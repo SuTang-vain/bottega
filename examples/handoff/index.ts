@@ -16,6 +16,7 @@ import {
 	replaceBuffer,
 	shared,
 	Type,
+	verb,
 	type WindowState,
 } from "@bottega/core/app.ts";
 
@@ -52,38 +53,41 @@ const handoff: AppDef = {
 		"when you stop with something unfinished, `take` one when you pick it up; everyone here sees the same list",
 	openAtStart: "",
 	verbs: [
-		{
+		verb({
 			name: "leave",
 			description: "Leave a note for whoever is next: what is unfinished, and where to look.",
 			params: Type.Object({ text: Type.String({ description: "The note, whole: they will not have your screen." }) }),
-		},
-		{
+			async run({ text }, ctx) {
+				const id = notes(ctx).update((list) => {
+					list.notes.push({ id: `h${list.next}`, text: text.trim(), by: who(ctx) });
+					return `h${list.next++}`;
+				});
+				draw(await ctx.door(), ctx);
+				return `${id} left`;
+			},
+		}),
+		verb({
 			name: "take",
 			description: "Pick a note up: it leaves everyone's list, and is yours to finish.",
 			params: Type.Object({ id: Type.String({ description: "The note's id, as the window shows it: 'h2'." }) }),
-		},
+			async run({ id }, ctx) {
+				const taken = notes(ctx).update((list) => {
+					const waiting = list.notes.filter((note) => !note.takenBy);
+					const note = waiting.find((entry) => entry.id === id);
+					if (!note)
+						throw noSuch(
+							"note",
+							id,
+							waiting.map((entry) => entry.id),
+						);
+					note.takenBy = who(ctx);
+					return note;
+				});
+				draw(await ctx.door(), ctx);
+				return `${taken.id} is yours: ${taken.text}`;
+			},
+		}),
 	],
-	async act(call, ctx) {
-		const said = notes(ctx).update((list) => {
-			if (call.verb === "leave") {
-				const id = `h${list.next++}`;
-				list.notes.push({ id, text: String(call.args.text).trim(), by: who(ctx) });
-				return `${id} left`;
-			}
-			const waiting = list.notes.filter((note) => !note.takenBy);
-			const note = waiting.find((entry) => entry.id === call.args.id);
-			if (!note)
-				throw noSuch(
-					"note",
-					String(call.args.id),
-					waiting.map((entry) => entry.id),
-				);
-			note.takenBy = who(ctx);
-			return `${note.id} is yours: ${note.text}`;
-		});
-		draw(await ctx.door(), ctx);
-		return said;
-	},
 	open(_arg, win, ctx) {
 		win.title = "handoff";
 		draw(win, ctx);

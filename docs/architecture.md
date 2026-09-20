@@ -45,7 +45,7 @@ belongs to the world a bench sets up, not to any one runtime.
 
 ```
 apps/<name>/
-  index.ts    state, the verbs and `act`, and the window as the model reads it — runs anywhere
+  index.ts    state, the verbs with what each does, and the window as the model reads it — runs anywhere
   shape.ts    the type of the app's snapshot, and a guard for it            — plain TS, both sides
   view.tsx    Window (the agent's screen) and Panel (the person's)          — runs in a page
   view.css    the app's layout, and its hue                                 — bundled with the view
@@ -67,8 +67,15 @@ over the session, draws only its window; `tracker` draws nothing.
 ## How a verb is reached
 
 The first side declares what can be done to the app as `verbs` — each a
-name, a description and a `Type.Object` schema for its parameters, from
-`@bottega/core/app.ts` — and does all of them in one `act(call, ctx)`. Every
+name, a description, a `Type.Object` schema for its parameters, from
+`@bottega/core/app.ts`, and a `run(args, ctx)` that does it. `args` is the
+schema's static type — an optional parameter is `T | undefined`, a fixed set
+its union, a name the schema does not declare a compile error — and that type
+is true at run time because arguments are checked against the schema in
+`applyAction`, the one place the agent's tool call, a line of text and the
+person's hand on a panel all arrive. `verb({...})` is an identity function:
+in a list each verb has its own parameters, and only a call lets TypeScript
+tie a handler's arguments to its schema one verb at a time. Every
 hook takes its subject first and a context last: `Ctx` is the workspace, the
 working directory, who is acting and the step; `ViewCtx` adds what the model
 was shown; `ActCtx` adds the ways to reach a window of the app (`door`,
@@ -82,7 +89,7 @@ the app in the system prompt. For an installable app (`installable: true`;
 Slack) it is one tool for all of them, `app(app, input)`: `callFromText`
 parses the line against the verb's schema — required parameters positional
 in declared order, the last taking the rest of the line when it is free text,
-optional ones `key=value` (quoted when they hold a space) before it — and dispatches to the same `act`. Its catalog is the
+optional ones `key=value` (quoted when they hold a space) before it — and reaches the same `run`. Its catalog is the
 `apps` block at the top of the screen, so installing one changes neither the
 tool schemas nor the system prompt a cached prefix sits behind.
 

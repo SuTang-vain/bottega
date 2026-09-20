@@ -156,22 +156,21 @@ export const turn: AppDef = {
 				"answered, or asked, or finished and reported. Nothing happens until something changes — the user " +
 				"speaks, the board moves. A step with no calls ends the turn the same way.",
 			yields: true,
+			run(_args, ctx) {
+				if (!actedOn(ctx.ws)) {
+					throw new Error(
+						"the user's last input has not been acted on — answer it, or do what it asks, before waiting",
+					);
+				}
+				return "waiting for the user";
+			},
 		},
 	],
-	async act(_call, ctx) {
-		if (!actedOn(ctx.ws)) {
-			throw new Error("the user's last input has not been acted on — answer it, or do what it asks, before waiting");
-		}
-		return "waiting for the user";
-	},
 	open(_arg, win) {
 		win.title = "since your last step";
 	},
 	body(_win: WindowState, ctx) {
 		return lines(ctx.ws);
-	},
-	status() {
-		return "";
 	},
 };
 

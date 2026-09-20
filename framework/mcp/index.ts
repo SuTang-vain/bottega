@@ -35,6 +35,7 @@ import {
 	stateString,
 	Type,
 	type Verb,
+	verb,
 	type WindowState,
 } from "@bottega/core/app.ts";
 import { type OAuthClientProvider, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
@@ -403,28 +404,80 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 	const name = spec.name;
 	const looks = new Set(Object.keys(spec.windows ?? {}));
 
+	/** The server, reached — and its tools learned again, since it may have changed them since the last call. */
+	const reached = async (ctx: Ctx): Promise<Connection> => {
+		const connection = await connectionOf(spec, ctx);
+		learn(connection);
+		return connection;
+	};
+
+	// The schemas of a server's tools arrive at run time, so a handler's
+	// arguments are a record read by name; the four verbs this app adds are its
+	// own, and say what they take.
 	const builtin: Verb[] = [
-		{
+		verb({
 			name: "describe",
 			description: "What a verb takes, in full: its description and every parameter, in a window of its own.",
 			params: Type.Object({ verb: Type.String({ description: "A verb of this app." }) }),
 			navigation: true,
-		},
+			async run({ verb: asked }, ctx) {
+				const connection = await reached(ctx);
+				const tool = toolNamed(connection, asked.trim());
+				if (!tool) throw new McpError(`${name} has no verb '${asked.trim()}'`);
+				const title = `describe ${verbName(tool.name)}`;
+				const win = await windowTitled(ctx, title);
+				draw(win, title, describeTool(tool, verbName(tool.name)), {});
+				ctx.focus(win);
+				return `${title} — ${win.id}`;
+			},
+		}),
 		{
 			name: "resources",
 			description: "What the server holds, by URI: each can be opened with `resource`.",
 			navigation: true,
+			async run(_args, ctx: ActCtx) {
+				const connection = await reached(ctx);
+				if (!connection.resources) throw new McpError(`${name} has no resources`);
+				const listed = await connection.client.listResources();
+				const lines = listed.resources.map(
+					(r) => `${r.uri}${r.name ? ` — ${r.name}` : ""}${r.description ? `: ${r.description}` : ""}`,
+				);
+				const win = await windowTitled(ctx, "resources");
+				draw(win, "resources", lines.join("\n"), {});
+				return `${lines.length} resource(s) — ${win.id}`;
+			},
 		},
-		{
+		verb({
 			name: "resource",
 			description: "Open a resource in a window of its own; it is drawn again when the server says it changed.",
 			params: Type.Object({ uri: Type.String({ description: "The resource's URI, as `resources` lists it." }) }),
 			navigation: true,
-		},
+			async run({ uri }, ctx) {
+				const connection = await reached(ctx);
+				if (!uri) throw new McpError("resource takes a URI");
+				const win = await windowTitled(ctx, uri);
+				draw(win, uri, await readResource(connection.client, uri), { uri });
+				if (connection.subscribes) {
+					try {
+						await connection.client.subscribeResource({ uri });
+					} catch {
+						// Then it is drawn again on `refresh`.
+					}
+				}
+				ctx.focus(win);
+				return `${uri}: ${win.lines.length} line(s) — ${win.id}`;
+			},
+		}),
 		{
 			name: "refresh",
 			description: `Draw every open ${name} window again.`,
 			navigation: true,
+			async run(_args, ctx: ActCtx) {
+				const connection = await reached(ctx);
+				const open_ = mine(ctx);
+				for (const win of open_) await redraw(win, connection);
+				return `${open_.length} window(s) redrawn`;
+			},
 		},
 	];
 	/** The verbs on offer: the server's tools, learned when it is reached, then the built-in three. */
@@ -436,8 +489,8 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 	 */
 	let prefix = "";
 	const verbName = (tool: string) => (prefix && tool.startsWith(prefix) ? tool.slice(prefix.length) : tool);
-	const toolNamed = (connection: Connection, verb: string): Tool | undefined =>
-		connection.tools.find((tool) => tool.name === verb || verbName(tool.name) === verb);
+	const toolNamed = (connection: Connection, asked: string): Tool | undefined =>
+		connection.tools.find((tool) => tool.name === asked || verbName(tool.name) === asked);
 
 	const learn = (connection: Connection): void => {
 		verbs.length = 0;
@@ -449,6 +502,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 				description: tool.description ?? tool.title ?? tool.name,
 				params: (tool.inputSchema ?? Type.Object({})) as Schema,
 				navigation: look,
+				run: (args: Record<string, unknown>, ctx: ActCtx) => useTool(tool.name, args, ctx),
 			});
 		}
 		verbs.push(...builtin);
@@ -518,6 +572,40 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 		return { client: undefined as never, tools: kept as Tool[], instructions: "", resources: false, subscribes: false };
 	};
 
+	/** Call one of the server's tools: a look lands in its window, an act answers in a line and redraws what it changed. */
+	const useTool = async (toolName: string, args: Record<string, unknown>, ctx: ActCtx): Promise<string> => {
+		const connection = await reached(ctx);
+		// The list this verb came from may be the one remembered from last time: the server may have dropped the tool since.
+		const tool = connection.tools.find((entry) => entry.name === toolName);
+		if (!tool)
+			throw new McpError(
+				`${name} has no verb '${verbName(toolName)}' — it has: ${connection.tools.map((t) => verbName(t.name)).join(", ")}`,
+			);
+		const text = await call(connection, tool, args);
+		const rule = spec.windows?.[tool.name] ?? spec.windows?.[verbName(tool.name)];
+		if (rule || tool.annotations?.readOnlyHint === true) {
+			const title = rule ? fill(rule, args) || tool.name : callTitle(tool.name, args);
+			const win = await windowTitled(ctx, title);
+			draw(win, title, text, { tool: tool.name, args });
+			ctx.focus(win);
+			return `${title}: ${win.lines.length} line(s) — ${win.id}`;
+		}
+		// An act: say what came back, then draw again what it may have changed.
+		const targets = (spec.refresh?.[tool.name] ?? spec.refresh?.[verbName(tool.name)])?.map((template) =>
+			fill(template, args),
+		);
+		for (const win of mine(ctx)) {
+			if (!targets || targets.includes(win.state.key)) {
+				try {
+					await redraw(win, connection);
+				} catch {
+					// A window that cannot be drawn now keeps what it had.
+				}
+			}
+		}
+		return noteOf(text);
+	};
+
 	return {
 		name,
 		label: spec.label,
@@ -529,83 +617,6 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 		defaults: { budget: spec.budget ?? 400 },
 		openAtStart: "server",
 		verbs,
-
-		async act(call_, ctx) {
-			const connection = await connectionOf(spec, ctx);
-			learn(connection);
-			switch (call_.verb) {
-				case "resources": {
-					if (!connection.resources) throw new McpError(`${name} has no resources`);
-					const listed = await connection.client.listResources();
-					const lines = listed.resources.map(
-						(r) => `${r.uri}${r.name ? ` — ${r.name}` : ""}${r.description ? `: ${r.description}` : ""}`,
-					);
-					const win = await windowTitled(ctx, "resources");
-					draw(win, "resources", lines.join("\n"), {});
-					return `${lines.length} resource(s) — ${win.id}`;
-				}
-				case "resource": {
-					const uri = String(call_.args.uri ?? "");
-					if (!uri) throw new McpError("resource takes a URI");
-					const win = await windowTitled(ctx, uri);
-					draw(win, uri, await readResource(connection.client, uri), { uri });
-					if (connection.subscribes) {
-						try {
-							await connection.client.subscribeResource({ uri });
-						} catch {
-							// Then it is drawn again on `refresh`.
-						}
-					}
-					ctx.focus(win);
-					return `${uri}: ${win.lines.length} line(s) — ${win.id}`;
-				}
-				case "refresh": {
-					const open_ = mine(ctx);
-					for (const win of open_) await redraw(win, connection);
-					return `${open_.length} window(s) redrawn`;
-				}
-				case "describe": {
-					const asked = String(call_.args.verb ?? "").trim();
-					const tool = toolNamed(connection, asked);
-					if (!tool) throw new McpError(`${name} has no verb '${asked}'`);
-					const title = `describe ${verbName(tool.name)}`;
-					const win = await windowTitled(ctx, title);
-					draw(win, title, describeTool(tool, verbName(tool.name)), {});
-					ctx.focus(win);
-					return `${title} — ${win.id}`;
-				}
-				default: {
-					const tool = toolNamed(connection, call_.verb);
-					if (!tool)
-						throw new McpError(
-							`${name} has no verb '${call_.verb}' — it has: ${connection.tools.map((t) => verbName(t.name)).join(", ")}`,
-						);
-					const text = await call(connection, tool, call_.args);
-					const rule = spec.windows?.[tool.name] ?? spec.windows?.[verbName(tool.name)];
-					if (rule || tool.annotations?.readOnlyHint === true) {
-						const title = rule ? fill(rule, call_.args) || tool.name : callTitle(tool.name, call_.args);
-						const win = await windowTitled(ctx, title);
-						draw(win, title, text, { tool: tool.name, args: call_.args });
-						ctx.focus(win);
-						return `${title}: ${win.lines.length} line(s) — ${win.id}`;
-					}
-					// An act: say what came back, then draw again what it may have changed.
-					const targets = (spec.refresh?.[tool.name] ?? spec.refresh?.[verbName(tool.name)])?.map((template) =>
-						fill(template, call_.args),
-					);
-					for (const win of mine(ctx)) {
-						if (!targets || targets.includes(win.state.key)) {
-							try {
-								await redraw(win, connection);
-							} catch {
-								// A window that cannot be drawn now keeps what it had.
-							}
-						}
-					}
-					return noteOf(text);
-				}
-			}
-		},
 
 		async open(arg, win, ctx) {
 			win.title = arg;
