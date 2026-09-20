@@ -200,11 +200,6 @@ export async function registerPackages(root: string): Promise<{ name: string; er
 	return report;
 }
 
-/** Register every package installed on this machine. */
-export function registerInstalled(home = bottegaHome()): Promise<{ name: string; error?: string }[]> {
-	return registerPackages(appsDir(home));
-}
-
 /* ── add, update, remove ─────────────────────────────────────────────────── */
 
 /** A package fetched and read, not yet in place: what `add` puts to the person, and what `info` shows. */

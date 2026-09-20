@@ -59,15 +59,15 @@ export function parseDotenv(text: string): Record<string, string> {
 
 /**
  * Load the key file into the environment. What the shell already exported
- * stays. `only` loads the names it accepts and leaves the rest in the file: a
- * host inside another program loads the apps' keys and not the providers',
- * which would change who that program thinks it is talking to.
+ * stays. With a `prefix`, only the names that start with it: a host inside
+ * another program loads the apps' keys and leaves the providers' in the file,
+ * where they cannot change who that program thinks it is talking to.
  */
-export function loadKeys(only: (name: string) => boolean = () => true): void {
+export function loadKeys(prefix = ""): void {
 	const file = keysFile();
 	if (!existsSync(file)) return;
 	for (const [key, value] of Object.entries(parseDotenv(readFileSync(file, "utf8")))) {
-		if (only(key)) process.env[key] ??= value;
+		if (key.startsWith(prefix)) process.env[key] ??= value;
 	}
 }
 
@@ -171,7 +171,7 @@ function storeAt(root: string): Store {
 	return {
 		...envStore(root),
 		// What apps keep beyond a session is the machine's, wherever this host keeps its sessions.
-		...(root === bottegaHome() ? {} : { shared: bottegaHome() }),
+		shared: bottegaHome(),
 		config: (app) => readApps()[app] ?? {},
 		setConfig: (app, values) => writeApps(app, values),
 		setSecret: (id, value) => writeKeyVar(keyVar(id), value === undefined || value === "" ? null : value),
@@ -201,6 +201,6 @@ export function bottegaStore(): Store {
  * a provider's, which is the other program's business.
  */
 export function hostStore(sessions: string): Store {
-	loadKeys((name) => name.startsWith(KEY_PREFIX));
+	loadKeys(KEY_PREFIX);
 	return storeAt(sessions);
 }

@@ -13,27 +13,22 @@ import { browser } from "@bottega/app-browser/index.ts";
 import { discord } from "@bottega/app-discord/index.ts";
 import { problem } from "@bottega/app-problem/index.ts";
 import { slack } from "@bottega/app-slack/index.ts";
-import { installShippedPackages, installStandardApps, shippedPackages } from "@bottega/apps/index.ts";
+import { installStandardApps, SHIPPED } from "@bottega/apps/index.ts";
 import { type AppDef, getApp, hasApp, registerApps, resolveConfig } from "@bottega/core/app.ts";
 import type { Store } from "@bottega/core/store.ts";
 import { WorkspaceError } from "@bottega/core/workspace.ts";
 import {
 	type AddOptions,
 	add,
+	appsDir,
 	type Installed,
 	installed,
 	loadPackage,
 	type Manifest,
-	registerInstalled,
+	packagesIn,
+	registerPackages,
 } from "@bottega/install/index.ts";
 import { authorize, type McpSpec, signOut } from "@bottega/mcp/index.ts";
-
-/**
- * The apps bottega ships beside the standard set that are code. The rest of
- * what ships — git, GitHub, Linear, Notion, Jira, Calendar, Gmail — is one
- * manifest each, `apps/<name>/agent-app.json`, and loads as a package does.
- */
-export const BUNDLED_APPS: AppDef[] = [slack, discord, browser, problem];
 
 /** A manifest that talks to a remote server: the kind that signs in rather than takes a key. */
 function isRemote(manifest: Manifest): manifest is McpSpec & { server: { url: string } } {
@@ -47,9 +42,12 @@ function isRemote(manifest: Manifest): manifest is McpSpec & { server: { url: st
  */
 export async function installApps(): Promise<void> {
 	installStandardApps();
-	registerApps(...BUNDLED_APPS);
-	for (const { name, error } of [...(await installShippedPackages()), ...(await registerInstalled())]) {
-		if (error) console.error(`skipping app ${name}: ${error}`);
+	// The ones over a service that are code; the rest of what ships is a manifest each, under `SHIPPED`.
+	registerApps(...([slack, discord, browser, problem] as AppDef[]));
+	for (const dir of [SHIPPED, appsDir()]) {
+		for (const { name, error } of await registerPackages(dir)) {
+			if (error) console.error(`skipping app ${name}: ${error}`);
+		}
 	}
 }
 
@@ -69,9 +67,14 @@ export async function addApp(source: string, options: AddOptions = {}): Promise<
 	return entry;
 }
 
-/** The manifest a remote app runs on, installed or shipped. */
+/** Every manifest on this machine, a person's own before the one that ships under the same name. */
+function manifests(): Manifest[] {
+	return [...installed(), ...packagesIn(SHIPPED)].map((entry) => entry.manifest);
+}
+
+/** The manifest a remote app runs on. */
 function remoteSpec(name: string): McpSpec & { server: { url: string } } {
-	const spec = [...installed(), ...shippedPackages()].find((entry) => entry.name === name)?.manifest;
+	const spec = manifests().find((manifest) => manifest.name === name);
 	if (!spec) throw new WorkspaceError(`no app named '${name}'`);
 	if (!isRemote(spec)) throw new WorkspaceError(`${name} runs on this machine and has no sign-in`);
 	return spec;
@@ -82,9 +85,7 @@ function remoteSpec(name: string): McpSpec & { server: { url: string } } {
  * browser, and keep its tokens in the store. One line on what was reached.
  */
 export async function authApp(name: string, store: Store, openUrl: (url: string) => void): Promise<string> {
-	const spec = remoteSpec(name);
-	if (!hasApp(name)) registerApps(await loadPackage("", spec));
-	return authorize(spec, store, resolveConfig(store, getApp(name)), openUrl);
+	return authorize(remoteSpec(name), store, resolveConfig(store, getApp(name)), openUrl);
 }
 
 /** Sign out of a remote app: its tokens are forgotten, and it asks again next time. */
@@ -95,10 +96,13 @@ export async function signOutApp(name: string, store: Store): Promise<string> {
 
 /** The apps over a remote MCP server — shipped or installed — which sign in rather than take a key. */
 export function remoteApps(): string[] {
-	const names = [...shippedPackages(), ...installed()]
-		.filter((entry) => isRemote(entry.manifest))
-		.map((entry) => entry.name);
-	return [...new Set(names)];
+	return [
+		...new Set(
+			manifests()
+				.filter(isRemote)
+				.map((manifest) => manifest.name),
+		),
+	];
 }
 
 /** Whether a remote app has been signed in on this machine: the store holds its tokens. */

@@ -48,11 +48,8 @@
 				"apps/*/index.ts",
 				"apps/*/log.ts",
 				"examples/*/index.ts",
-				"framework/channels/**",
-				"framework/tracker/index.ts",
-				"framework/cli/index.ts",
-				"framework/mcp/index.ts",
-				"framework/install/*.ts"
+				"framework/*/index.ts",
+				"framework/channels/**"
 			],
 			"linter": {
 				"rules": {
@@ -120,7 +117,7 @@
 			}
 		},
 		{
-			"includes": ["apps/standard/**", "framework/host/**", "apps/*/*.test.ts", "framework/*/*.test.ts"],
+			"includes": ["apps/standard/**", "apps/*/*.test.ts", "framework/*/*.test.ts"],
 			"linter": {
 				"rules": {
 					"style": {

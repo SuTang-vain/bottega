@@ -9,13 +9,14 @@ import { envStore } from "@bottega/core/store.ts";
 import type { WorkspaceConfig } from "@bottega/core/workspace.ts";
 import {
 	add,
+	appsDir,
 	check,
 	installed,
 	loadPackage,
 	type Plan,
 	parseSource,
 	readManifest,
-	registerInstalled,
+	registerPackages,
 	remove,
 	stage,
 	update,
@@ -213,7 +214,7 @@ describe("a module from someone else", () => {
 		assert.equal(asked?.runsCode, true);
 		// The installed copy is nowhere near this repository's node_modules: `@bottega/core/app.ts` is the host's.
 		assert.ok(!join(home, "apps").startsWith(process.cwd()));
-		assert.deepEqual(await registerInstalled(home), [{ name: "handoff" }]);
+		assert.deepEqual(await registerPackages(appsDir(home)), [{ name: "handoff" }]);
 
 		const workdir = join(root, "project");
 		mkdirSync(workdir);
@@ -283,13 +284,12 @@ describe("the packages that ship", () => {
 		const apps = new URL("../../apps/", import.meta.url);
 		const shipped = readdirSync(apps).filter((dir) => existsSync(new URL(`${dir}/agent-app.json`, apps)));
 		assert.deepEqual(shipped, ["calendar", "git", "github", "gmail", "jira", "linear", "notion"]);
-		const schemaFile = new URL("../../spec/agent-app-1.schema.json", import.meta.url);
-		const schema = JSON.parse(readFileSync(schemaFile, "utf8"));
+		const schema = JSON.parse(readFileSync(new URL("../../spec/agent-app-1.schema.json", import.meta.url), "utf8"));
 		for (const dir of shipped) {
 			const manifest = readManifest(new URL(`${dir}/`, apps).pathname) as unknown as Record<string, unknown>;
 			assert.equal(manifest.name, dir);
 			// By path: the schema has no address of its own yet.
-			assert.equal(new URL(String(manifest.$schema), new URL(`${dir}/agent-app.json`, apps)).href, schemaFile.href);
+			assert.equal(manifest.$schema, "../../spec/agent-app-1.schema.json");
 			// Nothing the schema does not know: a typo in a field is silence otherwise.
 			assert.deepEqual(
 				Object.keys(manifest).filter((key) => !(key in schema.properties)),

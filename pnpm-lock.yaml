@@ -252,9 +252,6 @@ importers:
       '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@bottega/install':
-        specifier: workspace:*
-        version: link:../../framework/install
       '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui

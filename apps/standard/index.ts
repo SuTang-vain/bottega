@@ -18,7 +18,6 @@ import { notes_app as notes } from "@bottega/app-notes/index.ts";
 import { tasks } from "@bottega/app-tasks/index.ts";
 import { terminal } from "@bottega/app-terminal/index.ts";
 import { type AppDef, registerApps } from "@bottega/core/app.ts";
-import { type Installed, packagesIn, registerPackages } from "@bottega/install/index.ts";
 
 /** Every standard app, in catalog order. */
 export const STANDARD_APPS: AppDef[] = [chat, files, editor, terminal, notes, tasks, journal, board];
@@ -39,17 +38,7 @@ export function installStandardApps(): void {
 /**
  * Where the apps that ship as nothing but a manifest live: `apps/<name>/agent-app.json`,
  * one file each — git, GitHub, Linear, Notion, Jira, Calendar, Gmail. They are
- * packages like any a person installs, and load the same way; shipping one is
- * putting its manifest here.
+ * packages like any a person installs, and a host loads them the same way;
+ * shipping one is putting its manifest here.
  */
-const SHIPPED = fileURLToPath(new URL("../", import.meta.url));
-
-/** The shipped manifest packages, read and not loaded. */
-export function shippedPackages(): Installed[] {
-	return packagesIn(SHIPPED);
-}
-
-/** Register the shipped manifest packages. One that fails is reported, and the rest still load. */
-export function installShippedPackages(): Promise<{ name: string; error?: string }[]> {
-	return registerPackages(SHIPPED);
-}
+export const SHIPPED = fileURLToPath(new URL("../", import.meta.url));

@@ -41,17 +41,8 @@ export function parseSource(text: string, cwd = process.cwd()): Source {
 		throw new InstallError("give a source: a path, owner/repo, a git URL, a manifest URL, or a name in the index");
 	if (!given.startsWith("github:") && existsSync(resolve(cwd, given)))
 		return { kind: "path", path: resolve(cwd, given) };
-	// What a person copies out of the address bar, looking at the folder on GitHub.
-	const page =
-		/^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/]+)((?:\/[^?#]+)?))?\/?$/.exec(
-			given,
-		);
-	if (page && !given.endsWith(".git")) {
-		const [, owner, repo, ref = "", path = ""] = page;
-		// A link to the manifest itself means the folder it is in.
-		const dir = path.replace(/(^|\/)agent-app\.json$/, "").replace(/^\/|\/$/g, "");
-		return { kind: "git", url: `https://github.com/${owner}/${repo}.git`, dir, ref };
-	}
+	const page = githubPage(given);
+	if (page) return page;
 	if (/^https?:\/\/[^#]+\.json$/.test(given)) return { kind: "url", url: given };
 	if (/^(https?|ssh|git|file):\/\//.test(given) || /^[\w.-]+@[\w.-]+:/.test(given)) {
 		const [rest = "", ref = ""] = given.split("#");
@@ -64,6 +55,21 @@ export function parseSource(text: string, cwd = process.cwd()): Source {
 		return { kind: "git", url: `https://github.com/${owner}/${repo}.git`, dir: dir.replace(/^\//, ""), ref };
 	}
 	throw new InstallError(`'${given}' is not a path that exists, owner/repo, or a URL`);
+}
+
+/**
+ * What a person copies out of the address bar, looking at a package on GitHub:
+ * `/owner/repo`, `/owner/repo/tree/<ref>/<dir>`, or the manifest inside it,
+ * `/owner/repo/blob/<ref>/<dir>/agent-app.json`, which means the folder.
+ */
+function githubPage(text: string): Source | undefined {
+	if (!URL.canParse(text) || text.endsWith(".git")) return undefined;
+	const url = new URL(text);
+	const [owner, repo, view, ref = "", ...path] = url.pathname.split("/").filter(Boolean);
+	if (url.hostname !== "github.com" || !owner || !repo) return undefined;
+	if (view !== undefined && view !== "tree" && view !== "blob") return undefined;
+	if (path.at(-1) === MANIFEST) path.pop();
+	return { kind: "git", url: `https://github.com/${owner}/${repo}.git`, dir: path.join("/"), ref };
 }
 
 function git(args: string[], cwd?: string): string {
