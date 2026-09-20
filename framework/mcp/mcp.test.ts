@@ -75,7 +75,7 @@ describe("the server as an app", () => {
 		const ws = await workspace("counter");
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /counter · server/);
-		assert.match(screen, /5 tool\(s\), resources/);
+		assert.match(screen, /6 tool\(s\), resources/);
 		assert.match(screen, /Count things\. Read before you write\./);
 		for (const verb of [
 			"get_count",
@@ -163,6 +163,21 @@ describe("the server as an app", () => {
 		assert.ok(isMcpSpec(counter));
 		assert.ok(isMcpSpec({ name: "x", summary: "y", server: { url: "https://example.com/mcp" } }));
 		assert.ok(!isMcpSpec({ name: "x", summary: "y" }));
+	});
+});
+
+describe("a server that goes away", () => {
+	test("is reached again by the next verb, as a new server", async () => {
+		const ws = await workspace("counter");
+		await say(ws, "counter", "add 5");
+		await say(ws, "counter", "get_count");
+		const count = () => ws.windows.find((win) => win.title.startsWith("get_count"))?.lines[0];
+		assert.equal(count(), "count is 5");
+		await say(ws, "counter", "crash");
+		await new Promise((done) => setTimeout(done, 300));
+		// Not "cannot be reached" for the rest of the session: a fresh server, counting from nothing.
+		await say(ws, "counter", "get_count");
+		assert.equal(count(), "count is 0");
 	});
 });
 

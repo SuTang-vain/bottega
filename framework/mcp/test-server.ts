@@ -59,6 +59,10 @@ server.registerTool(
 		};
 	},
 );
+server.registerTool(`${P}crash`, { description: "Die, as a server sometimes does.", inputSchema: {} }, async () => {
+	setTimeout(() => process.exit(1), 10);
+	return { content: [{ type: "text", text: "going down" }] };
+});
 server.registerResource("count", "counter://count", { description: "The count, as a resource." }, async (uri) => ({
 	contents: [{ uri: uri.href, text: `resource says ${count}` }],
 }));

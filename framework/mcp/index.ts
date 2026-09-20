@@ -267,6 +267,17 @@ function connectionOf(spec: McpSpec, ctx: Ctx): Promise<Connection> {
 			throw explain(spec, error);
 		});
 		connections.set(key, pending);
+		// A server that went away — crashed, restarted, dropped the line — is reached again
+		// by the next verb, rather than being gone for the rest of the session.
+		const mine = pending;
+		mine.then(
+			(connection) => {
+				connection.client.onclose = () => {
+					if (connections.get(key) === mine) connections.delete(key);
+				};
+			},
+			() => {},
+		);
 	}
 	return pending;
 }

@@ -49,6 +49,8 @@ using bottega; the commit log says why.
   time, and a step waits for every window's at once; the program and browser
   apps redrew theirs with a blocking call that froze the process — the
   desktop with it — once per window, one after another.
+- **An MCP server that went away comes back.** A dropped connection is
+  reached again by the next verb; it used to be gone for the session.
 - **An older MCP server is still reached.** One that refuses streamable HTTP
   is asked over HTTP+SSE at the same URL.
 - **An MCP server knows where it is working.** A server started here runs in
