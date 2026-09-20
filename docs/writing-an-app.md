@@ -156,6 +156,13 @@ it; `shape.ts` is the snapshot's type, shared by both sides and importing
 neither. The contract is `core/src/app.ts` and every helper an app may use
 is exported there; the boundaries are in [`architecture.md`](architecture.md).
 
+What an app must have is four things: a `name`, a `summary`, its `verbs`
+and the `act` that does them. Everything else is there to be reached for:
+`open` when a new window needs filling (absent, it is titled and empty),
+`status` for the title bar, `defaults` for a window that is not an ordinary
+one — a budget other than 300 tokens, anchored at its end, locked — and a
+verb's `params` when it takes any.
+
 The standard apps are the examples: the terminal (270 lines) for a program
 whose output is the window, the editor (484) for a window that owns its
 body, the chat (117 over the channels library) for a conversation.

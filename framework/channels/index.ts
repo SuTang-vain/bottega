@@ -469,7 +469,6 @@ function verbsFor<C>(backend: Backend<C>): Verb[] {
 			{
 				name: "refresh",
 				description: "Re-read the conversation.",
-				params: Type.Object({}),
 				navigation: true,
 			},
 		];
@@ -478,7 +477,6 @@ function verbsFor<C>(backend: Backend<C>): Verb[] {
 		{
 			name: "list",
 			description: "Fetch the channel list, or refresh it. The list window shows it.",
-			params: Type.Object({}),
 			navigation: true,
 		},
 		{
@@ -524,7 +522,6 @@ function verbsFor<C>(backend: Backend<C>): Verb[] {
 		{
 			name: "refresh",
 			description: "Re-read every channel and thread window that is open, and the list.",
-			params: Type.Object({}),
 			navigation: true,
 		},
 	];

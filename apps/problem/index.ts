@@ -46,7 +46,7 @@ export const problem: AppDef<State> = {
 	// Locked and anchored at the top: the statement is the one line of the
 	// screen that never stops being relevant. Roomy, because a statement with
 	// its examples is the longest thing on the screen at step one.
-	defaults: { budget: 1800, anchor: "top", locked: true, maxContent: 12_000, minContent: 200 },
+	defaults: { budget: 1800, locked: true, maxContent: 12_000, minContent: 200 },
 	verbs: [
 		{
 			name: "solved",
@@ -84,7 +84,6 @@ export const problem: AppDef<State> = {
 		win.state.text = arg;
 		win.title = "the problem";
 		replaceBuffer(win, arg.trim() || "(empty)");
-		win.scroll = 0;
 	},
 
 	status(win) {

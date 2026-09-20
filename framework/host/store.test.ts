@@ -19,15 +19,12 @@ test("a host inside another program has the machine's app settings, its own sess
 	const hub: AppDef = {
 		name: "hub",
 		summary: "a service",
-		defaults: { budget: 100, anchor: "top" },
 		config: Type.Object({
 			token: Type.String({ title: "Token", description: "The key.", secret: true }),
 			host: Type.String({ title: "Host", description: "Where." }),
 		}),
 		verbs: [],
 		act: () => "",
-		open() {},
-		status: () => "",
 	};
 	registerApps(hub);
 

@@ -217,7 +217,6 @@ async function find(win: WindowState, filter: Filter, ctx: ActCtx): Promise<stri
 			? rows.map((entry) => `${entry.id.padEnd(7)} ${callForm(entry.tool, entry.args)} → ${entry.note}`).join("\n")
 			: `(nothing matches ${terms})`,
 	);
-	found.scroll = 0;
 	return `${rows.length} of ${all.length} match ${terms} — in ${found.id}`;
 }
 
@@ -243,7 +242,6 @@ async function expand(win: WindowState, id: string, ctx: ActCtx): Promise<string
 	lines.push("", own ? entry.note : `→ ${entry.note}`);
 	const found = await result(ctx, "journal", `journal ${id}`, `entry:${id}`);
 	replaceBuffer(found, lines.join("\n"));
-	found.scroll = 0;
 	return `${id} in full — ${found.id}`;
 }
 

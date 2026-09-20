@@ -123,8 +123,8 @@ export interface Verb {
 	name: string;
 	/** What it does and where the result lands, in a sentence or two. */
 	description: string;
-	/** `Type.Object({...})`, every property with a description. Empty for a verb that takes nothing. */
-	params: TSchema;
+	/** `Type.Object({...})`, every property with a description. Absent for a verb that takes nothing. */
+	params?: TSchema;
 	/** The tool's name, when not `<app>_<verb>`. */
 	tool?: string;
 	/** Only looks; changes nothing. Stall detection and the idle clock skip it. */
@@ -194,7 +194,7 @@ export interface Conversation {
 }
 
 /** Every hook's context, for one actor and — when the hook is an app's — that app's settings. */
-export function ctxOf(ws: Workspace, actor: Actor = "agent", app?: AnyApp): Ctx {
+export function ctxOf(ws: Workspace, actor: Actor = "agent", app?: Pick<AppDef, "name" | "config">): Ctx {
 	const owner = app?.name ?? "_";
 	return {
 		ws,
@@ -236,7 +236,7 @@ export function secretId(app: string, field: string): string {
  * the runtime's store, then the schema's default. A number or a boolean named
  * in the environment is read as one.
  */
-export function resolveConfig(store: Store, app: AnyApp): Record<string, unknown> {
+export function resolveConfig(store: Store, app: Pick<AppDef, "name" | "config">): Record<string, unknown> {
 	const { fields } = fieldsOf(app.config);
 	const stored = store.config(app.name);
 	const env = process.env;
@@ -257,7 +257,7 @@ export function resolveConfig(store: Store, app: AnyApp): Record<string, unknown
 }
 
 /** The required settings an app is missing, by name; empty when it can run. */
-export function missingConfig(store: Store, app: AnyApp): string[] {
+export function missingConfig(store: Store, app: Pick<AppDef, "name" | "config">): string[] {
 	const { required } = fieldsOf(app.config);
 	const values = resolveConfig(store, app);
 	return [...required].filter((name) => values[name] === undefined || values[name] === "");
@@ -267,8 +267,10 @@ export function missingConfig(store: Store, app: AnyApp): string[] {
 
 /** How a window of this app behaves in the layout. */
 export interface AppDefaults {
-	budget: number;
-	anchor: Anchor;
+	/** A window's share of the screen, in tokens. Absent, 300. */
+	budget?: number;
+	/** Which end of its buffer a window holds on to. Absent, the top. */
+	anchor?: Anchor;
 	/**
 	 * The window cannot be closed and there is only ever one of it — the agent's
 	 * own memory. It says nothing about where the window is painted; that is
@@ -330,7 +332,8 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	about?: string;
 	/** A paragraph the system prompt carries while this app is enabled: how to use it well. */
 	guidance?: string;
-	defaults: AppDefaults;
+	/** How a window of this app behaves in the layout. Absent, an ordinary window. */
+	defaults?: AppDefaults;
 	/** The window every run opens at the start, as the argument to `open`. Absent, nothing opens until an action does. */
 	openAtStart?: string;
 	/**
@@ -370,10 +373,10 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	/** Do one of them. Returns one line saying what happened; throws to refuse. */
 	act(call: Call, ctx: ActCtx<C>): Promise<string> | string;
 
-	/** Fill in a freshly created window: title, buffer, state. */
-	open(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;
-	/** Short status for the title bar: a path, a tab count, what is open. */
-	status(win: WindowState<S>, ctx: Ctx<C>): string;
+	/** Fill in a freshly created window: title, buffer, state. Absent, a window titled with the argument, or the app's name. */
+	open?(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;
+	/** Short status for the title bar: a path, a tab count, what is open. Absent, none. */
+	status?(win: WindowState<S>, ctx: Ctx<C>): string;
 	/** Fixed lines under the title bar, outside the scroll region: a tab bar, a breadcrumb. */
 	chrome?(win: WindowState<S>, ctx: Ctx<C>): string[];
 	/**
@@ -427,13 +430,13 @@ export function toolOf(app: AppDef, verb: Verb): Tool {
 	return {
 		name: toolName(app, verb),
 		description: `${verb.description}\n\nApp: ${app.name} — ${app.summary}`,
-		parameters: verb.params,
+		parameters: verb.params ?? Type.Object({}),
 	};
 }
 
 /** The parameters of a verb, for the catalog: `path, offset?, limit?`. */
 export function signatureOf(verb: Verb): string {
-	const schema = verb.params as { properties?: Record<string, unknown>; required?: string[] };
+	const schema = (verb.params ?? {}) as { properties?: Record<string, unknown>; required?: string[] };
 	const required = new Set(schema.required ?? []);
 	return Object.keys(schema.properties ?? {})
 		.map((name) => (required.has(name) ? name : `${name}?`))
@@ -446,7 +449,7 @@ export function signatureOf(verb: Verb): string {
  * rest of the line; optional ones are named.
  */
 export function usageOf(verb: Verb): string {
-	const schema = verb.params as { properties?: Record<string, unknown>; required?: string[] };
+	const schema = (verb.params ?? {}) as { properties?: Record<string, unknown>; required?: string[] };
 	const required = schema.required ?? [];
 	const optional = Object.keys(schema.properties ?? {}).filter((name) => !required.includes(name));
 	// A tool with a dozen knobs is listed with its first few; the rest are still taken.
@@ -486,8 +489,8 @@ export function knownApps(): string[] {
 
 // The allocator decides who collapses, but the minimum belongs to the app, and
 // `layout` cannot import `app` without a cycle. The registry closes the loop.
-setMinContentSource((win) => getApp(win.app).defaults.minContent ?? 0);
-setMaxContentSource((win) => getApp(win.app).defaults.maxContent ?? 0);
+setMinContentSource((win) => getApp(win.app).defaults?.minContent ?? 0);
+setMaxContentSource((win) => getApp(win.app).defaults?.maxContent ?? 0);
 
 export function getApp(name: string): AnyApp {
 	const app = REGISTRY.get(name);
@@ -615,8 +618,8 @@ export function projectDirOf(ws: Workspace): string {
  */
 export interface Shared<T> {
 	read(): T;
-	/** Change it: mutate what is handed in, or return the replacement. Returns what was written. */
-	update(change: (value: T) => T | undefined): T;
+	/** Change it in place, under the lock; what `change` returns comes back. A throw keeps nothing. */
+	update<R>(change: (value: T) => R): R;
 	/** Changes when the document does; empty before it exists. */
 	stamp(): string;
 }
@@ -662,12 +665,12 @@ export function shared<T>(path: string, make: () => T): Shared<T> {
 		update(change) {
 			mkdirSync(dirname(path), { recursive: true });
 			return locked(path, () => {
-				const current = read();
-				const next = change(current) ?? current;
+				const value = read();
+				const result = change(value);
 				const scratch = `${path}.${process.pid}.tmp`;
-				writeFileSync(scratch, `${JSON.stringify(next, null, "\t")}\n`);
+				writeFileSync(scratch, `${JSON.stringify(value, null, "\t")}\n`);
 				renameSync(scratch, path);
-				return next;
+				return result;
 			});
 		},
 		stamp() {

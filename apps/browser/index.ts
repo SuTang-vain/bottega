@@ -60,7 +60,7 @@ const VERBS: Verb[] = [
 		description: "Go to a page in the active tab. Its window shows the page as elements with refs.",
 		params: Type.Object({ url }),
 	},
-	{ name: "tabs", description: "The open tabs, the active one marked.", params: Type.Object({}), navigation: true },
+	{ name: "tabs", description: "The open tabs, the active one marked.", navigation: true },
 	{
 		name: "newtab",
 		description: "Open a new tab, with a page and a label if you like. It becomes the active tab.",
@@ -110,8 +110,8 @@ const VERBS: Verb[] = [
 		params: Type.Object({ for: Type.String({ description: "Text to wait for, or milliseconds." }) }),
 		navigation: true,
 	},
-	{ name: "back", description: "Go back one page.", params: Type.Object({}) },
-	{ name: "forward", description: "Go forward one page.", params: Type.Object({}) },
+	{ name: "back", description: "Go back one page." },
+	{ name: "forward", description: "Go forward one page." },
 	{
 		name: "read",
 		description: "The page's text, for reading rather than acting: the active tab's, or a URL's without opening it.",
@@ -208,7 +208,7 @@ export const browser: AppDef<State> = {
 	guidance:
 		"Read a page from its tab window rather than fetching it with the terminal. Refs like @e3 change when the page does; act on what the window shows now. `read` gives a page's prose when you need to read rather than act.",
 	installable: true,
-	defaults: { budget: 1200, anchor: "top", minContent: 200 },
+	defaults: { budget: 1200, minContent: 200 },
 	verbs: VERBS,
 
 	async act(call, ctx) {
@@ -297,7 +297,6 @@ export const browser: AppDef<State> = {
 				const win = await ctx.windowFor((entry) => entry.app === "browser" && entry.title === title, title);
 				win.title = title;
 				replaceBuffer(win, text.trim() || empty("nothing to read"));
-				win.scroll = 0;
 				ctx.focus(win);
 				return `${title}: ${win.lines.length} line(s) — ${win.id}`;
 			}

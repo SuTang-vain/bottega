@@ -147,10 +147,7 @@ function isAppDef(value: unknown): value is AppDef {
 		typeof def.name === "string" &&
 		typeof def.summary === "string" &&
 		Array.isArray(def.verbs) &&
-		typeof def.act === "function" &&
-		typeof def.open === "function" &&
-		typeof def.status === "function" &&
-		typeof def.defaults === "object"
+		typeof def.act === "function"
 	);
 }
 

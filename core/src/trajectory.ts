@@ -144,7 +144,7 @@ export function describeWindows(ws: Workspace): FrameWindow[] {
 			weight: win.weight,
 			fixed: win.fixed,
 			changedAt: win.changedAt,
-			holding: app.status(win, ctx),
+			holding: app.status?.(win, ctx) ?? "",
 			collapsed: Boolean(win.collapsed),
 			data: app.snapshot?.(win, { ...ctx, view: { from: view.from, to: view.to, total: view.total, cost: view.cost } }),
 			buffer: [...win.lines],

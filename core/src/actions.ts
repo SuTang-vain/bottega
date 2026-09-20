@@ -32,6 +32,7 @@ import "./turn.ts";
 import type { Store } from "./store.ts";
 import {
 	type Anchor,
+	DEFAULT_WINDOW_BUDGET,
 	MIN_WINDOW_BUDGET,
 	push,
 	type WindowState,
@@ -200,7 +201,7 @@ export function callFromText(apps: string[], app: string, text: string): ToolCal
 	const name = tokens.shift()?.raw ?? "";
 	const verb = def.verbs.find((v) => v.name === name);
 	if (!verb) throw new Error(`${app} has no verb '${name}' — it has: ${def.verbs.map((v) => v.name).join(", ")}`);
-	const schema = verb.params as {
+	const schema = (verb.params ?? {}) as {
 		properties?: Record<string, { type?: string; enum?: unknown[] }>;
 		required?: string[];
 	};
@@ -347,7 +348,7 @@ export async function openWindow(
 	// A locked window is a singleton: a second journal is not a feature. A window
 	// holding a *search* of one is not a second journal, so it is allowed through,
 	// and it is not locked.
-	if (def.defaults.locked && !options?.result) {
+	if (def.defaults?.locked && !options?.result) {
 		const existing = ws.windows.find((win) => win.app === app);
 		if (existing) return existing;
 	}
@@ -355,12 +356,12 @@ export async function openWindow(
 		id: ws.newId(),
 		app,
 		title: "",
-		budget: def.defaults.budget,
-		weight: def.defaults.budget,
+		budget: def.defaults?.budget ?? DEFAULT_WINDOW_BUDGET,
+		weight: def.defaults?.budget ?? DEFAULT_WINDOW_BUDGET,
 		fixed: options?.tokens ? clamp(options.tokens, MIN_WINDOW_BUDGET, ws.data.viewport.budget) : null,
-		anchor: def.defaults.anchor as Anchor,
+		anchor: def.defaults?.anchor ?? "top",
 		scroll: 0,
-		locked: (def.defaults.locked ?? false) && !options?.result,
+		locked: (def.defaults?.locked ?? false) && !options?.result,
 		lines: [],
 		state: {},
 		...(options?.result ? { result: "" } : {}),
@@ -368,7 +369,9 @@ export async function openWindow(
 		// A new window is the newest damage on the screen: it paints last.
 		changedAt: ws.data.step + 1,
 	};
-	await def.open(arg ?? "", win, ctxOf(ws, actor, def));
+	// An app that fills nothing in gets a window named for what it was asked, or for itself.
+	if (def.open) await def.open(arg ?? "", win, ctxOf(ws, actor, def));
+	else win.title = arg || (def.label ?? def.name);
 	ws.insert(win);
 	return win;
 }

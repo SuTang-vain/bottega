@@ -73,7 +73,6 @@ const VERBS: Verb[] = [
 	{
 		name: "list",
 		description: "The whole list, fresh from where it lives. The window is redrawn from it.",
-		params: Type.Object({}),
 		navigation: true,
 	},
 	{
@@ -126,7 +125,6 @@ function redraw(win: WindowState<State>, list: Item[], app: string): void {
 	win.state.items = list;
 	if (!list.length) {
 		replaceBuffer(win, empty("nothing planned", `${app}_add to start`));
-		win.scroll = 0;
 		return;
 	}
 	const lines = list.map((item) => {
@@ -137,7 +135,6 @@ function redraw(win: WindowState<State>, list: Item[], app: string): void {
 		return line;
 	});
 	replaceBuffer(win, lines.join("\n"));
-	win.scroll = 0;
 }
 
 function text(args: Record<string, unknown>, key: string): string {
@@ -159,7 +156,7 @@ export function trackerApp<C = Record<string, unknown>>(backend: Backend<C>): Ap
 		// On screen from the start and never closed by the agent alone: it is the
 		// one window both sides are looking at, and a shared list the agent has
 		// put away is a list the person is still editing into the dark.
-		defaults: { budget: backend.budget ?? 450, anchor: "top", locked: true, volatile: true },
+		defaults: { budget: backend.budget ?? 450, locked: true, volatile: true },
 		openAtStart: "",
 		verbs: VERBS,
 		async act(call, ctx) {

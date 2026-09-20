@@ -285,7 +285,6 @@ export function grepFiles(
 	}
 	const capped = out.length >= GREP_CAP;
 	replaceBuffer(win, body);
-	win.scroll = 0;
 	return (
 		`${matches}${capped ? "+" : ""} match(es) in ${perFile.length} of ${scanned} file(s)${cut ? ` (${cut} — search a narrower path)` : ""}` +
 		`; \`ls\` returns to the listing`
@@ -309,7 +308,6 @@ export function globFiles(win: WindowState<State>, glob: string, path: string, r
 	win.state.entries = found.map((rel) => ({ name: rel, text: "" }));
 	win.title = `glob "${glob}"`;
 	replaceBuffer(win, found.length ? found.join("\n") : empty(`no file matching "${glob}"`));
-	win.scroll = 0;
 	return `${found.length} file(s) matching "${glob}"${cut ? ` (${cut} — search a narrower path)` : ""}; \`ls\` returns to the listing`;
 }
 
@@ -371,7 +369,7 @@ export const files: AppDef<State> = {
 	guidance: `\`ls\`, \`glob\` and \`grep\` each answer in a window of their own that keeps the
 answer at the size you need; \`grep(context=N)\` answers in one call what a match
 plus a read takes two. \`close\` a result when you are done with it.`,
-	defaults: { budget: 300, anchor: "top" },
+	defaults: { budget: 300 },
 	openAtStart: "",
 	verbs,
 

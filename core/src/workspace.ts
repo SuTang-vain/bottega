@@ -136,6 +136,8 @@ export const DEFAULT_SCREEN_BUDGET = 200_000;
 
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;
+/** What a window is given when its app does not say: enough for a list, a status, a page of text. */
+export const DEFAULT_WINDOW_BUDGET = 300;
 
 /**
  * A safety ceiling on any single window, far above any real context window. It is

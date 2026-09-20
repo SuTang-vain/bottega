@@ -244,7 +244,6 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 				? [`[${lines.length - MAX_LINES} earlier line(s) dropped]`, ...lines.slice(-MAX_LINES)]
 				: lines;
 		replaceBuffer(win, output.trim() ? kept.join("\n") : empty("no output"));
-		win.scroll = 0;
 	};
 
 	const windowTitled = (ctx: ActCtx, title: string): Promise<WindowState<State>> =>
@@ -297,7 +296,6 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 	declared.push({
 		name: "refresh",
 		description: `Draw every open ${name} window again, from the command that drew it.`,
-		params: Type.Object({}),
 		navigation: true,
 	});
 
@@ -309,7 +307,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		...(spec.guidance ? { guidance: spec.guidance } : {}),
 		...(spec.standard ? {} : { installable: true }),
 		...(spec.config ? { config: spec.config } : {}),
-		defaults: { budget: spec.budget ?? 400, anchor: "top" },
+		defaults: { budget: spec.budget ?? 400 },
 		...(spec.startup ? { openAtStart: spec.startup } : {}),
 		verbs: declared,
 		async act(call, ctx) {

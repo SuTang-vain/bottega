@@ -401,7 +401,7 @@ window shows the region that changed, so you never need a read to check that an
 edit landed. \`edit\` re-emits only the lines it changes where \`write\` re-emits
 the whole file. An edit is written to disk the moment you make it; there is no
 save step.`,
-	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
+	defaults: { budget: 2600, minContent: MIN_USEFUL },
 	verbs,
 
 	// Every verb lands in the window showing that file, opened if there is

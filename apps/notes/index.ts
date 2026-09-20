@@ -51,7 +51,6 @@ function redraw(win: WindowState): void {
 		return;
 	}
 	replaceBuffer(win, all.map((n) => `${n.id}  ${n.text}${n.source ? `  — ${n.source}` : ""}`).join("\n"));
-	win.scroll = 0;
 }
 
 function add(win: WindowState, text: string, source: string): string {
@@ -111,7 +110,7 @@ export const notes_app: AppDef<State> = {
 	// cannot predict, so the window paints last rather than drifting to the front
 	// and changing there. Measured over 1,134 recorded turns: +5 points of prefix
 	// reuse together with `tasks`.
-	defaults: { budget: 400, anchor: "top", locked: true, volatile: true },
+	defaults: { budget: 400, locked: true, volatile: true },
 	openAtStart: "",
 	guidance: `What you *learned* is not on disk. Pass a \`note\` to \`close\` and it is kept
 after the window is gone — \`close(target=db.py, note="the schema is in

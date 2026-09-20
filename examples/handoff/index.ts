@@ -22,44 +22,34 @@ import {
 interface Note {
 	id: string;
 	text: string;
-	/** Who left it, and from which session. */
 	by: string;
-	at: number;
 	takenBy?: string;
 }
 
-interface Doc {
-	next: number;
-	notes: Note[];
-}
-
-type State = { stamp: string };
-
-const doc = (ctx: Pick<Ctx, "dataDir">) =>
-	shared<Doc>(join(ctx.dataDir("project"), "handoff.json"), () => ({ next: 1, notes: [] }));
+/** The list, kept with the project: every session here reads and writes the same one. */
+const notes = (ctx: Pick<Ctx, "dataDir">) =>
+	shared(join(ctx.dataDir("project"), "handoff.json"), () => ({ next: 1, notes: [] as Note[] }));
 
 /** The one acting, as the others will read it: the person, or the agent of this session. */
 const who = (ctx: Ctx) => (ctx.actor === "user" ? "the person" : `agent@${ctx.ws.name}`);
 
-function draw(win: WindowState<State>, ctx: Pick<Ctx, "dataDir">): void {
-	const file = doc(ctx);
-	const open = file.read().notes.filter((note) => !note.takenBy);
+function draw(win: WindowState, ctx: Pick<Ctx, "dataDir">): void {
+	const waiting = notes(ctx)
+		.read()
+		.notes.filter((note) => !note.takenBy);
+	const lines = waiting.map((note) => `${note.id}  ${note.text}   — ${note.by}`);
 	replaceBuffer(
 		win,
-		open.length
-			? open.map((note) => `${note.id}  ${note.text}   — ${note.by}`).join("\n")
-			: empty("nothing left for you", "leave <text> when you stop with something unfinished"),
+		lines.join("\n") || empty("nothing left for you", "leave <text> when you stop with something unfinished"),
 	);
-	win.state.stamp = file.stamp();
-	win.scroll = 0;
+	win.state.stamp = notes(ctx).stamp();
 }
 
-const handoff: AppDef<State> = {
+const handoff: AppDef = {
 	name: "handoff",
 	summary:
 		"notes left for whoever works in this project next — another agent, a later session, the person: `leave` one " +
 		"when you stop with something unfinished, `take` one when you pick it up; everyone here sees the same list",
-	defaults: { budget: 300, anchor: "top" },
 	openAtStart: "",
 	verbs: [
 		{
@@ -74,46 +64,33 @@ const handoff: AppDef<State> = {
 		},
 	],
 	async act(call, ctx) {
-		const win = (await ctx.door()) as WindowState<State>;
-		let said: string;
-		if (call.verb === "leave") {
-			const text = String(call.args.text ?? "").trim();
-			if (!text) throw new Error("leave takes the note");
-			let id = "";
-			doc(ctx).update((value) => {
-				id = `h${value.next}`;
-				value.next += 1;
-				value.notes.push({ id, text, by: who(ctx), at: Math.floor(Date.now() / 1000) });
-				return value;
-			});
-			said = `${id} left`;
-		} else if (call.verb === "take") {
-			const id = String(call.args.id ?? "");
-			let text = "";
-			doc(ctx).update((value) => {
-				const note = value.notes.find((entry) => entry.id === id && !entry.takenBy);
-				if (!note)
-					throw noSuch(
-						"note",
-						id,
-						value.notes.filter((entry) => !entry.takenBy).map((entry) => entry.id),
-					);
-				note.takenBy = who(ctx);
-				text = note.text;
-				return value;
-			});
-			said = `${id} is yours: ${text}`;
-		} else throw new Error(`handoff has no verb '${call.verb}'`);
-		draw(win, ctx);
+		const said = notes(ctx).update((list) => {
+			if (call.verb === "leave") {
+				const id = `h${list.next++}`;
+				list.notes.push({ id, text: String(call.args.text).trim(), by: who(ctx) });
+				return `${id} left`;
+			}
+			const waiting = list.notes.filter((note) => !note.takenBy);
+			const note = waiting.find((entry) => entry.id === call.args.id);
+			if (!note)
+				throw noSuch(
+					"note",
+					String(call.args.id),
+					waiting.map((entry) => entry.id),
+				);
+			note.takenBy = who(ctx);
+			return `${note.id} is yours: ${note.text}`;
+		});
+		draw(await ctx.door(), ctx);
 		return said;
 	},
 	open(_arg, win, ctx) {
 		win.title = "handoff";
 		draw(win, ctx);
 	},
-	status: (win) => (win.lines.length && !win.lines[0]?.startsWith("(") ? `${win.lines.length} waiting` : "empty"),
+	// Someone else — another session, the person — may have written since this was drawn.
 	onStep(win, _event, ctx) {
-		if (doc(ctx).stamp() !== win.state.stamp) draw(win, ctx);
+		if (notes(ctx).stamp() !== win.state.stamp) draw(win, ctx);
 	},
 };
 

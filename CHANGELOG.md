@@ -24,6 +24,9 @@ using bottega; the commit log says why.
   name; `app.json` collided with other tools'), how one is published,
   installed and updated, where its state goes, and what a host must do with
   it — with a JSON Schema beside it, and every manifest that ships naming it.
+- **An app is a name, a summary, verbs and `act`.** `defaults`, `open`,
+  `status` and a verb's `params` are optional, with the values nearly every
+  app was writing out. `shared().update` returns what the change returns.
 - **What you tell an app, you tell it once.** The pi extension reads the same
   app settings and app secrets the desktop writes (`~/.bottega`), where it
   used to be configured by its environment alone; its sessions stay under

@@ -296,7 +296,10 @@ describe("what an app keeps", () => {
 		one.update((doc) => void doc.items.push("a"));
 		const stamped = two.stamp();
 		assert.notEqual(stamped, "");
-		two.update((doc) => ({ items: [...doc.items, "b"] }));
+		assert.equal(
+			two.update((doc) => doc.items.push("b")),
+			2,
+		);
 		assert.deepEqual(one.read(), { items: ["a", "b"] });
 		assert.notEqual(one.stamp(), stamped);
 		// A refusal inside a change writes nothing and lets go of the lock.
