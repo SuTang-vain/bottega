@@ -30,6 +30,7 @@
 		"@earendil-works/pi-ai": "^0.84.4",
 		"@bottega/apps": "workspace:*",
 		"@bottega/core": "workspace:*",
+		"@bottega/host": "workspace:*",
 		"bottega": "workspace:*"
 	},
 	"devDependencies": {

@@ -120,7 +120,7 @@
 			}
 		},
 		{
-			"includes": ["apps/standard/**", "apps/*/*.test.ts", "framework/*/*.test.ts"],
+			"includes": ["apps/standard/**", "framework/host/**", "apps/*/*.test.ts", "framework/*/*.test.ts"],
 			"linter": {
 				"rules": {
 					"style": {

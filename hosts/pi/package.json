@@ -2,7 +2,7 @@
 	"name": "@bottega/pi",
 	"version": "0.1.0",
 	"private": true,
-	"description": "bottega as a pi extension \u2014 pi's loop and screen, the world from core",
+	"description": "bottega as a pi extension — pi's loop and screen, the world from core",
 	"keywords": [
 		"pi",
 		"extension",
@@ -28,14 +28,9 @@
 		"test": "node --test *.test.ts"
 	},
 	"dependencies": {
-		"@bottega/app-browser": "workspace:*",
-		"@bottega/app-discord": "workspace:*",
-		"@bottega/app-slack": "workspace:*",
 		"@bottega/apps": "workspace:*",
-		"@bottega/cli": "workspace:*",
 		"@bottega/core": "workspace:*",
-		"@bottega/install": "workspace:*",
-		"@bottega/mcp": "workspace:*"
+		"@bottega/host": "workspace:*"
 	},
 	"devDependencies": {
 		"@earendil-works/pi-ai": "^0.84.4",

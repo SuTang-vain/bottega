@@ -14,13 +14,13 @@ import { getApp, knownApps, missingConfig, usageOf } from "@bottega/core/app.ts"
 import { FEATURES } from "@bottega/core/features.ts";
 import { openingLine } from "@bottega/core/roles.ts";
 import { Workspace } from "@bottega/core/workspace.ts";
-import { installApps, remoteApps, signedIn } from "../../src/apps.ts";
+import { installApps, remoteApps, signedIn } from "@bottega/host/apps.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { createWorkspace as newWorkspace, newWorkspaceConfig, screenFor as screenOf } from "../../src/config.ts";
 import { offered } from "../../src/keys.ts";
 import { allModels, FAUX_PROVIDER } from "../../src/models.ts";
 import { THINKING_LEVELS } from "../../src/runtime.ts";
 import { readSettings } from "../../src/settings.ts";
-import { bottegaStore } from "../../src/store.ts";
 
 await installApps();
 

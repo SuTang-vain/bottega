@@ -15,8 +15,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type Feature, isFeature } from "@bottega/core/features.ts";
+import { bottegaHome } from "@bottega/host/store.ts";
 import type { ThinkingLevel } from "@earendil-works/pi-ai";
-import { bottegaHome } from "./store.ts";
 
 /** A model on an endpoint somebody added: what it is called and what it can hold. */
 export interface EndpointModel {

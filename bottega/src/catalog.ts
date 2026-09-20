@@ -37,8 +37,8 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { bottegaHome } from "@bottega/host/store.ts";
 import type { Api, Model, MutableModels, Provider, RefreshModelsContext } from "@earendil-works/pi-ai";
-import { bottegaHome } from "./store.ts";
 
 /** How long a fetched list is trusted before a refresh is worth the round trip. */
 const FRESH_FOR = 6 * 60 * 60 * 1000;

@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { keysFile, loadKeys } from "@bottega/host/store.ts";
 import {
 	addProvider,
 	anyKey,
@@ -28,7 +29,6 @@ import {
 import { allModels } from "../../src/models.ts";
 import { customProviders } from "../../src/providers.ts";
 import { readSettings } from "../../src/settings.ts";
-import { keysFile, loadKeys } from "../../src/store.ts";
 
 // What the shell handed this process. `setKey` exports what it saves, so a key
 // one test saved would come back in the next as a variable the shell set —

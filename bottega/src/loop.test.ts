@@ -19,8 +19,8 @@ import { bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { STALL_STOP } from "@bottega/core/render.ts";
 import { personSays } from "@bottega/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { runSession } from "./loop.ts";
-import { bottegaStore } from "./store.ts";
 
 installStandardApps();
 

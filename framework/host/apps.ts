@@ -1,12 +1,12 @@
-/** The apps bottega knows: the ones it ships, and the packages installed on this machine.
+/** The apps on this machine, assembled: what every host registers, once.
  *
- * Shipped: the standard set, and the apps over services and programs — each
- * a package in `apps/`, registered here once for every runtime that is
- * bottega's. Installed: a package under `~/.bottega/apps/`, which `@bottega/install`
- * fetches, keeps and loads — a program with verbs, an MCP server, or a module
- * — for every runtime on the machine, not bottega alone. What is bottega's own is
- * what needs a person: asking before a package is put in place, and a
- * remote server's sign-in, once, in the browser.
+ * The standard set; the apps over services that ship as code; the ones that
+ * ship as a manifest; then the packages a person installed under
+ * `~/.bottega/apps/`. A host calls `installApps()` and has them all, so two
+ * hosts cannot disagree about which apps exist. What needs a person is here
+ * too, since it is the same whichever front end asks: refusing a package that
+ * would take a shipped app's name, and a remote server's sign-in, once, in
+ * the browser.
  */
 
 import { browser } from "@bottega/app-browser/index.ts";

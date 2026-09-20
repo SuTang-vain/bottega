@@ -18,6 +18,7 @@
 
 import { existsSync, readFileSync } from "node:fs";
 import { keyVar } from "@bottega/core/store.ts";
+import { keysFile, parseDotenv, writeKeyVar } from "@bottega/host/store.ts";
 import { allModels } from "./models.ts";
 import {
 	APIS,
@@ -28,7 +29,6 @@ import {
 	writeCustomProviders,
 } from "./providers.ts";
 import { readSettings, updateSettings } from "./settings.ts";
-import { keysFile, parseDotenv, writeKeyVar } from "./store.ts";
 
 /** One endpoint of a brand: the variable pi reads its key from, and where to get one. */
 export interface Service {

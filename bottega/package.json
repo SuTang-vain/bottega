@@ -54,6 +54,7 @@
 		"@bottega/channels": "workspace:*",
 		"@bottega/cli": "workspace:*",
 		"@bottega/core": "workspace:*",
+		"@bottega/host": "workspace:*",
 		"@bottega/install": "workspace:*",
 		"@bottega/mcp": "workspace:*",
 		"@bottega/ui": "workspace:*",

@@ -24,6 +24,14 @@ using bottega; the commit log says why.
   name; `app.json` collided with other tools'), how one is published,
   installed and updated, where its state goes, and what a host must do with
   it — with a JSON Schema beside it, and every manifest that ships naming it.
+- **What you tell an app, you tell it once.** The pi extension reads the same
+  app settings and app secrets the desktop writes (`~/.bottega`), where it
+  used to be configured by its environment alone; its sessions stay under
+  pi's directory, and a provider's key is never loaded into pi. The
+  repository is laid out by role: `framework/` (manifests into apps,
+  `install`, and `host`, which every host shares), `apps/` (what ships),
+  `examples/`, `hosts/pi`. `bottega app add` also takes the address of a
+  folder on GitHub as the browser shows it.
 - **An app that is a manifest is one file.** The seven that ship —
   git, GitHub, Linear, Notion, Jira, Calendar, Gmail — are each
   `apps/<name>/agent-app.json` and nothing beside it, loaded the way an

@@ -14,8 +14,9 @@
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Workspace } from "@bottega/core/workspace.ts";
+import { authApp, signOutApp } from "@bottega/host/apps.ts";
+import { bottegaStore, loadKeys } from "@bottega/host/store.ts";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, session, shell } from "electron";
-import { authApp, signOutApp } from "../../src/apps.ts";
 import { catalogIsStale, refreshCatalog } from "../../src/catalog.ts";
 import {
 	addProvider,
@@ -32,7 +33,6 @@ import { APIS } from "../../src/providers.ts";
 import { envProxy, routeThroughEnvProxy } from "../../src/proxy.ts";
 import { updateSettings } from "../../src/settings.ts";
 import { adoptShellPath } from "../../src/shell.ts";
-import { bottegaStore, loadKeys } from "../../src/store.ts";
 import { Agent } from "./agent.js";
 import { appSettings, setAppSettings, verifyAppSettings } from "./appsettings.js";
 import { catalog, projects, sessionsIn } from "./workspaces.js";

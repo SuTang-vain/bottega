@@ -19,9 +19,9 @@ import { bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { TRACE_META, TRACE_SCRIPT, traceMeta } from "@bottega/core/record.ts";
 import { personSays } from "@bottega/core/roles.ts";
 import type { WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { step } from "./loop.ts";
 import { replayTrace } from "./replay.ts";
-import { bottegaStore } from "./store.ts";
 
 installStandardApps();
 

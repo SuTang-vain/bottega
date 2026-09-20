@@ -30,8 +30,9 @@ import {
 	Workspace,
 	WorkspaceError,
 } from "@bottega/core/workspace.ts";
+import { addApp, authApp, installApps, signOutApp } from "@bottega/host/apps.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { appsDir, check, installed, kindOf, type Plan, remove, stage, update } from "@bottega/install/index.ts";
-import { addApp, authApp, installApps, signOutApp } from "./apps.ts";
 import { refreshCatalog } from "./catalog.ts";
 import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor } from "./config.ts";
 import { runSession } from "./loop.ts";
@@ -40,7 +41,6 @@ import { routeThroughEnvProxy } from "./proxy.ts";
 import { replayTrace } from "./replay.ts";
 import { THINKING_LEVELS } from "./runtime.ts";
 import { readSettings } from "./settings.ts";
-import { bottegaStore } from "./store.ts";
 import { renderTraceHtml } from "./trace.ts";
 
 await installApps();

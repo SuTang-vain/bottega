@@ -15,7 +15,7 @@
  */
 
 import { getApp, knownApps, missingConfig, resolveConfig, secretId } from "@bottega/core/app.ts";
-import { bottegaStore } from "../../src/store.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 
 /**
  * @typedef {{ type?: string; title?: string; description?: string; default?: unknown; enum?: unknown[]; secret?: boolean }} Field

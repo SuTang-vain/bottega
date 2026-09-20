@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { installStandardApps } from "@bottega/apps/index.ts";
 import { registerApps, Type } from "@bottega/core/app.ts";
-import { appsFile, bottegaStore, keysFile } from "../../src/store.ts";
+import { appsFile, bottegaStore, keysFile } from "@bottega/host/store.ts";
 import { appSettings, setAppSettings, verifyAppSettings } from "../main/appsettings.js";
 
 installStandardApps();

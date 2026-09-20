@@ -16,10 +16,10 @@ import { bootstrapWorkspace } from "@bottega/core/actions.ts";
 import type { Turn } from "@bottega/core/app.ts";
 import { transcript } from "@bottega/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { step } from "./loop.ts";
 import type { Runtime } from "./runtime.ts";
 import { COMMANDS, type Doc, type Doing, type Entry, type Presenter, Session } from "./session.ts";
-import { bottegaStore } from "./store.ts";
 
 installStandardApps();
 

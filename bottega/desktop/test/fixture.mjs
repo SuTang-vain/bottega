@@ -16,8 +16,8 @@ import { DEFAULT_APPS, installStandardApps } from "@bottega/apps/index.ts";
 import { bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { personSays } from "@bottega/core/roles.ts";
 import { Workspace } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { step } from "../../src/loop.ts";
-import { bottegaStore } from "../../src/store.ts";
 
 installStandardApps();
 

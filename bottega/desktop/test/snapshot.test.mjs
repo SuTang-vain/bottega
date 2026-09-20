@@ -17,7 +17,7 @@ import { DEFAULT_APPS, installStandardApps } from "@bottega/apps/index.ts";
 import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { captureFrame } from "@bottega/core/trajectory.ts";
 import { Workspace } from "@bottega/core/workspace.ts";
-import { bottegaStore } from "../../src/store.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { snapshot, windowFromFrame } from "../main/snapshot.js";
 
 installStandardApps();

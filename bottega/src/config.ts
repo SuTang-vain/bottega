@@ -24,10 +24,10 @@ import { getApp, missingConfig } from "@bottega/core/app.ts";
 import { FEATURES, isFeature } from "@bottega/core/features.ts";
 import { overheadTokens } from "@bottega/core/prompt.ts";
 import { type Order, screenBudget, type Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { FAUX_PROVIDER, knownModel } from "./models.ts";
 import type { Runtime, Thinking } from "./runtime.ts";
 import { type Settings, settingsFile } from "./settings.ts";
-import { bottegaStore } from "./store.ts";
 
 export class ConfigError extends Error {}
 

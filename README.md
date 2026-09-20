@@ -96,10 +96,12 @@ window it learned it from.
 | | |
 | --- | --- |
 | [`core/`](core/) | The world: windows, the render, the app contract, the two halves of a step. Knows no model and no app. |
-| [`apps/`](apps/) | The apps, one package each: files, editor, terminal, chat, notes, tasks, journal, board, Slack — and `install`, which fetches, keeps and loads the ones other people write. |
+| [`framework/`](framework/) | What turns a declaration into an app and a package into an installed one: a program or an MCP server from a manifest, `install`, and `host` — the home, the settings and the set of apps every host shares. |
+| [`apps/`](apps/) | The apps that ship: files, editor, terminal, chat, notes, tasks, journal, board, Slack as code; git, GitHub, Linear, Notion and more as one `agent-app.json` each. |
+| [`examples/`](examples/) | An app somebody else might have written: [`handoff`](examples/handoff). |
 | [`spec/`](spec/) | The [Agent App specification](spec/agent-app.md): what a package is, what `agent-app.json` holds, how one is published and installed. |
 | [`bottega/`](bottega/) | The reference runtime: an Electron desktop with its own loop, and a headless command line. |
-| [`hosts/pi/`](hosts/pi/) | The same world inside pi's loop, as an extension. |
+| [`hosts/`](hosts/) | Hosts that borrow another program's loop: [`pi`](hosts/pi/), the same world as an extension. |
 | [`ui/`](ui/) | The components a window is drawn with for a person. |
 | [`bench/`](bench/) | Terminal-Bench 2.0 next to Claude Code and pi, and the smaller benchmarks the design was tuned on. |
 | [`docs/`](docs/) | [How the code is divided](docs/architecture.md), and the [design notes](docs/design.md) with the measurements behind each decision. |

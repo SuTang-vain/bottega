@@ -327,6 +327,9 @@ importers:
       '@bottega/core':
         specifier: workspace:*
         version: link:../core
+      '@bottega/host':
+        specifier: workspace:*
+        version: link:../framework/host
       '@earendil-works/pi-ai':
         specifier: ^0.84.4
         version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
@@ -370,6 +373,9 @@ importers:
       '@bottega/core':
         specifier: workspace:*
         version: link:../core
+      '@bottega/host':
+        specifier: workspace:*
+        version: link:../framework/host
       '@bottega/install':
         specifier: workspace:*
         version: link:../framework/install
@@ -456,6 +462,40 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  framework/host:
+    dependencies:
+      '@bottega/app-browser':
+        specifier: workspace:*
+        version: link:../../apps/browser
+      '@bottega/app-discord':
+        specifier: workspace:*
+        version: link:../../apps/discord
+      '@bottega/app-problem':
+        specifier: workspace:*
+        version: link:../../apps/problem
+      '@bottega/app-slack':
+        specifier: workspace:*
+        version: link:../../apps/slack
+      '@bottega/apps':
+        specifier: workspace:*
+        version: link:../../apps/standard
+      '@bottega/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@bottega/install':
+        specifier: workspace:*
+        version: link:../install
+      '@bottega/mcp':
+        specifier: workspace:*
+        version: link:../mcp
+    devDependencies:
+      '@types/node':
+        specifier: ^26.4.1
+        version: 26.4.1
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   framework/install:
     dependencies:
       '@bottega/channels':
@@ -524,30 +564,15 @@ importers:
 
   hosts/pi:
     dependencies:
-      '@bottega/app-browser':
-        specifier: workspace:*
-        version: link:../../apps/browser
-      '@bottega/app-discord':
-        specifier: workspace:*
-        version: link:../../apps/discord
-      '@bottega/app-slack':
-        specifier: workspace:*
-        version: link:../../apps/slack
       '@bottega/apps':
         specifier: workspace:*
         version: link:../../apps/standard
-      '@bottega/cli':
-        specifier: workspace:*
-        version: link:../../framework/cli
       '@bottega/core':
         specifier: workspace:*
         version: link:../../core
-      '@bottega/install':
+      '@bottega/host':
         specifier: workspace:*
-        version: link:../../framework/install
-      '@bottega/mcp':
-        specifier: workspace:*
-        version: link:../../framework/mcp
+        version: link:../../framework/host
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.4

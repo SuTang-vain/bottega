@@ -10,18 +10,28 @@ divided so that it stays that.
 | --- | --- |
 | `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the tools it makes of the apps' verbs and the window controls, the two halves of a step around the model call, and the recording of steps. Owns one app, the turn (`turn.ts`), whose state is the world itself — what the user did since the last step, what the agent did since, and `wait`, the verb that ends a turn — in every session and never chosen. Otherwise names no app, reaches no model, and reads nothing of the environment but the runtime contract (`BOTTEGA_RESULT_FILE`, `BOTTEGA_TRACE_DIR`, `BOTTEGA_TRACE_GIT`). The switches a person may turn on are `features.ts`, each documented there with what it measured; a workspace carries the names it turned on. |
 | `ui/` | What a window is drawn with for a person: the view contract an app's `view.tsx` meets (`view.ts`), the components, the palette. React, loaded only by a runtime that has a page. |
-| `apps/*` | One package an app. `channels`, `tracker`, `cli` and `mcp` are libraries an app is built from, not apps: a chat service, a list of work, a program on this machine as a manifest, an MCP server as a manifest. `install` is the library that makes a directory with `agent-app.json` an app — fetched from a path, a repository or a URL, kept under `~/.bottega/apps/` for every runtime, loaded, updated, removed ([`app-platform.md`](app-platform.md)). `@bottega/apps` (`apps/standard`) is the set that ships, and holds the tests that need apps to render. |
-| `bottega/` | A runtime with its own loop and its own front end: the step that asks a model, the desktop that draws two screens, and the headless command a bench drives. Its settings, keys and model wiring are its own. |
-| `pi/` | The same world inside pi's loop and pi's terminal, as an extension. Deliberately small: every app on, nothing to configure. It is the check that the contract holds for a loop that is not bottega's, and the second runtime a bench measures. |
+| `framework/*` | What turns a declaration into an app, and a package into an installed one. `cli` and `mcp` make an app of a manifest — a program on this machine, an MCP server; `channels` and `tracker` are an app written once over a backend — a chat service, a list of work; `install` fetches a package from a path, a repository or a URL, keeps it under `~/.bottega/apps/` and loads it ([`app-platform.md`](app-platform.md), [`spec/agent-app.md`](../spec/agent-app.md)); `host` is what every host on a machine shares — the home, the key file and the apps' settings as a `Store`, and the whole set of apps assembled once. |
+| `apps/*` | The apps that ship, and nothing else. One that is code is a package: `chat`, `files`, `editor`, `terminal`, `notes`, `tasks`, `journal`, `board`, `problem`, `browser`, `slack`, `discord`. One that is a manifest is `apps/<name>/agent-app.json` and no other file: git, GitHub, Linear, Notion, Jira, Calendar, Gmail. `@bottega/apps` (`apps/standard`) is the standard set, where the shipped manifests are found, and the tests that need apps to render. |
+| `examples/*` | An app somebody else might have written, outside the workspace on purpose: `handoff`. The installer's tests fetch it into a directory elsewhere and run it. |
+| `bottega/` | The host with a loop of its own: the step that asks a model, the model wiring and its keys, the desktop that draws two screens, and the headless command a bench drives. |
+| `hosts/*` | A host that borrows another program's loop. `pi`: the same world inside pi's loop and terminal, as an extension, with the machine's apps and their settings and its sessions under pi's own directory. It is the check that the contract holds for a loop that is not bottega's, and the second runtime a bench measures. |
 | `bench/` | How runtimes are measured: Terminal-Bench 2.0 through Harbor, an earlier in-process A/B, and hand-written tasks with machine checks. |
 
 ## Dependencies run one way
 
 ```
-bench → bottega → apps → core
-        pi   → apps → core
+bench → bottega  ─┐
+        hosts/pi ─┴→ framework/host → apps → framework/{install, cli, mcp, channels, tracker} → core
         bottega, apps/*/view.tsx → ui
 ```
+
+A host depends on `framework/host` and not on another host: what pi wants of
+bottega is the machine — where the home is, what the person told each app,
+which apps there are — and none of its loop, its model wiring or its
+desktop, which is what the rest of that package is. Core stays a package of
+its own for the same reason it always was: that a second host exists at all
+is the proof that it knows no model and no runtime, and a package boundary is
+what keeps the proof honest.
 
 Nothing points back. Core does not know which apps exist, which runtime is
 running it, or how a model is reached; a change that would teach it any of

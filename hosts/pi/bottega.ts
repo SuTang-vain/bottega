@@ -25,12 +25,9 @@
 
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { browser } from "@bottega/app-browser/index.ts";
-import { discord } from "@bottega/app-discord/index.ts";
-import { slack } from "@bottega/app-slack/index.ts";
-import { DEFAULT_APPS, installShippedPackages, installStandardApps } from "@bottega/apps/index.ts";
+import { DEFAULT_APPS } from "@bottega/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@bottega/core/actions.ts";
-import { type Action, type AppDef, getApp, missingConfig, registerApps } from "@bottega/core/app.ts";
+import { type Action, getApp, missingConfig } from "@bottega/core/app.ts";
 import { overheadTokens, systemPrompt } from "@bottega/core/prompt.ts";
 import { summarize, traceMeta, writeResult } from "@bottega/core/record.ts";
 import { renderWorkspace } from "@bottega/core/render.ts";
@@ -38,7 +35,8 @@ import { isSpeaking, personSays } from "@bottega/core/roles.ts";
 import { applyCall, type BegunStep, beginStep, finishStep, runEnded, settledOutcome } from "@bottega/core/step.ts";
 import { envStore, type Store } from "@bottega/core/store.ts";
 import { DEFAULT_CONTEXT_BUDGET, screenBudget, Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
-import { bottegaHome, registerInstalled } from "@bottega/install/index.ts";
+import { installApps } from "@bottega/host/apps.ts";
+import { hostStore } from "@bottega/host/store.ts";
 import type { ToolCall } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Text } from "@earendil-works/pi-tui";
@@ -49,11 +47,8 @@ function contextAsked(): number | undefined {
 	return Number.isFinite(raw) && raw > 0 ? raw : undefined;
 }
 
-installStandardApps();
-registerApps(...([slack, discord, browser] as AppDef[]));
-// What ships as a manifest, then what is installed on this machine — every runtime's, and `BOTTEGA_APPS` may name any.
-for (const { name, error } of [...(await installShippedPackages()), ...(await registerInstalled())])
-	if (error) console.error(`skipping app ${name}: ${error}`);
+// The machine's whole set, assembled once for every host: the standard apps, the ones that ship, the ones installed.
+await installApps();
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";
@@ -90,13 +85,16 @@ function screenFor(ctx: ExtensionContext, config: WorkspaceConfig): number {
 
 /**
  * Where this extension keeps its sessions: under pi's own directory, because a
- * pi user configures pi, not another program. `PI_BOTTEGA_HOME` moves it.
+ * pi user configures pi, not another program. What a person has told an app —
+ * a token, an endpoint — is the machine's, so it is the same here as in the
+ * desktop. `PI_BOTTEGA_HOME` moves the sessions; moved on its own, with
+ * `BOTTEGA_HOME` left alone, this is a test or a bench container, configured
+ * by its environment and touching nothing of the person's.
  */
 function store(): Store {
 	const moved = process.env.PI_BOTTEGA_HOME;
-	const own = envStore(moved ?? join(homedir(), ".pi", "agent", "bottega"));
-	// What apps keep for a project is every runtime's here — unless this one's home was moved and that one was not.
-	return { ...own, shared: moved && !process.env.BOTTEGA_HOME ? own.root : bottegaHome() };
+	if (moved && !process.env.BOTTEGA_HOME) return envStore(moved);
+	return hostStore(moved ?? join(homedir(), ".pi", "agent", "bottega"));
 }
 
 /** One workspace per pi session, in this extension's store. */

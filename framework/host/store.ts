@@ -1,7 +1,10 @@
-/** bottega's store: `~/.bottega`, holding its sessions, its key file and its settings.
+/** The machine's store: `~/.bottega`, holding sessions, the key file and the apps' settings.
  *
- * Core owns no directory; a runtime hands every workspace a `Store`. This is
- * bottega's. `BOTTEGA_HOME` moves it, for the two callers that must not write into
+ * Core owns no directory; a host hands every workspace a `Store`. This is the
+ * one every host on a machine shares, so that a token a person gave an app in
+ * one front end is the token that app has in every other. A host with a home
+ * of its own for sessions — the pi extension, under pi's directory — asks for
+ * the same store with its sessions kept there (`hostStore`). `BOTTEGA_HOME` moves it, for the two callers that must not write into
  * a person's home: the test suite, which would otherwise leave a project
  * directory behind for every temporary workspace it makes, and a container,
  * whose home is not where its results are collected from.
@@ -16,7 +19,7 @@
 
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { envStore, keyVar, type Store } from "@bottega/core/store.ts";
+import { envStore, KEY_PREFIX, keyVar, type Store } from "@bottega/core/store.ts";
 import { bottegaHome } from "@bottega/install/index.ts";
 
 export { bottegaHome };
@@ -54,12 +57,17 @@ export function parseDotenv(text: string): Record<string, string> {
 	return out;
 }
 
-/** Load the key file into the environment. What the shell already exported stays. */
-export function loadKeys(): void {
+/**
+ * Load the key file into the environment. What the shell already exported
+ * stays. `only` loads the names it accepts and leaves the rest in the file: a
+ * host inside another program loads the apps' keys and not the providers',
+ * which would change who that program thinks it is talking to.
+ */
+export function loadKeys(only: (name: string) => boolean = () => true): void {
 	const file = keysFile();
 	if (!existsSync(file)) return;
 	for (const [key, value] of Object.entries(parseDotenv(readFileSync(file, "utf8")))) {
-		process.env[key] ??= value;
+		if (only(key)) process.env[key] ??= value;
 	}
 }
 
@@ -158,6 +166,18 @@ function writeApps(app: string, values: AppValues): void {
 	ownerOnly(file);
 }
 
+/** The machine's settings and secrets, as a store whose sessions live under `root`. */
+function storeAt(root: string): Store {
+	return {
+		...envStore(root),
+		// What apps keep beyond a session is the machine's, wherever this host keeps its sessions.
+		...(root === bottegaHome() ? {} : { shared: bottegaHome() }),
+		config: (app) => readApps()[app] ?? {},
+		setConfig: (app, values) => writeApps(app, values),
+		setSecret: (id, value) => writeKeyVar(keyVar(id), value === undefined || value === "" ? null : value),
+	};
+}
+
 let store: Store | undefined;
 
 /**
@@ -169,12 +189,18 @@ let store: Store | undefined;
 export function bottegaStore(): Store {
 	if (!store) {
 		loadKeys();
-		store = {
-			...envStore(bottegaHome()),
-			config: (app) => readApps()[app] ?? {},
-			setConfig: (app, values) => writeApps(app, values),
-			setSecret: (id, value) => writeKeyVar(keyVar(id), value === undefined || value === "" ? null : value),
-		};
+		store = storeAt(bottegaHome());
 	}
 	return store;
+}
+
+/**
+ * The same store for a host that lives inside another program: the person's
+ * app settings and the apps' secrets are the machine's, its sessions are kept
+ * where that program keeps its own, and only the apps' keys are loaded — never
+ * a provider's, which is the other program's business.
+ */
+export function hostStore(sessions: string): Store {
+	loadKeys((name) => name.startsWith(KEY_PREFIX));
+	return storeAt(sessions);
 }

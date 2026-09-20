@@ -13,9 +13,9 @@ import { systemPrompt } from "@bottega/core/prompt.ts";
 import { renderFrame, renderWorkspace } from "@bottega/core/render.ts";
 import { transcript } from "@bottega/core/roles.ts";
 import { Workspace } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
 import { runtimeOf } from "../../src/runtime.ts";
 import { Session } from "../../src/session.ts";
-import { bottegaStore } from "../../src/store.ts";
 import { screenOf, snapshot, windowsOf } from "./snapshot.js";
 import { createWorkspace, screenFor } from "./workspaces.js";
 
