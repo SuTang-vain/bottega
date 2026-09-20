@@ -42,6 +42,7 @@ import {
 } from "@bottega/core/app.ts";
 import { type OAuthClientProvider, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type {
@@ -154,16 +155,25 @@ export function headersOf(
 	return headers;
 }
 
-function transportFor(spec: McpSpec, store: Store, config: Record<string, unknown>, workdir?: string): Transport {
+function transportFor(
+	spec: McpSpec,
+	store: Store,
+	config: Record<string, unknown>,
+	workdir?: string,
+	/** The transport before streamable HTTP: one GET that stays open, and POSTs beside it. */
+	older = false,
+): Transport {
 	if (isRemote(spec.server)) {
 		const headers = headersOf(spec.server.headers, config);
 		// A server given a key is not also signed in to: a 401 is then the key's
 		// fault, to be said, and not the start of a consent page nobody asked for.
 		const keyed = Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
-		return new StreamableHTTPClientTransport(new URL(spec.server.url), {
+		const options = {
 			...(keyed ? {} : { authProvider: new StoreAuth(spec, store, config) }),
 			requestInit: { headers },
-		});
+		};
+		const url = new URL(spec.server.url);
+		return older ? new SSEClientTransport(url, options) : new StreamableHTTPClientTransport(url, options);
 	}
 	const env: Record<string, string> = {};
 	for (const [name, value] of Object.entries(childEnv())) if (value !== undefined) env[name] = value;
@@ -186,13 +196,26 @@ async function open(
 	workdir?: string,
 ): Promise<Connection> {
 	// The working directory is the one root: a server that asks where it may work is told.
-	const client = new Client({ name: "bottega", version: "0.1.0" }, { capabilities: workdir ? { roots: {} } : {} });
-	if (workdir) {
-		client.setRequestHandler(ListRootsRequestSchema, () => ({
-			roots: [{ uri: pathToFileURL(workdir).href, name: basename(workdir) }],
-		}));
+	const reach = async (through: Transport): Promise<Client> => {
+		const made = new Client({ name: "bottega", version: "0.1.0" }, { capabilities: workdir ? { roots: {} } : {} });
+		if (workdir) {
+			made.setRequestHandler(ListRootsRequestSchema, () => ({
+				roots: [{ uri: pathToFileURL(workdir).href, name: basename(workdir) }],
+			}));
+		}
+		await made.connect(through, { timeout: TIMEOUT_MS });
+		return made;
+	};
+	let client: Client;
+	try {
+		client = await reach(transport ?? transportFor(spec, store, config, workdir));
+	} catch (error) {
+		// A server that answers streamable HTTP with "no such thing" is one from before
+		// it, and is asked the older way. Anything else — a refusal, a dead host — is said.
+		const unknown = [400, 404, 405].includes((error as { code?: unknown }).code as number);
+		if (transport || !isRemote(spec.server) || error instanceof UnauthorizedError || !unknown) throw error;
+		client = await reach(transportFor(spec, store, config, workdir, true));
 	}
-	await client.connect(transport ?? transportFor(spec, store, config, workdir), { timeout: TIMEOUT_MS });
 	const capabilities = client.getServerCapabilities() ?? {};
 	const connection: Connection = {
 		client,

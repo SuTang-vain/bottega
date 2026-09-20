@@ -19,6 +19,8 @@ import { ctxOf, getApp, registerApps, Type } from "@bottega/core/app.ts";
 import { renderWorkspace } from "@bottega/core/render.ts";
 import { envStore } from "@bottega/core/store.ts";
 import type { Workspace } from "@bottega/core/workspace.ts";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
 import { disconnect, headersOf, isMcpSpec, type McpSpec, mcpApp } from "./index.ts";
 
 const SERVER = new URL("./test-server.ts", import.meta.url).pathname;
@@ -174,6 +176,42 @@ describe("a server started here", () => {
 			const workdir = realpathSync(ws.data.config.workdir);
 			assert.equal(realpathSync((lines[0] ?? "").replace(/^cwd /, "")), workdir);
 			assert.equal(realpathSync(fileURLToPath((lines[1] ?? "").replace(/^roots /, ""))), workdir);
+		}
+	});
+});
+
+describe("a remote server from before streamable HTTP", () => {
+	test("answers the new transport with 405, and is reached the older way", async () => {
+		const old = new McpServer({ name: "old", version: "1.0.0" });
+		old.registerTool(
+			"hello",
+			{ description: "Say hello.", inputSchema: {}, annotations: { readOnlyHint: true } },
+			async () => ({ content: [{ type: "text", text: "hello over sse" }] }),
+		);
+		const open = new Map<string, SSEServerTransport>();
+		const server = createServer(async (request, response) => {
+			const url = new URL(request.url ?? "/", "http://x");
+			if (request.method === "GET" && url.pathname === "/sse") {
+				const transport = new SSEServerTransport("/messages", response);
+				open.set(transport.sessionId, transport);
+				await old.connect(transport);
+			} else if (request.method === "POST" && url.pathname === "/messages") {
+				await open.get(url.searchParams.get("sessionId") ?? "")?.handlePostMessage(request, response);
+			} else response.writeHead(405).end();
+		});
+		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+		const { port } = server.address() as AddressInfo;
+		try {
+			registerApps(
+				mcpApp({ name: "old", summary: "an older server", server: { url: `http://127.0.0.1:${port}/sse` } }),
+			);
+			const ws = await workspace("old");
+			await say(ws, "old", "hello");
+			assert.deepEqual(ws.windows.find((win) => win.title.startsWith("hello"))?.lines, ["hello over sse"]);
+		} finally {
+			await disconnect("old");
+			server.closeAllConnections();
+			server.close();
 		}
 	});
 });

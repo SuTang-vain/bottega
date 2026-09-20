@@ -226,6 +226,9 @@ answer belongs in — the one thing the protocol does not.
 - A tool with a `windows` rule is a look. A tool without one is a look when
   the server marks it read-only (`readOnlyHint`), and its window is titled
   after the call. Any other tool is an act.
+- A remote server is reached over streamable HTTP. One that answers it with
+  400, 404 or 405 is from before it, and a host SHOULD then reach it over the
+  older HTTP+SSE transport at the same URL.
 - A server started here (`command`) MUST be started in the session's working
   directory, and a host MUST answer a server's `roots/list` with that
   directory as its one root: a server that asks where it may work is told.

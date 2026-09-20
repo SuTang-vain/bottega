@@ -45,6 +45,8 @@ using bottega; the commit log says why.
   git, GitHub, Linear, Notion, Jira, Calendar, Gmail — are each
   `apps/<name>/agent-app.json` and nothing beside it, loaded the way an
   installed package is.
+- **An older MCP server is still reached.** One that refuses streamable HTTP
+  is asked over HTTP+SSE at the same URL.
 - **An MCP server knows where it is working.** A server started here runs in
   the session's working directory and is told it is the root (`roots/list`);
   two sessions in two projects are two connections, where they shared one.
