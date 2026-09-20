@@ -26,6 +26,13 @@
         "0918-190735-pi",
         "0918-190735-claude-code"
       ]
+    },
+    "tb21-qwen-cerebras": {
+      "note": "Terminal-Bench 2.1 · cerebras/qwen-3.8-27b direct · blit complete, pi partial (rate-limited then out of credits), Claude Code not started",
+      "runs": [
+        "0919-165350-blit-r3",
+        "0919-214405-pi"
+      ]
     }
   },
   "runs": {
@@ -154,6 +161,20 @@
     },
     "0918-090250-claude-code": {
       "note": "Terminal-Bench 2.1 full run, DeepSeek V4.1 Flash, agent timeout from task.toml, graders x2"
+    },
+    "0919-165350-blit-r3": {
+      "note": "Terminal-Bench 2.1 on Qwen 3.8 27B, Cerebras direct, blit arm complete 31/88. 9 graders lost their Python before the mount fix (17:12 UTC); install-windows-3.11 timed out with the agent done; query-optimize never ran."
+    },
+    "0919-165350-pi": {
+      "kept": false,
+      "note": "pi at concurrency 3: throttled by Cerebras (hundreds of 429s per trial) — killed after 16 trials, superseded by 0919-214405-pi"
+    },
+    "0919-214405-pi": {
+      "note": "pi one trial at a time; 20 valid trials, then the account's credits ran out (402 from 01:14 UTC 2026-09-20) — the 21 trials after that are void"
+    },
+    "0919-212632-pi": {
+      "kept": false,
+      "note": "relaunch without the grader mounts, removed after one trial"
     }
   }
 }

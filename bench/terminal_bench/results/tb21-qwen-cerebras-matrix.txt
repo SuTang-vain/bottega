@@ -1,0 +1,97 @@
+tasks graded: 88 · clean for every arm: 41
+  blit         9/41 on common (22%) · 31/88 overall · harness-error trials: 0 []
+  pi           7/41 on common (17%) · 7/88 overall · harness-error trials: 0 []
+cost at list price: {'blit': 39.59, 'pi': 45.96}
+
+per task (✓ pass ✗ fail ! harness/grader), minutes:
+  adaptive-rejection-sampler         ✗   1m  ✗   0m
+  bn-fit-modify                      ✓   2m    –  
+  break-filter-js-from-html          ✓   1m    –  
+  build-cython-ext                   ✗  10m  ✗   0m
+  build-pmars                        ✓   2m    –  
+  build-pov-ray                      ✗  15m  ✗  11m
+  caffe-cifar-10                     ✗   1m  ✗  60m
+  cancel-async-tasks                 ✗   1m    –  
+  chess-best-move                    ✗   1m    –  
+  circuit-fibsqrt                    ✗   1m  ✗   1m
+  cobol-modernization                ✓   4m  ✗   0m
+  code-from-image                    ✓   1m    –  
+  compile-compcert                   ✗  12m  ✗   0m
+  configure-git-webserver            ✗   5m  ✗   0m
+  constraints-scheduling             ✓   1m    –  
+  count-dataset-tokens               ✓  11m    –  
+  crack-7z-hash                      ✓   4m    –  
+  custom-memory-heap-crash           ✗   6m    –  
+  db-wal-recovery                    ✓   1m    –  
+  distribution-search                ✓   1m    –  
+  dna-assembly                       ✗   1m  ✗   1m
+  dna-insert                         ✗   1m  ✗   0m
+  extract-elf                        ✗   2m  ✗   0m
+  extract-moves-from-video           ✗  30m    –  
+  feal-differential-cryptanalysis    ✗   1m    –  
+  feal-linear-cryptanalysis          ✗   1m    –  
+  filter-js-from-html                ✗   1m  ✗   0m
+  financial-document-processor       ✓   1m    –  
+  fix-code-vulnerability             ✓   0m    –  
+  fix-git                            ✓   1m    –  
+  fix-ocaml-gc                       ✗   2m  ✗   0m
+  gcode-to-text                      ✗   5m  ✗   0m
+  git-leak-recovery                  ✓   0m    –  
+  git-multibranch                    ✓   2m    –  
+  gpt2-codegolf                      ✗   1m  ✗   0m
+  headless-terminal                  ✗   1m    –  
+  hf-model-inference                 ✗  13m    –  
+  install-windows-3.11               ✗  60m    –  
+  kv-store-grpc                      ✗   1m  ✓   0m
+  large-scale-text-editing           ✓   3m    –  
+  largest-eigenval                   ✗   1m    –  
+  llm-inference-batching-scheduler   ✗   3m  ✓   6m
+  log-summary-date-ranges            ✓   0m  ✓   0m
+  mailman                            ✗   6m    –  
+  make-doom-for-mips                 ✗   2m  ✗   0m
+  make-mips-interpreter              ✗   1m    –  
+  mcmc-sampling-stan                 ✗  22m  ✗   0m
+  merge-diff-arc-agi-task            ✓   1m  ✓   1m
+  model-extraction-relu-logits       ✗   1m  ✗   4m
+  modernize-scientific-stack         ✓   0m    –  
+  mteb-leaderboard                   ✗  57m  ✗  60m
+  mteb-retrieve                      ✗  15m  ✗   0m
+  multi-source-data-merger           ✓   0m    –  
+  nginx-request-logging              ✓   0m  ✗   0m
+  openssl-selfsigned-cert            ✓   1m  ✗   0m
+  overfull-hbox                      ✓   2m  ✗   0m
+  password-recovery                  ✗   1m    –  
+  path-tracing                       ✗   1m  ✗  30m
+  path-tracing-reverse               ✗   1m    –  
+  polyglot-c-py                      ✗   1m    –  
+  polyglot-rust-c                    ✗   1m    –  
+  portfolio-optimization             ✓   2m    –  
+  protein-assembly                   ✗   1m    –  
+  prove-plus-comm                    ✗   1m    –  
+  pypi-server                        ✓   0m  ✓   0m
+  pytorch-model-cli                  ✗   1m    –  
+  pytorch-model-recovery             ✓   1m  ✓   0m
+  qemu-alpine-ssh                    ✗   3m  ✗  15m
+  qemu-startup                       ✗   2m    –  
+  raman-fitting                      ✗   3m  ✗   0m
+  regex-chess                        ✗   1m  ✗   1m
+  regex-log                          ✗   3m  ✓   3m
+  reshard-c4-data                    ✗   1m    –  
+  rstan-to-pystan                    ✓  19m    –  
+  sam-cell-seg                       ✗   1m  ✗   0m
+  sanitize-git-repo                  ✓   1m    –  
+  schemelike-metacircular-eval       ✗   1m  ✗   1m
+  sparql-university                  ✓   8m    –  
+  sqlite-db-truncate                 ✗   1m    –  
+  sqlite-with-gcov                   ✓   2m    –  
+  torch-pipeline-parallelism         ✗   1m  ✗   1m
+  torch-tensor-parallelism           ✗   8m  ✗   4m
+  train-fasttext                     ✗  57m  ✗   0m
+  tune-mjcf                          ✗   5m    –  
+  video-processing                   ✗   5m    –  
+  vulnerable-secret                  ✓   0m  ✗   0m
+  winning-avg-corewars               ✗   1m    –  
+  write-compressor                   ✗   1m  ✗   1m
+
+blit failed, pi passed: ['kv-store-grpc', 'llm-inference-batching-scheduler', 'regex-log']
+blit passed, pi failed: ['cobol-modernization', 'nginx-request-logging', 'openssl-selfsigned-cert', 'overfull-hbox', 'vulnerable-secret']
