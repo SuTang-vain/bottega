@@ -26,6 +26,8 @@ than running them, and claude-code cannot be measured here at all.
 
 from __future__ import annotations
 
+import json
+import tempfile
 from pathlib import Path
 from typing import override
 
@@ -33,6 +35,8 @@ from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.agents.installed.claude_code import ClaudeCode
 from harbor.agents.installed.pi import Pi
 from harbor.environments.base import BaseEnvironment
+
+import providers
 
 CACHE = Path(__file__).resolve().parent / ".cache"
 
@@ -140,3 +144,18 @@ class PiOffline(Pi):
             environment,
             command='mkdir -p ~/.nvm && printf "%s\\n" "# node is on PATH already" > ~/.nvm/nvm.sh',
         )
+        # A model pi's catalog does not describe yet is described from the registry,
+        # merged into the built-in provider of that name.
+        models = providers.pi_models(self.model_name or "")
+        if models:
+            with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as handle:
+                json.dump(models, handle, indent=2)
+                local = Path(handle.name)
+            try:
+                await environment.upload_file(local, "/tmp/pi-models.json")
+            finally:
+                local.unlink(missing_ok=True)
+            await self.exec_as_agent(
+                environment,
+                command="mkdir -p ~/.pi/agent && cp /tmp/pi-models.json ~/.pi/agent/models.json",
+            )

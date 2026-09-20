@@ -34,22 +34,27 @@ services:
     # graders need, so a firewall cannot tell them apart and the name has to lie instead.
     extra_hosts:
       - "raw.githubusercontent.com:127.0.0.1"
+      # The host, for a run whose Claude Code goes through a messages proxy there
+      # (`ops/messages-proxy.sh`); traffic to the host is not forwarded, so the
+      # network chain never sees it.
+      - "host.docker.internal:host-gateway"
     environment:
       # Long enough to survive a slow mirror on a first, cold fetch. uv names
       # this variable itself in the error it prints when it gives up.
       UV_HTTP_TIMEOUT: "600"
       UV_CACHE_DIR: /root/.cache/uv
     volumes:
-      - ${HARBOR_UV_CACHE:-/tmp/harbor-uv-cache}:/root/.cache/uv
-      # `uv`, `uvx` and the `env` that test.sh sources to put them on the path.
+      - ${HARBOR_UV_CACHE:?bench.py sets it from HARBOR_UV_ROOT}:/root/.cache/uv
+      # `uv`, `uvx` and the `env` that test.sh sources to put them on the path,
+      # built by ops/uv-mounts.sh under $HARBOR_UV_ROOT (~/harbor-uv).
       # Both are two-line shims that exec `$(uname -m)/uv`: the tasks do not agree
       # on an architecture — some images are arm64 and some are amd64 under
       # emulation — and a single binary mounted read-only over the install
       # directory turns a grader that would have worked into one that cannot
       # exec what it finds. That is exactly the "new way to fail" this mount is
       # supposed to avoid, and it cost a run before the shim went in.
-      - ${HARBOR_UV_BIN:-/tmp/harbor-uv-bin}:/root/.local/bin:ro
-      # The Python `uvx -p 3.13` asks for, installed on the host once: uv would
-      # otherwise download it from GitHub releases, which the containers cannot
-      # reach (2026-09-18: every 2.1 grader failed that way behind the allow-list).
-      - ${HARBOR_UV_PYTHON:-/tmp/harbor-uv-python}:/root/.local/share/uv/python
+      - ${HARBOR_UV_BIN:?bench.py sets it from HARBOR_UV_ROOT}:/root/.local/bin:ro
+      # The Python `uvx -p 3.13` asks for, installed on the host once by the same
+      # uv: it would otherwise download it from GitHub releases, which the
+      # containers cannot reach (2026-09-18: every 2.1 grader failed that way).
+      - ${HARBOR_UV_PYTHON:?bench.py sets it from HARBOR_UV_ROOT}:/root/.local/share/uv/python

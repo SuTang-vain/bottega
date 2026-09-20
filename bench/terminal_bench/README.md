@@ -45,7 +45,7 @@ and writes one CSV. Run it with Harbor's own Python.
 python bench.py --dataset terminal-bench/terminal-bench-2-1 --suite suite-2.1-mid.txt \
   --arm 'bottega@r3:context=64000;apps=problem,files,editor,terminal,notes,tasks,journal' \
   --arm pi --arm 'claude-code:disallowed_tools=WebFetch,WebSearch' \
-  --model deepseek/deepseek-v4.1-flash --csv results/tb21-dev.csv \
+  --model openrouter/deepseek/deepseek-v4.1-flash --csv results/tb21-dev.csv \
   --timeout-x 2 --agent-timeout-x 1 --concurrency 4
 ```
 
@@ -73,6 +73,31 @@ files); `ops/full_table.py` prints the matrix with harness errors set apart;
 figure that compares — Claude Code prices whatever model it is given as if it
 were Claude. The board in `../board` shows all of it live.
 
+## The providers
+
+`providers.toml` is the one place a provider is described: host, base URL, key
+variable, whether it serves the Anthropic messages API, whether it validates its
+input strictly, the price of a cached input token, and per model the list price
+and — for a model the harnesses' own catalogs do not know yet — the context
+window and output limit. A model is `provider/model` everywhere
+(`openrouter/deepseek/deepseek-v4.1-flash`, `cerebras/qwen-3.8-27b`), and the
+first segment decides the rest: the firewall's allow-list, the key each harness
+is handed, the endpoint entry generated into bottega's settings and pi's
+`models.json` inside the container, the price every trial is billed at, and
+whether Claude Code — which speaks only the messages API — is pointed at the
+provider or at the proxy. `ops/messages-proxy.sh` runs LiteLLM on the host as
+that translator, configured from the same file, and `ops/proxy_hooks.py` takes
+out of Claude Code's requests what a strict provider refuses: a system turn
+that is not first, and replayed thinking. No arm sends thinking controls; the
+model thinks as the provider defaults, the same for every harness. Adding a
+provider is adding a table.
+
+A provider's rate limit sets the pace of a run more than the machine does:
+`--concurrency bottega@r3=2,pi=3,claude-code=3` takes a number per arm, because
+the harnesses differ several-fold in tokens per trial-minute, and
+`--sequential` runs the arms one after another so a shared limit does not
+throttle whichever asks most.
+
 ## The network
 
 The containers reach the model API, the package registries and DNS, and
@@ -99,11 +124,11 @@ Terminal-Bench graders install their own tools at grading time: 2.1's
 for a Python; Aider's Java graders download a Gradle distribution from GitHub
 releases. Cut off, a grader fails silently as "no reward file", which reads
 exactly like the agent failing. `grader-cache.yaml` mounts a shared uv cache,
-uv and uvx for both architectures (`/tmp/harbor-uv-bin`, shims that exec
-`$(uname -m)/uv`) and a managed Python 3.13 (`/tmp/harbor-uv-python`, from
-`uv python install 3.13` on the host); with them on the path the installer's
-failure is harmless. `bench.py` refuses to run without the bin directory
-filled. The board and `ops/watch.py` count a grader as offline only when its
+uv and uvx for both architectures (shims that exec `$(uname -m)/uv`) and a
+managed Python 3.13, all built by `ops/uv-mounts.sh` under `~/harbor-uv` — by
+the same uv the graders pin, because a newer one writes a layout it does not
+read; with them on the path the installer's failure is harmless. `bench.py`
+refuses to run without the bin directory filled. The board and `ops/watch.py` count a grader as offline only when its
 tests never ran.
 
 ## The adapters

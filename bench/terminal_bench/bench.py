@@ -28,6 +28,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tomllib
@@ -36,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+import providers
 import trials
 from capacity import (
     container_ceiling,
@@ -73,11 +75,10 @@ TASKS_DIR = tasks_dir_of(DATASET)
 # instead, exactly as bottega's adapter does, and changes nothing else.
 AGENTS: dict[str, str] = trials.HARBOR_AGENT
 
-# Everything is pointed at OpenRouter so the weights, the provider and the rate
-# limits are shared and the only thing left to differ is the scaffold. `--model`
-# is given as OpenRouter names it (`anthropic/claude-opus-5`); the agents
-# disagree about how to be told, so each is told in its own dialect.
-OPENROUTER_BASE = "https://openrouter.ai/api"
+# Every arm is pointed at one provider so the weights and the rate limits are
+# shared and the only thing left to differ is the scaffold. `--model` is
+# `provider/model` (`openrouter/deepseek/deepseek-v4.1-flash`); what each agent
+# is told, and how it reaches the provider, comes from `providers.py`.
 
 
 def base_agent(label: str) -> str:
@@ -106,25 +107,20 @@ def parse_arm(spec: str) -> tuple[str, dict[str, str]]:
     return label, kwargs
 
 
-def agent_model(label: str, model: str) -> str:
-    """`--model` in the spelling this agent's adapter parses."""
-    # Claude Code reaches OpenRouter by base URL and wants the model name exactly
-    # as the endpoint knows it; every other harness splits a leading `provider/`
-    # off to pick an API key and a client.
-    return model if label == "claude-code" else f"openrouter/{model}"
+def parse_concurrency(spec: str) -> int | dict[str, int]:
+    """`--concurrency 4`, or per arm `bottega@r3=2,pi=6,claude-code=3`.
 
-
-def agent_env(label: str, keys: dict[str, str]) -> dict[str, str]:
-    """Per-agent environment, so each finds OpenRouter its own way."""
-    key = keys.get("OPENROUTER_API_KEY")
-    if not key:
-        return {}
-    if label == "claude-code":
-        # The base URL must stop at `/api`: the CLI appends `/v1/messages`
-        # itself, and `/api/v1` becomes `/api/v1/v1/…`, a 404 HTML page that is
-        # reported as "the selected model may not exist".
-        return {"ANTHROPIC_BASE_URL": OPENROUTER_BASE, "ANTHROPIC_API_KEY": key}
-    return {}
+    Per arm, because a provider's rate limit is spent per token and the
+    harnesses differ several-fold in tokens per trial-minute: the same number for
+    all either starves the frugal one or throttles the hungry one into its cap.
+    """
+    if "=" not in spec:
+        return int(spec)
+    out: dict[str, int] = {}
+    for pair in spec.split(","):
+        label, _, n = pair.partition("=")
+        out[label.strip()] = int(n)
+    return out
 
 
 # A compose overlay that mounts one uv cache from the host into every trial and
@@ -137,7 +133,16 @@ GRADER_CACHE = HERE / "grader-cache.yaml"
 #: Mounted read-only over /root/.local/bin, so it must be *populated* — an empty
 #: directory would hide the uv a working install had just put there, turning a
 #: fallback into a new way to fail.
-UV_BIN = Path(os.environ.get("HARBOR_UV_BIN", "/tmp/harbor-uv-bin"))
+#: Under the home directory, not /tmp: a reboot empties /tmp, and the next run's
+#: graders were offline again (2026-09-19). `ops/uv-mounts.sh` fills it.
+UV_ROOT = Path(os.environ.get("HARBOR_UV_ROOT", "~/harbor-uv")).expanduser()
+UV_BIN = UV_ROOT / "bin"
+#: What the compose overlay mounts, passed to Harbor's environment.
+UV_MOUNTS = {
+    "HARBOR_UV_BIN": str(UV_BIN),
+    "HARBOR_UV_PYTHON": str(UV_ROOT / "python"),
+    "HARBOR_UV_CACHE": str(UV_ROOT / "cache"),
+}
 
 
 def uv_bin_ready() -> bool:
@@ -150,6 +155,17 @@ def uv_bin_ready() -> bool:
     """
     names = ("uv", "uvx", "env", "aarch64/uv", "aarch64/uvx", "x86_64/uv", "x86_64/uvx")
     return all((UV_BIN / name).exists() for name in names)
+
+
+def proxy_up() -> bool:
+    """Whether the messages proxy answers on the host (`ops/messages-proxy.sh`)."""
+    import urllib.request
+
+    try:
+        with urllib.request.urlopen(f"{providers.PROXY_ON_HOST}/health/liveliness", timeout=3) as r:
+            return r.status == 200
+    except OSError:
+        return False
 
 
 # ──────────────────────────── screening tasks ───────────────────────────
@@ -291,7 +307,7 @@ def print_task_table(tasks: list[TaskInfo]) -> None:
 def api_key() -> dict[str, str]:
     """Every provider key we can find, so each agent gets the one it needs."""
     found: dict[str, str] = {}
-    names = ("OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY")
+    names = tuple(providers.key_vars())
     for name in names:
         if os.environ.get(name):
             found[name] = os.environ[name]
@@ -377,7 +393,7 @@ def run_agent(
         "--agent",
         AGENTS[base],
         "--model",
-        agent_model(base, model),
+        providers.harness_model(base, model),
         "--n-attempts",
         str(trials),
         "--n-concurrent",
@@ -411,11 +427,19 @@ def run_agent(
     if GRADER_CACHE.exists() and uv_bin_ready():
         cmd += ["--extra-docker-compose", str(GRADER_CACHE)]
     elif GRADER_CACHE.exists():
-        print(f"  (no uv at {UV_BIN}, so no grader overlay: scoring will install its own)")
+        print(
+            f"  (no uv at {UV_BIN}, so no grader overlay: scoring will install its own — ops/uv-mounts.sh fills it)"
+        )
     for key, value in (kwargs or {}).items():
         cmd += ["--agent-kwarg", f"{key}={value}"]
 
-    env = {**os.environ, **keys, **agent_env(base, keys), "PYTHONPATH": str(HERE)}
+    env = {
+        **os.environ,
+        **keys,
+        **UV_MOUNTS,
+        **providers.harness_env(base, model, keys),
+        "PYTHONPATH": str(HERE),
+    }
     # Timed tasks go in a pass of their own, one container at a time. Two harbor
     # invocations rather than one, into the same job directory, so the result
     # reads as a single run of the suite — which it is.
@@ -428,15 +452,28 @@ def run_agent(
 
     started = datetime.now()
     proc = None
-    for batch, at_once in passes:
+    job_dir = jobs_dir / job_name
+    for i, (batch, at_once) in enumerate(passes):
         run = list(cmd)
         run[run.index("--n-concurrent") + 1] = str(at_once)
+        # Harbor resumes a job only under an identical config, so a second pass into
+        # the same name is refused — silently here, which is how query-optimize went
+        # unrun twice (2026-09-18, 2026-09-19). A later pass runs under its own name
+        # and its trials are moved in afterwards: one arm, one directory, which is
+        # what the board and the tables read.
+        if i:
+            run[run.index("--job-name") + 1] = f"{job_name}~{i}"
         for task in batch:
             run += ["--include-task-name", harbor_task_name(task)]
         proc = subprocess.run(run, cwd=HERE, env=env, capture_output=True, text=True)
+        if i:
+            extra = jobs_dir / f"{job_name}~{i}"
+            for trial in extra.iterdir() if extra.is_dir() else []:
+                if trial.is_dir() and not (job_dir / trial.name).exists():
+                    shutil.move(str(trial), job_dir / trial.name)
+            shutil.rmtree(extra, ignore_errors=True)
     out.wall_s = int((datetime.now() - started).total_seconds())
 
-    job_dir = jobs_dir / job_name
     if job_dir.is_dir():
         out.job_dir = job_dir
         out.trials = collect(job_dir, label)
@@ -450,6 +487,7 @@ def run_agent(
                     "agent": base,
                     "kwargs": kwargs or {},
                     "model": model,
+                    "provider": providers.split(model)[0].id,
                     "dataset": dataset,
                     "tasks": tasks,
                     "trials": trials,
@@ -620,6 +658,8 @@ def drop_socks_proxy() -> None:
 
 
 def main() -> None:
+    # The log is read while the run runs: a line at a time, even into a file.
+    sys.stdout.reconfigure(line_buffering=True)
     drop_socks_proxy()
     ap = argparse.ArgumentParser(description="Compare harnesses on Terminal-Bench 2.0 (Harbor).")
     ap.add_argument(
@@ -636,14 +676,16 @@ def main() -> None:
     ap.add_argument("--trials", type=int, default=1, help="attempts per task")
     ap.add_argument(
         "--model",
-        default="anthropic/claude-opus-5",
-        help="the model as OpenRouter names it, identical for every harness",
+        default="openrouter/anthropic/claude-opus-5",
+        help="`provider/model` from providers.toml, identical for every harness "
+        "(openrouter/deepseek/deepseek-v4.1-flash, cerebras/qwen-3.8-27b)",
     )
     ap.add_argument(
         "--concurrency",
-        type=int,
+        type=parse_concurrency,
         default=0,
-        help="trials in flight per agent (0 = derive from declared task memory)",
+        help="trials in flight per agent (0 = derive from declared task memory), "
+        "or per arm: bottega@r3=2,pi=6,claude-code=3",
     )
     ap.add_argument("--sequential", action="store_true", help="run agents one at a time")
     ap.add_argument("--jobs-dir", default=str(HERE / "jobs"))
@@ -787,14 +829,29 @@ def main() -> None:
     selected = [by_id[t] for t in args.tasks]
     n_parallel = 1 if args.sequential else len(labels)
     ceiling = container_ceiling(selected)
-    concurrency = args.concurrency or max(1, ceiling // n_parallel)
+    if isinstance(args.concurrency, dict):
+        unknown = set(args.concurrency) - set(labels)
+        if unknown:
+            sys.exit(f"--concurrency names arms not in this run: {', '.join(sorted(unknown))}")
+        per_arm = {label: args.concurrency.get(label, 1) for label in labels}
+    else:
+        per_arm = {label: args.concurrency or max(1, ceiling // n_parallel) for label in labels}
+    try:
+        provider, _ = providers.parse(args.model)
+    except ValueError as bad:
+        sys.exit(str(bad))
+    if provider.proxied and any(base_agent(label) == "claude-code" for label in labels) and not proxy_up():
+        sys.exit(
+            f"{provider.name} has no messages API: Claude Code needs the proxy — start ops/messages-proxy.sh first"
+        )
     memory_mb, cpus = docker_capacity()
+    spelled = ", ".join(f"{label}={n}" for label, n in per_arm.items())
     print(
         f"agents={len(labels)} tasks={len(args.tasks)} trials={args.trials} "
-        f"model={args.model}\n"
+        f"model={args.model} ({provider.name})\n"
         f"  docker has {memory_mb / 1024:.1f}G / {cpus} cpu; heaviest task wants "
         f"{max(t.memory_mb for t in selected)}M / {max(t.cpus for t in selected)} cpu → "
-        f"{ceiling} containers fit; {concurrency}/agent x {n_parallel} parallel"
+        f"{ceiling} containers fit; {spelled} in flight, {n_parallel} arm(s) at once"
     )
 
     # Address pools are the other capacity, and the one that fails silently: a
@@ -802,7 +859,7 @@ def main() -> None:
     # and is recorded as a plain error — so an agent can post a flawless zero in
     # seconds and look incapable. Sweep the leftovers and refuse to start a run
     # that cannot fit.
-    wanted = concurrency * n_parallel
+    wanted = sum(per_arm.values()) if not args.sequential else max(per_arm.values())
     used, allowed = network_capacity()
     if allowed:
         if used + wanted > allowed:
@@ -855,7 +912,7 @@ def main() -> None:
             label,
             args.tasks,
             args.trials,
-            concurrency,
+            per_arm[label],
             args.model,
             keys,
             jobs_dir,

@@ -1,0 +1,55 @@
+# Where a model is served, and everything a run needs to know about the place.
+#
+# One table per provider; a model is named `provider/model` everywhere in this
+# directory (`openrouter/deepseek/deepseek-v4.1-flash`, `cerebras/qwen-3.8-27b`),
+# and the first segment picks the table. Prices are dollars per million tokens
+# at list, the one figure that compares across harnesses — each harness bills
+# itself by a card of its own, and they disagree. A cached input token costs
+# `cached_input` of a fresh one unless the model says otherwise.
+
+[openrouter]
+name = "OpenRouter"
+host = "openrouter.ai"
+base_url = "https://openrouter.ai/api/v1"
+key = "OPENROUTER_API_KEY"
+# Serves the Anthropic messages API too, which is all Claude Code speaks. The
+# CLI appends `/v1/messages` itself, so the base stops at `/api`.
+messages_api = "https://openrouter.ai/api"
+cached_input = 0.1
+
+[openrouter.models."anthropic/claude-opus-5"]
+input = 5.0
+output = 25.0
+cache_write = 6.25
+[openrouter.models."anthropic/claude-sonnet-5"]
+input = 3.0
+output = 15.0
+cache_write = 3.75
+[openrouter.models."anthropic/claude-haiku-4.5"]
+input = 1.0
+output = 5.0
+cache_write = 1.25
+[openrouter.models."deepseek/deepseek-v4.1-flash"]
+input = 0.15
+output = 0.60
+
+[cerebras]
+name = "Cerebras"
+host = "api.cerebras.ai"
+base_url = "https://api.cerebras.ai/v1"
+key = "CEREBRAS_API_KEY"
+# No messages API: Claude Code goes through the proxy (ops/messages-proxy.sh).
+# Validates its input strictly: a field it does not know is a 400, so the proxy
+# takes out what Claude Code sends that it would refuse (ops/proxy_hooks.py).
+strict = true
+# Bills a cached input token at the full rate.
+cached_input = 1.0
+# Developer tier: uncached tokens per minute. The pace of a whole run.
+tokens_per_minute = 150000
+
+[cerebras.models."qwen-3.8-27b"]
+input = 0.99
+output = 1.49
+# What the harnesses' own catalogs do not know yet, so it is told to them.
+context = 131072
+max_output = 40960

@@ -48,6 +48,7 @@ from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
+import providers
 from offline_agents import CACHE, install_pi_bundle
 
 # The workspace — two levels up from bench/terminal_bench/ — is what ships.
@@ -337,12 +338,7 @@ class RuntimeAgent(BaseInstalledAgent):
         provider, _ = self._provider_and_model()
         # Only the key the chosen provider needs, so a missing unrelated key is
         # never the reason a run fails.
-        wanted = {
-            "openrouter": ["OPENROUTER_API_KEY"],
-            "anthropic": ["ANTHROPIC_API_KEY"],
-            "openai": ["OPENAI_API_KEY"],
-            "google": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
-        }.get(provider, [])
+        wanted = [providers.providers()[provider].key] if provider in providers.providers() else []
         env = {key: os.environ[key] for key in wanted if os.environ.get(key)}
         if wanted and not env:
             raise ValueError(f"provider '{provider}' needs one of {wanted} in the environment")
@@ -450,6 +446,13 @@ class BottegaAgent(RuntimeAgent):
         catalogs = Path.home() / ".bottega" / "catalog"
         for catalog in sorted(catalogs.glob("*.json")) if catalogs.is_dir() else []:
             await environment.upload_file(catalog, f"{BOTTEGA_HOME}/catalog/{catalog.name}")
+        # A model the catalogs do not describe yet is described from the registry:
+        # an endpoint entry extending the provider pi already ships.
+        settings = providers.bottega_settings(self.model_name or "")
+        if settings:
+            await self.upload_text(
+                environment, json.dumps(settings, indent=2) + "\n", f"{BOTTEGA_HOME}/settings.json"
+            )
         await self.exec_as_root(environment, command=f"chmod -R 777 {BOTTEGA_HOME}")
 
     @override

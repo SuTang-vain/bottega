@@ -13,6 +13,7 @@ import collections
 import hashlib
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -20,33 +21,13 @@ from typing import Any
 
 import tomllib
 
-# List prices per million tokens (input, output), and the cached-input discount, so every harness's
-# cost is computed the same way from the same tokens. Claude Code prices whatever model it is given
-# as if it were Claude, and pi and bottega price by their own catalogs; the numbers were not comparable.
-PRICES = {
-    "anthropic/claude-opus-5": (5.0, 25.0, 0.1),
-    "anthropic/claude-haiku-4.5": (1.0, 5.0, 0.1),
-    "anthropic/claude-sonnet-5": (3.0, 15.0, 0.1),
-    "deepseek/deepseek-v4.1-flash": (0.15, 0.60, 0.1),
-}
+# Every trial is priced at list from the provider registry, the one figure that compares
+# across harnesses: Claude Code prices whatever model it is given as if it were Claude, and
+# pi and bottega price by their own catalogs.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "terminal_bench"))
+import providers
 
-
-def list_cost(
-    model: str,
-    input_tokens: int | None,
-    output_tokens: int | None,
-    cache_tokens: int | None,
-) -> float | None:
-    price = PRICES.get(model)
-    if not price or input_tokens is None:
-        return None
-    p_in, p_out, cached = price
-    cache = min(cache_tokens or 0, input_tokens)
-    return (
-        (input_tokens - cache) * p_in
-        + cache * p_in * cached
-        + (output_tokens or 0) * p_out
-    ) / 1e6
+list_cost = providers.list_cost
 
 
 # What a grader prints when it, not the solution, could not reach the network.
@@ -319,7 +300,7 @@ def read_run(jdir: Path, notes: dict, now: float) -> tuple[Run, list[Trial]]:
             continue
         break
     trials = [read_trial(run_id, d, now) for d in sorted(jdir.iterdir()) if d.is_dir()]
-    model = re.sub(r"^openrouter/", "", agents[0].get("model_name", ""))
+    model = agents[0].get("model_name", "")
     for t in trials:
         t.est_cost_usd = list_cost(
             model, t.input_tokens, t.output_tokens, t.cache_tokens

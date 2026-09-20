@@ -16,7 +16,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import providers  # noqa: E402
 import trials  # noqa: E402
+
+MODEL = "openrouter/anthropic/claude-opus-5"
+CARD = providers.card(MODEL)
 
 
 def trial_with_log(root: Path, name: str, text: str) -> Path:
@@ -53,17 +57,26 @@ class Harnesses(unittest.TestCase):
 class Usage(unittest.TestCase):
     def test_a_total_reads_like_one_trial(self):
         a = trials.Trial(
-            "bottega", "t", "1", tokens=Counter(fresh=100, cache_read=300, cache_write=100, output=10)
+            "bottega",
+            "t",
+            "1",
+            tokens=Counter(fresh=100, cache_read=300, cache_write=100, output=10),
+            model=MODEL,
         )
         b = trials.Trial(
-            "bottega", "t", "2", tokens=Counter(fresh=100, cache_read=100, cache_write=300, output=10)
+            "bottega",
+            "t",
+            "2",
+            tokens=Counter(fresh=100, cache_read=100, cache_write=300, output=10),
+            model=MODEL,
         )
         total = trials.usage([a, b])
         self.assertEqual(trials.prompt_of(total), a.prompt_tokens + b.prompt_tokens)
         self.assertAlmostEqual(trials.cache_hit_of(total), 400 / 1000)
-        self.assertAlmostEqual(trials.cost_of(total), a.cost + b.cost)
+        self.assertAlmostEqual(trials.cost_of(total, CARD), a.cost + b.cost)
         self.assertAlmostEqual(
-            trials.cost_of(total, trials.PROMPT), trials.cost_of(total) - 20 * trials.PRICE["output"] / 1e6
+            trials.cost_of(total, CARD, trials.PROMPT),
+            trials.cost_of(total, CARD) - 20 * CARD["output"] / 1e6,
         )
 
 

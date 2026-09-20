@@ -9,7 +9,7 @@
 export PATH=$HOME/.local/bin:$PATH; set -a; source ~/.bottega/.env; set +a
 HP=~/.local/share/uv/tools/harbor/bin/python
 cd ~/umwelt/bench/terminal_bench
-DS=terminal-bench/terminal-bench-2-1; M=deepseek/deepseek-v4.1-flash
+DS=terminal-bench/terminal-bench-2-1; M=openrouter/deepseek/deepseek-v4.1-flash
 BOTTEGA='bottega@r3:context=64000;apps=problem,files,editor,terminal,notes,tasks,journal'
 CC='claude-code:disallowed_tools=WebFetch,WebSearch'
 printf "sam-cell-seg\nfix-ocaml-gc\ntrain-fasttext\npytorch-model-cli\n" > ~/bench-logs/suite-makeup-github.txt

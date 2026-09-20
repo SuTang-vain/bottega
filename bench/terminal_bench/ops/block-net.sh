@@ -17,7 +17,7 @@ allow() { # host ports...
   local host=$1; shift
   for ip in $(dig +short "$host" A | grep -E '^[0-9.]+$'); do for port in "$@"; do sudo iptables -A BENCH-NET -d "$ip/32" -p tcp --dport "$port" -j RETURN; done; done
 }
-allow openrouter.ai 443
+for h in $(python3 "$(dirname "$0")/../providers.py" hosts); do allow "$h" 443; done   # the model providers
 # what graders install from
 for h in pypi.org files.pythonhosted.org registry.npmjs.org static.crates.io index.crates.io crates.io \
          repo.maven.apache.org repo1.maven.org plugins.gradle.org services.gradle.org plugins-artifacts.gradle.org \

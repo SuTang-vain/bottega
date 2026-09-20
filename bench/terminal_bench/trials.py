@@ -36,16 +36,18 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
+import providers
+
 HERE = Path(__file__).resolve().parent
 JOBS = HERE / "jobs"
 
-# Claude Opus 5 on OpenRouter, dollars per million tokens. The cache-write rate
-# is what decides these comparisons: it is 12.5× a cache read, so a harness that
-# repaints its prompt pays an order of magnitude more for the same tokens than
-# one that appends to it.
-PRICE = {"fresh": 5.0, "cache_read": 0.5, "cache_write": 6.25, "output": 25.0}
-#: The kinds a prompt is made of: everything the model reads, at three rates.
+# The kinds a prompt is made of: everything the model reads, at three rates. The
+# rates are the model's, from the registry (`providers.card`); the cache-write
+# rate is what decides these comparisons on Anthropic models — 12.5× a cache
+# read, so a harness that repaints its prompt pays an order of magnitude more
+# for the same tokens than one that appends to it.
 PROMPT = ("fresh", "cache_read", "cache_write")
+KINDS = (*PROMPT, "output")
 
 # A pytest run says how it ended, one way or the other. Nothing else in the
 # verifier's output does, and a zero reward on its own cannot tell a task the
@@ -54,10 +56,12 @@ PYTEST_SUMMARY = re.compile(r"\b\d+\s+(passed|failed|error)", re.I)
 PYTEST_LINE = re.compile(r"::test_\w+\s+(PASSED|FAILED)")
 
 
-def cost_of(tokens: Counter, kinds: Iterable[str] = PRICE) -> float:
-    """Dollars for these tokens on the card; `kinds` narrows the bill, as `PROMPT` does
-    for the input side alone."""
-    return sum(tokens.get(k, 0) * PRICE[k] for k in kinds) / 1e6
+def cost_of(tokens: Counter, card: dict[str, float] | None, kinds: Iterable[str] = KINDS) -> float:
+    """Dollars for these tokens on a model's card (`providers.card`); `kinds` narrows the
+    bill, as `PROMPT` does for the input side alone. Zero for a model with no card."""
+    if not card:
+        return 0.0
+    return sum(tokens.get(k, 0) * card[k] for k in kinds) / 1e6
 
 
 def prompt_of(tokens: Counter) -> int:
@@ -104,6 +108,8 @@ class Trial:
     steps: list[Step] = field(default_factory=list)
     wall_s: float = 0.0
     reported_cost: float = 0.0
+    #: The model as the harness recorded it; what the trial is priced by.
+    model: str = ""
     path: Path | None = None
 
     @property
@@ -128,7 +134,7 @@ class Trial:
 
     @property
     def cost(self) -> float:
-        return cost_of(self.tokens)
+        return cost_of(self.tokens, providers.card(self.model))
 
     @property
     def peak_prompt(self) -> int:
@@ -320,6 +326,7 @@ def read_trial(trial_dir: Path, agent: str) -> Trial | None:
         trial=trial_dir.name.split("__")[-1],
         path=trial_dir,
         reported_cost=(data.get("agent_result") or {}).get("cost_usd") or 0.0,
+        model=providers.of_record((data.get("agent_info") or {}).get("model_info")),
     )
     tokens, steps = READERS.get(agent, lambda _: (Counter(), []))(trial_dir)
     out.tokens, out.steps = tokens, steps

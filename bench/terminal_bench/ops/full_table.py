@@ -9,8 +9,12 @@ import os
 import re
 import sys
 from datetime import datetime
+from pathlib import Path
 
-JOBS = os.path.expanduser("~/umwelt/bench/terminal_bench/jobs")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import providers  # noqa: E402
+
+JOBS = os.path.expanduser(os.environ.get("BENCH_JOBS", "~/umwelt/bench/terminal_bench/jobs"))
 GRADER_OFFLINE = re.compile(
     r"No matching distribution|Could not find a version|NewConnectionError|Temporary failure in name resolution"
     r"|Network is unreachable|Unable to connect to |Could not connect to |java\.net\.ConnectException|UnknownHostException"
@@ -48,23 +52,34 @@ def status(t):
     else:
         s = "fail"
     ar = r.get("agent_result") or {}
-    return s, mins, ar.get("n_input_tokens") or 0, ar.get("n_output_tokens") or 0
+    model = providers.of_record((r.get("agent_info") or {}).get("model_info"))
+    return (
+        s,
+        mins,
+        ar.get("n_input_tokens") or 0,
+        ar.get("n_output_tokens") or 0,
+        ar.get("n_cache_tokens") or 0,
+        model,
+    )
 
 
 # `arm=job,job,…`: later jobs are make-ups, and their trials replace the earlier ones for a task.
 arms = {a: js.split(",") for a, js in (x.split("=", 1) for x in sys.argv[1:])}
 table = collections.defaultdict(dict)
-cost = collections.defaultdict(lambda: [0, 0])
+cost = collections.defaultdict(lambda: [0, 0, 0])
+model_of = collections.defaultdict(str)
 for a, jobs in arms.items():
     for j in jobs:
         for t in glob.glob(f"{JOBS}/{j}/*/"):
             if not os.path.exists(t + "result.json"):
                 continue
             n = os.path.basename(t.rstrip("/")).split("__")[0]
-            s, m, i, o = status(t.rstrip("/"))
+            s, m, i, o, c, model = status(t.rstrip("/"))
             table[n][a] = (s, m)
             cost[a][0] += i
             cost[a][1] += o
+            cost[a][2] += c
+            model_of[a] = model_of[a] or model
 tasks = sorted(table)
 
 
@@ -87,7 +102,15 @@ for a in arms:
         f"  {a:12s} {p}/{len(common)} on common ({rate:.0f}%) · {allp}/{len(tasks)} overall · harness-error trials: {len(h)} {h}"
     )
 print(
-    "cost at DeepSeek list price:", {a: round((c[0] * 0.15 + c[1] * 0.6) / 1e6, 2) for a, c in cost.items()}
+    "cost at list price:",
+    {
+        a: (
+            round(v, 2)
+            if (v := providers.list_cost(model_of[a], c[0], c[1], c[2])) is not None
+            else "unpriced"
+        )
+        for a, c in cost.items()
+    },
 )
 print("\nper task (✓ pass ✗ fail ! harness/grader), minutes:")
 for n in tasks:
