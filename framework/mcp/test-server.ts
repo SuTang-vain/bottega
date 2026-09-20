@@ -45,6 +45,20 @@ server.registerTool(
 		return { content: [{ type: "text", text: `${id} written` }] };
 	},
 );
+server.registerTool(
+	`${P}where`,
+	{
+		description: "Where this server is, and where it was told to work.",
+		inputSchema: {},
+		annotations: { readOnlyHint: true },
+	},
+	async () => {
+		const roots = await server.server.listRoots().catch(() => ({ roots: [] }));
+		return {
+			content: [{ type: "text", text: `cwd ${process.cwd()}\nroots ${roots.roots.map((root) => root.uri).join(" ")}` }],
+		};
+	},
+);
 server.registerResource("count", "counter://count", { description: "The count, as a resource." }, async (uri) => ({
 	contents: [{ uri: uri.href, text: `resource says ${count}` }],
 }));

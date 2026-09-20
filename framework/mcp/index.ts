@@ -23,6 +23,8 @@
  */
 
 import { createServer } from "node:http";
+import { basename } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
 	type ActCtx,
 	type AppDef,
@@ -50,6 +52,7 @@ import type {
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import {
 	type CallToolResult,
+	ListRootsRequestSchema,
 	ResourceListChangedNotificationSchema,
 	ResourceUpdatedNotificationSchema,
 	type Tool,
@@ -151,7 +154,7 @@ export function headersOf(
 	return headers;
 }
 
-function transportFor(spec: McpSpec, store: Store, config: Record<string, unknown>): Transport {
+function transportFor(spec: McpSpec, store: Store, config: Record<string, unknown>, workdir?: string): Transport {
 	if (isRemote(spec.server)) {
 		const headers = headersOf(spec.server.headers, config);
 		// A server given a key is not also signed in to: a 401 is then the key's
@@ -169,6 +172,8 @@ function transportFor(spec: McpSpec, store: Store, config: Record<string, unknow
 		command: spec.server.command,
 		args: spec.server.args ?? [],
 		env,
+		// A server started here works where the session does, as a program does.
+		...(workdir ? { cwd: workdir } : {}),
 		stderr: "ignore",
 	});
 }
@@ -178,9 +183,16 @@ async function open(
 	store: Store,
 	config: Record<string, unknown>,
 	transport?: Transport,
+	workdir?: string,
 ): Promise<Connection> {
-	const client = new Client({ name: "bottega", version: "0.1.0" });
-	await client.connect(transport ?? transportFor(spec, store, config), { timeout: TIMEOUT_MS });
+	// The working directory is the one root: a server that asks where it may work is told.
+	const client = new Client({ name: "bottega", version: "0.1.0" }, { capabilities: workdir ? { roots: {} } : {} });
+	if (workdir) {
+		client.setRequestHandler(ListRootsRequestSchema, () => ({
+			roots: [{ uri: pathToFileURL(workdir).href, name: basename(workdir) }],
+		}));
+	}
+	await client.connect(transport ?? transportFor(spec, store, config, workdir), { timeout: TIMEOUT_MS });
 	const capabilities = client.getServerCapabilities() ?? {};
 	const connection: Connection = {
 		client,
@@ -222,27 +234,30 @@ async function open(
 }
 
 /** The app's connection, made on first use and kept. */
+/** One connection to a server for each directory it is asked to work in: two sessions in two projects are two. */
 function connectionOf(spec: McpSpec, ctx: Ctx): Promise<Connection> {
-	let pending = connections.get(spec.name);
+	const key = `${spec.name}\n${ctx.workdir}`;
+	let pending = connections.get(key);
 	if (!pending) {
-		pending = open(spec, ctx.ws.store, ctx.config).catch((error) => {
-			connections.delete(spec.name);
+		pending = open(spec, ctx.ws.store, ctx.config, undefined, ctx.workdir).catch((error) => {
+			connections.delete(key);
 			throw explain(spec, error);
 		});
-		connections.set(spec.name, pending);
+		connections.set(key, pending);
 	}
 	return pending;
 }
 
 /** Forget a connection, so the next use makes a new one. */
 export async function disconnect(name: string): Promise<void> {
-	const pending = connections.get(name);
-	connections.delete(name);
-	if (!pending) return;
-	try {
-		await (await pending).client.close();
-	} catch {
-		// Already gone.
+	for (const [key, pending] of [...connections]) {
+		if (key.split("\n")[0] !== name) continue;
+		connections.delete(key);
+		try {
+			await (await pending).client.close();
+		} catch {
+			// Already gone.
+		}
 	}
 }
 

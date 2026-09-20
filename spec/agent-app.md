@@ -226,6 +226,10 @@ answer belongs in — the one thing the protocol does not.
 - A tool with a `windows` rule is a look. A tool without one is a look when
   the server marks it read-only (`readOnlyHint`), and its window is titled
   after the call. Any other tool is an act.
+- A server started here (`command`) MUST be started in the session's working
+  directory, and a host MUST answer a server's `roots/list` with that
+  directory as its one root: a server that asks where it may work is told.
+  A host keeps one connection to a server for each working directory.
 - A resource is a window, titled `resource <uri>`; when the server supports
   subscriptions, the window is drawn again when the server says it changed.
 - A remote server is authorized with OAuth in the person's browser, once.

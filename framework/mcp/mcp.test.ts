@@ -7,12 +7,13 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { ctxOf, getApp, registerApps, Type } from "@bottega/core/app.ts";
 import { renderWorkspace } from "@bottega/core/render.ts";
@@ -72,7 +73,7 @@ describe("the server as an app", () => {
 		const ws = await workspace("counter");
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /counter · server/);
-		assert.match(screen, /4 tool\(s\), resources/);
+		assert.match(screen, /5 tool\(s\), resources/);
 		assert.match(screen, /Count things\. Read before you write\./);
 		for (const verb of [
 			"get_count",
@@ -160,6 +161,20 @@ describe("the server as an app", () => {
 		assert.ok(isMcpSpec(counter));
 		assert.ok(isMcpSpec({ name: "x", summary: "y", server: { url: "https://example.com/mcp" } }));
 		assert.ok(!isMcpSpec({ name: "x", summary: "y" }));
+	});
+});
+
+describe("a server started here", () => {
+	test("runs in the working directory and is told it is the root, one connection to a project", async () => {
+		const one = await workspace("counter");
+		const two = await workspace("counter");
+		for (const ws of [one, two]) {
+			await say(ws, "counter", "where");
+			const lines = ws.windows.find((win) => win.title.startsWith("where"))?.lines ?? [];
+			const workdir = realpathSync(ws.data.config.workdir);
+			assert.equal(realpathSync((lines[0] ?? "").replace(/^cwd /, "")), workdir);
+			assert.equal(realpathSync(fileURLToPath((lines[1] ?? "").replace(/^roots /, ""))), workdir);
+		}
 	});
 });
 
