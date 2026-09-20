@@ -93,7 +93,7 @@ export async function runSession(
 			// an agent that stopped thinking (2026-09-18, a run that lost its last
 			// minutes this way and was killed at the cap).
 			console.error(
-				`! inference failed (${message.slice(0, 140)}) — retry ${failures} of ${INFERENCE_RETRIES} in ${delay / 1000}s`,
+				`! inference failed (${message.slice(0, 600)}) — retry ${failures} of ${INFERENCE_RETRIES} in ${delay / 1000}s`,
 			);
 			await new Promise((done) => setTimeout(done, delay));
 			continue;

@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@earendil-works/pi-ai@0.84.4': eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19
+  '@earendil-works/pi-ai@0.84.4': 96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670
 
 importers:
 
@@ -329,7 +329,7 @@ importers:
         version: link:../framework/host
       '@earendil-works/pi-ai':
         specifier: ^0.84.4
-        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+        version: 0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       bottega:
         specifier: workspace:*
         version: link:../bottega
@@ -384,7 +384,7 @@ importers:
         version: link:../ui
       '@earendil-works/pi-ai':
         specifier: ^0.84.3
-        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+        version: 0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       highlight.js:
         specifier: ^11.12.0
         version: 11.12.0
@@ -424,7 +424,7 @@ importers:
     dependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.3
-        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+        version: 0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -573,7 +573,7 @@ importers:
     devDependencies:
       '@earendil-works/pi-ai':
         specifier: ^0.84.4
-        version: 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+        version: 0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       '@earendil-works/pi-coding-agent':
         specifier: ^0.84.4
         version: 0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
@@ -2680,7 +2680,7 @@ snapshots:
 
   '@earendil-works/pi-agent-core@0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
     dependencies:
-      '@earendil-works/pi-ai': 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+      '@earendil-works/pi-ai': 0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       '@earendil-works/pi-telemetry': 0.84.4
       diff: 8.0.4
       ignore: 7.0.5
@@ -2694,7 +2694,7 @@ snapshots:
       - ws
       - zod
 
-  '@earendil-works/pi-ai@0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
+  '@earendil-works/pi-ai@0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
     dependencies:
       '@anthropic-ai/sdk': 0.91.1(zod@4.6.2)
       '@aws-sdk/client-bedrock-runtime': 3.1048.0
@@ -2721,7 +2721,7 @@ snapshots:
   '@earendil-works/pi-coding-agent@0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)':
     dependencies:
       '@earendil-works/pi-agent-core': 0.84.4(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
-      '@earendil-works/pi-ai': 0.84.4(patch_hash=eee0de76701088a783f808cc03a6f9c3b3bbe065b71f602c18156393c846ce19)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
+      '@earendil-works/pi-ai': 0.84.4(patch_hash=96de61fa6bb29c1e395e0322471a78ad0a9ff083105c98f19f27334dac556670)(@modelcontextprotocol/sdk@1.30.0(zod@4.6.2))(ws@8.21.3)(zod@4.6.2)
       '@earendil-works/pi-client': 0.84.4
       '@earendil-works/pi-protocol': 0.84.4
       '@earendil-works/pi-tui': 0.84.4

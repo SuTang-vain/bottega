@@ -1,5 +1,12 @@
 import { keyVar } from "@bottega/core/store.ts";
-import { type Api, createProvider, envApiKeyAuth, type Model, type MutableModels } from "@earendil-works/pi-ai";
+import {
+	type Api,
+	createProvider,
+	envApiKeyAuth,
+	type Model,
+	type MutableModels,
+	type Provider,
+} from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -118,13 +125,50 @@ function toModel(provider: CustomProvider, model: CustomModel): Model<Api> {
 /**
  * Register every custom endpoint into a collection.
  *
- * Skips a provider whose id is already taken: a definition here should extend
- * pi's catalog, not quietly replace a name in it — being told `openai` means
- * something else on this machine is a debugging session nobody asked for.
+ * A provider whose id pi already has is extended, never replaced: its own
+ * models, auth and endpoint stay, and the entry's models it does not know are
+ * added, each reaching the entry's base URL. That is what pi's `models.json`
+ * does for a built-in provider, and the case it serves is a model the service
+ * offers before the bundled catalog lists it (Cerebras, 2026-09). Being told
+ * `openai` means something else on this machine would be a debugging session
+ * nobody asked for, so an id already taken never changes what pi built.
  */
 export function registerCustom(models: MutableModels): void {
 	for (const provider of customProviders()) {
-		if (models.getProvider(provider.id)) continue;
+		const base = models.getProvider(provider.id);
+		if (base) {
+			models.setProvider({
+				...base,
+				getModels() {
+					const built = base.getModels();
+					const known = new Set(built.map((model) => model.id));
+					// An entry knows the model and the endpoint, not how pi speaks to the
+					// service — the headers and compatibility switches its bundled siblings
+					// carry (as `catalog.ts` does for a fetched list). Cerebras's siblings
+					// say "no `store`, no developer role"; a model without them fails.
+					const shape = built[0] as (Model<Api> & { compat?: unknown; headers?: unknown }) | undefined;
+					const wire = shape
+						? {
+								...(shape.headers ? { headers: shape.headers } : {}),
+								...(shape.compat ? { compat: shape.compat } : {}),
+							}
+						: {};
+					return [
+						...built,
+						...provider.models
+							.filter((model) => !known.has(model.id))
+							.map((model) => ({ ...wire, ...toModel(provider, model) })),
+					];
+				},
+				stream: (...args) => base.stream(...(args as Parameters<Provider["stream"]>)),
+				streamSimple: (...args) => base.streamSimple(...(args as Parameters<Provider["streamSimple"]>)),
+				...(base.refreshModels ? { refreshModels: base.refreshModels.bind(base) } : {}),
+				...(base.filterModels ? { filterModels: base.filterModels.bind(base) } : {}),
+				...(base.fetchDeferred ? { fetchDeferred: base.fetchDeferred.bind(base) } : {}),
+				...(base.cancelDeferred ? { cancelDeferred: base.cancelDeferred.bind(base) } : {}),
+			});
+			continue;
+		}
 		models.setProvider(
 			createProvider({
 				id: provider.id,

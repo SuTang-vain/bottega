@@ -782,4 +782,10 @@ try {
 		console.error(`error: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
 		process.exitCode = 1;
 	}
+} finally {
+	// The command is over when it returns, not when the last child lets go of a
+	// pipe: a process the agent left running — a VM, a server — inherits stdout
+	// and holds the event loop open until the bench's timeout kills the run
+	// (2026-09-19, install-windows-3.11: done at minute 23, killed at 60).
+	process.stdout.write("", () => process.exit(process.exitCode ?? 0));
 }

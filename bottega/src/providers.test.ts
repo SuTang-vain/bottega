@@ -104,11 +104,21 @@ describe("endpoints of your own", () => {
 		assert.equal(screenBudget(config, 6000), 58_000);
 	});
 
-	test("a name pi already uses is left alone", () => {
-		writeCustomProviders([{ ...PROXY, id: "openai", name: "openai" }]);
+	test("a name pi already uses is extended, not replaced", () => {
+		writeCustomProviders([
+			{
+				...PROXY,
+				id: "openai",
+				name: "openai",
+				models: [{ id: "gpt-next", context: 128_000, maxTokens: 16_000, reasoning: false }],
+			},
+		]);
+		const models = allModels();
 		// Still OpenAI's own provider — a definition here extends the catalog, and
 		// silently redefining a name in it is a debugging session nobody asked for.
-		assert.ok(allModels().getModel("openai", "gpt-5.6-sol"));
+		assert.ok(models.getModel("openai", "gpt-5.6-sol"));
+		// The model it did not know is reachable, at the endpoint the entry named.
+		assert.equal(models.getModel("openai", "gpt-next")?.baseUrl, PROXY.baseUrl);
 	});
 
 	test("ids and reserves are derived, not invented", () => {
