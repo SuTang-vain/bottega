@@ -191,7 +191,7 @@ whole one in a hundred lines, and the place to start from.
 directory of it, is a package; a tag is a release. Anyone installs it with
 
 ```text
-bottega app add owner/repo[/dir][@ref]      a GitHub repository
+bottega app add owner/repo[/dir][@ref]      a GitHub repository, or the folder's address from the browser
 bottega app add https://host/x.git//dir#ref any git remote
 bottega app add https://host/agent-app.json       a lone manifest: a program or a server
 bottega app add ./my-app                    a directory or a manifest on this machine

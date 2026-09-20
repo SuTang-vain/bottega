@@ -83,6 +83,24 @@ describe("a source", () => {
 			dir: "",
 			ref: "",
 		});
+		// Out of the address bar: the folder on GitHub, or the manifest in it.
+		for (const pasted of [
+			"https://github.com/acme/apps/tree/v2/tools/linear",
+			"https://github.com/acme/apps/tree/v2/tools/linear/",
+			"https://github.com/acme/apps/blob/v2/tools/linear/agent-app.json",
+		])
+			assert.deepEqual(parseSource(pasted, root), {
+				kind: "git",
+				url: "https://github.com/acme/apps.git",
+				dir: "tools/linear",
+				ref: "v2",
+			});
+		assert.deepEqual(parseSource("https://github.com/acme/todo", root), {
+			kind: "git",
+			url: "https://github.com/acme/todo.git",
+			dir: "",
+			ref: "",
+		});
 		assert.deepEqual(parseSource("https://git.acme.dev/x/apps.git//tools/todo#main", root), {
 			kind: "git",
 			url: "https://git.acme.dev/x/apps.git",

@@ -7,6 +7,7 @@
  *   ./my-app  ./git.json             a directory, or a lone manifest, on this machine
  *   owner/repo[/dir][@ref]           a GitHub repository; also `github:owner/repo…`
  *   https://host/repo.git[//dir][#ref]   any git remote; also `git@…`, `ssh://…`, `file://…`
+ *   https://github.com/owner/repo/tree/ref/dir   the address of a folder, as a browser shows it
  *   https://host/path/agent-app.json       a lone manifest over HTTPS — a service can publish its own
  *
  * A fetch lands in a staging directory and says exactly what it got — the
@@ -40,6 +41,17 @@ export function parseSource(text: string, cwd = process.cwd()): Source {
 		throw new InstallError("give a source: a path, owner/repo, a git URL, a manifest URL, or a name in the index");
 	if (!given.startsWith("github:") && existsSync(resolve(cwd, given)))
 		return { kind: "path", path: resolve(cwd, given) };
+	// What a person copies out of the address bar, looking at the folder on GitHub.
+	const page =
+		/^https?:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/]+)((?:\/[^?#]+)?))?\/?$/.exec(
+			given,
+		);
+	if (page && !given.endsWith(".git")) {
+		const [, owner, repo, ref = "", path = ""] = page;
+		// A link to the manifest itself means the folder it is in.
+		const dir = path.replace(/(^|\/)agent-app\.json$/, "").replace(/^\/|\/$/g, "");
+		return { kind: "git", url: `https://github.com/${owner}/${repo}.git`, dir, ref };
+	}
 	if (/^https?:\/\/[^#]+\.json$/.test(given)) return { kind: "url", url: given };
 	if (/^(https?|ssh|git|file):\/\//.test(given) || /^[\w.-]+@[\w.-]+:/.test(given)) {
 		const [rest = "", ref = ""] = given.split("#");

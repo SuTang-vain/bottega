@@ -319,6 +319,7 @@ A source says where a package is. A host MUST accept:
 | `./file.json` | A lone manifest on this machine. |
 | `owner/repo[/dir][@ref]`, `github:owner/repo[/dir][@ref]` | A GitHub repository; `dir` is the package's directory in it, `ref` a branch, tag or commit. |
 | `<git url>[//dir][#ref]` | Any git remote: `https://…`, `ssh://…`, `git@host:…`, `file://…`. |
+| `https://github.com/owner/repo/tree/<ref>/<dir>` | The address of the package's folder as a browser shows it; a link to its `agent-app.json` means the same. A host SHOULD accept it. |
 | `https://…/<name>.json` | A lone manifest over HTTPS. |
 
 - A repository MAY hold many packages, each in a directory of its own.
