@@ -3,7 +3,7 @@
 - [`agent-app.md`](agent-app.md) — the specification: the package, the
   manifest, the three kinds, publishing, installing, state, security.
 - [`agent-app-1.schema.json`](agent-app-1.schema.json) — the manifest's JSON
-  Schema, published at `https://bottega.botiverse.build/schema/agent-app-1.json`.
+  Schema. Where it will be published is not decided; nothing names an address.
 
 It lives here until it has a site of its own. Bottega is the reference host;
 `apps/install` is the reference implementation of §7–§9, and every

@@ -11,8 +11,9 @@ package is published and installed, and what a host must do with one.
 The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY are to be read as in
 RFC 2119.
 
-- Manifest schema: [`agent-app-1.schema.json`](agent-app-1.schema.json),
-  published at `https://bottega.botiverse.build/schema/agent-app-1.json`
+- Manifest schema: [`agent-app-1.schema.json`](agent-app-1.schema.json). It has
+  no published address yet; until it does, a manifest names it by path or
+  not at all.
 - Reference host: [Bottega](../README.md)
 - Rationale, and what was tried and removed: [`docs/app-platform.md`](../docs/app-platform.md)
 
@@ -89,7 +90,7 @@ one, is invalid and MUST be refused.
 | `homepage` | no | string | A URL. |
 | `config` | no | object | The settings the app needs from a person (§6). |
 | `budget` | no | number | A window's share of the screen, in tokens, as a hint. |
-| `$schema` | no | string | The schema this manifest follows. SHOULD be the URL above. |
+| `$schema` | no | string | The schema this manifest follows, for an editor's benefit: a path to it, or its published address once it has one. A host ignores it. |
 
 A host MUST ignore fields it does not know, so that a later version of this
 specification can add them.
@@ -443,7 +444,6 @@ A program:
 
 ```json
 {
-  "$schema": "https://bottega.botiverse.build/schema/agent-app-1.json",
   "name": "git",
   "version": "0.1.0",
   "summary": "the repository: `status` is a live window, `show` opens one per commit; `commit` redraws them",
@@ -468,7 +468,6 @@ A remote server — the whole package is this file:
 
 ```json
 {
-  "$schema": "https://bottega.botiverse.build/schema/agent-app-1.json",
   "name": "linear",
   "version": "0.1.0",
   "summary": "Linear: issues, projects and comments — list and get them into windows, save to change them",
@@ -486,6 +485,6 @@ hundred lines, with `project`-scoped state.
 
 ## 12. Versioning
 
-The schema URL carries the major version. A later minor revision adds
-optional fields only, which a version 1 host ignores (§3.1). Anything a
-version 1 host would misread needs a new major version and a new URL.
+The schema's file name carries the major version. A later minor revision
+adds optional fields only, which a version 1 host ignores (§3.1). Anything a
+version 1 host would misread needs a new major version and a new file.

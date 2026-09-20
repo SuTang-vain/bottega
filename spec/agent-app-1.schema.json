@@ -1,6 +1,5 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
-	"$id": "https://bottega.botiverse.build/schema/agent-app-1.json",
 	"title": "Agent App manifest (agent-app.json), version 1",
 	"description": "An app an AI agent and a person use together. Exactly one of `command`, `server`, `main` says how it runs. See the Agent App Specification.",
 	"type": "object",

@@ -52,7 +52,7 @@ set_key() { /usr/libexec/PlistBuddy -c "Set :$1 $2" "$plist" 2>/dev/null || /usr
 set_key CFBundleName Bottega
 set_key CFBundleDisplayName Bottega
 set_key CFBundleExecutable Bottega
-set_key CFBundleIdentifier build.botiverse.bottega
+set_key CFBundleIdentifier io.github.botiverse.bottega
 set_key CFBundleIconFile icon
 set_key CFBundleShortVersionString 0.1.0
 mv "$target/Contents/MacOS/Electron" "$target/Contents/MacOS/Bottega"

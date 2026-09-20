@@ -1,5 +1,5 @@
 {
-	"$schema": "https://bottega.botiverse.build/schema/agent-app-1.json",
+	"$schema": "../../spec/agent-app-1.schema.json",
 	"name": "notion",
 	"version": "0.1.0",
 	"label": "Notion",

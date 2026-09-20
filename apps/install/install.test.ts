@@ -265,11 +265,13 @@ describe("the packages that ship", () => {
 		const apps = new URL("../", import.meta.url);
 		const shipped = readdirSync(apps).filter((dir) => existsSync(new URL(`${dir}/agent-app.json`, apps)));
 		assert.deepEqual(shipped, ["calendar", "git", "github", "gmail", "jira", "linear", "notion"]);
-		const schema = JSON.parse(readFileSync(new URL("../../spec/agent-app-1.schema.json", import.meta.url), "utf8"));
+		const schemaFile = new URL("../../spec/agent-app-1.schema.json", import.meta.url);
+		const schema = JSON.parse(readFileSync(schemaFile, "utf8"));
 		for (const dir of shipped) {
 			const manifest = readManifest(new URL(`${dir}/`, apps).pathname) as unknown as Record<string, unknown>;
 			assert.equal(manifest.name, dir);
-			assert.equal(manifest.$schema, schema.$id);
+			// By path: the schema has no address of its own yet.
+			assert.equal(new URL(String(manifest.$schema), new URL(`${dir}/agent-app.json`, apps)).href, schemaFile.href);
 			// Nothing the schema does not know: a typo in a field is silence otherwise.
 			assert.deepEqual(
 				Object.keys(manifest).filter((key) => !(key in schema.properties)),

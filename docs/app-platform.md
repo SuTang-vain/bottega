@@ -209,7 +209,8 @@ The format is **Agent App**, the manifest `agent-app.json`, and the project
   "MCP server" and "Agent Skill" are; nobody will abbreviate it, and inside
   the ecosystem it is just "an app". `app.json` was the manifest's first name
   and collides with other tools' at a repository's root, so the file says the
-  category, and its `$schema` URL carries the project.
+  category. Where the specification and its schema will be published is not
+  decided, and nothing in the repository names an address.
 - The core's first name was a biologist's word for the world as an organism
   perceives and acts on it — which is the idea, and was hard to say; the
   runtime's was a graphics term for painting onto a screen, which is an
