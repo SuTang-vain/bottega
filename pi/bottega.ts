@@ -26,16 +26,9 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { browser } from "@bottega/app-browser/index.ts";
-import { calendar } from "@bottega/app-calendar/index.ts";
 import { discord } from "@bottega/app-discord/index.ts";
-import { git } from "@bottega/app-git/index.ts";
-import { github } from "@bottega/app-github/index.ts";
-import { gmail } from "@bottega/app-gmail/index.ts";
-import { jira } from "@bottega/app-jira/index.ts";
-import { linear } from "@bottega/app-linear/index.ts";
-import { notion } from "@bottega/app-notion/index.ts";
 import { slack } from "@bottega/app-slack/index.ts";
-import { DEFAULT_APPS, installStandardApps } from "@bottega/apps/index.ts";
+import { DEFAULT_APPS, installShippedPackages, installStandardApps } from "@bottega/apps/index.ts";
 import { bootstrapWorkspace, personActs, toolsFor } from "@bottega/core/actions.ts";
 import { type Action, type AppDef, getApp, missingConfig, registerApps } from "@bottega/core/app.ts";
 import { overheadTokens, systemPrompt } from "@bottega/core/prompt.ts";
@@ -57,9 +50,10 @@ function contextAsked(): number | undefined {
 }
 
 installStandardApps();
-registerApps(...([slack, discord, git, github, browser, linear, notion, jira, calendar, gmail] as AppDef[]));
-// The packages installed on this machine are every runtime's, not bottega's: `BOTTEGA_APPS` may name one.
-for (const { name, error } of await registerInstalled()) if (error) console.error(`skipping app ${name}: ${error}`);
+registerApps(...([slack, discord, browser] as AppDef[]));
+// What ships as a manifest, then what is installed on this machine — every runtime's, and `BOTTEGA_APPS` may name any.
+for (const { name, error } of [...(await installShippedPackages()), ...(await registerInstalled())])
+	if (error) console.error(`skipping app ${name}: ${error}`);
 
 /** The provider name a workspace carries when pi asks the model. */
 const PROVIDER = "pi";

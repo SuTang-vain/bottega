@@ -9,19 +9,11 @@
  * remote server's sign-in, once, in the browser.
  */
 
-import { fileURLToPath } from "node:url";
 import { browser } from "@bottega/app-browser/index.ts";
-import { calendar } from "@bottega/app-calendar/index.ts";
 import { discord } from "@bottega/app-discord/index.ts";
-import { git } from "@bottega/app-git/index.ts";
-import { github } from "@bottega/app-github/index.ts";
-import { gmail } from "@bottega/app-gmail/index.ts";
-import { jira } from "@bottega/app-jira/index.ts";
-import { linear } from "@bottega/app-linear/index.ts";
-import { notion } from "@bottega/app-notion/index.ts";
 import { problem } from "@bottega/app-problem/index.ts";
 import { slack } from "@bottega/app-slack/index.ts";
-import { installStandardApps } from "@bottega/apps/index.ts";
+import { installShippedPackages, installStandardApps, shippedPackages } from "@bottega/apps/index.ts";
 import { type AppDef, getApp, hasApp, registerApps, resolveConfig } from "@bottega/core/app.ts";
 import type { Store } from "@bottega/core/store.ts";
 import { WorkspaceError } from "@bottega/core/workspace.ts";
@@ -32,44 +24,31 @@ import {
 	installed,
 	loadPackage,
 	type Manifest,
-	readManifest,
 	registerInstalled,
 } from "@bottega/install/index.ts";
 import { authorize, type McpSpec, signOut } from "@bottega/mcp/index.ts";
 
-/** The apps over services and programs that bottega ships beside the standard set. */
-export const BUNDLED_APPS: AppDef[] = [
-	slack,
-	discord,
-	git,
-	github,
-	browser,
-	linear,
-	notion,
-	jira,
-	calendar,
-	gmail,
-	problem,
-];
+/**
+ * The apps bottega ships beside the standard set that are code. The rest of
+ * what ships — git, GitHub, Linear, Notion, Jira, Calendar, Gmail — is one
+ * manifest each, `apps/<name>/agent-app.json`, and loads as a package does.
+ */
+export const BUNDLED_APPS: AppDef[] = [slack, discord, browser, problem];
 
-/** The shipped apps that are a remote server, by name: each is a package, and its manifest says where it signs in. */
-const BUNDLED_REMOTE = ["linear", "notion", "jira", "calendar", "gmail"];
-
-function bundledManifest(name: string): Manifest | undefined {
-	if (!BUNDLED_REMOTE.includes(name)) return undefined;
-	return readManifest(fileURLToPath(import.meta.resolve(`@bottega/app-${name}/agent-app.json`)));
+/** A manifest that talks to a remote server: the kind that signs in rather than takes a key. */
+function isRemote(manifest: Manifest): manifest is McpSpec & { server: { url: string } } {
+	return "server" in manifest && "url" in manifest.server;
 }
 
 /**
- * Register everything: the standard set, the bundled apps, then the installed
- * packages — which may replace a bundled app of the same name, so a person
- * can carry their own `git`. A package that does not load is said and
- * skipped. Idempotent.
+ * Register everything: the standard set, the bundled apps, the shipped
+ * manifests, then the installed packages. A package that does not load is
+ * said and skipped. Idempotent.
  */
 export async function installApps(): Promise<void> {
 	installStandardApps();
 	registerApps(...BUNDLED_APPS);
-	for (const { name, error } of await registerInstalled()) {
+	for (const { name, error } of [...(await installShippedPackages()), ...(await registerInstalled())]) {
 		if (error) console.error(`skipping app ${name}: ${error}`);
 	}
 }
@@ -90,13 +69,12 @@ export async function addApp(source: string, options: AddOptions = {}): Promise<
 	return entry;
 }
 
-/** The manifest a remote app runs on, installed or bundled. */
+/** The manifest a remote app runs on, installed or shipped. */
 function remoteSpec(name: string): McpSpec & { server: { url: string } } {
-	const spec = installed().find((entry) => entry.name === name)?.manifest ?? bundledManifest(name);
+	const spec = [...installed(), ...shippedPackages()].find((entry) => entry.name === name)?.manifest;
 	if (!spec) throw new WorkspaceError(`no app named '${name}'`);
-	if (!("server" in spec) || !("url" in spec.server))
-		throw new WorkspaceError(`${name} runs on this machine and has no sign-in`);
-	return spec as McpSpec & { server: { url: string } };
+	if (!isRemote(spec)) throw new WorkspaceError(`${name} runs on this machine and has no sign-in`);
+	return spec;
 }
 
 /**
@@ -115,12 +93,12 @@ export async function signOutApp(name: string, store: Store): Promise<string> {
 	return `${name}: signed out`;
 }
 
-/** The apps over a remote MCP server — bundled or installed — which sign in rather than take a key. */
+/** The apps over a remote MCP server — shipped or installed — which sign in rather than take a key. */
 export function remoteApps(): string[] {
-	const mine = installed()
-		.filter((entry) => "server" in entry.manifest && "url" in entry.manifest.server)
+	const names = [...shippedPackages(), ...installed()]
+		.filter((entry) => isRemote(entry.manifest))
 		.map((entry) => entry.name);
-	return [...new Set([...BUNDLED_REMOTE, ...mine])];
+	return [...new Set(names)];
 }
 
 /** Whether a remote app has been signed in on this machine: the store holds its tokens. */

@@ -24,6 +24,10 @@ using bottega; the commit log says why.
   name; `app.json` collided with other tools'), how one is published,
   installed and updated, where its state goes, and what a host must do with
   it — with a JSON Schema beside it, and every manifest that ships naming it.
+- **An app that is a manifest is one file.** The seven that ship —
+  git, GitHub, Linear, Notion, Jira, Calendar, Gmail — are each
+  `apps/<name>/agent-app.json` and nothing beside it, loaded the way an
+  installed package is.
 - **A program is handed the person's settings.** A `command` app's `env` maps
   an environment variable to a template over its `config` — `"GH_TOKEN":
   "{token}"` — the way a server's already did. Before, a program app could

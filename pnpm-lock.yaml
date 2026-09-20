@@ -62,22 +62,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  apps/calendar:
-    dependencies:
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@bottega/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
   apps/channels:
     dependencies:
       '@bottega/core':
@@ -189,54 +173,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  apps/git:
-    dependencies:
-      '@bottega/cli':
-        specifier: workspace:*
-        version: link:../cli
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  apps/github:
-    dependencies:
-      '@bottega/cli':
-        specifier: workspace:*
-        version: link:../cli
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  apps/gmail:
-    dependencies:
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@bottega/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
   apps/install:
     dependencies:
       '@bottega/channels':
@@ -254,22 +190,6 @@ importers:
       '@bottega/tracker':
         specifier: workspace:*
         version: link:../tracker
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  apps/jira:
-    dependencies:
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@bottega/mcp':
-        specifier: workspace:*
-        version: link:../mcp
     devDependencies:
       '@types/node':
         specifier: ^26.4.1
@@ -296,22 +216,6 @@ importers:
       '@types/react':
         specifier: ^19.2.18
         version: 19.2.18
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  apps/linear:
-    dependencies:
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@bottega/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -353,22 +257,6 @@ importers:
       '@types/react':
         specifier: ^19.2.18
         version: 19.2.18
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-
-  apps/notion:
-    dependencies:
-      '@bottega/core':
-        specifier: workspace:*
-        version: link:../../core
-      '@bottega/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-    devDependencies:
-      '@types/node':
-        specifier: ^26.4.1
-        version: 26.4.1
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -434,6 +322,9 @@ importers:
       '@bottega/core':
         specifier: workspace:*
         version: link:../../core
+      '@bottega/install':
+        specifier: workspace:*
+        version: link:../install
       '@bottega/ui':
         specifier: workspace:*
         version: link:../../ui
@@ -550,30 +441,9 @@ importers:
       '@bottega/app-browser':
         specifier: workspace:*
         version: link:../apps/browser
-      '@bottega/app-calendar':
-        specifier: workspace:*
-        version: link:../apps/calendar
       '@bottega/app-discord':
         specifier: workspace:*
         version: link:../apps/discord
-      '@bottega/app-git':
-        specifier: workspace:*
-        version: link:../apps/git
-      '@bottega/app-github':
-        specifier: workspace:*
-        version: link:../apps/github
-      '@bottega/app-gmail':
-        specifier: workspace:*
-        version: link:../apps/gmail
-      '@bottega/app-jira':
-        specifier: workspace:*
-        version: link:../apps/jira
-      '@bottega/app-linear':
-        specifier: workspace:*
-        version: link:../apps/linear
-      '@bottega/app-notion':
-        specifier: workspace:*
-        version: link:../apps/notion
       '@bottega/app-problem':
         specifier: workspace:*
         version: link:../apps/problem
@@ -657,30 +527,9 @@ importers:
       '@bottega/app-browser':
         specifier: workspace:*
         version: link:../apps/browser
-      '@bottega/app-calendar':
-        specifier: workspace:*
-        version: link:../apps/calendar
       '@bottega/app-discord':
         specifier: workspace:*
         version: link:../apps/discord
-      '@bottega/app-git':
-        specifier: workspace:*
-        version: link:../apps/git
-      '@bottega/app-github':
-        specifier: workspace:*
-        version: link:../apps/github
-      '@bottega/app-gmail':
-        specifier: workspace:*
-        version: link:../apps/gmail
-      '@bottega/app-jira':
-        specifier: workspace:*
-        version: link:../apps/jira
-      '@bottega/app-linear':
-        specifier: workspace:*
-        version: link:../apps/linear
-      '@bottega/app-notion':
-        specifier: workspace:*
-        version: link:../apps/notion
       '@bottega/app-slack':
         specifier: workspace:*
         version: link:../apps/slack

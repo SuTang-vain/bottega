@@ -21,7 +21,7 @@
  *   — before anything is copied into place or imported.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -89,14 +89,19 @@ function receiptOf(dir: string): Receipt {
 	}
 }
 
-/** Every package under the apps directory, by name. One that does not read is reported and skipped. */
-export function installed(home = bottegaHome(), problems?: string[]): Installed[] {
-	const root = appsDir(home);
+/**
+ * Every package directly under a directory, by name: a subdirectory with a
+ * manifest, called what the manifest calls it. One that does not read is
+ * reported and skipped; a subdirectory with no manifest is not a package and
+ * is nobody's problem — the directory the shipped packages live in holds
+ * other things too.
+ */
+export function packagesIn(root: string, problems?: string[]): Installed[] {
 	if (!existsSync(root)) return [];
 	const found: Installed[] = [];
 	for (const entry of readdirSync(root).sort()) {
 		const dir = join(root, entry);
-		if (entry.startsWith(".") || !statSync(dir).isDirectory()) continue;
+		if (entry.startsWith(".") || !existsSync(join(dir, MANIFEST))) continue;
 		try {
 			const manifest = readManifest(dir);
 			if (manifest.name !== entry) throw new InstallError(`${dir} holds an app named '${manifest.name}'`);
@@ -106,6 +111,11 @@ export function installed(home = bottegaHome(), problems?: string[]): Installed[
 		}
 	}
 	return found;
+}
+
+/** The packages installed on this machine. */
+export function installed(home = bottegaHome(), problems?: string[]): Installed[] {
+	return packagesIn(appsDir(home), problems);
 }
 
 /* ── loading ─────────────────────────────────────────────────────────────── */
@@ -174,11 +184,11 @@ export async function loadPackage(dir: string, manifest: Manifest = readManifest
 	return { ...def, label: def.label ?? manifest.label, about: def.about ?? manifest.about, installable: true };
 }
 
-/** Register every installed package. One that fails to load is reported, and the rest still load. */
-export async function registerInstalled(home = bottegaHome()): Promise<{ name: string; error?: string }[]> {
+/** Register every package under a directory. One that fails to load is reported, and the rest still load. */
+export async function registerPackages(root: string): Promise<{ name: string; error?: string }[]> {
 	const problems: string[] = [];
 	const report: { name: string; error?: string }[] = [];
-	for (const entry of installed(home, problems)) {
+	for (const entry of packagesIn(root, problems)) {
 		try {
 			registerApps(await loadPackage(entry.dir, entry.manifest));
 			report.push({ name: entry.name });
@@ -188,6 +198,11 @@ export async function registerInstalled(home = bottegaHome()): Promise<{ name: s
 	}
 	for (const problem of problems) report.push({ name: "?", error: problem });
 	return report;
+}
+
+/** Register every package installed on this machine. */
+export function registerInstalled(home = bottegaHome()): Promise<{ name: string; error?: string }[]> {
+	return registerPackages(appsDir(home));
 }
 
 /* ── add, update, remove ─────────────────────────────────────────────────── */

@@ -50,8 +50,12 @@ An envelope (`{"runs": {"kind": "program", …}}`) was considered and dropped:
 the three kinds already differ by exactly one key, and a manifest with two of
 them is refused by name.
 
-The apps that ship as manifests are now this layout too — `apps/linear/agent-app.json`
-— so each is installable from this repository as it stands
+The apps that ship as manifests are this layout too, and nothing else:
+`apps/linear/` holds `agent-app.json` and no other file. They used to be
+workspace packages — a three-line `index.ts` that read the JSON, a
+`package.json`, a `tsconfig.json` — only so that a runtime could `import`
+them; the runtimes now load them from their directory the way they load what
+a person installs. So each is installable from this repository as it stands
 (`bottega app add botiverse/umwelt/apps/linear --as linear-work`), which is also
 the test that the format carries real apps.
 

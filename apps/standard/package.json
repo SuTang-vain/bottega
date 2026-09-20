@@ -32,6 +32,7 @@
 		"@bottega/app-terminal": "workspace:*",
 		"@bottega/channels": "workspace:*",
 		"@bottega/core": "workspace:*",
+		"@bottega/install": "workspace:*",
 		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {

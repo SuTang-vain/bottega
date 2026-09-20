@@ -64,8 +64,9 @@ so installing one changes neither the tool schemas nor the system prompt,
 and it can be added to a running session.
 
 Install it: `bottega app add ./git` — see [Publishing and installing](#publishing-and-installing).
-In this repository, an app that ships as a manifest is a package like any
-other, `apps/git/agent-app.json`, and a three-line `index.ts` that reads it.
+In this repository an app that ships as a manifest is that file and nothing
+else — `apps/git/agent-app.json` — and it is loaded the way an installed one
+is: shipping an app is putting its manifest there.
 
 What a manifest cannot do: parse the program's output into structure (the
 window is the program's own text, which is what the model reads anyway),
