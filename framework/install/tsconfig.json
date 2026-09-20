@@ -5,5 +5,5 @@
 		"module": "esnext",
 		"moduleResolution": "bundler"
 	},
-	"include": ["*.ts", "examples/**/*.ts"]
+	"include": ["*.ts"]
 }

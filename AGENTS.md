@@ -31,7 +31,7 @@ was measured, and what was deliberately not done.
 ```
 
 - `type` is one of `feat fix refactor perf style docs test build ci chore revert`.
-- `scope` is one of `core apps bottega desktop pi bench docs ci deps`, or omitted for
+- `scope` is one of `core framework apps bottega desktop hosts pi bench docs ci deps`, or omitted for
   a change that spans the repository.
 - The description starts lowercase, has no trailing period, and is a sentence
   with the reason in it — `feat(core): give every command its own window, not

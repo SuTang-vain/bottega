@@ -47,9 +47,12 @@
 			"includes": [
 				"apps/*/index.ts",
 				"apps/*/log.ts",
-				"apps/channels/**",
-				"apps/tracker/index.ts",
-				"apps/cli/index.ts"
+				"examples/*/index.ts",
+				"framework/channels/**",
+				"framework/tracker/index.ts",
+				"framework/cli/index.ts",
+				"framework/mcp/index.ts",
+				"framework/install/*.ts"
 			],
 			"linter": {
 				"rules": {
@@ -86,7 +89,7 @@
 			}
 		},
 		{
-			"includes": ["apps/*/view.tsx", "apps/*/shape.ts", "apps/tracker/model.ts"],
+			"includes": ["apps/*/view.tsx", "apps/*/shape.ts", "framework/*/view.tsx", "framework/tracker/model.ts"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -117,7 +120,7 @@
 			}
 		},
 		{
-			"includes": ["apps/standard/**", "apps/*/*.test.ts"],
+			"includes": ["apps/standard/**", "apps/*/*.test.ts", "framework/*/*.test.ts"],
 			"linter": {
 				"rules": {
 					"style": {

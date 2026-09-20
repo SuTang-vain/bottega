@@ -8,7 +8,7 @@
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/botiverse/umwelt.git",
-		"directory": "apps/cli"
+		"directory": "framework/cli"
 	},
 	"type": "module",
 	"exports": {

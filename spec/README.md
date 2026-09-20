@@ -6,5 +6,5 @@
   Schema. Where it will be published is not decided; nothing names an address.
 
 It lives here until it has a site of its own. Bottega is the reference host;
-`apps/install` is the reference implementation of §7–§9, and every
+`framework/install` is the reference implementation of §7–§9, and every
 `apps/*/agent-app.json` in this repository is a package that follows it.

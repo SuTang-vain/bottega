@@ -480,7 +480,7 @@ A remote server — the whole package is this file:
 }
 ```
 
-A module: [`apps/install/examples/handoff`](../apps/install/examples/handoff)
+A module: [`examples/handoff`](../examples/handoff)
 — notes that agents and people in one project leave for each other, in a
 hundred lines, with `project`-scoped state.
 

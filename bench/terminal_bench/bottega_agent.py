@@ -15,7 +15,7 @@ workspace; a runtime is a subclass that says what to install beside it and
 what command line to type:
 
     BottegaAgent     bottega's own loop, driven by `bottega solve`
-    PiBottegaAgent the same world inside pi, driven by `pi --print -e pi/bottega.ts`
+    PiBottegaAgent the same world inside pi, driven by `pi --print -e hosts/pi/bottega.ts`
 
 Harbor takes a custom agent as an import path, exactly as terminal-bench 0.2 did:
 
@@ -54,20 +54,21 @@ from offline_agents import CACHE, install_pi_bundle
 # bottega depends on core/ through a pnpm workspace link, and every package under
 # either one's node_modules is a symlink into the workspace's `.pnpm` store, so
 # a tarball of bottega alone is a tarball of dangling links. The container gets
-# the same shape as the checkout: /opt/bottega/{apps,bottega,core,pi,node_modules/.pnpm}.
+# the same shape as the checkout: /opt/bottega/{apps,framework,bottega,core,hosts/pi,node_modules/.pnpm}.
 WORKSPACE_ROOT = Path(__file__).resolve().parents[2]
 PACKAGE_ROOT = WORKSPACE_ROOT / "bottega"
 INCLUDE = (
     "apps",
+    "framework",
     "bottega/src",
     "bottega/package.json",
     "bottega/node_modules",
     "core/src",
     "core/package.json",
     "core/node_modules",
-    "pi/bottega.ts",
-    "pi/package.json",
-    "pi/node_modules",
+    "hosts/pi/bottega.ts",
+    "hosts/pi/package.json",
+    "hosts/pi/node_modules",
 )
 STORE = "node_modules/.pnpm"
 # Store entries the agent never loads: the desktop's Electron, the type checker,
@@ -499,7 +500,7 @@ class PiBottegaAgent(RuntimeAgent):
             + (f"BOTTEGA_CONTEXT={self._context} " if self._context else "")
             + "pi --print --mode json "
             f"--session-dir {AGENT_LOGS}/pi/sessions "
-            "-e /opt/bottega/pi/bottega.ts "
+            "-e /opt/bottega/hosts/pi/bottega.ts "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
             # The instruction opens with a bullet in one task; pi's parser takes
             # a leading `-` for a flag. A leading newline is the seam pi's own

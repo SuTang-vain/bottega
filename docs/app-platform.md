@@ -186,7 +186,7 @@ Two kinds of app, by where the truth is:
 Nobody is told when another writes. A window compares the stamp in `onStep`
 and draws itself again, which is the rule the rest of the design already
 follows — *the agent is told nothing, it looks* — applied between sessions.
-`apps/install/examples/handoff` is the example and the test: two sessions and
+`examples/handoff` is the example and the test: two sessions and
 the person work one list, and each sees who left what.
 
 What this does not reach is another machine. A local app shared over a

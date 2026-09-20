@@ -58,7 +58,7 @@ function repository(root: string): string {
 	const repo = join(root, "repo");
 	mkdirSync(join(repo, "apps/todo"), { recursive: true });
 	writeFileSync(join(repo, "apps/todo/agent-app.json"), JSON.stringify(TODO));
-	cpSync(new URL("./examples/handoff", import.meta.url), join(repo, "apps/handoff"), { recursive: true });
+	cpSync(new URL("../../examples/handoff", import.meta.url), join(repo, "apps/handoff"), { recursive: true });
 	git(repo, "init", "--quiet", "-b", "main");
 	git(repo, "add", ".");
 	git(repo, "commit", "--quiet", "-m", "first");
@@ -269,7 +269,7 @@ describe("a module from someone else", () => {
 		const root = scratch();
 		const home = join(root, "home");
 		const pkg = join(root, "pkg");
-		cpSync(new URL("./examples/handoff", import.meta.url), pkg, { recursive: true });
+		cpSync(new URL("../../examples/handoff", import.meta.url), pkg, { recursive: true });
 		await add(pkg, { home });
 		writeFileSync(join(pkg, "index.ts"), "export default { name: 'other' };\n");
 		await assert.rejects(add(pkg, { home }), /is not an app/);
@@ -280,7 +280,7 @@ describe("a module from someone else", () => {
 
 describe("the packages that ship", () => {
 	test("are each a valid manifest that names the schema, under the name its directory has", () => {
-		const apps = new URL("../", import.meta.url);
+		const apps = new URL("../../apps/", import.meta.url);
 		const shipped = readdirSync(apps).filter((dir) => existsSync(new URL(`${dir}/agent-app.json`, apps)));
 		assert.deepEqual(shipped, ["calendar", "git", "github", "gmail", "jira", "linear", "notion"]);
 		const schemaFile = new URL("../../spec/agent-app-1.schema.json", import.meta.url);
@@ -302,7 +302,7 @@ describe("the packages that ship", () => {
 
 describe("for the one writing a package", () => {
 	test("check reads it the way add will: what it reaches, the catalog an agent sees, what is missing", async () => {
-		const { lines, warnings } = await check(new URL("./examples/handoff", import.meta.url).pathname);
+		const { lines, warnings } = await check(new URL("../../examples/handoff", import.meta.url).pathname);
 		assert.equal(lines[0], "handoff 0.1.0 — a module");
 		assert.ok(lines.some((line) => line.startsWith("  leave <text> — ")));
 		assert.deepEqual(warnings, []);

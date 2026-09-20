@@ -64,7 +64,7 @@ node bottega/src/cli.ts solve --provider openrouter --model anthropic/claude-son
 ```
 
 The same world inside [pi](https://github.com/earendil-works/pi-mono)'s
-loop and terminal: `pi -e pi/bottega.ts`.
+loop and terminal: `pi -e hosts/pi/bottega.ts`.
 
 ## How a turn works
 
@@ -99,7 +99,7 @@ window it learned it from.
 | [`apps/`](apps/) | The apps, one package each: files, editor, terminal, chat, notes, tasks, journal, board, Slack — and `install`, which fetches, keeps and loads the ones other people write. |
 | [`spec/`](spec/) | The [Agent App specification](spec/agent-app.md): what a package is, what `agent-app.json` holds, how one is published and installed. |
 | [`bottega/`](bottega/) | The reference runtime: an Electron desktop with its own loop, and a headless command line. |
-| [`pi/`](pi/) | The same world inside pi's loop, as an extension. |
+| [`hosts/pi/`](hosts/pi/) | The same world inside pi's loop, as an extension. |
 | [`ui/`](ui/) | The components a window is drawn with for a person. |
 | [`bench/`](bench/) | Terminal-Bench 2.0 next to Claude Code and pi, and the smaller benchmarks the design was tuned on. |
 | [`docs/`](docs/) | [How the code is divided](docs/architecture.md), and the [design notes](docs/design.md) with the measurements behind each decision. |

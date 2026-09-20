@@ -1,0 +1,12 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["es2024"],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"paths": { "@bottega/core/*": ["../../core/src/*"] },
+		"typeRoots": ["../../framework/install/node_modules/@types"],
+		"types": ["node"]
+	},
+	"include": ["*.ts"]
+}

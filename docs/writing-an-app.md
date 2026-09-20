@@ -184,7 +184,7 @@ that is missing. A module is written exactly like the apps here — it imports
 name, and the host supplies them. It runs as TypeScript, unbuilt, on Node's
 own modules and the contract: nothing is installed from npm, so an app that
 needs a library is a server, in whatever language has it.
-[`apps/install/examples/handoff`](../apps/install/examples/handoff) is a
+[`examples/handoff`](../examples/handoff) is a
 whole one in a hundred lines, and the place to start from.
 
 **To publish, push it.** A repository with `agent-app.json` at its root, or in a

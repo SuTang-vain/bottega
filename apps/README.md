@@ -150,4 +150,4 @@ is a new kind of thing. The contract and the boundaries are in
 [`docs/architecture.md`](../docs/architecture.md). Whichever way, it is a
 package — a directory with `agent-app.json` — published by pushing it and installed
 with `bottega app add owner/repo`; `install/` is the library that does it, and
-`install/examples/handoff` a whole third-party app.
+`examples/handoff` a whole third-party app.

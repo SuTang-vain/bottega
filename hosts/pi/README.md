@@ -13,8 +13,8 @@ and to run them on a bench.
 
 ```sh
 pnpm install            # at the workspace root; pi loads the TypeScript through jiti
-pi -e pi/bottega.ts      # interactive
-pi -p --model openrouter/anthropic/claude-haiku-4.5 -e pi/bottega.ts "make hello.txt say hi" < /dev/null
+pi -e hosts/pi/bottega.ts      # interactive
+pi -p --model openrouter/anthropic/claude-haiku-4.5 -e hosts/pi/bottega.ts "make hello.txt say hi" < /dev/null
 ```
 
 Three commands: `/bottega` says where the workspace is and how big the
@@ -42,5 +42,5 @@ replies, tool rows. The model never sees it again, so pi's own context
 percentage is about that file, not about the request.
 
 On the bench this is `--agents pi-bottega` in
-[`bench/terminal_bench`](../bench/terminal_bench/): the same result file
+[`bench/terminal_bench`](../../bench/terminal_bench/): the same result file
 and the same trajectory a `bottega solve` leaves, so one reader measures both.

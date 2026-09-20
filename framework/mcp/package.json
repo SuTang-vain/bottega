@@ -8,7 +8,7 @@
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/botiverse/umwelt.git",
-		"directory": "apps/mcp"
+		"directory": "framework/mcp"
 	},
 	"type": "module",
 	"exports": {
