@@ -27,9 +27,9 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { commonPrefix } from "@umwelt/core/context.ts";
-import { estimateTokens, NO_ROOM, renderWorkspace } from "@umwelt/core/render.ts";
-import { push } from "@umwelt/core/workspace.ts";
+import { commonPrefix } from "@bottega/core/context.ts";
+import { estimateTokens, NO_ROOM, renderWorkspace } from "@bottega/core/render.ts";
+import { push } from "@bottega/core/workspace.ts";
 import { act, fixture as base, windowOf } from "./testing.ts";
 
 /** The screen these measurements were taken on: no board, which is a window the layout would have to fit. */

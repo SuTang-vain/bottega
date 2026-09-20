@@ -1,4 +1,4 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-blit@r2,terminal-bench/query-optimize,query-optimize__vzxxVbW,fail,reward=0.0,AgentTimeoutError,killed,7,64555,1630,40704,0.009355523999999999,3286
+bottega@r2,terminal-bench/query-optimize,query-optimize__vzxxVbW,fail,reward=0.0,AgentTimeoutError,killed,7,64555,1630,40704,0.009355523999999999,3286
 pi,terminal-bench/query-optimize,query-optimize__UCQzELe,fail,reward=0.0,,,,63116,5758,54784,0.03971284,
 claude-code,terminal-bench/query-optimize,query-optimize__SnYBo4Z,fail,reward=0.0,AgentTimeoutError,,,518259,9956,246784,None,

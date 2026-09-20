@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-discord",
+	"name": "@bottega/app-discord",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The discord app: the channels app over the Discord API",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/channels": "workspace:*",
-		"@umwelt/core": "workspace:*"
+		"@bottega/channels": "workspace:*",
+		"@bottega/core": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

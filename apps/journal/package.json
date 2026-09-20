@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-journal",
+	"name": "@bottega/app-journal",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The journal app: everything the agent has done, one line per action",
@@ -21,8 +21,8 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

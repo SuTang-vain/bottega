@@ -7,18 +7,18 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isBoardData } from "@umwelt/app-board/shape.ts";
-import { isChatData } from "@umwelt/app-chat/shape.ts";
-import { isEditorData } from "@umwelt/app-editor/shape.ts";
-import { isFilesData } from "@umwelt/app-files/shape.ts";
-import { isJournalData } from "@umwelt/app-journal/shape.ts";
-import { isNotesData } from "@umwelt/app-notes/shape.ts";
-import { isTasksData } from "@umwelt/app-tasks/shape.ts";
-import { isTerminalData } from "@umwelt/app-terminal/shape.ts";
-import { recordStep } from "@umwelt/core/actions.ts";
-import { ctxOf, getApp, type View, type WindowState } from "@umwelt/core/app.ts";
-import { personSays } from "@umwelt/core/roles.ts";
-import type { Workspace } from "@umwelt/core/workspace.ts";
+import { isBoardData } from "@bottega/app-board/shape.ts";
+import { isChatData } from "@bottega/app-chat/shape.ts";
+import { isEditorData } from "@bottega/app-editor/shape.ts";
+import { isFilesData } from "@bottega/app-files/shape.ts";
+import { isJournalData } from "@bottega/app-journal/shape.ts";
+import { isNotesData } from "@bottega/app-notes/shape.ts";
+import { isTasksData } from "@bottega/app-tasks/shape.ts";
+import { isTerminalData } from "@bottega/app-terminal/shape.ts";
+import { recordStep } from "@bottega/core/actions.ts";
+import { ctxOf, getApp, type View, type WindowState } from "@bottega/core/app.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import type { Workspace } from "@bottega/core/workspace.ts";
 import { act, fixture as base, person, windowOf } from "./testing.ts";
 
 const VIEW: View = { from: 1, to: 50, total: 50, cost: 10 };
@@ -46,7 +46,7 @@ describe("each app's snapshot is what its view draws", () => {
 		await act(ws, "notes_add", { text: "a.py prints twice", source: "a.py" });
 		await act(ws, "tasks_add", { text: "print three times", acceptance: "a.py prints 3 lines" });
 		await person(ws, "tasks_set", { id: "t1", status: "doing" });
-		recordStep(ws, 1, "thinking aloud", [{ name: "read", arguments: { path: "a.py" }, note: "w3: read" }]);
+		await recordStep(ws, 1, "thinking aloud", [{ name: "read", arguments: { path: "a.py" }, note: "w3: read" }]);
 
 		const of = (app: string) => snapshotOf(ws, windowOf(ws, app));
 		assert.ok(isChatData(of("chat")), "chat");

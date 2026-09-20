@@ -26,10 +26,10 @@ HERE = Path(__file__).resolve().parent
 #: The current build is reported beside the three harnesses rather than as an
 #: arm, because that is the comparison being asked for — but it is one trial per
 #: task against three, and every table that shows it says so.
-NOW = "blit now"
-COLOUR = {"blit": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
+NOW = "bottega now"
+COLOUR = {"bottega": "vp", "claude-code": "cc", "pi": "pi", NOW: "now"}
 #: The harnesses this page compares, in the order `trials` lists them. It is the
-#: three-way comparison, so `pi-umwelt` — the experiment's other runtime, not a
+#: three-way comparison, so `pi-bottega` — the experiment's other runtime, not a
 #: competitor — has no colour here and no column.
 AGENTS: list[str] = [a for a in trials.AGENTS if a in COLOUR]
 
@@ -185,7 +185,7 @@ def arm_rows(specs: list[tuple[str, str, str]], jobs_dir: Path) -> list[tuple]:
     """
     rows = []
     for stamps, label, note in specs:
-        found = [t for t in load(stamps.split("+"), jobs_dir) if t.agent == "blit"]
+        found = [t for t in load(stamps.split("+"), jobs_dir) if t.agent == "bottega"]
         if found:
             rows.append((label, note, found))
     return rows
@@ -232,7 +232,7 @@ def section_arms(rows: list[tuple]) -> str:
 
 
 def section_arm_tasks(rows: list[tuple]) -> str:
-    """Every task, under every version of blit that ran it.
+    """Every task, under every version of bottega that ran it.
 
     The aggregate table above cannot show what a mean is made of, and on this
     suite the mean is made of very unequal parts: six tasks cost more than the
@@ -245,7 +245,7 @@ def section_arm_tasks(rows: list[tuple]) -> str:
         return ""
     tasks = sorted({t.task for _, _, ts in rows for t in ts})
     out = [
-        "<h2>Task by task, version by version (blit only)</h2>",
+        "<h2>Task by task, version by version (bottega only)</h2>",
         "<p>Each cell is three lines: verdict, steps, cost with cache reuse. A blank means that version did not "
         "run the task. The middle two versions ran only the six most expensive long tasks, because cache reuse "
         "accumulates with turns, and averaging four-step tasks together with forty-step ones reads a change that "
@@ -455,8 +455,8 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
         "<h2>Task by task</h2>",
         "<p>Each cell is three pass@1 runs. <span class='ok'>✓</span> passed, "
         "<span class='no'>✗</span> failed, <span style='color:var(--ink-3)'>·</span> no third run. "
-        "Steps are the median; cost and cache are means. A green row is blit beating both others, a red row "
-        "is blit losing to one of them.</p>",
+        "Steps are the median; cost and cache are means. A green row is bottega beating both others, a red row "
+        "is bottega losing to one of them.</p>",
         '<div class="wrap"><table><thead><tr><th>task</th>',
     ]
     for agent in AGENTS:
@@ -491,9 +491,9 @@ def section_matrix(by: dict, tasks: list[str]) -> str:
         }
         mark = ""
         others = max(rates["claude-code"], rates["pi"])
-        if rates["blit"] < others:
+        if rates["bottega"] < others:
             mark = ' style="background:color-mix(in srgb, var(--bad) 7%, transparent)"'
-        elif rates["blit"] > others:
+        elif rates["bottega"] > others:
             mark = ' style="background:color-mix(in srgb, var(--good) 7%, transparent)"'
         out.append(
             f"<tr{mark}><td>{esc(task)}</td>"
@@ -598,7 +598,7 @@ def section_tools(by: dict) -> str:
     tools: Counter = Counter()
     steps = calls = 0
     for key, group in by.items():
-        if key[0] != "blit":
+        if key[0] != "bottega":
             continue
         for t in group:
             tools.update(t.tools)
@@ -607,7 +607,7 @@ def section_tools(by: dict) -> str:
     if not tools:
         return ""
     out = [
-        "<h2>Which tools blit used</h2>",
+        "<h2>Which tools bottega used</h2>",
         f"<p>{num(calls)} calls over {num(steps)} steps, {calls / max(1, steps):.2f} per step on average.</p>",
         '<div class="wrap"><table><thead><tr><th>tool</th><th class="n">calls</th>'
         '<th class="n">share</th><th></th></tr></thead><tbody>',
@@ -667,8 +667,8 @@ def build(all_trials: list[trials.Trial], notes: str, arms: list[tuple] | None =
     total_cost = sum(t.cost for t in all_trials)
     total_steps = sum(t.n_steps for t in all_trials)
 
-    parts = [head("blit final benchmark · Terminal-Bench 2.0")]
-    parts.append("<h1>blit / claude-code / pi</h1>")
+    parts = [head("bottega final benchmark · Terminal-Bench 2.0")]
+    parts.append("<h1>bottega / claude-code / pi</h1>")
     parts.append(
         f'<p class="sub">Terminal-Bench 2.0 · {len(tasks)} tasks · 3 pass@1 per task per harness · '
         f"openrouter/anthropic/claude-opus-5 · generated {datetime.now():%Y-%m-%d %H:%M}</p>"
@@ -709,14 +709,14 @@ def main() -> None:
         "--now",
         default="",
         metavar="STAMP",
-        help="a blit job to report as a fourth harness column, the current build",
+        help="a bottega job to report as a fourth harness column, the current build",
     )
     ap.add_argument(
         "--arm",
         action="append",
         default=[],
         metavar="STAMP:LABEL:NOTE",
-        help="a blit-only job to report as one arm of the night's work; repeatable",
+        help="a bottega-only job to report as one arm of the night's work; repeatable",
     )
     ap.add_argument("--out", default=str(HERE / "final.html"))
     args = ap.parse_args()
@@ -725,7 +725,7 @@ def main() -> None:
     if args.now:
         AGENTS.append(NOW)
         for trial in load([args.now], Path(args.jobs_dir)):
-            if trial.agent == "blit":
+            if trial.agent == "bottega":
                 trial.agent = NOW
                 found.append(trial)
     if not found:

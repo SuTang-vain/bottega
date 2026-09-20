@@ -20,6 +20,10 @@ export interface ExecOptions {
 	input?: string;
 	/** Where to run it. Absent, here. */
 	cwd?: string;
+	/** Added to the program's environment, over this process's: how an app's setting reaches the program it runs. */
+	env?: Record<string, string>;
+	/** The exit codes that are an answer and not a failure. Absent, zero alone: `grep` and `diff` say "no" with 1. */
+	ok?: number[];
 }
 
 export type Exec = (argv: string[], options: Required<ExecOptions>) => Promise<string>;
@@ -27,7 +31,7 @@ export type Exec = (argv: string[], options: Required<ExecOptions>) => Promise<s
 const DEFAULT_SECONDS = 30;
 
 /** The harness's own secrets, by the names its store writes them under. */
-const SECRET = /^UMWELT_KEY_|_API_KEY$/;
+const SECRET = /^BOTTEGA_KEY_|_API_KEY$/;
 
 /** This process's environment, without the keys. */
 export function childEnv(): NodeJS.ProcessEnv {
@@ -56,12 +60,18 @@ export function run(argv: string[], options: ExecOptions = {}): Promise<string> 
 		seconds: options.seconds ?? DEFAULT_SECONDS,
 		input: options.input ?? "",
 		cwd: options.cwd ?? process.cwd(),
+		env: options.env ?? {},
+		ok: options.ok ?? [0],
 	});
 }
 
-function spawnExec(argv: string[], { seconds, input, cwd }: Required<ExecOptions>): Promise<string> {
+function spawnExec(argv: string[], { seconds, input, cwd, env, ok }: Required<ExecOptions>): Promise<string> {
 	return new Promise((done, fail) => {
-		const child = spawn(argv[0] as string, argv.slice(1), { cwd, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+		const child = spawn(argv[0] as string, argv.slice(1), {
+			cwd,
+			env: { ...childEnv(), ...env },
+			stdio: ["pipe", "pipe", "pipe"],
+		});
 		child.stdin.end(input);
 		const out: Buffer[] = [];
 		const err: Buffer[] = [];
@@ -91,7 +101,7 @@ function spawnExec(argv: string[], { seconds, input, cwd }: Required<ExecOptions
 			clearTimeout(timer);
 			const stdout = Buffer.concat(out).toString();
 			const stderr = Buffer.concat(err).toString();
-			if (code !== 0)
+			if (code === null || !ok.includes(code))
 				return fail(new ExecError((stderr.trim() || stdout.trim() || `${argv[0]} exited ${code}`).slice(0, 4000)));
 			done(stdout);
 		});

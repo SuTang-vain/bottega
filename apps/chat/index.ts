@@ -23,9 +23,9 @@
  * transcript. The log that answers all three is this app's state, in `log.ts`.
  */
 
-import type { Backend, Message } from "@umwelt/channels/backend.ts";
-import { channelsApp, redraw, type State } from "@umwelt/channels/index.ts";
-import { type AppDef, type Conversation, type Ctx, type Turn, tailOf } from "@umwelt/core/app.ts";
+import type { Backend, Message } from "@bottega/channels/backend.ts";
+import { channelsApp, redraw, type State } from "@bottega/channels/index.ts";
+import { type AppDef, type Conversation, type Ctx, type Turn, tailOf } from "@bottega/core/app.ts";
 import { append, conversation } from "./log.ts";
 
 const NAME = "chat";

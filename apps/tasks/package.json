@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-tasks",
+	"name": "@bottega/app-tasks",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The tasks app: the agent's plan, as a checklist",
@@ -21,9 +21,9 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/tracker": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/tracker": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"peerDependencies": {
 		"react": "^19"

@@ -6,7 +6,7 @@
  * file with one word changed.
  */
 
-import { channelsApp } from "@umwelt/channels/index.ts";
+import { channelsApp } from "@bottega/channels/index.ts";
 import { type SlackConfig, slackBackend } from "./api.ts";
 
-export const slack = channelsApp<SlackConfig>(slackBackend);
+export const slack = channelsApp(slackBackend);

@@ -2,7 +2,7 @@
  *
  * Sessions live under a home directory, and a test's must not be the person's:
  * without a store of its own every temporary workspace leaves a project
- * directory behind in ~/.blit, and a suite that has run a few hundred times
+ * directory behind in ~/.bottega, and a suite that has run a few hundred times
  * leaves a few hundred. So each fixture is a fresh temporary root holding both
  * the project and the store, and every root is removed when the file's tests
  * are done.
@@ -13,10 +13,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
-import { applyAction, bootstrapWorkspace, openWindow, personActs } from "@umwelt/core/actions.ts";
-import { getApp } from "@umwelt/core/app.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import type { WindowState, Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { applyAction, bootstrapWorkspace, openWindow, personActs } from "@bottega/core/actions.ts";
+import { getApp } from "@bottega/core/app.ts";
+import { envStore } from "@bottega/core/store.ts";
+import type { WindowState, Workspace, WorkspaceConfig } from "@bottega/core/workspace.ts";
 import { DEFAULT_APPS, installStandardApps } from "./index.ts";
 
 installStandardApps();
@@ -52,7 +52,7 @@ export interface Fixture {
 
 /** A workspace on a throwaway project, configured the way every test here configures one. */
 export async function fixture(options: FixtureOptions = {}): Promise<Fixture> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-test-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-test-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });

@@ -6,15 +6,27 @@
  * module. An app that imports anything else of core is coupled to how core
  * happens to be built this week, and Biome refuses the import.
  *
- * Actions are *verbs*. An app declares them once, with typed parameters, and
- * core makes each one a named tool for the model — `editor_read`, `board_add`
+ * Actions are *verbs*. An app declares them once — typed parameters, and the
+ * handler those types flow into — and core makes each one a named tool for
+ * the model — `editor_read`, `board_add`
  * — so a small model is never asked to compose a command line, and the person
  * reaches the same verb through the same door. Every hook takes its subject
  * first and a context last; the contexts nest, so an app that needs only the
  * workspace ignores the rest.
  */
 
-import { isAbsolute, relative, resolve } from "node:path";
+import {
+	closeSync,
+	existsSync,
+	mkdirSync,
+	openSync,
+	readFileSync,
+	renameSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { type Static, type Tool, type TSchema, Type } from "@earendil-works/pi-ai";
 import { setMaxContentSource, setMinContentSource } from "./layout.ts";
 import { configVar, type Store } from "./store.ts";
@@ -32,6 +44,15 @@ export type Actor = "agent" | "user";
 
 /* ── contexts ────────────────────────────────────────────────────────────── */
 
+/**
+ * How far what an app keeps is shared. `session`: this chat alone. `project`:
+ * every session of this working directory, so a second agent or the person's
+ * next chat opens onto the same thing. `machine`: every project here. State a
+ * service holds has no scope at all — the service is where it lives, and a
+ * window is a view of it.
+ */
+export type Scope = "session" | "project" | "machine";
+
 /** What every hook gets: the world, who is acting on it, and the app's own settings. */
 export interface Ctx<C = Record<string, unknown>> {
 	ws: Workspace;
@@ -41,6 +62,13 @@ export interface Ctx<C = Record<string, unknown>> {
 	step: number;
 	/** The app's settings, resolved: what `config` declared, filled in by the runtime. */
 	config: C;
+	/**
+	 * The directory that is this app's alone at a scope, never beside the app's
+	 * code: an update replaces the code and leaves this. A session's is in the
+	 * session; a project's and the machine's are under `store.shared`, so every
+	 * runtime here sees them. Not created until something is written.
+	 */
+	dataDir(scope: Scope): string;
 }
 
 /** The slice of a window's buffer the model was shown this turn, for a snapshot to mark. */
@@ -70,13 +98,14 @@ export interface OpenOptions {
  * file, `sh` in a terminal of its own, `add` in the app's front door — and the
  * agent never names a window to work in.
  */
-export interface ActCtx<C = Record<string, unknown>> extends Ctx<C> {
+export interface ActCtx<C = Record<string, unknown>, S extends Record<string, unknown> = Record<string, unknown>>
+	extends Ctx<C> {
 	/** The app's front door: its primary window, or the only one, or a new one. */
-	door(): Promise<WindowState>;
+	door(): Promise<WindowState<S>>;
 	/** The window of this app matching `match`, or a new one opened with `arg`. */
-	windowFor(match: (win: WindowState) => boolean, arg?: string): Promise<WindowState>;
+	windowFor(match: (win: WindowState) => boolean, arg?: string): Promise<WindowState<S>>;
 	/** A new window of this app, always. */
-	open(arg?: string): Promise<WindowState>;
+	open(arg?: string): Promise<WindowState<S>>;
 	/** A window of another app — how `files` hands a path to the `editor`. */
 	openWindow(app: string, arg?: string, options?: OpenOptions): Promise<WindowState>;
 	focus(win: WindowState): void;
@@ -85,31 +114,46 @@ export interface ActCtx<C = Record<string, unknown>> extends Ctx<C> {
 /* ── actions ─────────────────────────────────────────────────────────────── */
 
 /**
- * One thing an app can do, declared once.
+ * One thing an app can do, declared once: what it is called, what it takes,
+ * and what it does.
  *
  * Core makes it a tool named `<app>_<verb>` — `tool` names it otherwise, for
  * the handful whose bare name the prompt teaches — with `params` as the
  * schema and a description built from `description` and the app's summary, so
  * every tool says what it does and which window it belongs to.
+ *
+ * `run` is given the arguments *as the schema types them*: they have been
+ * checked against `params` at the one door every caller comes through — the
+ * agent's tool call, a line of text, the person's hand on a panel — so there
+ * is nothing to cast and nothing to check again.
  */
-export interface Verb {
+export interface Verb<P extends TSchema = TSchema, S extends Record<string, unknown> = any, C = any> {
 	name: string;
 	/** What it does and where the result lands, in a sentence or two. */
 	description: string;
-	/** `Type.Object({...})`, every property with a description. Empty for a verb that takes nothing. */
-	params: TSchema;
+	/** `Type.Object({...})`, every property with a description. Absent for a verb that takes nothing. */
+	params?: P;
 	/** The tool's name, when not `<app>_<verb>`. */
 	tool?: string;
 	/** Only looks; changes nothing. Stall detection and the idle clock skip it. */
 	navigation?: boolean;
 	/** Ends the agent's turn once it has run: the world stops stepping until something changes. */
 	yields?: boolean;
+	/** Do it. Returns one line saying what happened; throws to refuse. */
+	run(args: Static<P>, ctx: ActCtx<C, S>): Promise<string> | string;
 }
 
-/** A verb as called: its name and its validated arguments. */
-export interface Call {
-	verb: string;
-	args: Record<string, unknown>;
+/**
+ * A verb, written where TypeScript can see its schema and its handler
+ * together: in a list of verbs each has its own parameters, and only a call
+ * can tie `run`'s arguments to `params` one verb at a time.
+ */
+export function verb<
+	P extends TSchema,
+	S extends Record<string, unknown> = Record<string, unknown>,
+	C = Record<string, unknown>,
+>(def: Verb<P, S, C>): Verb<P, S, C> {
+	return def;
 }
 
 /** One action of a step, as the world records it and apps are told about it. */
@@ -167,13 +211,20 @@ export interface Conversation {
 }
 
 /** Every hook's context, for one actor and — when the hook is an app's — that app's settings. */
-export function ctxOf(ws: Workspace, actor: Actor = "agent", app?: AnyApp): Ctx {
+export function ctxOf(ws: Workspace, actor: Actor = "agent", app?: Pick<AppDef, "name" | "config">): Ctx {
+	const owner = app?.name ?? "_";
 	return {
 		ws,
 		workdir: ws.data.config.workdir,
 		actor,
 		step: ws.data.step,
 		config: app ? resolveConfig(ws.store, app) : {},
+		dataDir: (scope) => {
+			if (scope === "session") return join(ws.root, "apps", owner);
+			const base = { ...ws.store, root: ws.store.shared ?? ws.store.root };
+			if (scope === "project") return join(Workspace.projectDir(base, ws.data.config.workdir), "apps", owner);
+			return join(base.root, "data", owner);
+		},
 	};
 }
 
@@ -198,11 +249,11 @@ export function secretId(app: string, field: string): string {
 
 /**
  * An app's settings, as its hooks see them: each field from the environment
- * first (`UMWELT_SLACK_BASE_URL`; a secret as `UMWELT_KEY_SLACK_TOKEN`), then
+ * first (`BOTTEGA_SLACK_BASE_URL`; a secret as `BOTTEGA_KEY_SLACK_TOKEN`), then
  * the runtime's store, then the schema's default. A number or a boolean named
  * in the environment is read as one.
  */
-export function resolveConfig(store: Store, app: AnyApp): Record<string, unknown> {
+export function resolveConfig(store: Store, app: Pick<AppDef, "name" | "config">): Record<string, unknown> {
 	const { fields } = fieldsOf(app.config);
 	const stored = store.config(app.name);
 	const env = process.env;
@@ -223,7 +274,7 @@ export function resolveConfig(store: Store, app: AnyApp): Record<string, unknown
 }
 
 /** The required settings an app is missing, by name; empty when it can run. */
-export function missingConfig(store: Store, app: AnyApp): string[] {
+export function missingConfig(store: Store, app: Pick<AppDef, "name" | "config">): string[] {
 	const { required } = fieldsOf(app.config);
 	const values = resolveConfig(store, app);
 	return [...required].filter((name) => values[name] === undefined || values[name] === "");
@@ -233,8 +284,10 @@ export function missingConfig(store: Store, app: AnyApp): string[] {
 
 /** How a window of this app behaves in the layout. */
 export interface AppDefaults {
-	budget: number;
-	anchor: Anchor;
+	/** A window's share of the screen, in tokens. Absent, 300. */
+	budget?: number;
+	/** Which end of its buffer a window holds on to. Absent, the top. */
+	anchor?: Anchor;
 	/**
 	 * The window cannot be closed and there is only ever one of it — the agent's
 	 * own memory. It says nothing about where the window is painted; that is
@@ -286,7 +339,17 @@ export interface AppDefaults {
  * the one window a verb lands in when the app has several. Its buffer is
  * written through `replaceBuffer` and `push`.
  */
-export interface AppDef<S extends Record<string, unknown> = Record<string, unknown>, C = Record<string, unknown>> {
+/**
+ * What an app's hooks read as `ctx.config`: the static type of the `config`
+ * schema it declared, so the settings a person is asked for and the settings
+ * the code reads cannot drift apart. An app that declares none sees a bag.
+ */
+export type Settings<K> = K extends TSchema ? Static<K> : Record<string, unknown>;
+
+export interface AppDef<
+	S extends Record<string, unknown> = Record<string, unknown>,
+	K extends TSchema | undefined = undefined,
+> {
 	name: string;
 	/** One line for the system prompt's app catalog: what the app is, said to the model. */
 	summary: string;
@@ -296,7 +359,8 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	about?: string;
 	/** A paragraph the system prompt carries while this app is enabled: how to use it well. */
 	guidance?: string;
-	defaults: AppDefaults;
+	/** How a window of this app behaves in the layout. Absent, an ordinary window. */
+	defaults?: AppDefaults;
 	/** The window every run opens at the start, as the argument to `open`. Absent, nothing opens until an action does. */
 	openAtStart?: string;
 	/**
@@ -322,44 +386,46 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * property still missing means the app cannot be enabled, and the runtime
 	 * says which.
 	 */
-	config?: TSchema;
+	config?: K extends TSchema ? K : TSchema;
 	/**
 	 * Try a candidate settings object against the world before it is kept —
 	 * ask the service who the token belongs to — and return one line saying
 	 * what was found, or throw with what is wrong. Optional; a runtime with a
 	 * settings page calls it when the person presses save.
 	 */
-	verify?(config: C): Promise<string> | string;
+	verify?(config: Settings<K>): Promise<string> | string;
 
-	/** What can be done to it. Each becomes a tool. */
-	verbs: Verb[];
-	/** Do one of them. Returns one line saying what happened; throws to refuse. */
-	act(call: Call, ctx: ActCtx<C>): Promise<string> | string;
+	/** What can be done to it. Each becomes a tool, and does its own work in `run`. */
+	verbs: Verb<any, S, Settings<K>>[];
 
-	/** Fill in a freshly created window: title, buffer, state. */
-	open(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;
-	/** Short status for the title bar: a path, a tab count, what is open. */
-	status(win: WindowState<S>, ctx: Ctx<C>): string;
+	/** Fill in a freshly created window: title, buffer, state. Absent, a window titled with the argument, or the app's name. */
+	open?(arg: string, win: WindowState<S>, ctx: Ctx<Settings<K>>): Promise<void> | void;
+	/** Short status for the title bar: a path, a tab count, what is open. Absent, none. */
+	status?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string;
 	/** Fixed lines under the title bar, outside the scroll region: a tab bar, a breadcrumb. */
-	chrome?(win: WindowState<S>, ctx: Ctx<C>): string[];
+	chrome?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string[];
 	/**
 	 * Own the whole body, given the now-known `win.budget`: how the editor shows
 	 * several files at once, each with its own share. Bypasses chrome and buffer.
 	 */
-	body?(win: WindowState<S>, ctx: Ctx<C>): string[];
+	body?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string[];
 	/**
 	 * One line standing in for the whole window when the budget cannot afford
 	 * it. Absent, core says what the window holds and how to bring it back.
 	 */
-	collapsed?(win: WindowState<S>, ctx: Ctx<C>): string;
+	collapsed?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string;
 	/**
 	 * The window for a person, as structure a front end can draw: a file with
 	 * its regions, a plan with its items. Bounded, as a screen is. It is also
 	 * what a recording keeps of the window. Absent, the window's lines.
 	 */
-	snapshot?(win: WindowState<S>, ctx: ViewCtx<C>): unknown;
-	/** Told after every step, once per window of this app that is not a result. */
-	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<C>): void;
+	snapshot?(win: WindowState<S>, ctx: ViewCtx<Settings<K>>): unknown;
+	/**
+	 * Told after every step, once per window of this app that is not a result.
+	 * May take its time — a window that looks at the world again does — and the
+	 * step waits for every window's at once, so ten cost what the slowest does.
+	 */
+	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<Settings<K>>): void | Promise<void>;
 	/**
 	 * A picture the window holds, for a model that can look at one: the image
 	 * file open in an editor. Sent beside the screen, after the text, with the
@@ -374,7 +440,7 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * Set on the app that keeps findings: `close(note=…)` lands here, and core
 	 * offers that parameter only when some enabled app can take it.
 	 */
-	keep?(note: { text: string; source: string }, ctx: ActCtx<C>): Promise<string> | string;
+	keep?(note: { text: string; source: string }, ctx: ActCtx<Settings<K>, S>): Promise<string> | string;
 }
 
 /* ── tools from verbs ────────────────────────────────────────────────────── */
@@ -393,13 +459,13 @@ export function toolOf(app: AppDef, verb: Verb): Tool {
 	return {
 		name: toolName(app, verb),
 		description: `${verb.description}\n\nApp: ${app.name} — ${app.summary}`,
-		parameters: verb.params,
+		parameters: verb.params ?? Type.Object({}),
 	};
 }
 
 /** The parameters of a verb, for the catalog: `path, offset?, limit?`. */
 export function signatureOf(verb: Verb): string {
-	const schema = verb.params as { properties?: Record<string, unknown>; required?: string[] };
+	const schema = (verb.params ?? {}) as { properties?: Record<string, unknown>; required?: string[] };
 	const required = new Set(schema.required ?? []);
 	return Object.keys(schema.properties ?? {})
 		.map((name) => (required.has(name) ? name : `${name}?`))
@@ -412,7 +478,7 @@ export function signatureOf(verb: Verb): string {
  * rest of the line; optional ones are named.
  */
 export function usageOf(verb: Verb): string {
-	const schema = verb.params as { properties?: Record<string, unknown>; required?: string[] };
+	const schema = (verb.params ?? {}) as { properties?: Record<string, unknown>; required?: string[] };
 	const required = schema.required ?? [];
 	const optional = Object.keys(schema.properties ?? {}).filter((name) => !required.includes(name));
 	// A tool with a dozen knobs is listed with its first few; the rest are still taken.
@@ -426,7 +492,7 @@ const USAGE_OPTIONALS = 12;
 
 /* ── the registry ────────────────────────────────────────────────────────── */
 
-type AnyApp = AppDef<Record<string, unknown>, Record<string, unknown>>;
+type AnyApp = AppDef<Record<string, unknown>, undefined>;
 
 /**
  * The apps this process knows. Registered by whoever assembles a runtime —
@@ -436,7 +502,9 @@ type AnyApp = AppDef<Record<string, unknown>, Record<string, unknown>>;
 const REGISTRY = new Map<string, AnyApp>();
 
 /** Make apps available to every workspace in this process. Registering a name twice replaces it. */
-export function registerApps<S extends Record<string, unknown>, C>(...defs: AppDef<S, C>[]): void {
+export function registerApps<S extends Record<string, unknown>, K extends TSchema | undefined>(
+	...defs: AppDef<S, K>[]
+): void {
 	for (const def of defs) REGISTRY.set(def.name, def as unknown as AnyApp);
 }
 
@@ -452,8 +520,8 @@ export function knownApps(): string[] {
 
 // The allocator decides who collapses, but the minimum belongs to the app, and
 // `layout` cannot import `app` without a cycle. The registry closes the loop.
-setMinContentSource((win) => getApp(win.app).defaults.minContent ?? 0);
-setMaxContentSource((win) => getApp(win.app).defaults.maxContent ?? 0);
+setMinContentSource((win) => getApp(win.app).defaults?.minContent ?? 0);
+setMaxContentSource((win) => getApp(win.app).defaults?.maxContent ?? 0);
 
 export function getApp(name: string): AnyApp {
 	const app = REGISTRY.get(name);
@@ -568,6 +636,83 @@ export function appState<T>(win: WindowState, key: string, make: () => T, valid?
  */
 export function projectDirOf(ws: Workspace): string {
 	return Workspace.projectDir(ws.store, ws.data.config.workdir);
+}
+
+/* ── state several sessions share ────────────────────────────────────────── */
+
+/**
+ * A JSON document more than one process works on: two agents in two sessions,
+ * and the person's hands in a third. `update` is read-change-write under a
+ * lock, written by rename, so no writer sees half of another's; `stamp` is
+ * cheap and changes whenever the document does, so a window can ask in
+ * `onStep` whether what it drew is still what is there.
+ */
+export interface Shared<T> {
+	read(): T;
+	/** Change it in place, under the lock; what `change` returns comes back. A throw keeps nothing. */
+	update<R>(change: (value: T) => R): R;
+	/** Changes when the document does; empty before it exists. */
+	stamp(): string;
+}
+
+const LOCK_STALE_MS = 5000;
+const LOCK_WAIT_MS = 3000;
+
+function locked<R>(path: string, body: () => R): R {
+	const lock = `${path}.lock`;
+	const deadline = Date.now() + LOCK_WAIT_MS;
+	for (;;) {
+		try {
+			closeSync(openSync(lock, "wx"));
+			break;
+		} catch {
+			// A holder that died leaves its lock behind; past a few seconds it is nobody's.
+			try {
+				if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { force: true });
+			} catch {}
+			if (Date.now() > deadline) throw new AppError(`${path} is held by another session`);
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 15);
+		}
+	}
+	try {
+		return body();
+	} finally {
+		rmSync(lock, { force: true });
+	}
+}
+
+/** The document at `path`, which `make` starts when nothing is there or what is there does not parse. */
+export function shared<T>(path: string, make: () => T): Shared<T> {
+	const read = (): T => {
+		if (!existsSync(path)) return make();
+		try {
+			return JSON.parse(readFileSync(path, "utf8")) as T;
+		} catch {
+			return make();
+		}
+	};
+	return {
+		read,
+		update(change) {
+			mkdirSync(dirname(path), { recursive: true });
+			return locked(path, () => {
+				const value = read();
+				const result = change(value);
+				const scratch = `${path}.${process.pid}.tmp`;
+				writeFileSync(scratch, `${JSON.stringify(value, null, "\t")}\n`);
+				renameSync(scratch, path);
+				return result;
+			});
+		},
+		stamp() {
+			try {
+				const stat = statSync(path);
+				return `${stat.mtimeMs}:${stat.size}`;
+			} catch {
+				return "";
+			}
+		},
+	};
 }
 
 export { childEnv, type Exec, ExecError, type ExecOptions, run, setExec } from "./exec.ts";

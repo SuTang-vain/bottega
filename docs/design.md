@@ -1,7 +1,7 @@
 # Design notes
 
 What was tried, what was measured, and why things are the way they are.
-The root README says what umwelt is and `architecture.md` how the code is
+The root README says what bottega is and `architecture.md` how the code is
 divided; this file is the record behind both. Sections stand on their own.
 Every number here was measured when the section was written and is dated
 where it matters; `bench/` holds the runs.
@@ -14,7 +14,7 @@ where it matters; `bench/` holds the runs.
 it means. What is left for windows is that minus the fixed parts — the system
 prompt and every tool schema, 7,282 tokens between them for the default apps
 (3,051 prompt and 4,231 schemas, measured 2026-09-09; held under an 8,000
-ceiling by `blit/src/overhead.test.ts`, which prints who is spending when it is
+ceiling by `bottega/src/overhead.test.ts`, which prints who is spending when it is
 breached) — so a 32k session gets a screen of 24,718.
 
 It used to get about 18k. A quarter of the context was held back for the model's
@@ -55,8 +55,8 @@ pretending to a dimension that does not exist.
 
 ### A verb, and the two doors to it
 
-An app declares `verbs` — a name, a description, a typed parameter schema —
-and does all of them in one `act`. No app registers a tool; core decides how
+An app declares `verbs` — a name, a description, a typed parameter schema,
+and the `run` that does it. No app registers a tool; core decides how
 each verb is reached, and there are two ways.
 
 A **standard** app's verbs are tools of their own, `<app>_<verb>` with the
@@ -80,7 +80,7 @@ those — so an app that shipped tools of its own could not be added to a runnin
 session. The line is parsed against the verb's own schema — required
 parameters positional in declared order, the last taking the rest of
 the line verbatim, optional ones `key=value` before it — and dispatched to
-the same `act` a tool call reaches. Its catalog is a block at the top of the
+the same `run` a tool call reaches. Its catalog is a block at the top of the
 screen, not the prompt:
 
 ```text
@@ -160,7 +160,7 @@ kind and every rendering rule. The adapter writes its own catalog clause, becaus
 that is the one thing the two do not share — Slack has public and private
 channels in a flat workspace, Discord has text channels inside categories inside
 a server, and a "channel" there is not quite the same object. It was briefly one app called `channels` with
-`BLIT_CHANNELS_BACKEND` choosing the service, which was wrong twice: it made a
+`BOTTEGA_CHANNELS_BACKEND` choosing the service, which was wrong twice: it made a
 second mechanism for something `--apps` already decides, and because the switch
 was global it made "Slack and Discord at once" impossible to express. Two apps
 say it by existing. It also put an indirection in front of the agent for nothing
@@ -185,8 +185,8 @@ half; retargeting at a wrapper you already have is four argv builders in
 `apps/slack/api.ts`. The bot token is the app's one setting, declared in its
 `config` schema and read as `ctx.config.token` at call time — never written
 into the workspace, never read from the environment by the app itself. The
-runtime keeps it: the desktop's Settings › Apps, or `UMWELT_KEY_SLACK_TOKEN`
-in `~/.blit/.env`. One Slack per machine; a chat that enables the app before
+runtime keeps it: the desktop's Settings › Apps, or `BOTTEGA_KEY_SLACK_TOKEN`
+in `~/.bottega/.env`. One Slack per machine; a chat that enables the app before
 the token is set is refused with what it needs.
 
 Scopes: `channels:read` `channels:history` `chat:write` `users:read`
@@ -472,7 +472,7 @@ to reach for the tools we want:
 
 ## The catalog is not a build artifact
 
-pi generates its model list into its own `dist/` and ships it, so what blit can
+pi generates its model list into its own `dist/` and ships it, so what bottega can
 reach used to be whatever its pinned version was built against. Measured the day
 this was written: OpenRouter listed 417 models and the freshest pi knew 351.
 
@@ -495,9 +495,9 @@ The built-in entry wins for an id both know. It is curated, and it carries the
 aliases pi invents (`~anthropic/claude-opus-latest`) that no service lists, so a
 fetch buys reach and never a regression.
 
-`blit models` refreshes, because asking what there is is the one moment worth a
+`bottega models` refreshes, because asking what there is is the one moment worth a
 round trip; `--stale` reads what is on disk. What was fetched is cached under
-`~/.blit/catalog/`, so a second process knows what the first learned without
+`~/.bottega/catalog/`, so a second process knows what the first learned without
 asking, and an `ETag` makes the check cheap when nothing has moved. A service
 that cannot be reached degrades to what it last said **and prints why** — a list
 quietly falling back to what it had looks exactly like a list that is right.
@@ -519,7 +519,7 @@ reported as itself rather than as a generic provider error).
 
 The call is streamed even though only the finished message is used, because
 two things need the events: a watchdog that tells a working call from a dead
-one by the gaps between them (`BLIT_IDLE_TIMEOUT_MS`), and the desktop's busy
+one by the gaps between them (`BOTTEGA_IDLE_TIMEOUT_MS`), and the desktop's busy
 line, which names the tool as soon as the provider does. A call that
 resolves once, at the end, would give neither.
 

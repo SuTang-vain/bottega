@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { bootstrapWorkspace, recordStep } from "./actions.ts";
-import { type AppDef, registerApps, Type } from "./app.ts";
+import { type AppDef, registerApps } from "./app.ts";
 import { renderWorkspace } from "./render.ts";
 import { envStore } from "./store.ts";
 import type { Workspace, WorkspaceConfig } from "./workspace.ts";
@@ -32,21 +32,19 @@ const knob: AppDef<{ n: number }> = {
 	defaults: { budget: 100, anchor: "top" },
 	openAtStart: "0",
 	verbs: [
-		{ name: "turn", description: "Turn the knob.", params: Type.Object({}) },
-		{ name: "look", description: "Look at the knob.", params: Type.Object({}), navigation: true },
+		{ name: "turn", description: "Turn the knob.", run: () => "done" },
+		{ name: "look", description: "Look at the knob.", navigation: true, run: () => "done" },
 	],
-	act: () => "done",
 	open(_arg, win) {
 		win.state = { n: 0 };
 		win.lines = ["0"];
 	},
-	status: () => "",
 };
 
 registerApps(knob);
 
 async function workspace(): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-render-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-render-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
@@ -63,13 +61,13 @@ async function workspace(): Promise<Workspace> {
 describe("the status line", () => {
 	test("the idle warning appears only after nothing has changed for a while", async () => {
 		const ws = await workspace();
-		recordStep(ws, 1, "", [{ name: "knob_turn", arguments: {}, note: "turned" }]);
+		await recordStep(ws, 1, "", [{ name: "knob_turn", arguments: {}, note: "turned" }]);
 		ws.data.step = 2;
 		assert.doesNotMatch(renderWorkspace(ws), /nothing has changed/);
 
 		// Looking does not count as something changing.
 		for (let i = 2; i <= 6; i += 1) {
-			recordStep(ws, i, "", [{ name: "knob_look", arguments: {}, note: "0" }]);
+			await recordStep(ws, i, "", [{ name: "knob_look", arguments: {}, note: "0" }]);
 		}
 		ws.data.step = 6;
 		assert.match(renderWorkspace(ws), /nothing has changed in 5 steps/);
@@ -80,12 +78,12 @@ describe("the status line", () => {
 		// A busy loop: each step turns the knob and it *does* something (idle stays
 		// quiet), but it is the same call with the same answer every time.
 		for (let i = 1; i <= 2; i += 1) {
-			recordStep(ws, i, "", [{ name: "knob_turn", arguments: { by: 1 }, note: "stuck" }]);
+			await recordStep(ws, i, "", [{ name: "knob_turn", arguments: { by: 1 }, note: "stuck" }]);
 		}
 		ws.data.step = 2;
 		assert.doesNotMatch(renderWorkspace(ws), /same result/);
 
-		recordStep(ws, 3, "", [{ name: "knob_turn", arguments: { by: 1 }, note: "stuck" }]);
+		await recordStep(ws, 3, "", [{ name: "knob_turn", arguments: { by: 1 }, note: "stuck" }]);
 		ws.data.step = 3;
 		const warned = renderWorkspace(ws);
 		assert.match(warned, /has run 3 times with the same result/);
@@ -94,7 +92,7 @@ describe("the status line", () => {
 		// A repeat that produces a *different* result is progress, not a stall.
 		const other = await workspace();
 		for (let i = 1; i <= 4; i += 1) {
-			recordStep(other, i, "", [{ name: "knob_turn", arguments: { by: 1 }, note: `now ${i}` }]);
+			await recordStep(other, i, "", [{ name: "knob_turn", arguments: { by: 1 }, note: `now ${i}` }]);
 		}
 		other.data.step = 4;
 		assert.doesNotMatch(renderWorkspace(other), /same result/);

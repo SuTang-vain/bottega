@@ -1,0 +1,33 @@
+{
+	"name": "@bottega/mcp",
+	"version": "0.1.0",
+	"private": true,
+	"description": "A library: an MCP server as an app, its tools as verbs and its resources as windows",
+	"license": "Apache-2.0",
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/botiverse/umwelt.git",
+		"directory": "framework/mcp"
+	},
+	"type": "module",
+	"exports": {
+		"./*": "./*"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"check": "tsc --noEmit",
+		"test": "node --test '*.test.ts'"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.20.0",
+		"@bottega/core": "workspace:*"
+	},
+	"devDependencies": {
+		"@types/node": "^26.4.1",
+		"typescript": "^7.0.2",
+		"zod": "^4.6.2"
+	}
+}

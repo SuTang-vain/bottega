@@ -23,11 +23,11 @@ acts through the same door.
 
 A **step** is two halves around a model call that is not here: `beginStep`
 renders and stamps what changed, `finishStep` records what the model did.
-A runtime puts its own inference between them — blit its loop, the pi
+A runtime puts its own inference between them — bottega its loop, the pi
 extension pi's — and leaves the same record either way: the journal, one
 frame per step, the trace a benchmark reads.
 
-Imported as `@umwelt/core/<file>.ts`; the sources run on Node's type
+Imported as `@bottega/core/<file>.ts`; the sources run on Node's type
 stripping, with no build. The contract an app meets is `src/app.ts`; how the
 packages fit is [`docs/architecture.md`](../docs/architecture.md); the
 reasoning behind the design, with numbers, is

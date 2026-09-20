@@ -12,7 +12,7 @@
  */
 
 import { basename } from "node:path";
-import { type Tool, type ToolCall, Type } from "@earendil-works/pi-ai";
+import { type Tool, type ToolCall, Type, validateToolCall } from "@earendil-works/pi-ai";
 import {
 	type ActCtx,
 	type Action,
@@ -31,7 +31,7 @@ import { memoryApp } from "./roles.ts";
 import "./turn.ts";
 import type { Store } from "./store.ts";
 import {
-	type Anchor,
+	DEFAULT_WINDOW_BUDGET,
 	MIN_WINDOW_BUDGET,
 	push,
 	type WindowState,
@@ -200,7 +200,7 @@ export function callFromText(apps: string[], app: string, text: string): ToolCal
 	const name = tokens.shift()?.raw ?? "";
 	const verb = def.verbs.find((v) => v.name === name);
 	if (!verb) throw new Error(`${app} has no verb '${name}' — it has: ${def.verbs.map((v) => v.name).join(", ")}`);
-	const schema = verb.params as {
+	const schema = (verb.params ?? {}) as {
 		properties?: Record<string, { type?: string; enum?: unknown[] }>;
 		required?: string[];
 	};
@@ -347,7 +347,7 @@ export async function openWindow(
 	// A locked window is a singleton: a second journal is not a feature. A window
 	// holding a *search* of one is not a second journal, so it is allowed through,
 	// and it is not locked.
-	if (def.defaults.locked && !options?.result) {
+	if (def.defaults?.locked && !options?.result) {
 		const existing = ws.windows.find((win) => win.app === app);
 		if (existing) return existing;
 	}
@@ -355,12 +355,12 @@ export async function openWindow(
 		id: ws.newId(),
 		app,
 		title: "",
-		budget: def.defaults.budget,
-		weight: def.defaults.budget,
+		budget: def.defaults?.budget ?? DEFAULT_WINDOW_BUDGET,
+		weight: def.defaults?.budget ?? DEFAULT_WINDOW_BUDGET,
 		fixed: options?.tokens ? clamp(options.tokens, MIN_WINDOW_BUDGET, ws.data.viewport.budget) : null,
-		anchor: def.defaults.anchor as Anchor,
+		anchor: def.defaults?.anchor ?? "top",
 		scroll: 0,
-		locked: (def.defaults.locked ?? false) && !options?.result,
+		locked: (def.defaults?.locked ?? false) && !options?.result,
 		lines: [],
 		state: {},
 		...(options?.result ? { result: "" } : {}),
@@ -368,7 +368,9 @@ export async function openWindow(
 		// A new window is the newest damage on the screen: it paints last.
 		changedAt: ws.data.step + 1,
 	};
-	await def.open(arg ?? "", win, ctxOf(ws, actor, def));
+	// An app that fills nothing in gets a window named for what it was asked, or for itself.
+	if (def.open) await def.open(arg ?? "", win, ctxOf(ws, actor, def));
+	else win.title = arg || (def.label ?? def.name);
 	ws.insert(win);
 	return win;
 }
@@ -607,7 +609,10 @@ export async function applyAction(ws: Workspace, call: ToolCall, actor: Actor = 
 			};
 		}
 		try {
-			return { note: await app.act({ verb: verb.name, args }, actCtx(ws, app.name, actor)) };
+			// Checked here, where the agent's call, a line of text and the person's hand
+			// all arrive, so that what a handler is typed to receive is what it receives.
+			const checked = validateToolCall([toolOf(app, verb)], { ...call, name: toolName(app, verb), arguments: args });
+			return { note: await verb.run(checked, actCtx(ws, app.name, actor)) };
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			// An app prints its errors in its own window, the way a shell does, so
@@ -639,7 +644,7 @@ export async function personActs(ws: Workspace, call: ToolCall): Promise<ActionR
 	const result = await applyAction(ws, call, "user");
 	ws.data.fromUser ??= [];
 	ws.data.fromUser.push({ step: ws.data.step, tool: call.name, note: result.note });
-	recordStep(ws, ws.data.step, "", [
+	await recordStep(ws, ws.data.step, "", [
 		{ name: call.name, arguments: call.arguments as Record<string, unknown>, note: result.note, actor: "user" },
 	]);
 	return result;
@@ -677,7 +682,13 @@ function isConsequential(apps: string[], action: Action): boolean {
  * a stall; then every app that wants to know, once per window that is the app
  * itself and not a result.
  */
-export function recordStep(ws: Workspace, step: number, text: string, actions: Action[], thinking = ""): void {
+export async function recordStep(
+	ws: Workspace,
+	step: number,
+	text: string,
+	actions: Action[],
+	thinking = "",
+): Promise<void> {
 	if (!text.trim() && !thinking.trim() && !actions.length) return;
 	for (const action of actions) {
 		// The stall check asks whether the *agent* keeps doing the same thing.
@@ -687,9 +698,13 @@ export function recordStep(ws: Workspace, step: number, text: string, actions: A
 	if (ws.data.recent.length > RECENT_KEPT) ws.data.recent.splice(0, ws.data.recent.length - RECENT_KEPT);
 	const apps = ws.data.config.apps;
 	if (actions.some((action) => isConsequential(apps, action))) ws.data.lastChangeStep = step;
-	for (const win of ws.windows) {
-		if (win.result !== undefined) continue;
-		const app = getApp(win.app);
-		app.onStep?.(win, { step, text, thinking, actions }, ctxOf(ws, "agent", app));
-	}
+	// Together, not in turn: a window that asks a program or a server again is waiting, not working.
+	await Promise.all(
+		ws.windows
+			.filter((win) => win.result === undefined)
+			.map((win) => {
+				const app = getApp(win.app);
+				return app.onStep?.(win, { step, text, thinking, actions }, ctxOf(ws, "agent", app));
+			}),
+	);
 }

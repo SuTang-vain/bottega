@@ -18,8 +18,8 @@
  * shares. The journal is what has happened; this is what is meant to.
  */
 
-import { appState, nextId, noSuch, type WindowState, type Workspace } from "@umwelt/core/app.ts";
-import { type Backend, type Item, type State, trackerApp } from "@umwelt/tracker/index.ts";
+import { appState, nextId, noSuch, type WindowState, type Workspace } from "@bottega/core/app.ts";
+import { type Backend, type Item, type State, trackerApp } from "@bottega/tracker/index.ts";
 
 const now = () => Math.floor(Date.now() / 1000);
 

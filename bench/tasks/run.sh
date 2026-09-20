@@ -3,7 +3,7 @@
 #
 #   bench/tasks/run.sh <provider> <model> [steps] [tag] [flags]
 #
-# `flags` is passed to `blit solve` as is — `"--feature incremental-context"`,
+# `flags` is passed to `bottega solve` as is — `"--feature incremental-context"`,
 # `"--context 32000"` — so an arm of a comparison is one word on this line.
 #
 # Each task gets a fresh sandbox and a fresh workspace, so runs are independent.
@@ -13,7 +13,7 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
-cli="$repo/blit/src/cli.ts"
+cli="$repo/bottega/src/cli.ts"
 
 provider="${1:?usage: run.sh <provider> <model> [steps] [tag]}"
 model="${2:?}"
@@ -28,7 +28,7 @@ mkdir -p "$out/home"
 # state — but the keys and the live model catalog are this machine's, not a
 # run's, so those are shared.
 for shared in .env catalog settings.json; do
-	[ -e "$HOME/.blit/$shared" ] && ln -s "$HOME/.blit/$shared" "$out/home/$shared"
+	[ -e "$HOME/.bottega/$shared" ] && ln -s "$HOME/.bottega/$shared" "$out/home/$shared"
 done
 
 printf '%-13s %-6s %-6s %-6s %-6s %-7s %s\n' task result steps nav act "\$" note
@@ -42,10 +42,10 @@ for dir in "$here"/*/; do
 	cp -R "$dir/setup" "$sandbox"
 	log="$out/$task.log"
 
-	# `solve` makes its own session under $BLIT_HOME, so the sandbox the task is
+	# `solve` makes its own session under $BOTTEGA_HOME, so the sandbox the task is
 	# graded on never contains the harness's own state.
 	# shellcheck disable=SC2086 — the flags are meant to split
-	BLIT_HOME="$out/home" node "$cli" solve --provider "$provider" --model "$model" \
+	BOTTEGA_HOME="$out/home" node "$cli" solve --provider "$provider" --model "$model" \
 		--workdir "$sandbox" --thinking low --steps "$steps" $extra \
 		"$(cat "$dir/task.md")" >"$log" 2>&1
 
@@ -53,8 +53,7 @@ for dir in "$here"/*/; do
 	result=$([ -z "$note" ] && echo PASS || echo FAIL)
 
 	# Everything the run reports about itself is on one line, printed last.
-	# The marker has had three spellings; a log from any of them reads the same.
-	result_line="$(grep -oE '(UMWELT|BLIT|VIEWPORT)_RESULT .*' "$log" | tail -1)"
+	result_line="$(grep -oE 'BOTTEGA_RESULT .*' "$log" | tail -1)"
 	read -r used cost outcome <<<"$(printf '%s' "${result_line#*_RESULT }" |
 		python3 -c 'import json,sys; d=json.load(sys.stdin); print(d["steps"], round(d["cost_usd"],2), d["outcome"])' 2>/dev/null)"
 

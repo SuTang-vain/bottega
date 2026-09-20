@@ -113,7 +113,7 @@ export function affordableScreen(model: ModelWindow | null | undefined, overhead
  *   policy   what `contextBudget` asked the request to cost, less the fixed parts
  *   physics  what the model can hold, less what it may emit
  *
- * Every runtime combined the two by hand — blit from its catalog, pi from the
+ * Every runtime combined the two by hand — bottega from its catalog, pi from the
  * model pi handed it — which is two chances to disagree about what a context
  * setting means. The combination is the interesting part, so it lives here;
  * a runtime passes what it knows of the model, and nothing when it knows
@@ -136,6 +136,8 @@ export const DEFAULT_SCREEN_BUDGET = 200_000;
 
 /** No visible window is rendered smaller than this, however many are open. */
 export const MIN_WINDOW_BUDGET = 300;
+/** What a window is given when its app does not say: enough for a list, a status, a page of text. */
+export const DEFAULT_WINDOW_BUDGET = 300;
 
 /**
  * A safety ceiling on any single window, far above any real context window. It is
@@ -177,7 +179,7 @@ export interface WorkspaceConfig {
 	 * The runtime's own knobs — an endpoint, a reasoning level, a retry count —
 	 * carried with the workspace so a session reopens the way it was made, and
 	 * never read here: what they are is the runtime's to say, and one runtime's
-	 * knobs are not another's. pi has none; blit's are `Runtime` in `blit/src`.
+	 * knobs are not another's. pi has none; bottega's are `Runtime` in `bottega/src`.
 	 */
 	runtime?: Record<string, unknown>;
 	/** Working directory every app resolves paths and commands against. */
@@ -378,7 +380,7 @@ export class Workspace {
 	/**
 	 * Where every session lives: one directory per project, under the home.
 	 *
-	 * It used to be a `.blit/` found by walking up from the working directory the
+	 * It used to be a `.bottega/` found by walking up from the working directory the
 	 * way git finds `.git`. That is right for something that belongs to a
 	 * checkout, and a session does not: it is a conversation someone had, not a
 	 * property of the code. Walking up also has a failure that is invisible until

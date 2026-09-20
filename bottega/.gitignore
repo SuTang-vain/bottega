@@ -1,0 +1,6 @@
+# Workspaces created by running the agent from inside this directory.
+*__*/
+
+# The desktop bundle and its icon set, both built from the working tree.
+desktop/build/Bottega.app/
+desktop/build/icon.iconset/

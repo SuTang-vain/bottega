@@ -21,7 +21,7 @@ bash run.sh openrouter deepseek/deepseek-v4.1-flash 24 arm-a   # a step cap and 
 bash run.sh openrouter deepseek/deepseek-v4.1-flash 24 arm-b "--feature incremental-context"
 ```
 
-The fifth argument is passed to `blit solve` as is, so an arm of a comparison
+The fifth argument is passed to `bottega solve` as is, so an arm of a comparison
 is one word on the command line. Each run gets a fresh sandbox and a fresh
 session under `.runs/<tag>/`, with this machine's keys and model catalog
 shared into it. The table printed at the end says pass or fail per task with

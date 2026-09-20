@@ -13,16 +13,16 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { registerApps, setExec } from "@umwelt/core/app.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import type { Workspace } from "@umwelt/core/workspace.ts";
+import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
+import { registerApps, setExec } from "@bottega/core/app.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { envStore } from "@bottega/core/store.ts";
+import type { Workspace } from "@bottega/core/workspace.ts";
 import { discordBackend } from "./api.ts";
 import { discord } from "./index.ts";
 
-process.env.UMWELT_KEY_DISCORD_TOKEN = "bot-test";
-process.env.UMWELT_DISCORD_GUILD = "g1";
+process.env.BOTTEGA_KEY_DISCORD_TOKEN = "bot-test";
+process.env.BOTTEGA_DISCORD_GUILD = "g1";
 registerApps(discord);
 
 const roots: string[] = [];
@@ -41,7 +41,7 @@ beforeEach(() => {
 		const method = argv.includes("-X") ? (argv[argv.indexOf("-X") + 1] ?? "GET") : "GET";
 		const body = argv.includes("-d") ? JSON.parse(argv[argv.indexOf("-d") + 1] ?? "{}") : undefined;
 		asked.push({ url, method, body, header: input });
-		if (url.endsWith("/users/@me")) return JSON.stringify({ username: "umwelt-bot" });
+		if (url.endsWith("/users/@me")) return JSON.stringify({ username: "bottega-bot" });
 		if (url.endsWith("/guilds/g1")) return JSON.stringify({ name: "Studio" });
 		if (url.endsWith("/guilds/g1/channels"))
 			return JSON.stringify([
@@ -65,7 +65,7 @@ beforeEach(() => {
 				id: "m3",
 				content: (body as { content: string }).content,
 				timestamp: "2026-09-13T10:02:00Z",
-				author: { id: "b", username: "umwelt-bot" },
+				author: { id: "b", username: "bottega-bot" },
 			});
 		}
 		if (url.includes("/channels/c9/messages")) return JSON.stringify({ message: "Missing Access", code: 50001 });
@@ -74,7 +74,7 @@ beforeEach(() => {
 });
 
 async function workspace(): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-discord-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-discord-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
@@ -145,6 +145,6 @@ describe("the adapter", () => {
 	});
 
 	test("verify says who the bot is and where", async () => {
-		assert.equal(await discordBackend.verify?.({ token: "bot-test", guild: "g1" }), "bot umwelt-bot in Studio");
+		assert.equal(await discordBackend.verify?.({ token: "bot-test", guild: "g1" }), "bot bottega-bot in Studio");
 	});
 });

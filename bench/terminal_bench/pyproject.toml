@@ -2,9 +2,9 @@
 # fixtures under bench/tasks/*/setup are deliberately flawed programs, and
 # linting them would fight the benchmark.
 [project]
-name = "umwelt-terminal-bench"
+name = "bottega-terminal-bench"
 version = "0.0.0"
-description = "Terminal-Bench 2.0 through Harbor, comparing the umwelt runtimes with other harnesses"
+description = "Terminal-Bench 2.0 through Harbor, comparing the bottega runtimes with other harnesses"
 requires-python = ">=3.12"
 dependencies = ["harbor>=0.20"]
 

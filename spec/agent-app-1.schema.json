@@ -1,0 +1,316 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Agent App manifest (agent-app.json), version 1",
+	"description": "An app an AI agent and a person use together. Exactly one of `command`, `server`, `main` says how it runs. See the Agent App Specification.",
+	"type": "object",
+	"required": ["name", "summary"],
+	"properties": {
+		"$schema": {
+			"type": "string"
+		},
+		"name": {
+			"type": "string",
+			"pattern": "^[a-z][a-z0-9-]{0,39}$",
+			"description": "The app's id: what the agent types, and the directory it installs under."
+		},
+		"summary": {
+			"type": "string",
+			"description": "One line for the model's catalog: what the app is and how its windows behave."
+		},
+		"version": {
+			"type": "string",
+			"description": "Semantic version; what an update compares."
+		},
+		"label": {
+			"type": "string",
+			"description": "The name for a person."
+		},
+		"about": {
+			"type": "string",
+			"description": "What it is, said to a person choosing apps."
+		},
+		"guidance": {
+			"type": "string",
+			"description": "A paragraph the model is given while the app is enabled."
+		},
+		"author": {
+			"type": "string"
+		},
+		"license": {
+			"type": "string"
+		},
+		"homepage": {
+			"type": "string",
+			"format": "uri"
+		},
+		"budget": {
+			"type": "number",
+			"description": "A window's share of the screen, in tokens, as a hint."
+		},
+		"config": {
+			"$ref": "#/$defs/config"
+		},
+		"command": {
+			"type": "string",
+			"description": "Kind `command`: the program every verb runs."
+		},
+		"install": {
+			"type": "string",
+			"description": "How to get the program, said when it is missing."
+		},
+		"startup": {
+			"type": "string",
+			"description": "A verb to run when a session opens."
+		},
+		"env": {
+			"$ref": "#/$defs/env"
+		},
+		"verbs": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/verb"
+			}
+		},
+		"server": {
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["url"],
+					"properties": {
+						"url": {
+							"type": "string",
+							"format": "uri"
+						},
+						"headers": {
+							"$ref": "#/$defs/env"
+						}
+					},
+					"additionalProperties": false
+				},
+				{
+					"type": "object",
+					"required": ["command"],
+					"properties": {
+						"command": {
+							"type": "string"
+						},
+						"args": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"env": {
+							"$ref": "#/$defs/env"
+						}
+					},
+					"additionalProperties": false
+				}
+			]
+		},
+		"windows": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "string"
+			},
+			"description": "Kind `server`: tool name → window title, a template over the tool's arguments."
+		},
+		"refresh": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				}
+			},
+			"description": "Kind `server`: tool name → titles to draw again after it."
+		},
+		"tools": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"live": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"port": {
+			"type": "integer"
+		},
+		"main": {
+			"type": "string",
+			"pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+			"description": "Kind `main`: a file inside the package whose default export is the app. Host-specific."
+		}
+	},
+	"oneOf": [
+		{
+			"required": ["command", "verbs"],
+			"not": {
+				"anyOf": [
+					{
+						"required": ["server"]
+					},
+					{
+						"required": ["main"]
+					}
+				]
+			}
+		},
+		{
+			"required": ["server"],
+			"not": {
+				"anyOf": [
+					{
+						"required": ["command"]
+					},
+					{
+						"required": ["main"]
+					}
+				]
+			}
+		},
+		{
+			"required": ["main"],
+			"not": {
+				"anyOf": [
+					{
+						"required": ["command"]
+					},
+					{
+						"required": ["server"]
+					}
+				]
+			}
+		}
+	],
+	"$defs": {
+		"env": {
+			"type": "object",
+			"additionalProperties": {
+				"type": "string"
+			},
+			"description": "A name — an environment variable, or a header — to a template over `config`: `{ \"GH_TOKEN\": \"{token}\" }`. One whose setting is absent is not set."
+		},
+		"config": {
+			"type": "object",
+			"required": ["type", "properties"],
+			"properties": {
+				"type": {
+					"const": "object"
+				},
+				"required": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					}
+				},
+				"properties": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"type": {
+								"type": "string"
+							},
+							"title": {
+								"type": "string"
+							},
+							"description": {
+								"type": "string"
+							},
+							"default": {},
+							"secret": {
+								"type": "boolean"
+							},
+							"advanced": {
+								"type": "boolean"
+							}
+						}
+					}
+				}
+			}
+		},
+		"verb": {
+			"type": "object",
+			"required": ["name", "description", "argv"],
+			"additionalProperties": false,
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"description": {
+					"type": "string"
+				},
+				"params": {
+					"type": "object",
+					"additionalProperties": {
+						"oneOf": [
+							{
+								"type": "string"
+							},
+							{
+								"type": "object",
+								"required": ["description"],
+								"properties": {
+									"description": {
+										"type": "string"
+									},
+									"default": {
+										"type": "string"
+									}
+								},
+								"additionalProperties": false
+							}
+						]
+					},
+					"description": "`name` is required, `name?` optional; in the order a line gives them."
+				},
+				"argv": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"description": "The command line after the program. `{name}`, `{name?}` (drops the element when absent), `{name...}` (one element per word)."
+				},
+				"window": {
+					"type": "string",
+					"description": "The title of the window the output belongs in. Present, the verb is a look."
+				},
+				"refresh": {
+					"oneOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					]
+				},
+				"live": {
+					"type": "boolean"
+				},
+				"timeout": {
+					"type": "number"
+				},
+				"stdin": {
+					"type": "string",
+					"description": "What the program reads on its standard input; a template over the parameters."
+				},
+				"ok": {
+					"type": "array",
+					"items": {
+						"type": "integer"
+					},
+					"description": "The exit codes that are an answer and not a failure. Default [0]."
+				}
+			}
+		}
+	}
+}

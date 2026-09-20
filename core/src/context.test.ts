@@ -80,7 +80,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after } from "node:test";
 import { applyAction, bootstrapWorkspace } from "./actions.ts";
-import { type AppDef, registerApps, Type } from "./app.ts";
+import { type AppDef, registerApps } from "./app.ts";
 import type { Feature } from "./features.ts";
 import { systemPrompt } from "./prompt.ts";
 import { beginStep, finishStep } from "./step.ts";
@@ -98,14 +98,18 @@ const knob: AppDef = {
 	summary: "a knob",
 	defaults: { budget: 200, anchor: "top" },
 	openAtStart: "",
-	verbs: [{ name: "twist", tool: "twist", description: "Twist it.", params: Type.Object({}) }],
-	act(_call, ctx) {
-		const win = ctx.ws.windows.find((entry) => entry.app === "knob");
-		if (win) win.lines.push(`twisted at step ${ctx.step}`);
-		return "twisted";
-	},
-	open: () => {},
-	status: () => "",
+	verbs: [
+		{
+			name: "twist",
+			tool: "twist",
+			description: "Twist it.",
+			run(_args, ctx) {
+				const win = ctx.ws.windows.find((entry) => entry.app === "knob");
+				if (win) win.lines.push(`twisted at step ${ctx.step}`);
+				return "twisted";
+			},
+		},
+	],
 };
 const stone: AppDef = {
 	name: "stone",
@@ -113,11 +117,9 @@ const stone: AppDef = {
 	defaults: { budget: 200, anchor: "top" },
 	openAtStart: "",
 	verbs: [],
-	act: () => "",
 	open: (_arg, win) => {
 		win.lines.push("still");
 	},
-	status: () => "",
 };
 /** A window that records every step, as the journal does. */
 const ledger: AppDef = {
@@ -126,9 +128,6 @@ const ledger: AppDef = {
 	defaults: { budget: 200, anchor: "bottom", transcript: true },
 	openAtStart: "",
 	verbs: [],
-	act: () => "",
-	open: () => {},
-	status: () => "",
 	onStep(win, event) {
 		win.lines.push(`step ${event.step}: ${event.actions.length} action(s)`);
 	},
@@ -136,7 +135,7 @@ const ledger: AppDef = {
 registerApps(knob, stone, ledger);
 
 async function workspace(features: Feature[], budget = 8000): Promise<Workspace> {
-	const root = mkdtempSync(join(tmpdir(), "umwelt-context-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-context-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
@@ -176,7 +175,7 @@ async function step(ws: Workspace, ...calls: string[]) {
 		stopReason: calls.length ? "toolUse" : "stop",
 		timestamp: Date.now(),
 	};
-	const report = finishStep(ws, begun, { message, actions });
+	const report = await finishStep(ws, begun, { message, actions });
 	return { begun, report };
 }
 

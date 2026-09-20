@@ -11,17 +11,17 @@
  *   steps/NNNN.response.md the model's thinking, text and tool calls
  *   script.txt             one faux-provider turn per line — the replay script
  *
- * `meta.json` + `script.txt` are what make a recording re-runnable: `blit
+ * `meta.json` + `script.txt` are what make a recording re-runnable: `bottega
  * replay` rebuilds the workspace from the metadata and feeds the script back
  * through the offline provider, so a trajectory becomes a regression fixture
  * that needs no API key. See replay.ts.
  *
  * The diff between one `prompt.txt` and the next *is* the window-manager state
  * change, readable with any `diff`. Plain files are the source of truth; when
- * UMWELT_TRACE_GIT=1 a commit per step is layered on for free `git diff` /
+ * BOTTEGA_TRACE_GIT=1 a commit per step is layered on for free `git diff` /
  * `git log`, but nothing depends on git being present.
  *
- * Enabled by pointing UMWELT_TRACE_DIR at a directory — the benchmark points it
+ * Enabled by pointing BOTTEGA_TRACE_DIR at a directory — the benchmark points it
  * at /logs so the trajectory is copied out of the container. Unset, this is a
  * no-op, and it can never fail a run. (This is the recorder; the viewer that
  * turns a recording into an animated page lives in trace.ts.)
@@ -157,8 +157,8 @@ function ensure(dir: string, useGit: boolean): void {
 	mkdirSync(join(dir, TRACE_STEPS), { recursive: true });
 	if (useGit && !existsSync(join(dir, ".git"))) {
 		git(dir, ["init", "-q"]);
-		git(dir, ["config", "user.email", "trace@umwelt"]);
-		git(dir, ["config", "user.name", "umwelt"]);
+		git(dir, ["config", "user.email", "trace@bottega"]);
+		git(dir, ["config", "user.name", "bottega"]);
 	}
 }
 
@@ -230,11 +230,11 @@ export function traceStep(t: StepTrace): void {
  * in the same shape.
  */
 export function traceDir(): string | undefined {
-	return process.env.UMWELT_TRACE_DIR || undefined;
+	return process.env.BOTTEGA_TRACE_DIR || undefined;
 }
 
 function traceGit(): boolean {
-	return process.env.UMWELT_TRACE_GIT === "1";
+	return process.env.BOTTEGA_TRACE_GIT === "1";
 }
 
 /**
@@ -259,7 +259,7 @@ export interface RunResult {
  * tell "stopped" from "was stopped". Printed by `writeResult`, so every runtime
  * that leaves the file leaves the same line.
  */
-export const RESULT_MARKER = "UMWELT_RESULT";
+export const RESULT_MARKER = "BOTTEGA_RESULT";
 
 /** Add up what the workspace recorded into a `RunResult`. */
 export function summarize(ws: Workspace, outcome: string, steps: number): RunResult {
@@ -288,7 +288,7 @@ export function summarize(ws: Workspace, outcome: string, steps: number): RunRes
  * agent". Never fails the run: the result is for analysis, the work is done.
  */
 export function writeResult(result: RunResult): void {
-	const file = process.env.UMWELT_RESULT_FILE;
+	const file = process.env.BOTTEGA_RESULT_FILE;
 	if (!file) return;
 	console.log(`\n${RESULT_MARKER} ${JSON.stringify(result)}`);
 	try {

@@ -19,19 +19,19 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { setExec } from "@umwelt/channels/backend.ts";
-import { applyAction, setApps, toolsFor } from "@umwelt/core/actions.ts";
-import { registerApps } from "@umwelt/core/app.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import { Workspace, type WorkspaceConfig } from "@umwelt/core/workspace.ts";
+import { setExec } from "@bottega/channels/backend.ts";
+import { applyAction, setApps, toolsFor } from "@bottega/core/actions.ts";
+import { registerApps } from "@bottega/core/app.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { envStore } from "@bottega/core/store.ts";
+import { Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
 import { slack } from "./index.ts";
 
 registerApps(slack);
 
 // The app's settings, the way a container or a CI job hands them over: the
-// secret under its `UMWELT_KEY_` name, and the fixture's store is the environment.
-process.env.UMWELT_KEY_SLACK_TOKEN = "xoxb-test";
+// secret under its `BOTTEGA_KEY_` name, and the fixture's store is the environment.
+process.env.BOTTEGA_KEY_SLACK_TOKEN = "xoxb-test";
 
 /** Every call the app made, as argv — so a test can assert on the API request. */
 let calls: string[][] = [];
@@ -107,7 +107,7 @@ function service(argv: string[], _seconds?: number, input?: string): Promise<str
 	inputs.push(input);
 	const url = argv[argv.length - 1] as string;
 	if (url.includes("auth.test"))
-		return Promise.resolve(JSON.stringify({ ok: true, team: "botiverse", user: "umwelt" }));
+		return Promise.resolve(JSON.stringify({ ok: true, team: "botiverse", user: "bottega" }));
 	if (url.includes("conversations.list")) return Promise.resolve(JSON.stringify(CHANNELS));
 	if (url.includes("users.list")) return Promise.resolve(JSON.stringify(USERS));
 	if (url.includes("conversations.replies")) return Promise.resolve(JSON.stringify(REPLIES));
@@ -159,7 +159,7 @@ function service(argv: string[], _seconds?: number, input?: string): Promise<str
 const roots: string[] = [];
 
 async function fixture(apps = ["slack"]): Promise<{ ws: Workspace }> {
-	const root = mkdtempSync(join(tmpdir(), "blit-channels-"));
+	const root = mkdtempSync(join(tmpdir(), "bottega-channels-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
@@ -409,8 +409,8 @@ describe("the slack app", () => {
 	});
 
 	test("a missing token is caught before anything is spawned", async () => {
-		const saved = process.env.UMWELT_KEY_SLACK_TOKEN;
-		delete process.env.UMWELT_KEY_SLACK_TOKEN;
+		const saved = process.env.BOTTEGA_KEY_SLACK_TOKEN;
+		delete process.env.BOTTEGA_KEY_SLACK_TOKEN;
 		try {
 			// The runtime's door: an app without what it needs is not enabled at all,
 			// and the refusal names the setting rather than "no token".
@@ -424,7 +424,7 @@ describe("the slack app", () => {
 			assert.match(note, /no token — set the bot token in Settings/);
 			assert.equal(calls.length, 0, "no call should be made without credentials");
 		} finally {
-			process.env.UMWELT_KEY_SLACK_TOKEN = saved;
+			process.env.BOTTEGA_KEY_SLACK_TOKEN = saved;
 		}
 	});
 
@@ -493,11 +493,11 @@ describe("the slack app, over a real process and a real socket", () => {
 		const port = (server.address() as { port: number }).port;
 		base = `http://127.0.0.1:${port}`;
 		// The setting under its environment name, as `resolveConfig` reads it.
-		process.env.UMWELT_SLACK_BASE_URL = base;
+		process.env.BOTTEGA_SLACK_BASE_URL = base;
 	});
 
 	after(async () => {
-		delete process.env.UMWELT_SLACK_BASE_URL;
+		delete process.env.BOTTEGA_SLACK_BASE_URL;
 		await new Promise<void>((done) => server.close(() => done()));
 	});
 
@@ -539,17 +539,17 @@ describe("the slack app, over a real process and a real socket", () => {
 
 	test("a dead endpoint is reported as a transport failure, not as a parse failure", async () => {
 		const { ws } = await fixture();
-		const saved = process.env.UMWELT_SLACK_BASE_URL;
+		const saved = process.env.BOTTEGA_SLACK_BASE_URL;
 		// Nothing listens here. `curl` exits non-zero for it in the ordinary case
 		// and 0 with an empty body behind some proxies, and the agent must be told
 		// the same thing either way: the service did not answer.
-		process.env.UMWELT_SLACK_BASE_URL = "http://127.0.0.1:1/api";
+		process.env.BOTTEGA_SLACK_BASE_URL = "http://127.0.0.1:1/api";
 		try {
 			const note = await verb(ws, "list");
 			assert.match(note, /no answer|connect|refused/i, note);
 			assert.doesNotMatch(note, /not JSON/, "a socket that did not answer is not a parsing problem");
 		} finally {
-			process.env.UMWELT_SLACK_BASE_URL = saved;
+			process.env.BOTTEGA_SLACK_BASE_URL = saved;
 		}
 	});
 });
@@ -561,7 +561,10 @@ describe("the slack app, over a real process and a real socket", () => {
  */
 describe("the slack app's settings", () => {
 	test("declares the token as a secret and the API base with its default", () => {
-		const schema = slack.config as { properties: Record<string, Record<string, unknown>>; required?: string[] };
+		const schema = slack.config as unknown as {
+			properties: Record<string, Record<string, unknown>>;
+			required?: string[];
+		};
 		assert.equal(schema.properties.token?.secret, true);
 		assert.deepEqual(schema.required, ["token"]);
 		assert.equal(schema.properties.baseUrl?.default, "https://slack.com/api");
@@ -577,7 +580,7 @@ describe("the slack app's settings", () => {
 
 	test("`verify` says whose the token is, in Slack's own answer", async () => {
 		assert.ok(slack.verify, "the app has no way to try its settings");
-		assert.equal(await slack.verify({ token: "xoxb-candidate" }), "team botiverse as umwelt");
+		assert.equal(await slack.verify({ token: "xoxb-candidate" }), "team botiverse as bottega");
 		const asked = calls.find((argv) => argv[argv.length - 1]?.includes("auth.test")) as string[];
 		assert.ok(asked, "verify did not ask auth.test");
 		assert.equal(

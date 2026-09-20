@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/apps",
+	"name": "@bottega/apps",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The standard apps, as a set a runtime installs",
@@ -22,17 +22,17 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/app-board": "workspace:*",
-		"@umwelt/app-chat": "workspace:*",
-		"@umwelt/app-editor": "workspace:*",
-		"@umwelt/app-files": "workspace:*",
-		"@umwelt/app-journal": "workspace:*",
-		"@umwelt/app-notes": "workspace:*",
-		"@umwelt/app-tasks": "workspace:*",
-		"@umwelt/app-terminal": "workspace:*",
-		"@umwelt/channels": "workspace:*",
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/app-board": "workspace:*",
+		"@bottega/app-chat": "workspace:*",
+		"@bottega/app-editor": "workspace:*",
+		"@bottega/app-files": "workspace:*",
+		"@bottega/app-journal": "workspace:*",
+		"@bottega/app-notes": "workspace:*",
+		"@bottega/app-tasks": "workspace:*",
+		"@bottega/app-terminal": "workspace:*",
+		"@bottega/channels": "workspace:*",
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

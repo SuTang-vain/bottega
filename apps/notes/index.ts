@@ -29,9 +29,9 @@ import {
 	noSuch,
 	replaceBuffer,
 	Type,
-	type Verb,
+	verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 import type { Note } from "./shape.ts";
 
 type State = {
@@ -51,7 +51,6 @@ function redraw(win: WindowState): void {
 		return;
 	}
 	replaceBuffer(win, all.map((n) => `${n.id}  ${n.text}${n.source ? `  — ${n.source}` : ""}`).join("\n"));
-	win.scroll = 0;
 }
 
 function add(win: WindowState, text: string, source: string): string {
@@ -70,8 +69,8 @@ function find(win: WindowState, id: string): Note {
 	throw noSuch("note", id, ids);
 }
 
-const verbs: Verb[] = [
-	{
+const verbs = [
+	verb({
 		name: "add",
 		description:
 			"Write down something you have learned, so it survives the window that taught it. A note stays on " +
@@ -81,8 +80,9 @@ const verbs: Verb[] = [
 			text: Type.String({ description: "The finding, in one line." }),
 			source: Type.Optional(Type.String({ description: "Where it came from, e.g. 'src/db.py:41'." })),
 		}),
-	},
-	{
+		run: async ({ text, source }, ctx) => add(await ctx.door(), text.trim(), source?.trim() ?? ""),
+	}),
+	verb({
 		name: "update",
 		description:
 			"Replace a note you already have, when what you knew got sharper or turned out to be only half true. " +
@@ -92,14 +92,31 @@ const verbs: Verb[] = [
 			text: Type.String({ description: "What you now know, in one line." }),
 			source: Type.Optional(Type.String({ description: "Where it came from." })),
 		}),
-	},
-	{
+		async run({ note: id, text, source }, ctx) {
+			const win = await ctx.door();
+			const note = find(win, id.trim());
+			if (!text.trim()) throw new Error("notes_update needs some text");
+			note.text = text.trim();
+			if (source !== undefined) note.source = source.trim();
+			redraw(win);
+			return `updated ${note.id}`;
+		},
+	}),
+	verb({
 		name: "remove",
 		description:
 			"Forget a note: it was wrong, or it stopped being true. This is not `close` — `close` stops showing " +
 			"something that still exists, and a note that is no longer on screen is a note you no longer have.",
 		params: Type.Object({ note: Type.String({ description: "Note id, e.g. 'n2'." }) }),
-	},
+		async run({ note: id }, ctx) {
+			const win = await ctx.door();
+			const all = notes(win);
+			const note = find(win, id.trim());
+			all.splice(all.indexOf(note), 1);
+			redraw(win);
+			return `forgot ${note.id} (${all.length} left)`;
+		},
+	}),
 ];
 
 export const notes_app: AppDef<State> = {
@@ -111,7 +128,7 @@ export const notes_app: AppDef<State> = {
 	// cannot predict, so the window paints last rather than drifting to the front
 	// and changing there. Measured over 1,134 recorded turns: +5 points of prefix
 	// reuse together with `tasks`.
-	defaults: { budget: 400, anchor: "top", locked: true, volatile: true },
+	defaults: { budget: 400, locked: true, volatile: true },
 	openAtStart: "",
 	guidance: `What you *learned* is not on disk. Pass a \`note\` to \`close\` and it is kept
 after the window is gone — \`close(target=db.py, note="the schema is in
@@ -120,33 +137,6 @@ because afterwards you are no longer looking at it and have no other memory of
 it. \`notes_add\` does the same thing when you are not closing anything: to keep
 something for yourself instead of saying it, write a note.`,
 	verbs,
-
-	async act(call, ctx) {
-		const win = await ctx.door();
-		const args = call.args;
-		const text = String(args.text ?? "").trim();
-		switch (call.verb) {
-			case "add":
-				return add(win, text, String(args.source ?? "").trim());
-			case "update": {
-				const note = find(win, String(args.note ?? "").trim());
-				if (!text) throw new Error("notes_update needs some text");
-				note.text = text;
-				if (args.source !== undefined) note.source = String(args.source).trim();
-				redraw(win);
-				return `updated ${note.id}`;
-			}
-			case "remove": {
-				const all = notes(win);
-				const note = find(win, String(args.note ?? "").trim());
-				all.splice(all.indexOf(note), 1);
-				redraw(win);
-				return `forgot ${note.id} (${all.length} left)`;
-			}
-			default:
-				throw new Error(`notes: no verb '${call.verb}'`);
-		}
-	},
 
 	// Where `close(note=…)` lands: the same as `notes_add`, because it is.
 	async keep(note, ctx) {

@@ -6,15 +6,15 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_APPS, installStandardApps } from "@umwelt/apps/index.ts";
-import { bootstrapWorkspace, personActs } from "@umwelt/core/actions.ts";
-import { fauxTurnLine } from "@umwelt/core/faux.ts";
-import { isFeature } from "@umwelt/core/features.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { personSays } from "@umwelt/core/roles.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import { step } from "blit/loop.ts";
+import { DEFAULT_APPS, installStandardApps } from "@bottega/apps/index.ts";
+import { bootstrapWorkspace, personActs } from "@bottega/core/actions.ts";
+import { fauxTurnLine } from "@bottega/core/faux.ts";
+import { isFeature } from "@bottega/core/features.ts";
+import { systemPrompt } from "@bottega/core/prompt.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import { envStore } from "@bottega/core/store.ts";
+import { step } from "bottega/loop.ts";
 import { SCENARIOS } from "./scenarios.ts";
 
 installStandardApps();

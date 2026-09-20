@@ -16,7 +16,7 @@ pnpm lint             # biome
 pnpm -r test          # offline; the faux provider stands in for a model
 ```
 
-API keys live in `~/.blit/.env`, or in the environment; the desktop has a
+API keys live in `~/.bottega/.env`, or in the environment; the desktop has a
 panel for them. Nothing in the tests needs one.
 
 ## Changes
@@ -43,7 +43,7 @@ Measured over the ten-task suite: median reusable prefix 13.4% → 54.8%.
 ```
 
 - Types: `feat fix refactor perf style docs test build ci chore revert`.
-- Scopes: `core apps blit desktop pi bench docs ci deps`, or none for a change
+- Scopes: `core apps bottega desktop pi bench docs ci deps`, or none for a change
   across the repository.
 - Lowercase description, no trailing period, at most 100 characters in the
   header. The body wraps at 80 — lines past 100 are rejected — and says what

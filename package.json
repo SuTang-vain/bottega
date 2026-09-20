@@ -1,5 +1,5 @@
 {
-	"name": "umwelt",
+	"name": "bottega-workspace",
 	"version": "0.1.0",
 	"private": true,
 	"description": "An agent harness where the context is a projection of app state, not a transcript",

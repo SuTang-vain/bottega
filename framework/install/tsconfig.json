@@ -1,0 +1,11 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["es2024", "dom"],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		// The example is outside the workspace, as somebody else's app would be: the contract is found for it here.
+		"paths": { "@bottega/core/*": ["../../core/src/*"] }
+	},
+	"include": ["*.ts", "../../examples/*/*.ts"]
+}

@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { newSession } from "@umwelt/core/actions.ts";
-import { projectDirOf } from "@umwelt/core/app.ts";
-import { renderWorkspace } from "@umwelt/core/render.ts";
-import { Workspace } from "@umwelt/core/workspace.ts";
+import { newSession } from "@bottega/core/actions.ts";
+import { projectDirOf } from "@bottega/core/app.ts";
+import { renderWorkspace } from "@bottega/core/render.ts";
+import { Workspace } from "@bottega/core/workspace.ts";
 import { act, block, fixture, person, windowOf } from "./testing.ts";
 
 const APPS = ["chat", "board", "journal"];

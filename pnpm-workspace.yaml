@@ -1,9 +1,10 @@
 packages:
   - core
   - ui
+  - framework/*
   - apps/*
-  - blit
-  - pi
+  - bottega
+  - hosts/*
   - bench
 
 allowBuilds:

@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/bench",
+	"name": "@bottega/bench",
 	"version": "0.1.0",
 	"private": true,
 	"description": "How the runtimes are measured: Terminal-Bench through Harbor, the polyglot A/B, and five hand-written tasks",
@@ -28,9 +28,10 @@
 	},
 	"dependencies": {
 		"@earendil-works/pi-ai": "^0.84.4",
-		"@umwelt/apps": "workspace:*",
-		"@umwelt/core": "workspace:*",
-		"blit": "workspace:*"
+		"@bottega/apps": "workspace:*",
+		"@bottega/core": "workspace:*",
+		"@bottega/host": "workspace:*",
+		"bottega": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

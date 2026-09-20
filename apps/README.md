@@ -5,7 +5,7 @@ verbs the agent can call on it, projects each window as text for the model,
 and draws it for a person. It reaches core only through the app contract,
 and never another app; what two apps share is a library.
 
-`@umwelt/apps` (the `standard/` package) is the set a runtime installs. Every
+`@bottega/apps` (the `standard/` package) is the set a runtime installs. Every
 app below is in it except Slack, which needs a token and is turned on per
 session.
 
@@ -68,7 +68,7 @@ agent opens, each a live view rather than a copy of a fetch. Driven through
 one tool, `app(slack, "post #eng the deploy is green")`, with the verbs
 `list`, `open`, `join`, `post`, `find`, `thread`, `reply`, `refresh`. Needs
 a bot token, set in the desktop's Settings › Apps or as
-`UMWELT_KEY_SLACK_TOKEN`.
+`BOTTEGA_KEY_SLACK_TOKEN`.
 
 ## git
 
@@ -106,24 +106,24 @@ answers. Needs a bot token and the server id, set in Settings › Apps.
 Linear's issues, projects and comments, through Linear's own MCP server:
 its tools are the verbs, a read stays in a window named after what it read
 (`issue ENG-12`), and a change redraws them. Sign in once, from Settings ›
-Apps or with `blit app auth linear`; the tokens stay in the store. A
+Apps or with `bottega app auth linear`; the tokens stay in the store. A
 manifest over the server.
 
 ## notion
 
 Notion pages and databases through Notion's own MCP server: search, fetch a
-page into a window, create and update by id. `blit app auth notion`.
+page into a window, create and update by id. `bottega app auth notion`.
 
 ## jira
 
 Jira issues and Confluence pages through Atlassian's MCP server, the same
-way. `blit app auth jira`.
+way. `bottega app auth jira`.
 
 ## calendar, gmail
 
 Google Calendar and Gmail through Google's own MCP servers. Google does not
 register clients on the fly, so each takes an OAuth client id and secret
-from a Google Cloud project in Settings › Apps, then `blit app auth`.
+from a Google Cloud project in Settings › Apps, then `bottega app auth`.
 
 ## Built in
 
@@ -142,9 +142,12 @@ or a second tracker is another backend, not another app.
 
 Three ways, from least code to most, in [`docs/writing-an-app.md`](../docs/writing-an-app.md):
 a **manifest** for a program on the machine — a JSON file naming the command,
-its verbs and where each one's output goes, installed with `blit app add`; a
+its verbs and where each one's output goes; a
 **backend** for a chat service or a tracker — the four or five calls the
 service answers, behind the `channels` or `tracker` library; or a **full
 app**, `index.ts` for core and `view.tsx` for the desktop, when the window
 is a new kind of thing. The contract and the boundaries are in
-[`docs/architecture.md`](../docs/architecture.md).
+[`docs/architecture.md`](../docs/architecture.md). Whichever way, it is a
+package — a directory with `agent-app.json` — published by pushing it and installed
+with `bottega app add owner/repo`; `install/` is the library that does it, and
+`examples/handoff` a whole third-party app.

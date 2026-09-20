@@ -12,7 +12,7 @@ So a trial is read here, once, and the readers all consume the same answer.
 The three harnesses record entirely different things in different places, which
 is the reason this is worth a module rather than a function:
 
-  * blit writes one line per step, with that step's usage and its calls
+  * bottega writes one line per step, with that step's usage and its calls
   * claude-code totals its own run in `final_metrics`; it keeps a `steps` array
     but puts no usage in it, so per-step figures are not available for it at all
   * pi records usage on every assistant message in its session log
@@ -151,7 +151,7 @@ class Trial:
 # ───────────────────── each harness's own bookkeeping ────────────────────
 
 
-def _umwelt(trial_dir: Path) -> tuple[Counter, list[Step]]:
+def _bottega(trial_dir: Path) -> tuple[Counter, list[Step]]:
     trace = trial_dir / "agent" / "trajectory" / "trace.jsonl"
     tokens, steps = Counter(), []
     if not trace.exists():
@@ -248,31 +248,41 @@ class Harness:
 
 # The harnesses, in the order every report lists them, and the one table the
 # runner and the reports both read, so they cannot disagree about which exist.
-# blit is ours, by import path; the rest are Harbor's own, subclassed in
+# bottega is ours, by import path; the rest are Harbor's own, subclassed in
 # `offline_agents` to install from a cached artifact instead of over the network,
-# and otherwise untouched. Every umwelt runtime leaves the same trajectory, so
-# one reader serves blit and blit-inside-pi alike.
-# `blit` accepts three markers: the CLI printed `VIEWPORT_RESULT` for the first
-# day after the rename, so logs from either side of it must read the same.
-# `pi-umwelt` leaves core's marker now, the same line blit does; before it did,
-# the only sign of a settled run was pi's own event in the JSON stream.
+# and otherwise untouched. Every bottega runtime leaves the same trajectory, so
+# one reader serves bottega and bottega-inside-pi alike.
+# A recording keeps the names it was made under, and this harness has had
+# three: `viewport` until 2026-08-12, `blit` (with `pi-umwelt` beside it, and
+# `UMWELT_RESULT` as core's marker) until 2026-09-20, `bottega` since. `FORMER`
+# is the one place the old spellings live, so that a job directory, a log and
+# a marker from any of those days read the same as one from today.
+FORMER = {"viewport": "bottega", "blit": "bottega", "pi-umwelt": "pi-bottega"}
+FORMER_MARKERS = ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT")
 HARNESSES = (
-    Harness("blit", "umwelt_agent:BlitAgent", _umwelt, ("UMWELT_RESULT", "BLIT_RESULT", "VIEWPORT_RESULT")),
-    Harness("pi-umwelt", "umwelt_agent:PiUmweltAgent", _umwelt, ("UMWELT_RESULT", '"type":"agent_settled"')),
+    Harness("bottega", "bottega_agent:BottegaAgent", _bottega, ("BOTTEGA_RESULT", *FORMER_MARKERS)),
+    # Before pi-bottega left core's marker, the only sign of a settled run was pi's own event in the JSON stream.
+    Harness(
+        "pi-bottega",
+        "bottega_agent:PiBottegaAgent",
+        _bottega,
+        ("BOTTEGA_RESULT", "UMWELT_RESULT", '"type":"agent_settled"'),
+    ),
     Harness("claude-code", "offline_agents:ClaudeCodeOffline", _claude_code, ("total_cost_usd",)),
     Harness("pi", "offline_agents:PiOffline", _pi, ("usage",)),
 )
 AGENTS = tuple(h.name for h in HARNESSES)
 HARBOR_AGENT = {h.name: h.harbor for h in HARNESSES}
-# `viewport` is what blit was called until 2026-08-12, and every job recorded
-# before that carries the old name in its directory.
-READERS = {h.name: h.read for h in HARNESSES} | {"viewport": _umwelt}
-FINISHED = {h.name: h.finished for h in HARNESSES} | {"viewport": ("VIEWPORT_RESULT",)}
+READERS = {h.name: h.read for h in HARNESSES}
+FINISHED = {h.name: h.finished for h in HARNESSES}
+for _was, _now in FORMER.items():
+    READERS[_was] = READERS[_now]
+    FINISHED[_was] = FINISHED[_now]
 
 
 def canonical(agent: str) -> str:
     """The name a job's harness goes by now, whatever its directory says."""
-    return "blit" if agent == "viewport" else agent
+    return FORMER.get(agent, agent)
 
 
 # ──────────────────────────────── reading ───────────────────────────────

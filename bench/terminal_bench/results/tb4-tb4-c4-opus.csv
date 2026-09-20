@@ -1,12 +1,12 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
-blit@brief,terminal-bench/batched-eval-parity,batched-eval-parity__PGku6eL,fail,reward=0.0,,idle,35,1332887,32852,556970,5.342177500000002,24207
-blit@brief,terminal-bench/coq-block-bound,coq-block-bound__DgoUv8h,fail,reward=0.0,AgentTimeoutError,killed,14,251641,112871,147728,3.494964000000001,8841
-blit@brief,terminal-bench/gsea-proteomics,gsea-proteomics__BfqiWVf,fail,reward=0.0,,idle,37,707684,16643,415184,2.2041657500000005,9329
-blit@brief,terminal-bench/interleaved-vigenere,interleaved-vigenere__t67jwhk,fail,reward=0.0,AgentSafetyRefusalError,inference_error: inference error: Output blocked by content filtering policy,62,2253199,96570,1669240,6.397436249999999,34499
-blit@brief,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__B7b6VRE,fail,reward=0.0,AgentTimeoutError,killed,65,3394419,89034,2496231,8.404331749999999,36083
-blit@brief,terminal-bench/ontology-kg-querying,ontology-kg-querying__vo3PmeJ,fail,reward=0.0,,idle,50,1721665,53108,908804,6.037837,22378
-blit@brief,terminal-bench/retro-console-soc,retro-console-soc__t93WiWT,fail,reward=0.0,AgentTimeoutError,killed,85,3025408,87676,1744627,9.877641000000004,30078
-blit@brief,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__HfMfkiU,fail,reward=0.0,,idle,18,486470,19614,228705,2.0374512499999997,15489
+bottega@brief,terminal-bench/batched-eval-parity,batched-eval-parity__PGku6eL,fail,reward=0.0,,idle,35,1332887,32852,556970,5.342177500000002,24207
+bottega@brief,terminal-bench/coq-block-bound,coq-block-bound__DgoUv8h,fail,reward=0.0,AgentTimeoutError,killed,14,251641,112871,147728,3.494964000000001,8841
+bottega@brief,terminal-bench/gsea-proteomics,gsea-proteomics__BfqiWVf,fail,reward=0.0,,idle,37,707684,16643,415184,2.2041657500000005,9329
+bottega@brief,terminal-bench/interleaved-vigenere,interleaved-vigenere__t67jwhk,fail,reward=0.0,AgentSafetyRefusalError,inference_error: inference error: Output blocked by content filtering policy,62,2253199,96570,1669240,6.397436249999999,34499
+bottega@brief,terminal-bench/mp-checkpoint-consolidation,mp-checkpoint-consolidation__B7b6VRE,fail,reward=0.0,AgentTimeoutError,killed,65,3394419,89034,2496231,8.404331749999999,36083
+bottega@brief,terminal-bench/ontology-kg-querying,ontology-kg-querying__vo3PmeJ,fail,reward=0.0,,idle,50,1721665,53108,908804,6.037837,22378
+bottega@brief,terminal-bench/retro-console-soc,retro-console-soc__t93WiWT,fail,reward=0.0,AgentTimeoutError,killed,85,3025408,87676,1744627,9.877641000000004,30078
+bottega@brief,terminal-bench/wal-recovery-ordering,wal-recovery-ordering__HfMfkiU,fail,reward=0.0,,idle,18,486470,19614,228705,2.0374512499999997,15489
 pi,terminal-bench/batched-eval-parity,batched-eval-parity__bUrLrrR,fail,reward=0.0,AgentTimeoutError,,,863921,135916,863863,4.131046500000001,
 pi,terminal-bench/coq-block-bound,coq-block-bound__BzMUwnf,fail,reward=0.0,AgentTimeoutError,,,18871,126855,18857,3.2491735,
 pi,terminal-bench/gsea-proteomics,gsea-proteomics__RecgErB,fail,reward=0.0,,,,625084,35753,624998,1.3832790000000001,

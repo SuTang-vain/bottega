@@ -1,0 +1,19 @@
+{
+	"$schema": "../../spec/agent-app-1.schema.json",
+	"name": "jira",
+	"version": "0.1.0",
+	"label": "Jira & Confluence",
+	"about": "Jira issues and Confluence pages, through Atlassian's own MCP server.",
+	"summary": "Jira and Confluence through Atlassian's own server: search and read issues and pages, create and change them",
+	"guidance": "Look before you change: search, then get the issue or page by its key, then edit by the same key. `refresh` reads every window again.",
+	"server": {
+		"url": "https://mcp.atlassian.com/v1/mcp"
+	},
+	"windows": {
+		"getJiraIssue": "issue {issueIdOrKey}",
+		"getConfluencePage": "page {pageId}"
+	},
+	"budget": 600,
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
+}

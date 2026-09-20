@@ -31,8 +31,8 @@
  * scope this no longer asks for.
  */
 
-import { type Backend, BackendError, type Channel, type Message, run } from "@umwelt/channels/backend.ts";
-import { type Static, Type } from "@umwelt/core/app.ts";
+import { type Backend, BackendError, type Channel, type Message, run } from "@bottega/channels/backend.ts";
+import { type Static, Type } from "@bottega/core/app.ts";
 
 const DEFAULT_API = "https://slack.com/api";
 
@@ -238,7 +238,7 @@ function readMessages(stdout: string, what: string, base: string): Message[] {
 	return messages.sort((a, b) => Number(a.ts) - Number(b.ts));
 }
 
-export const slackBackend: Backend<SlackConfig> = {
+export const slackBackend: Backend<typeof config> = {
 	name: "slack",
 	label: "Slack",
 	installable: true,

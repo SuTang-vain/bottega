@@ -2,7 +2,7 @@
 
 /** Run the polyglot exercises through one harness and score them.
  *
- *     node bench/polyglot/run.ts --harness blit --model anthropic/claude-opus-5
+ *     node bench/polyglot/run.ts --harness bottega --model anthropic/claude-opus-5
  *     node bench/polyglot/run.ts --harness baseline --model anthropic/claude-opus-5
  *
  * Protocol, matching how the benchmark is normally run: give the agent the
@@ -16,16 +16,16 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { installStandardApps } from "@bottega/apps/index.ts";
+import { bootstrapWorkspace } from "@bottega/core/actions.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import { envStore } from "@bottega/core/store.ts";
+import type { Workspace, WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { loadKeys } from "@bottega/host/store.ts";
 import type { Message } from "@earendil-works/pi-ai";
-import { installStandardApps } from "@umwelt/apps/index.ts";
-import { bootstrapWorkspace } from "@umwelt/core/actions.ts";
-import { personSays } from "@umwelt/core/roles.ts";
-import { envStore } from "@umwelt/core/store.ts";
-import type { Workspace, WorkspaceConfig } from "@umwelt/core/workspace.ts";
-import { step } from "blit/loop.ts";
-import { allModels } from "blit/models.ts";
-import type { Runtime } from "blit/runtime.ts";
-import { loadKeys } from "blit/store.ts";
+import { step } from "bottega/loop.ts";
+import { allModels } from "bottega/models.ts";
+import type { Runtime } from "bottega/runtime.ts";
 import { runBaseline, runTests, type Usage } from "./baseline.ts";
 
 installStandardApps();
@@ -95,7 +95,7 @@ function retryMessage(output: string): string {
 
 // -- the two harnesses --------------------------------------------------------
 
-async function blitAttempt(
+async function bottegaAttempt(
 	name: string,
 	sandbox: string,
 	message: string,
@@ -121,7 +121,7 @@ async function blitAttempt(
 			};
 			// The store is pinned here, so the benchmark cannot land in the repo's own
 			// and collide with whatever is already there.
-			const store = envStore(join(HERE, ".data", ".blit"));
+			const store = envStore(join(HERE, ".data", ".bottega"));
 			mkdirSync(store.root, { recursive: true });
 			rmSync(join(store.root, name), { recursive: true, force: true });
 			return bootstrapWorkspace(name, config, { store, cwd: join(HERE, ".data") });
@@ -160,7 +160,7 @@ async function blitAttempt(
 async function main(): Promise<void> {
 	const { values } = parseArgs({
 		options: {
-			harness: { type: "string", default: "blit" },
+			harness: { type: "string", default: "bottega" },
 			provider: { type: "string", default: "openrouter" },
 			model: { type: "string", default: "anthropic/claude-opus-5" },
 			steps: { type: "string", default: "30" },
@@ -214,8 +214,8 @@ async function main(): Promise<void> {
 			attempts = attempt + 1;
 			const message = attempt === 0 ? firstMessage(stub, testModule) : retryMessage(note);
 			try {
-				if (harness === "blit") {
-					const run = await blitAttempt(`${task}-${attempt}`, sandbox, message, maxSteps, ws, model, provider);
+				if (harness === "bottega") {
+					const run = await bottegaAttempt(`${task}-${attempt}`, sandbox, message, maxSteps, ws, model, provider);
 					ws = run.ws;
 					steps += run.steps;
 					cost += run.cost;

@@ -2,9 +2,9 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { toolsFor } from "@umwelt/core/actions.ts";
-import { systemPrompt } from "@umwelt/core/prompt.ts";
-import { isSpeaking, personSays, transcript } from "@umwelt/core/roles.ts";
+import { toolsFor } from "@bottega/core/actions.ts";
+import { systemPrompt } from "@bottega/core/prompt.ts";
+import { isSpeaking, personSays, transcript } from "@bottega/core/roles.ts";
 import { fixture } from "./testing.ts";
 
 const workspace = async (apps: string[]) => (await fixture({ apps })).ws;
@@ -76,7 +76,7 @@ describe("a session with a problem instead of a conversation", () => {
 		const ws = await workspace(["files", "editor", "terminal", "notes", "tasks", "journal"]);
 		const turn = ws.windows.find((win) => win.app === "turn");
 		assert.ok(turn);
-		const { renderWorkspace } = await import("@umwelt/core/render.ts");
+		const { renderWorkspace } = await import("@bottega/core/render.ts");
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /user: not here/);
 		assert.match(screen, /the run ends when the problem is solved/);
@@ -96,9 +96,9 @@ describe("a picture on the screen", () => {
 	test("an image file read into the editor rides beside the screen as an image block", async () => {
 		const { writeFileSync } = await import("node:fs");
 		const { join } = await import("node:path");
-		const { applyAction } = await import("@umwelt/core/actions.ts");
-		const { fresh } = await import("@umwelt/core/context.ts");
-		const { imagesOf } = await import("@umwelt/core/render.ts");
+		const { applyAction } = await import("@bottega/core/actions.ts");
+		const { fresh } = await import("@bottega/core/context.ts");
+		const { imagesOf } = await import("@bottega/core/render.ts");
 		const { ws } = await fixture({ apps: ["files", "editor", "terminal"] });
 		// The smallest valid PNG: 1×1, from the spec.
 		const png = Buffer.from(

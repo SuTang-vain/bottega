@@ -24,7 +24,7 @@
  * that result: with the facts alone it fell to 74%.
  */
 
-import { type AppDef, registerApps, Type, type WindowState } from "./app.ts";
+import { type AppDef, registerApps, type WindowState } from "./app.ts";
 import { conversationApp } from "./roles.ts";
 import type { Workspace } from "./workspace.ts";
 
@@ -145,7 +145,7 @@ export const turn: AppDef = {
 	// No `minContent`: a window with none is never asked to stand down, and this
 	// one must not — its body is a few lines the allocator cannot shorten, and
 	// they are what ends a turn.
-	defaults: { budget: 200, anchor: "top", locked: true, volatile: true },
+	defaults: { budget: 200, locked: true, volatile: true },
 	openAtStart: "",
 	verbs: [
 		{
@@ -155,24 +155,22 @@ export const turn: AppDef = {
 				"End your turn and wait for the user. Call it when the screen needs nothing more from you: you have " +
 				"answered, or asked, or finished and reported. Nothing happens until something changes — the user " +
 				"speaks, the board moves. A step with no calls ends the turn the same way.",
-			params: Type.Object({}),
 			yields: true,
+			run(_args, ctx) {
+				if (!actedOn(ctx.ws)) {
+					throw new Error(
+						"the user's last input has not been acted on — answer it, or do what it asks, before waiting",
+					);
+				}
+				return "waiting for the user";
+			},
 		},
 	],
-	async act(_call, ctx) {
-		if (!actedOn(ctx.ws)) {
-			throw new Error("the user's last input has not been acted on — answer it, or do what it asks, before waiting");
-		}
-		return "waiting for the user";
-	},
 	open(_arg, win) {
 		win.title = "since your last step";
 	},
 	body(_win: WindowState, ctx) {
 		return lines(ctx.ws);
-	},
-	status() {
-		return "";
 	},
 };
 

@@ -27,8 +27,10 @@ def trial_with_log(root: Path, name: str, text: str) -> Path:
 
 
 class Canonical(unittest.TestCase):
-    def test_the_old_name_reads_as_blit(self):
-        self.assertEqual(trials.canonical("viewport"), "blit")
+    def test_the_old_name_reads_as_bottega(self):
+        self.assertEqual(trials.canonical("viewport"), "bottega")
+        self.assertEqual(trials.canonical("blit"), "bottega")
+        self.assertEqual(trials.canonical("pi-umwelt"), "pi-bottega")
 
     def test_current_names_are_themselves(self):
         for name in trials.AGENTS:
@@ -44,17 +46,17 @@ class Harnesses(unittest.TestCase):
             self.assertIn(name, trials.FINISHED)
             self.assertIn(":", trials.HARBOR_AGENT[name])
 
-    def test_the_old_name_is_read_like_blit(self):
-        self.assertIs(trials.READERS["viewport"], trials.READERS["blit"])
+    def test_the_old_name_is_read_like_bottega(self):
+        self.assertIs(trials.READERS["viewport"], trials.READERS["bottega"])
 
 
 class Usage(unittest.TestCase):
     def test_a_total_reads_like_one_trial(self):
         a = trials.Trial(
-            "blit", "t", "1", tokens=Counter(fresh=100, cache_read=300, cache_write=100, output=10)
+            "bottega", "t", "1", tokens=Counter(fresh=100, cache_read=300, cache_write=100, output=10)
         )
         b = trials.Trial(
-            "blit", "t", "2", tokens=Counter(fresh=100, cache_read=100, cache_write=300, output=10)
+            "bottega", "t", "2", tokens=Counter(fresh=100, cache_read=100, cache_write=300, output=10)
         )
         total = trials.usage([a, b])
         self.assertEqual(trials.prompt_of(total), a.prompt_tokens + b.prompt_tokens)
@@ -66,31 +68,31 @@ class Usage(unittest.TestCase):
 
 
 class Finished(unittest.TestCase):
-    def test_blit_finished_when_it_printed_its_result(self):
+    def test_bottega_finished_when_it_printed_its_result(self):
         with tempfile.TemporaryDirectory() as tmp:
-            trial = trial_with_log(Path(tmp), "blit.log", 'step 3\nUMWELT_RESULT {"outcome":"done"}\n')
-            self.assertTrue(trials.agent_finished(trial, "blit"))
+            trial = trial_with_log(Path(tmp), "bottega.log", 'step 3\nBOTTEGA_RESULT {"outcome":"done"}\n')
+            self.assertTrue(trials.agent_finished(trial, "bottega"))
 
-    def test_blit_still_reads_the_older_markers(self):
-        for marker in ("BLIT_RESULT", "VIEWPORT_RESULT"):
+    def test_bottega_still_reads_the_older_markers(self):
+        for marker in trials.FORMER_MARKERS:
             with tempfile.TemporaryDirectory() as tmp:
-                trial = trial_with_log(Path(tmp), "blit.log", f"{marker} {{}}\n")
-                self.assertTrue(trials.agent_finished(trial, "blit"), marker)
+                trial = trial_with_log(Path(tmp), "bottega.log", f"{marker} {{}}\n")
+                self.assertTrue(trials.agent_finished(trial, "bottega"), marker)
 
-    def test_a_killed_blit_run_did_not_finish(self):
+    def test_a_killed_bottega_run_did_not_finish(self):
         with tempfile.TemporaryDirectory() as tmp:
-            trial = trial_with_log(Path(tmp), "blit.log", "step 1\nstep 2\n")
-            self.assertFalse(trials.agent_finished(trial, "blit"))
+            trial = trial_with_log(Path(tmp), "bottega.log", "step 1\nstep 2\n")
+            self.assertFalse(trials.agent_finished(trial, "bottega"))
 
-    def test_pi_umwelt_finished_when_pi_settled(self):
+    def test_pi_bottega_finished_when_pi_settled(self):
         with tempfile.TemporaryDirectory() as tmp:
             trial = trial_with_log(
-                Path(tmp), "pi-umwelt.log", '{"type":"turn_end"}\n{"type":"agent_settled"}\n'
+                Path(tmp), "pi-bottega.log", '{"type":"turn_end"}\n{"type":"agent_settled"}\n'
             )
-            self.assertTrue(trials.agent_finished(trial, "pi-umwelt"))
+            self.assertTrue(trials.agent_finished(trial, "pi-bottega"))
         with tempfile.TemporaryDirectory() as tmp:
-            trial = trial_with_log(Path(tmp), "pi-umwelt.log", '{"type":"turn_end"}\n')
-            self.assertFalse(trials.agent_finished(trial, "pi-umwelt"))
+            trial = trial_with_log(Path(tmp), "pi-bottega.log", '{"type":"turn_end"}\n')
+            self.assertFalse(trials.agent_finished(trial, "pi-bottega"))
 
     def test_an_unknown_harness_is_assumed_to_have_finished(self):
         with tempfile.TemporaryDirectory() as tmp:

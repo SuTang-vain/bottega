@@ -7,7 +7,7 @@ out of the repository.
 
 ## terminal_bench
 
-[Terminal-Bench 2.0](https://www.tbench.ai) through Harbor: blit and the pi
+[Terminal-Bench 2.0](https://www.tbench.ai) through Harbor: bottega and the pi
 extension beside Claude Code and stock pi, on identical tasks, containers,
 grading and model. The only place this design stands next to the mainstream
 harnesses on equal terms. Needs Docker and Python.
@@ -21,13 +21,13 @@ command and any model; the check decides, never the agent's word.
 
 ## polyglot
 
-Ten exercises from the Aider polyglot benchmark, blit against a deliberately
+Ten exercises from the Aider polyglot benchmark, bottega against a deliberately
 plain message-list agent on the same model. The earliest A/B, kept as a
 record; Terminal-Bench superseded it.
 
 ## turns
 
-Does a model on blit's screen know what its next step is, and when there is
+Does a model on bottega's screen know what its next step is, and when there is
 none? Forty-two short scenarios replayed through the real loop, then a cheap
 model steps until it yields; scored by outcome, by an LLM judge, and by
 economy. Built for the "agent keeps replying" problem, and how the `turn`
@@ -45,15 +45,15 @@ A benchmark drives a runtime through four environment variables and reads
 two files, whichever runtime it is:
 
 ```
-UMWELT_RESULT_FILE   where to leave the run's summary — steps, tokens, cache, cost, outcome
-UMWELT_TRACE_DIR     where to leave the trajectory — every screen, response and action
-UMWELT_TRACE_GIT     `1` to also commit the trajectory once per step
-UMWELT_APPS          which apps the run gets
+BOTTEGA_RESULT_FILE   where to leave the run's summary — steps, tokens, cache, cost, outcome
+BOTTEGA_TRACE_DIR     where to leave the trajectory — every screen, response and action
+BOTTEGA_TRACE_GIT     `1` to also commit the trajectory once per step
+BOTTEGA_APPS          which apps the run gets
 ```
 
 A runtime that takes its steps through core's two halves leaves the
 trajectory without writing it itself. The summary is written when the run
-ends, with a `UMWELT_RESULT` line on stdout, so a log tells a run that
+ends, with a `BOTTEGA_RESULT` line on stdout, so a log tells a run that
 stopped from one that was stopped. Adding a runtime to Terminal-Bench is one
 adapter class saying what to install beside the workspace and what command
 line to type.

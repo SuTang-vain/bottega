@@ -23,7 +23,7 @@
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Turn, Workspace } from "@umwelt/core/app.ts";
+import type { Turn, Workspace } from "@bottega/core/app.ts";
 
 function pathOf(ws: Workspace): string {
 	return join(ws.root, "conversation.jsonl");

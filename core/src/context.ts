@@ -289,7 +289,7 @@ function renderDelta(ws: Workspace, damaged: string[], closed: string[]): string
 	const visible = composited(ws);
 	// A window that is the transcript says what the kept messages say; it goes
 	// only when the screen goes whole. See `AppDefaults.transcript`.
-	const moved = visible.filter((win) => damaged.includes(win.id) && !getApp(win.app).defaults.transcript);
+	const moved = visible.filter((win) => damaged.includes(win.id) && !getApp(win.app).defaults?.transcript);
 	const header = [
 		moved.length
 			? `WORKSPACE · changed since the last screen: ${moved.map((win) => win.id).join(", ")} — every other window stands as last shown`

@@ -1,0 +1,87 @@
+/** How a headless run ends, as the loop reports it.
+ *
+ * The three endings the world can name — `done`, `idle`, `looping` — come off
+ * the step report now rather than out of the loop's own bookkeeping, so this
+ * runs real sessions on the offline provider and checks the word that comes
+ * back, and that what it turns on (whether the agent ever spoke) is kept on the
+ * workspace rather than in the process.
+ *
+ *     node --test src/loop.test.ts
+ */
+
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, test } from "node:test";
+import { installStandardApps } from "@bottega/apps/index.ts";
+import { bootstrapWorkspace } from "@bottega/core/actions.ts";
+import { STALL_STOP } from "@bottega/core/render.ts";
+import { personSays } from "@bottega/core/roles.ts";
+import { Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
+import { bottegaStore } from "@bottega/host/store.ts";
+import { runSession } from "./loop.ts";
+
+installStandardApps();
+
+const roots: string[] = [];
+process.env.BOTTEGA_HOME = mkdtempSync(join(tmpdir(), "bottega-home-"));
+roots.push(process.env.BOTTEGA_HOME);
+
+after(() => {
+	for (const root of roots) rmSync(root, { recursive: true, force: true });
+});
+
+async function session(turns: string[]): Promise<Workspace> {
+	const root = mkdtempSync(join(tmpdir(), "bottega-loop-"));
+	roots.push(root);
+	const workdir = join(root, "project");
+	mkdirSync(workdir, { recursive: true });
+	const config: WorkspaceConfig = {
+		provider: "faux",
+		model: "faux",
+		workdir,
+		apps: ["chat", "files", "editor", "terminal", "journal"],
+		order: "stable",
+	};
+	const ws = await bootstrapWorkspace(Workspace.newSessionId(), config, {
+		store: bottegaStore(),
+		budget: 8000,
+		cwd: workdir,
+	});
+	personSays(ws, "look around", 0);
+	ws.save();
+	for (const turn of turns) ws.pushScript(turn);
+	return ws;
+}
+
+describe("how a run ends", () => {
+	test("an agent that reported before it stopped is done, and the workspace remembers it spoke", async () => {
+		const ws = await session(['action: chat_post {"text": "nothing to do here"}', "text: (stops)"]);
+		const { steps, outcome } = await runSession(ws, { limit: 10 });
+		assert.equal(outcome, "done");
+		assert.equal(steps, 2);
+		// On disk, not in the loop: a run that spans two processes is one run.
+		assert.equal(Workspace.open(bottegaStore(), ws.name, ws.data.config.workdir).data.spoke, true);
+	});
+
+	test("an agent that stopped without ever saying anything is idle", async () => {
+		const ws = await session(['action: ls {"path": "."}', "text: (stops)"]);
+		const { outcome } = await runSession(ws, { limit: 10 });
+		assert.equal(outcome, "idle");
+		assert.equal(ws.data.spoke, false);
+	});
+
+	test("an agent repeating one call with one result is stopped before the step budget is", async () => {
+		const ws = await session(Array.from({ length: 12 }, () => 'action: ls {"path": "."}'));
+		const { steps, outcome } = await runSession(ws, { limit: 12 });
+		assert.match(outcome, /^looping: ls\(/);
+		assert.equal(steps, STALL_STOP);
+	});
+
+	test("a call that is rejected is not the agent speaking", async () => {
+		const ws = await session(['action: chat_post {"nonsense": true}', "text: (stops)"]);
+		const { outcome } = await runSession(ws, { limit: 10 });
+		assert.equal(outcome, "idle");
+	});
+});

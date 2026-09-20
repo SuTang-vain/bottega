@@ -187,7 +187,7 @@ export function renderBlock(ws: Workspace, win: WindowState): { bar: string; bod
 		id: win.id,
 		app: win.app,
 		title: win.title,
-		status: app.status(win, ctx),
+		status: app.status?.(win, ctx) ?? "",
 		locked: win.locked,
 		range: ranged(collapsed, win.app) ? view : undefined,
 	});
@@ -204,7 +204,7 @@ export function renderBlock(ws: Workspace, win: WindowState): { bar: string; bod
 	// window names `focus`), and a log quietly missing its oldest entries is the
 	// one the agent is least able to notice: what it cannot see there is what it
 	// did, which is exactly what it consults the log to find out.
-	const ceiling = app.defaults.maxContent ?? 0;
+	const ceiling = app.defaults?.maxContent ?? 0;
 	const capped = ceiling > 0 && win.budget >= ceiling && view.above > 0;
 	if (view.above) out.push(`⋮ ${view.above} line(s) above${capped ? ` — \`resize ${win.id}\` to see all of it` : ""}`);
 	out.push(...view.lines);
@@ -285,7 +285,7 @@ export function paintOrder(ws: Workspace, windows: WindowState[], order: Order):
  * to — and the session is the only thing that knows which.
  */
 function paintsLast(ws: Workspace, win: WindowState): boolean {
-	const flag = getApp(win.app).defaults.volatile;
+	const flag = getApp(win.app).defaults?.volatile;
 	return flag === "interactive" ? ws.data.interactive === true : flag === true;
 }
 

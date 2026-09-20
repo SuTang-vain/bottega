@@ -18,7 +18,7 @@ __pycache__/
 # Runtime session state. What a run leaves behind inside a project directory
 # is ignored by the .gitignore in that directory, not from here — a rule that
 # names the directory it lives above stops matching the day it is renamed.
-.blit/
+.bottega/
 .viewport/
 
 # macOS

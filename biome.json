@@ -47,9 +47,9 @@
 			"includes": [
 				"apps/*/index.ts",
 				"apps/*/log.ts",
-				"apps/channels/**",
-				"apps/tracker/index.ts",
-				"apps/cli/index.ts"
+				"examples/*/index.ts",
+				"framework/*/index.ts",
+				"framework/channels/**"
 			],
 			"linter": {
 				"rules": {
@@ -59,12 +59,12 @@
 							"options": {
 								"patterns": [
 									{
-										"group": ["@umwelt/core/*", "!@umwelt/core/app.ts"],
-										"message": "An app reaches core only through @umwelt/core/app.ts. Everything it may use is exported there."
+										"group": ["@bottega/core/*", "!@bottega/core/app.ts"],
+										"message": "An app reaches core only through @bottega/core/app.ts. Everything it may use is exported there."
 									},
 									{
-										"group": ["@umwelt/app-*", "@umwelt/apps"],
-										"message": "An app does not import another app. Shared code goes in a library (@umwelt/channels, @umwelt/tracker) or core's app contract."
+										"group": ["@bottega/app-*", "@bottega/apps"],
+										"message": "An app does not import another app. Shared code goes in a library (@bottega/channels, @bottega/tracker) or core's app contract."
 									},
 									{
 										"group": [
@@ -72,7 +72,7 @@
 											"react/*",
 											"react-dom",
 											"react-dom/*",
-											"@umwelt/ui/*",
+											"@bottega/ui/*",
 											"./view.tsx",
 											"./view.css"
 										],
@@ -86,7 +86,7 @@
 			}
 		},
 		{
-			"includes": ["apps/*/view.tsx", "apps/*/shape.ts", "apps/tracker/model.ts"],
+			"includes": ["apps/*/view.tsx", "apps/*/shape.ts", "framework/*/view.tsx", "framework/tracker/model.ts"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -96,9 +96,9 @@
 								"patterns": [
 									{
 										"group": [
-											"@umwelt/core/*",
-											"@umwelt/channels/*",
-											"@umwelt/tracker/index.ts",
+											"@bottega/core/*",
+											"@bottega/channels/*",
+											"@bottega/tracker/index.ts",
 											"./index.ts",
 											"./log.ts",
 											"node:*"
@@ -106,7 +106,7 @@
 										"message": "A view runs in a page, bundled: nothing of core, of Node, or of the app's own core side reaches it. Share a type through shape.ts, or a library's model.ts."
 									},
 									{
-										"group": ["@umwelt/app-*", "@umwelt/apps"],
+										"group": ["@bottega/app-*", "@bottega/apps"],
 										"message": "An app does not import another app."
 									}
 								]
@@ -117,7 +117,7 @@
 			}
 		},
 		{
-			"includes": ["apps/standard/**", "apps/*/*.test.ts"],
+			"includes": ["apps/standard/**", "apps/*/*.test.ts", "framework/*/*.test.ts"],
 			"linter": {
 				"rules": {
 					"style": {

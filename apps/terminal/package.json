@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-terminal",
+	"name": "@bottega/app-terminal",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The terminal app: one window per command, with its output and exit code",
@@ -22,8 +22,8 @@
 		"test": "node --test '*.test.ts'"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

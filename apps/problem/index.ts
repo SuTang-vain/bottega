@@ -15,7 +15,7 @@
  * Opened with the statement as its argument: `openWindow(ws, "problem", text)`.
  */
 
-import { type AppDef, appState, replaceBuffer, Type, type WindowState } from "@umwelt/core/app.ts";
+import { type AppDef, appState, replaceBuffer, Type, verb, type WindowState } from "@bottega/core/app.ts";
 
 type State = {
 	/** The statement, verbatim. */
@@ -46,9 +46,9 @@ export const problem: AppDef<State> = {
 	// Locked and anchored at the top: the statement is the one line of the
 	// screen that never stops being relevant. Roomy, because a statement with
 	// its examples is the longest thing on the screen at step one.
-	defaults: { budget: 1800, anchor: "top", locked: true, maxContent: 12_000, minContent: 200 },
+	defaults: { budget: 1800, locked: true, maxContent: 12_000, minContent: 200 },
 	verbs: [
-		{
+		verb({
 			name: "solved",
 			tool: "solved",
 			description: "End the run: the problem is solved. Refused when something changed since you last ran anything.",
@@ -56,35 +56,31 @@ export const problem: AppDef<State> = {
 				checked: Type.String({ description: "What you ran that shows the problem is solved." }),
 			}),
 			yields: true,
-		},
+			async run({ checked }, ctx) {
+				const win = await ctx.door();
+				if (!checked.trim()) throw new Error("solved needs `checked`: what you ran that shows the problem is solved");
+				// The last change and the last check, in the order they happened. A change
+				// after the last check is work nobody has looked at.
+				const recent = ctx.ws.data.recent ?? [];
+				const lastChange = recent.map((e) => CHANGES.has(e.tool)).lastIndexOf(true);
+				const lastCheck = recent.map((e) => CHECKS.has(e.tool)).lastIndexOf(true);
+				if (lastChange > lastCheck && win.state.refused_at !== ctx.step) {
+					win.state.refused_at = ctx.step;
+					const what = recent[lastChange];
+					throw new Error(
+						`not yet: the last thing you did was \`${what?.tool}\` (${(what?.note ?? "").slice(0, 60)}) and nothing has ` +
+							"been run since",
+					);
+				}
+				return "solved; the run is over";
+			},
+		}),
 	],
-
-	async act(call, ctx) {
-		if (call.verb !== "solved") throw new Error(`problem: no verb '${call.verb}'`);
-		const win = await ctx.door();
-		const checked = String(call.args.checked ?? "").trim();
-		if (!checked) throw new Error("solved needs `checked`: what you ran that shows the problem is solved");
-		// The last change and the last check, in the order they happened. A change
-		// after the last check is work nobody has looked at.
-		const recent = ctx.ws.data.recent ?? [];
-		const lastChange = recent.map((e) => CHANGES.has(e.tool)).lastIndexOf(true);
-		const lastCheck = recent.map((e) => CHECKS.has(e.tool)).lastIndexOf(true);
-		if (lastChange > lastCheck && win.state.refused_at !== ctx.step) {
-			win.state.refused_at = ctx.step;
-			const what = recent[lastChange];
-			throw new Error(
-				`not yet: the last thing you did was \`${what?.tool}\` (${(what?.note ?? "").slice(0, 60)}) and nothing has ` +
-					"been run since",
-			);
-		}
-		return "solved; the run is over";
-	},
 
 	open(arg, win) {
 		win.state.text = arg;
 		win.title = "the problem";
 		replaceBuffer(win, arg.trim() || "(empty)");
-		win.scroll = 0;
 	},
 
 	status(win) {

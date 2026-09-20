@@ -1,5 +1,5 @@
 {
-	"name": "@umwelt/app-editor",
+	"name": "@bottega/app-editor",
 	"version": "0.1.0",
 	"private": true,
 	"description": "The editor app: a file as a window, with read, write and edit",
@@ -21,8 +21,8 @@
 		"check": "tsc --noEmit"
 	},
 	"dependencies": {
-		"@umwelt/core": "workspace:*",
-		"@umwelt/ui": "workspace:*"
+		"@bottega/core": "workspace:*",
+		"@bottega/ui": "workspace:*"
 	},
 	"devDependencies": {
 		"@types/node": "^26.4.1",

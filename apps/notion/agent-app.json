@@ -1,0 +1,43 @@
+{
+	"$schema": "../../spec/agent-app-1.schema.json",
+	"name": "notion",
+	"version": "0.1.0",
+	"label": "Notion",
+	"about": "Notion pages and databases, through Notion's own MCP server.",
+	"summary": "Notion: search pages and databases, fetch a page into a window, create and update pages and comments; a page window is drawn again after you change it",
+	"guidance": "Search or list first, then `notion-fetch` the page you mean by its id; update by the same id. `refresh` reads every open page again.",
+	"server": {
+		"url": "https://mcp.notion.com/mcp"
+	},
+	"windows": {
+		"notion-fetch": "page {id}",
+		"notion-search": "search {query}",
+		"notion-list-recent-pages": "recent pages",
+		"notion-list-private-pages": "private pages",
+		"notion-get-comments": "comments {page_id}",
+		"notion-query-data-sources": "query",
+		"notion-get-users": "users"
+	},
+	"budget": 600,
+	"tools": [
+		"notion-search",
+		"notion-fetch",
+		"notion-create-pages",
+		"notion-update-page",
+		"notion-create-comment",
+		"notion-get-comments",
+		"notion-list-recent-pages",
+		"notion-list-private-pages",
+		"notion-query-data-sources",
+		"notion-create-database",
+		"notion-get-users",
+		"notion-move-pages"
+	],
+	"refresh": {
+		"notion-update-page": ["page {page_id}"],
+		"notion-create-comment": ["comments {page_id}", "page {page_id}"],
+		"notion-create-pages": ["recent pages", "private pages"]
+	},
+	"author": "Richard Chien <stdrc@outlook.com>",
+	"license": "Apache-2.0"
+}

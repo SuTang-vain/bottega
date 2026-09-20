@@ -20,6 +20,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, extname } from "node:path";
 import {
+	type ActCtx,
 	type AppDef,
 	appState,
 	empty,
@@ -32,8 +33,9 @@ import {
 	Type,
 	takeWithin,
 	type Verb,
+	verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 
 /** Lines of context shown around the region an operation touched. */
 const AROUND = 6;
@@ -343,10 +345,26 @@ function nearestHint(body: string, wanted: string): string {
 
 const path = Type.String({ description: "Path, absolute or relative to the working directory." });
 
+/**
+ * Every verb lands in the window showing that file, opened if there is none:
+ * nobody opens an editor, they read a file and there is one.
+ */
+async function inWindowOf(
+	ctx: ActCtx<Record<string, unknown>, State>,
+	given: string,
+	does: (win: WindowState<State>, target: string) => string,
+): Promise<string> {
+	const target = resolvePath(ctx, given);
+	const win = await ctx.windowFor((w) => pathOf(w) === target, target);
+	const note = does(win, target);
+	ctx.focus(win);
+	return note;
+}
+
 // Bare tool names, not `editor_read`: the system prompt teaches these three by
 // the names every agent already knows them by.
-const verbs: Verb[] = [
-	{
+const verbs: Verb<any, State>[] = [
+	verb({
 		name: "read",
 		tool: "read",
 		navigation: true,
@@ -360,8 +378,9 @@ const verbs: Verb[] = [
 			offset: Type.Optional(Type.Number({ description: "First line to read (1-based). Omit to read the whole file." })),
 			limit: Type.Optional(Type.Number({ description: "How many lines to read from `offset`." })),
 		}),
-	},
-	{
+		run: ({ path, offset, limit }, ctx) => inWindowOf(ctx, path, (win, target) => showFile(win, target, offset, limit)),
+	}),
+	verb({
 		name: "write",
 		tool: "write",
 		description: "Write a file, creating or replacing it. The result appears in the editor window.",
@@ -369,8 +388,9 @@ const verbs: Verb[] = [
 			path,
 			content: Type.String({ description: "The complete file content." }),
 		}),
-	},
-	{
+		run: ({ path, content }, ctx) => inWindowOf(ctx, path, (win, target) => writeFile(win, target, content)),
+	}),
+	verb({
 		name: "edit",
 		tool: "edit",
 		description:
@@ -386,7 +406,14 @@ const verbs: Verb[] = [
 			limit: Type.Optional(Type.Number({ description: "How many lines from `offset` to replace. Default 1." })),
 			all: Type.Optional(Type.Boolean({ description: "With `old`: replace every occurrence." })),
 		}),
-	},
+		run: ({ path, new: replacement, old, offset, limit, all }, ctx) =>
+			inWindowOf(ctx, path, (win, target) => {
+				if (offset !== undefined && old) throw new Error("edit takes either `old` or `offset`/`limit`, not both");
+				return offset !== undefined
+					? replaceLines(win, target, offset, limit ?? 1, replacement)
+					: editFile(win, target, old ?? "", replacement, all === true);
+			}),
+	}),
 ];
 
 export const editor: AppDef<State> = {
@@ -401,47 +428,8 @@ window shows the region that changed, so you never need a read to check that an
 edit landed. \`edit\` re-emits only the lines it changes where \`write\` re-emits
 the whole file. An edit is written to disk the moment you make it; there is no
 save step.`,
-	defaults: { budget: 2600, anchor: "top", minContent: MIN_USEFUL },
+	defaults: { budget: 2600, minContent: MIN_USEFUL },
 	verbs,
-
-	// Every verb lands in the window showing that file, opened if there is
-	// none: nobody opens an editor, they read a file and there is one.
-	async act(call, ctx) {
-		const { args } = call;
-		const target = resolvePath(ctx, String(args.path));
-		const win = await ctx.windowFor((w) => pathOf(w) === target, target);
-		let note: string;
-		switch (call.verb) {
-			case "read": {
-				const offset = typeof args.offset === "number" ? args.offset : undefined;
-				const limit = typeof args.limit === "number" ? args.limit : undefined;
-				note = showFile(win, target, offset, limit);
-				break;
-			}
-			case "write":
-				note = writeFile(win, target, String(args.content ?? ""));
-				break;
-			case "edit": {
-				const replacement = String(args.new ?? "");
-				const byLine = typeof args.offset === "number";
-				if (byLine && args.old) throw new Error("edit takes either `old` or `offset`/`limit`, not both");
-				note = byLine
-					? replaceLines(
-							win,
-							target,
-							args.offset as number,
-							typeof args.limit === "number" ? args.limit : 1,
-							replacement,
-						)
-					: editFile(win, target, String(args.old ?? ""), replacement, args.all === true);
-				break;
-			}
-			default:
-				throw new Error(`editor has no verb '${call.verb}'`);
-		}
-		ctx.focus(win);
-		return note;
-	},
 
 	open(arg, win, ctx) {
 		win.state.home = ctx.workdir;

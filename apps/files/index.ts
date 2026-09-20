@@ -14,6 +14,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, type Stats, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import {
+	type ActCtx,
 	type AppDef,
 	appState,
 	empty,
@@ -25,15 +26,16 @@ import {
 	stateString,
 	Type,
 	type Verb,
+	verb,
 	type WindowState,
-} from "@umwelt/core/app.ts";
+} from "@bottega/core/app.ts";
 import type { FilesEntry } from "./shape.ts";
 
 /** What a files window keeps: the question, where it was asked, and the answer, one entry per buffer line. */
 type State = {
 	/** `list` from `ls`; `match` from `grep` and `glob`. */
 	mode: "list" | "match";
-	/** The question, spelled the one way `act` looks it up by. */
+	/** The question, spelled the one way a verb looks it up by. */
 	query: string;
 	cwd: string;
 	root: string;
@@ -285,7 +287,6 @@ export function grepFiles(
 	}
 	const capped = out.length >= GREP_CAP;
 	replaceBuffer(win, body);
-	win.scroll = 0;
 	return (
 		`${matches}${capped ? "+" : ""} match(es) in ${perFile.length} of ${scanned} file(s)${cut ? ` (${cut} — search a narrower path)` : ""}` +
 		`; \`ls\` returns to the listing`
@@ -309,14 +310,26 @@ export function globFiles(win: WindowState<State>, glob: string, path: string, r
 	win.state.entries = found.map((rel) => ({ name: rel, text: "" }));
 	win.title = `glob "${glob}"`;
 	replaceBuffer(win, found.length ? found.join("\n") : empty(`no file matching "${glob}"`));
-	win.scroll = 0;
 	return `${found.length} file(s) matching "${glob}"${cut ? ` (${cut} — search a narrower path)` : ""}; \`ls\` returns to the listing`;
 }
 
+type Act = ActCtx<Record<string, unknown>, State>;
+
+/** Where a verb looks: the path it was given, or the working directory. */
+const whereOf = (ctx: Act, path: string | undefined) => (path ? resolvePath(ctx, path) : ctx.workdir);
+
+// One window per question. The query itself is the identity — not the path,
+// and not the app — because two greps over the same directory are two
+// different questions with two different answers, and the second must not
+// destroy the first. Asking the same one again refreshes the window that
+// already holds the answer, so a listing repeated to check on it does not
+// stack up copies.
+const ask = (ctx: Act, query: string) => ctx.windowFor((win) => stateString(win, "query") === query, ctx.workdir);
+
 // Bare tool names, not `files_ls`: the system prompt teaches these three by
 // the names every agent already knows them by. All three only look.
-const verbs: Verb[] = [
-	{
+const verbs: Verb<any, State>[] = [
+	verb({
 		name: "ls",
 		tool: "ls",
 		navigation: true,
@@ -324,8 +337,15 @@ const verbs: Verb[] = [
 		params: Type.Object({
 			path: Type.Optional(Type.String({ description: "Directory; defaults to the working directory." })),
 		}),
-	},
-	{
+		async run({ path }, ctx) {
+			const where = whereOf(ctx, path);
+			const win = await ask(ctx, `ls ${where}`);
+			const note = showDir(win, where, ctx.workdir);
+			ctx.focus(win);
+			return note;
+		},
+	}),
+	verb({
 		name: "grep",
 		tool: "grep",
 		navigation: true,
@@ -346,8 +366,20 @@ const verbs: Verb[] = [
 				}),
 			),
 		}),
-	},
-	{
+		async run({ pattern, path, include, context, mode }, ctx) {
+			const where = whereOf(ctx, path);
+			const options: GrepOptions = {
+				...(context !== undefined ? { context } : {}),
+				...(include ? { include } : {}),
+				...(mode === "files" || mode === "count" ? { mode } : {}),
+			};
+			const win = await ask(ctx, grepQuery(pattern, where, options));
+			const note = grepFiles(win, pattern, where, ctx.workdir, options);
+			ctx.focus(win);
+			return note;
+		},
+	}),
+	verb({
 		name: "glob",
 		tool: "glob",
 		navigation: true,
@@ -360,7 +392,14 @@ const verbs: Verb[] = [
 				Type.String({ description: "Directory to search under; defaults to the working directory." }),
 			),
 		}),
-	},
+		async run({ pattern, path }, ctx) {
+			const where = whereOf(ctx, path);
+			const win = await ask(ctx, `glob ${pattern} ${where}`);
+			const note = globFiles(win, pattern, where, ctx.workdir);
+			ctx.focus(win);
+			return note;
+		},
+	}),
 ];
 
 export const files: AppDef<State> = {
@@ -371,50 +410,9 @@ export const files: AppDef<State> = {
 	guidance: `\`ls\`, \`glob\` and \`grep\` each answer in a window of their own that keeps the
 answer at the size you need; \`grep(context=N)\` answers in one call what a match
 plus a read takes two. \`close\` a result when you are done with it.`,
-	defaults: { budget: 300, anchor: "top" },
+	defaults: { budget: 300 },
 	openAtStart: "",
 	verbs,
-
-	// One window per question. The query itself is the identity — not the path,
-	// and not the app — because two greps over the same directory are two
-	// different questions with two different answers, and the second must not
-	// destroy the first. Asking the same one again refreshes the window that
-	// already holds the answer, so a listing repeated to check on it does not
-	// stack up copies.
-	async act(call, ctx) {
-		const { args } = call;
-		const where = args.path ? resolvePath(ctx, String(args.path)) : ctx.workdir;
-		// The context hands back a window of this app typed as any app's.
-		const ask = async (query: string) =>
-			(await ctx.windowFor((win) => stateString(win, "query") === query, ctx.workdir)) as WindowState<State>;
-		let win: WindowState<State>;
-		let note: string;
-		switch (call.verb) {
-			case "ls":
-				win = await ask(`ls ${where}`);
-				note = showDir(win, where, ctx.workdir);
-				break;
-			case "grep": {
-				const pattern = String(args.pattern ?? "");
-				const options: GrepOptions = {
-					...(typeof args.context === "number" ? { context: args.context } : {}),
-					...(args.include ? { include: String(args.include) } : {}),
-					...(args.mode === "files" || args.mode === "count" ? { mode: args.mode } : {}),
-				};
-				win = await ask(grepQuery(pattern, where, options));
-				note = grepFiles(win, pattern, where, ctx.workdir, options);
-				break;
-			}
-			case "glob":
-				win = await ask(`glob ${String(args.pattern ?? "")} ${where}`);
-				note = globFiles(win, String(args.pattern ?? ""), where, ctx.workdir);
-				break;
-			default:
-				throw new Error(`files has no verb '${call.verb}'`);
-		}
-		ctx.focus(win);
-		return note;
-	},
 
 	open(arg, win, ctx) {
 		showDir(win, arg?.trim() || ctx.workdir, ctx.workdir);

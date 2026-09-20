@@ -8,11 +8,11 @@
  * the model's behaviour under a different screen; that is what the live runs
  * in the README are for.
  *
- *     node replay.ts                       # every session under ~/.blit and bench/terminal_bench/jobs
+ *     node replay.ts                       # every session under ~/.bottega and bench/terminal_bench/jobs
  *     node replay.ts --sessions            # the same, one row per session
  *     node replay.ts --corpus desktop       # only the desktop's sessions (a person attached); `bench` for the jobs
  *     node replay.ts --ceiling 32000       # the incremental mode at a fixed ceiling
- *     node replay.ts ~/.blit/projects/x/y  # one session
+ *     node replay.ts ~/.bottega/projects/x/y  # one session
  *
  * Costs are in input-token equivalents: a cached token read at 0.1, written
  * at 1.25 (Anthropic's ratios; a provider with an automatic prefix cache reads
@@ -23,11 +23,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { installStandardApps } from "@umwelt/apps/index.ts";
-import { getApp, hasApp } from "@umwelt/core/app.ts";
-import { cacheMarks, commonPrefix, splitForCache } from "@umwelt/core/context.ts";
-import { appsBlockFor, estimateTokens, frameBlock } from "@umwelt/core/render.ts";
-import type { Frame, FrameWindow } from "@umwelt/core/trajectory.ts";
+import { installStandardApps } from "@bottega/apps/index.ts";
+import { getApp, hasApp } from "@bottega/core/app.ts";
+import { cacheMarks, commonPrefix, splitForCache } from "@bottega/core/context.ts";
+import { appsBlockFor, estimateTokens, frameBlock } from "@bottega/core/render.ts";
+import type { Frame, FrameWindow } from "@bottega/core/trajectory.ts";
 
 installStandardApps();
 
@@ -76,7 +76,7 @@ function corpus(paths: string[]): Session[] {
 	const files = paths.length
 		? paths.flatMap((path) => (statSync(path).isDirectory() ? findFrames(path) : [path]))
 		: [
-				...findFrames(join(homedir(), ".blit", "projects")),
+				...findFrames(join(homedir(), ".bottega", "projects")),
 				...findFrames(join(import.meta.dirname, "..", "terminal_bench", "jobs")).filter((path) => {
 					// One command, one window, from 0812-13 on; earlier jobs had one terminal
 					// that changed every step, and are a different design (order_sim.py).
@@ -85,14 +85,14 @@ function corpus(paths: string[]): Session[] {
 				}),
 			];
 	return files
-		.map((path) => ({ name: sessionName(path), frames: readFrames(path), interactive: path.includes("/.blit/") }))
+		.map((path) => ({ name: sessionName(path), frames: readFrames(path), interactive: path.includes("/.bottega/") }))
 		.filter((session) => session.frames.length >= 3)
 		.filter((session) => !values.corpus || (values.corpus === "desktop") === session.interactive);
 }
 
 function sessionName(path: string): string {
 	const dir = dirname(path);
-	// ~/.blit/projects/<project>/<session>/frames.jsonl, or <job>/<task>/agent/trajectory/frames.jsonl
+	// ~/.bottega/projects/<project>/<session>/frames.jsonl, or <job>/<task>/agent/trajectory/frames.jsonl
 	if (basename(dir) === "trajectory") {
 		const task = basename(dirname(dirname(dir)));
 		const job = basename(dirname(dirname(dirname(dir))));

@@ -5,18 +5,19 @@
  * the agent's notes and plan, its journal — installs this set once, before it
  * opens a workspace. One that wants something else registers its own. Slack is
  * not here: it is a service with an account, and a runtime that offers it
- * registers `@umwelt/app-slack` beside this set.
+ * registers `@bottega/app-slack` beside this set.
  */
 
-import { board } from "@umwelt/app-board/index.ts";
-import { chat } from "@umwelt/app-chat/index.ts";
-import { editor } from "@umwelt/app-editor/index.ts";
-import { files } from "@umwelt/app-files/index.ts";
-import { journal } from "@umwelt/app-journal/index.ts";
-import { notes_app as notes } from "@umwelt/app-notes/index.ts";
-import { tasks } from "@umwelt/app-tasks/index.ts";
-import { terminal } from "@umwelt/app-terminal/index.ts";
-import { type AppDef, registerApps } from "@umwelt/core/app.ts";
+import { fileURLToPath } from "node:url";
+import { board } from "@bottega/app-board/index.ts";
+import { chat } from "@bottega/app-chat/index.ts";
+import { editor } from "@bottega/app-editor/index.ts";
+import { files } from "@bottega/app-files/index.ts";
+import { journal } from "@bottega/app-journal/index.ts";
+import { notes_app as notes } from "@bottega/app-notes/index.ts";
+import { tasks } from "@bottega/app-tasks/index.ts";
+import { terminal } from "@bottega/app-terminal/index.ts";
+import { type AppDef, registerApps } from "@bottega/core/app.ts";
 
 /** Every standard app, in catalog order. */
 export const STANDARD_APPS: AppDef[] = [chat, files, editor, terminal, notes, tasks, journal, board];
@@ -33,3 +34,11 @@ export const DEFAULT_APPS: string[] = STANDARD_APPS.map((app) => app.name);
 export function installStandardApps(): void {
 	registerApps(...STANDARD_APPS);
 }
+
+/**
+ * Where the apps that ship as nothing but a manifest live: `apps/<name>/agent-app.json`,
+ * one file each — git, GitHub, Linear, Notion, Jira, Calendar, Gmail. They are
+ * packages like any a person installs, and a host loads them the same way;
+ * shipping one is putting its manifest here.
+ */
+export const SHIPPED = fileURLToPath(new URL("../", import.meta.url));

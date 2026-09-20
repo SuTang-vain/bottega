@@ -12,7 +12,7 @@ ws.onmessage = (ev) => {
 	const m = JSON.parse(ev.data);
 	if (m.method === "Debugger.paused") {
 		for (const f of m.params.callFrames.slice(0, 25))
-			console.log(f.functionName || "(anon)", f.url.replace("file:///opt/umwelt/", ""), f.location.lineNumber + 1);
+			console.log(f.functionName || "(anon)", f.url.replace("file:///opt/bottega/", ""), f.location.lineNumber + 1);
 		send("Debugger.resume");
 		setTimeout(() => process.exit(0), 200);
 	}
