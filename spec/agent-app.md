@@ -186,12 +186,14 @@ A verb:
 | `params` | no | object | Parameters in the order a line gives them. A key `name` is required, `name?` optional. A value is the parameter's description, or `{ "description", "default" }`. Every parameter is a string. |
 | `argv` | yes | string[] | The command line after the program (below). |
 | `window` | no | string | The title of the window the output belongs in; a template over the parameters. Present, the verb is a look. Absent, the verb answers with its first line of output and changes no window. |
-| `refresh` | no | string or string[] | Titles of windows to draw again after this verb; templates. Each reruns the command that drew it. |
+| `refresh` | no | string or string[] | Titles of windows to draw again after this verb; templates. Each reruns the command that drew it, fed what it was fed. |
 | `live` | no | boolean | Draw this verb's window again after every step. The command runs inside the step and MUST be quick. |
 | `timeout` | no | number | Seconds the command may take. Default 60; a live redraw, 10. |
+| `stdin` | no | string | What the program reads on its standard input; a template over the parameters — `"{body}"`. For what a command line should not carry: a page of text, a patch, a query. |
+| `ok` | no | number[] | The exit codes that are an answer and not a failure. Default `[0]`; `grep` says "nothing matched" with 1. |
 
-**Templates.** In `argv`, `window` and `refresh`, `{name}` is a parameter's
-value. In `argv`:
+**Templates.** In `argv`, `stdin`, `window` and `refresh`, `{name}` is a
+parameter's value. In `argv`:
 
 - an element containing `{name?}` is dropped whole when the optional
   parameter is absent — `"--state={state?}"` goes only with a state;

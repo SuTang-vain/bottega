@@ -67,6 +67,15 @@ export interface CliVerb {
 	live?: boolean;
 	/** Seconds the command may take. */
 	timeout?: number;
+	/**
+	 * What the program reads on its standard input, as a template over the
+	 * parameters: `"{body}"`. For what a command line should not carry — a
+	 * page of text, a patch, a query — since an argument has a length limit and
+	 * every process on the machine can read it.
+	 */
+	stdin?: string;
+	/** The exit codes that are an answer and not a failure. Absent, zero alone: `grep` says "nothing matched" with 1. */
+	ok?: number[];
 }
 
 export interface CliSpec {
@@ -98,11 +107,17 @@ export interface CliSpec {
 }
 
 /** What a window keeps: its title, and the command that drew it. */
-export interface State {
+export interface State extends Command {
 	key: string;
-	argv: string[];
 	live: boolean;
 	[key: string]: unknown;
+}
+
+/** One run of the program: its command line, what it is fed, and which exits are answers. A window keeps the one that drew it. */
+interface Command {
+	argv: string[];
+	input?: string;
+	ok?: number[];
 }
 
 const DEFAULT_TIMEOUT = 60;
@@ -116,15 +131,16 @@ export class CliError extends Error {}
 // -- running the program ------------------------------------------------------
 
 /** Blocking, for a live window: redrawn inside a step, where nothing can wait. */
-function runSync(argv: string[], cwd: string, env: Record<string, string>): string {
+function runSync({ argv, input, ok = [0] }: Command, cwd: string, env: Record<string, string>): string {
 	const result = spawnSync(argv[0] as string, argv.slice(1), {
 		cwd,
 		env: { ...childEnv(), ...env },
 		timeout: LIVE_TIMEOUT * 1000,
 		encoding: "utf8",
+		...(input !== undefined ? { input } : {}),
 	});
 	if (result.error) throw result.error;
-	if (result.status !== 0)
+	if (result.status === null || !ok.includes(result.status))
 		throw new CliError(
 			(result.stderr.trim() || result.stdout.trim() || `${argv[0]} exited ${result.status}`).slice(0, 4000),
 		);
@@ -222,9 +238,25 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		return env;
 	};
 
-	const run = async (argv: string[], ctx: Ctx, seconds: number): Promise<string> => {
+	/** A verb as one run of the program: its command line, and what it is fed when the manifest says. */
+	const commandOf = (verb: CliVerb, values: Record<string, string>): Command => {
+		const input = verb.stdin === undefined ? null : fill(verb.stdin, values);
+		return {
+			argv: argvOf(spec.command, verb, values),
+			...(typeof input === "string" ? { input } : {}),
+			...(verb.ok ? { ok: verb.ok } : {}),
+		};
+	};
+
+	const run = async ({ argv, input, ok }: Command, ctx: Ctx, seconds: number): Promise<string> => {
 		try {
-			return await exec(argv, { cwd: ctx.workdir, seconds, env: envOf(ctx) });
+			return await exec(argv, {
+				cwd: ctx.workdir,
+				seconds,
+				env: envOf(ctx),
+				...(input !== undefined ? { input } : {}),
+				...(ok ? { ok } : {}),
+			});
 		} catch (error) {
 			const message = error instanceof Error ? error.message : String(error);
 			if (message.includes("is not installed")) throw new CliError(`${message}${install}`);
@@ -233,11 +265,11 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 	};
 
 	/** Put a program's answer in a window, and remember what drew it. */
-	const draw = (win: WindowState<State>, title: string, argv: string[], output: string, live: boolean): void => {
+	const draw = (win: WindowState<State>, title: string, command: Command, output: string, live: boolean): void => {
 		win.title = title;
-		win.state.key = title;
-		win.state.argv = argv;
-		win.state.live = live;
+		// Taken apart first: on a redraw the command *is* the window's state.
+		const { argv, input, ok } = command;
+		Object.assign(win.state, { key: title, live, argv, input, ok });
 		const lines = output.replace(/\n+$/, "").split("\n");
 		const kept =
 			lines.length > MAX_LINES
@@ -254,10 +286,10 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		// Its own defaults first: a refresh arrives with another verb's values.
 		const values = { ...paramsOf(verb).defaults, ...given };
 		const title = titleOf(verb.window as string, values);
-		const argv = argvOf(spec.command, verb, values);
-		const output = await run(argv, ctx, verb.timeout ?? DEFAULT_TIMEOUT);
+		const command = commandOf(verb, values);
+		const output = await run(command, ctx, verb.timeout ?? DEFAULT_TIMEOUT);
 		const win = await windowTitled(ctx, title);
-		draw(win, title, argv, output, verb.live ?? false);
+		draw(win, title, command, output, verb.live ?? false);
 		ctx.focus(win);
 		return `${title}: ${win.lines.length} line(s) — ${win.id}`;
 	};
@@ -268,8 +300,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 			| WindowState<State>
 			| undefined;
 		if (open) {
-			const argv = open.state.argv;
-			draw(open, title, argv, await run(argv, ctx, DEFAULT_TIMEOUT), open.state.live);
+			draw(open, title, open.state, await run(open.state, ctx, DEFAULT_TIMEOUT), open.state.live);
 			return;
 		}
 		for (const verb of spec.verbs) {
@@ -293,7 +324,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		let note: string;
 		if (verb.window) note = await show(verb, values, ctx);
 		else {
-			const output = await run(argvOf(spec.command, verb, values), ctx, verb.timeout ?? DEFAULT_TIMEOUT);
+			const output = await run(commandOf(verb, values), ctx, verb.timeout ?? DEFAULT_TIMEOUT);
 			const first = output.split("\n").find((line) => line.trim()) ?? "";
 			note = first ? first.trim().slice(0, 200) : "done";
 		}
@@ -344,13 +375,13 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 			const startup = verbs.get(arg);
 			if (startup?.window && arg === spec.startup && ctx.step === 0) {
 				const values = valuesOf(startup, {});
-				const argv = argvOf(spec.command, startup, values);
+				const command = commandOf(startup, values);
 				try {
 					draw(
 						win,
 						titleOf(startup.window, values),
-						argv,
-						await run(argv, ctx, startup.timeout ?? DEFAULT_TIMEOUT),
+						command,
+						await run(command, ctx, startup.timeout ?? DEFAULT_TIMEOUT),
 						startup.live ?? false,
 					);
 				} catch (error) {
@@ -365,7 +396,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		onStep(win, _event, ctx) {
 			if (!win.state.live || !Array.isArray(win.state.argv) || !win.state.argv.length) return;
 			try {
-				draw(win, win.state.key, win.state.argv, runSync(win.state.argv, ctx.workdir, envOf(ctx)), true);
+				draw(win, win.state.key, win.state, runSync(win.state, ctx.workdir, envOf(ctx)), true);
 			} catch (error) {
 				replaceBuffer(win, `[${error instanceof Error ? error.message : String(error)}]`);
 			}

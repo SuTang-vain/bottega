@@ -22,6 +22,8 @@ export interface ExecOptions {
 	cwd?: string;
 	/** Added to the program's environment, over this process's: how an app's setting reaches the program it runs. */
 	env?: Record<string, string>;
+	/** The exit codes that are an answer and not a failure. Absent, zero alone: `grep` and `diff` say "no" with 1. */
+	ok?: number[];
 }
 
 export type Exec = (argv: string[], options: Required<ExecOptions>) => Promise<string>;
@@ -59,10 +61,11 @@ export function run(argv: string[], options: ExecOptions = {}): Promise<string> 
 		input: options.input ?? "",
 		cwd: options.cwd ?? process.cwd(),
 		env: options.env ?? {},
+		ok: options.ok ?? [0],
 	});
 }
 
-function spawnExec(argv: string[], { seconds, input, cwd, env }: Required<ExecOptions>): Promise<string> {
+function spawnExec(argv: string[], { seconds, input, cwd, env, ok }: Required<ExecOptions>): Promise<string> {
 	return new Promise((done, fail) => {
 		const child = spawn(argv[0] as string, argv.slice(1), {
 			cwd,
@@ -98,7 +101,7 @@ function spawnExec(argv: string[], { seconds, input, cwd, env }: Required<ExecOp
 			clearTimeout(timer);
 			const stdout = Buffer.concat(out).toString();
 			const stderr = Buffer.concat(err).toString();
-			if (code !== 0)
+			if (code === null || !ok.includes(code))
 				return fail(new ExecError((stderr.trim() || stdout.trim() || `${argv[0]} exited ${code}`).slice(0, 4000)));
 			done(stdout);
 		});

@@ -298,6 +298,17 @@
 				},
 				"timeout": {
 					"type": "number"
+				},
+				"stdin": {
+					"type": "string",
+					"description": "What the program reads on its standard input; a template over the parameters."
+				},
+				"ok": {
+					"type": "array",
+					"items": {
+						"type": "integer"
+					},
+					"description": "The exit codes that are an answer and not a failure. Default [0]."
 				}
 			}
 		}

@@ -48,6 +48,9 @@ using bottega; the commit log says why.
 - **An MCP server that takes a key.** `"server": { "url", "headers": {
   "Authorization": "Bearer {token}" } }` sends a setting as a header, the way
   a program's `env` hands one over; such a server is never sent to OAuth.
+- **A program is fed on its standard input, and may say "no" with a 1.** A
+  `command` verb's `stdin` is a template over its parameters, for text a
+  command line should not carry; `ok` lists the exit codes that are answers.
 - **A program is handed the person's settings.** A `command` app's `env` maps
   an environment variable to a template over its `config` — `"GH_TOKEN":
   "{token}"` — the way a server's already did. Before, a program app could

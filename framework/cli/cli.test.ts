@@ -220,6 +220,48 @@ describe("refreshing", () => {
 });
 
 describe("the program", () => {
+	test("is fed what a command line should not carry, and an exit that is an answer is not a failure", async () => {
+		registerApps(
+			cliApp({
+				name: "sift",
+				summary: "lines that match",
+				command: "grep",
+				verbs: [
+					{
+						name: "find",
+						description: "The lines of a text that hold a word.",
+						params: { word: "The word.", text: "The text, however long." },
+						argv: ["-n", "{word}"],
+						stdin: "{text}",
+						ok: [0, 1],
+						window: "found {word}",
+					},
+				],
+			}),
+		);
+		setExec(null);
+		const ws = await workspace(["sift"]);
+		// What does not fit on a line goes beside it, by name.
+		const find = (word: string, text: string) =>
+			applyAction(ws, {
+				type: "toolCall",
+				id: "t",
+				name: "app",
+				arguments: { app: "sift", input: "find", args: { word, text } },
+			});
+		// The text never touches the command line: it is what the program reads.
+		await find("beta", "alpha\nbeta one\ngamma\nbeta two");
+		const win = ws.windows.find((entry) => entry.title === "found beta");
+		assert.deepEqual(win?.lines, ["2:beta one", "4:beta two"]);
+		assert.deepEqual(win?.state.argv, ["grep", "-n", "beta"]);
+		// grep exits 1 for "nothing matched": an answer, drawn as one, where it used to be a failure.
+		const none = await find("delta", "alpha\nbeta");
+		assert.match(none.note, /found delta: 1 line/);
+		// A window remembers what it was fed, so drawing it again asks the same question.
+		await applyAction(ws, { type: "toolCall", id: "t", name: "app", arguments: { app: "sift", input: "refresh" } });
+		assert.deepEqual(ws.windows.find((entry) => entry.title === "found beta")?.lines, ["2:beta one", "4:beta two"]);
+	});
+
 	test("is handed the person's settings in its environment, never on its command line", async () => {
 		registerApps(
 			cliApp({

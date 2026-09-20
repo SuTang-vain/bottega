@@ -42,6 +42,10 @@ down:
   `name?` optional, and `{ "description": "…", "default": "20" }` for one
   with a default. The last required one takes the rest of the line when the
   verb is written as text, so `commit fix the build` needs no quotes.
+- `stdin` is what the program reads: `"stdin": "{body}"`. Text of any
+  length belongs there and not in `argv`, which has a limit and which every
+  process on the machine can read. `ok` lists the exits that are answers —
+  `"ok": [0, 1]` for a `grep`, whose 1 means "nothing matched".
 - `window` is a title. The same title is the same window, redrawn; `issue
   {number}` is one window per issue. A verb without one answers with its
   first line of output and changes no window.
