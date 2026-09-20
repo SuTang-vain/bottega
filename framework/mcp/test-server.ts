@@ -63,6 +63,21 @@ server.registerTool(`${P}crash`, { description: "Die, as a server sometimes does
 	setTimeout(() => process.exit(1), 10);
 	return { content: [{ type: "text", text: "going down" }] };
 });
+server.registerTool(
+	`${P}chart`,
+	{ description: "The count, drawn.", inputSchema: {}, annotations: { readOnlyHint: true } },
+	async () => ({
+		content: [
+			{ type: "text", text: `a chart of ${count}` },
+			// One transparent pixel: enough to be a picture.
+			{
+				type: "image",
+				mimeType: "image/png",
+				data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+			},
+		],
+	}),
+);
 server.registerResource("count", "counter://count", { description: "The count, as a resource." }, async (uri) => ({
 	contents: [{ uri: uri.href, text: `resource says ${count}` }],
 }));

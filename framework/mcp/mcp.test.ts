@@ -16,7 +16,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { applyAction, bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { ctxOf, getApp, registerApps, Type } from "@bottega/core/app.ts";
-import { renderWorkspace } from "@bottega/core/render.ts";
+import { imagesOf, renderWorkspace } from "@bottega/core/render.ts";
 import { envStore } from "@bottega/core/store.ts";
 import type { Workspace } from "@bottega/core/workspace.ts";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -75,7 +75,7 @@ describe("the server as an app", () => {
 		const ws = await workspace("counter");
 		const screen = renderWorkspace(ws);
 		assert.match(screen, /counter · server/);
-		assert.match(screen, /6 tool\(s\), resources/);
+		assert.match(screen, /7 tool\(s\), resources/);
 		assert.match(screen, /Count things\. Read before you write\./);
 		for (const verb of [
 			"get_count",
@@ -163,6 +163,23 @@ describe("the server as an app", () => {
 		assert.ok(isMcpSpec(counter));
 		assert.ok(isMcpSpec({ name: "x", summary: "y", server: { url: "https://example.com/mcp" } }));
 		assert.ok(!isMcpSpec({ name: "x", summary: "y" }));
+	});
+});
+
+describe("an answer with a picture in it", () => {
+	test("is a window whose picture rides beside the screen, and leaves with the window", async () => {
+		const ws = await workspace("counter");
+		await say(ws, "counter", "chart");
+		assert.deepEqual(
+			imagesOf(ws).map((image) => [image.mimeType, image.data.slice(0, 8)]),
+			[["image/png", "iVBORw0K"]],
+		);
+		assert.match(renderWorkspace(ws), /a chart of 0\n\[image image\/png — beside the screen/);
+		// A look that answers in words alone takes the picture down with it.
+		const win = ws.windows.find((entry) => entry.title.startsWith("chart"));
+		assert.ok(win);
+		ws.remove(win.id);
+		assert.deepEqual(imagesOf(ws), []);
 	});
 });
 

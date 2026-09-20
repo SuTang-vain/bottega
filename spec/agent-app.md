@@ -233,6 +233,10 @@ answer belongs in — the one thing the protocol does not.
   directory, and a host MUST answer a server's `roots/list` with that
   directory as its one root: a server that asks where it may work is told.
   A host keeps one connection to a server for each working directory.
+- A look whose answer holds a picture SHOULD have it shown to a model that
+  can look at one, beside the screen, for as long as the window is on it; the
+  window's text says a picture is there, so a model that cannot look still
+  knows what it is not seeing.
 - A resource is a window, titled `resource <uri>`; when the server supports
   subscriptions, the window is drawn again when the server says it changed.
 - A remote server is authorized with OAuth in the person's browser, once.

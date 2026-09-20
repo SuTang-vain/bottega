@@ -49,6 +49,9 @@ using bottega; the commit log says why.
   time, and a step waits for every window's at once; the program and browser
   apps redrew theirs with a blocking call that froze the process — the
   desktop with it — once per window, one after another.
+- **A picture an MCP tool returns is seen.** A screenshot or a chart in a
+  tool's answer rides beside the screen for a model that can look, where it
+  used to be the words `[image image/png]`.
 - **An MCP server that went away comes back.** A dropped connection is
   reached again by the next verb; it used to be gone for the session.
 - **An older MCP server is still reached.** One that refuses streamable HTTP

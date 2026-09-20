@@ -113,6 +113,8 @@ export interface State {
 	tool?: string;
 	args?: Record<string, unknown>;
 	uri?: string;
+	/** A picture the answer held, for a model that can look at one: the first, when it is not too large. */
+	image?: { mimeType: string; data: string };
 	[key: string]: unknown;
 }
 
@@ -326,11 +328,24 @@ function readable(text: string): string {
 	return text;
 }
 
+/** Base64 of four megabytes: what a picture may weigh and still ride along with the screen. */
+const MAX_IMAGE_CHARS = Math.ceil((4 * 1024 * 1024 * 4) / 3);
+
+/** The first picture in an answer, when there is one a screen can carry. */
+function imageOf(result: CallToolResult): State["image"] {
+	for (const block of result.content) {
+		if (block.type === "image" && block.data.length <= MAX_IMAGE_CHARS)
+			return { mimeType: block.mimeType, data: block.data };
+	}
+	return undefined;
+}
+
 function textOf(result: CallToolResult): string {
 	const parts: string[] = [];
 	for (const block of result.content) {
 		if (block.type === "text") parts.push(readable(block.text));
-		else if (block.type === "image") parts.push(`[image ${block.mimeType}]`);
+		else if (block.type === "image")
+			parts.push(`[image ${block.mimeType} — beside the screen, for a model that can look]`);
 		else if (block.type === "audio") parts.push(`[audio ${block.mimeType}]`);
 		else if (block.type === "resource_link") parts.push(`${block.uri}${block.name ? ` — ${block.name}` : ""}`);
 		else if (block.type === "resource") {
@@ -593,6 +608,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 		win.state.tool = drewBy.tool;
 		win.state.args = drewBy.args;
 		win.state.uri = drewBy.uri;
+		win.state.image = drewBy.image;
 		const lines = text.replace(/\n+$/, "").split("\n");
 		const kept =
 			lines.length > MAX_LINES
@@ -604,7 +620,11 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 	const windowTitled = (ctx: ActCtx, title: string): Promise<WindowState<State>> =>
 		ctx.windowFor((win) => win.app === name && stateString(win, "key") === title, title) as Promise<WindowState<State>>;
 
-	const call = async (connection: Connection, tool: Tool, args: Record<string, unknown>): Promise<string> => {
+	const call = async (
+		connection: Connection,
+		tool: Tool,
+		args: Record<string, unknown>,
+	): Promise<{ text: string; image?: State["image"] }> => {
 		const result = (await connection.client.callTool({
 			name: tool.name,
 			arguments: coerce(tool, args),
@@ -617,7 +637,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 				: "";
 			throw new McpError(`${said.slice(0, 400)}${shape}`);
 		}
-		return text;
+		return { text, image: imageOf(result) };
 	};
 
 	/** Draw a window again from what drew it. */
@@ -626,11 +646,10 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 			draw(win, win.state.key, await readResource(connection.client, win.state.uri), { uri: win.state.uri });
 		else if (win.state.tool) {
 			const tool = connection.tools.find((entry) => entry.name === win.state.tool);
-			if (tool)
-				draw(win, win.state.key, await call(connection, tool, win.state.args ?? {}), {
-					tool: tool.name,
-					args: win.state.args,
-				});
+			if (tool) {
+				const { text, image } = await call(connection, tool, win.state.args ?? {});
+				draw(win, win.state.key, text, { tool: tool.name, args: win.state.args, image });
+			}
 		}
 	};
 
@@ -660,12 +679,12 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 			throw new McpError(
 				`${name} has no verb '${verbName(toolName)}' — it has: ${connection.tools.map((t) => verbName(t.name)).join(", ")}`,
 			);
-		const text = await call(connection, tool, args);
+		const { text, image } = await call(connection, tool, args);
 		const rule = spec.windows?.[tool.name] ?? spec.windows?.[verbName(tool.name)];
 		if (rule || tool.annotations?.readOnlyHint === true) {
 			const title = rule ? fill(rule, args) || tool.name : callTitle(tool.name, args);
 			const win = await windowTitled(ctx, title);
-			draw(win, title, text, { tool: tool.name, args });
+			draw(win, title, text, { tool: tool.name, args, image });
 			ctx.focus(win);
 			return `${title}: ${win.lines.length} line(s) — ${win.id}`;
 		}
@@ -730,6 +749,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 			);
 		},
 
+		media: (win) => win.state.image,
 		status(win) {
 			if (win.state.uri) return "resource";
 			return win.state.tool ? `${win.state.tool}` : "";
