@@ -3,4 +3,4 @@
 import { channelsApp } from "@bottega/channels/index.ts";
 import { type DiscordConfig, discordBackend } from "./api.ts";
 
-export const discord = channelsApp<DiscordConfig>(discordBackend);
+export const discord = channelsApp(discordBackend);

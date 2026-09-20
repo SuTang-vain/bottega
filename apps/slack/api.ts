@@ -238,7 +238,7 @@ function readMessages(stdout: string, what: string, base: string): Message[] {
 	return messages.sort((a, b) => Number(a.ts) - Number(b.ts));
 }
 
-export const slackBackend: Backend<SlackConfig> = {
+export const slackBackend: Backend<typeof config> = {
 	name: "slack",
 	label: "Slack",
 	installable: true,

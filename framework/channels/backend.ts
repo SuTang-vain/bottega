@@ -11,7 +11,7 @@
  * of the app.
  */
 
-import { type Ctx, run as coreRun, setExec as coreSetExec, type Schema } from "@bottega/core/app.ts";
+import { type Ctx, run as coreRun, setExec as coreSetExec, type Schema, type Settings } from "@bottega/core/app.ts";
 
 export interface Channel {
 	/** The service's own id. Every other call takes this, not the name. */
@@ -63,7 +63,7 @@ export interface Message {
  * — and `ctx.ws` is the session, for a backend whose store is this session:
  * the local one. Slack reads the first and ignores the second.
  */
-export interface Backend<C = Record<string, unknown>> {
+export interface Backend<K extends Schema | undefined = undefined> {
 	/** The app's name, which is the service's: `slack`. */
 	name: string;
 	/** The service's name for a person: `Slack`. */
@@ -105,16 +105,16 @@ export interface Backend<C = Record<string, unknown>> {
 	 * and a `description`, a secret marked `secret: true`. The runtime keeps and
 	 * asks for them; every call below reads them as `ctx.config`.
 	 */
-	config?: Schema;
+	config?: K extends Schema ? K : Schema;
 	/** Try a candidate settings object against the service: one line on success, a throw on refusal. */
-	verify?(config: C): Promise<string> | string;
+	verify?(config: Settings<K>): Promise<string> | string;
 	/** How this app's windows behave in the layout, where the default is wrong. */
 	defaults?: Partial<AppDefaults>;
 
-	channels(ctx: Ctx<C>): Promise<Channel[]>;
-	history(ctx: Ctx<C>, channel: string, limit: number): Promise<Message[]>;
+	channels(ctx: Ctx<Settings<K>>): Promise<Channel[]>;
+	history(ctx: Ctx<Settings<K>>, channel: string, limit: number): Promise<Message[]>;
 	/** Where a service has threads. A local chat does not, so it says nothing. */
-	replies?(ctx: Ctx<C>, channel: string, root: string, limit: number): Promise<Message[]>;
+	replies?(ctx: Ctx<Settings<K>>, channel: string, root: string, limit: number): Promise<Message[]>;
 	/**
 	 * Send it. Throwing is how a refusal arrives.
 	 *
@@ -123,15 +123,15 @@ export interface Backend<C = Record<string, unknown>> {
 	 * a 200 beside it, so an adapter that discards the answer reports a message
 	 * that never left as sent, and the agent waits for a reply to it.
 	 */
-	post(ctx: Ctx<C>, channel: string, text: string, thread?: string): Promise<void>;
+	post(ctx: Ctx<Settings<K>>, channel: string, text: string, thread?: string): Promise<void>;
 	/**
 	 * Become able to read a channel, where that is something an identity can do
 	 * to itself. A Slack bot can join a public channel; nobody can self-join a
 	 * private one, and Discord has no equivalent at all — hence optional.
 	 */
-	join?(ctx: Ctx<C>, channel: string): Promise<void>;
+	join?(ctx: Ctx<Settings<K>>, channel: string): Promise<void>;
 	/** Who is who. Optional: a service whose messages carry names needs no map. */
-	users?(ctx: Ctx<C>): Promise<Record<string, string>>;
+	users?(ctx: Ctx<Settings<K>>): Promise<Record<string, string>>;
 }
 
 /** The layout facts an app of this kind may override. */

@@ -127,7 +127,7 @@ function message(raw: RawMessage): Message {
 	};
 }
 
-export const discordBackend: Backend<DiscordConfig> = {
+export const discordBackend: Backend<typeof config> = {
 	name: "discord",
 	label: "Discord",
 	about: "A Discord server's channels, read and written as the bot.",

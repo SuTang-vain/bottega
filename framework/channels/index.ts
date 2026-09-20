@@ -40,6 +40,8 @@ import {
 	noSuch,
 	replaceBuffer,
 	result,
+	type Schema,
+	type Settings,
 	stateString,
 	Type,
 	type Verb,
@@ -88,7 +90,7 @@ export type State = {
  * Which of the three windows this is. A solo service has no list, so a window
  * of its that never said — one from before windows said — is the conversation.
  */
-function kindOf<C>(backend: Backend<C>, win: WindowState): Kind {
+function kindOf<K extends Schema | undefined>(backend: Backend<K>, win: WindowState): Kind {
 	const kind = stateString(win, "kind", backend.solo ? "channel" : "list");
 	return kind === "channel" || kind === "thread" ? kind : "list";
 }
@@ -104,7 +106,7 @@ function kindOf<C>(backend: Backend<C>, win: WindowState): Kind {
  * channel. `primary` is what tells core this is the window a verb addresses
  * when three channels are also open.
  */
-function home<C>(ctx: ActCtx<C>): Promise<WindowState> {
+function home<K extends Schema | undefined>(ctx: ActCtx<Settings<K>>): Promise<WindowState> {
 	return ctx.windowFor((win) => win.primary === true, "");
 }
 
@@ -122,7 +124,11 @@ function names(home: WindowState): Record<string, string> {
 }
 
 /** Refresh the channel directory from the service. */
-async function fetchChannels<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState): Promise<Channel[]> {
+async function fetchChannels<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
+	home: WindowState,
+): Promise<Channel[]> {
 	const channels = await backend.channels(ctx);
 	home.state.channels = channels;
 	return channels;
@@ -135,7 +141,12 @@ async function fetchChannels<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowSt
  * the third, and refusing either would make the agent guess which spelling this
  * app wanted. The directory is fetched once if it has never been.
  */
-async function find<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState, named: string): Promise<Channel> {
+async function find<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
+	home: WindowState,
+	named: string,
+): Promise<Channel> {
 	const wanted = named.replace(/^#/, "").trim();
 	let known = directory(home);
 	const match = () => known.find((ch) => ch.name === wanted || ch.id === wanted);
@@ -167,9 +178,9 @@ async function find<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState, name
  * to render one window would make the projection cost more than the transcript
  * it replaces.
  */
-async function resolveNames<C>(
-	backend: Backend<C>,
-	ctx: Ctx<C>,
+async function resolveNames<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
 	home: WindowState,
 	messages: Message[],
 ): Promise<void> {
@@ -200,7 +211,7 @@ async function resolveNames<C>(
  * app's verbs are named tools, and a tool is called by name with its parameters
  * filled in from the schema, so its hint is the name alone.
  */
-function hint<C>(backend: Backend<C>, verb: string, args = ""): string {
+function hint<K extends Schema | undefined>(backend: Backend<K>, verb: string, args = ""): string {
 	if (backend.installable) return `app(${backend.name}, "${args ? `${verb} ${args}` : verb}")`;
 	return `${backend.name}_${verb}`;
 }
@@ -213,7 +224,7 @@ function hint<C>(backend: Backend<C>, verb: string, args = ""): string {
  * paying to show, so the agent can see its own footprint and close what it is
  * done with without hunting through window ids.
  */
-function renderList<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState): void {
+function renderList<K extends Schema | undefined>(backend: Backend<K>, ctx: Ctx<Settings<K>>, home: WindowState): void {
 	// Nothing to list, and the window it would overwrite is the conversation.
 	if (backend.solo) return;
 	const channels = directory(home);
@@ -245,7 +256,7 @@ function renderList<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState): voi
 }
 
 /** `#eng → w7` for every channel this workspace is already showing. */
-function openChannels<C>(backend: Backend<C>, ctx: Ctx<C>): Map<string, string> {
+function openChannels<K extends Schema | undefined>(backend: Backend<K>, ctx: Ctx<Settings<K>>): Map<string, string> {
 	const open = new Map<string, string>();
 	for (const win of ctx.ws.windows) {
 		if (win.app === backend.name && kindOf(backend, win) === "channel") open.set(stateString(win, "channel"), win.id);
@@ -312,7 +323,11 @@ function render(win: WindowState, messages: Message[], who: Record<string, strin
  * to hand. Nothing to draw on is not an error: the history has it, and the
  * window will show it when one is opened.
  */
-export function redraw<C>(backend: Backend<C>, ctx: Ctx<C>, history: Message[]): void {
+export function redraw<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
+	history: Message[],
+): void {
 	const win = ctx.ws.windows.find((w) => w.app === backend.name && w.primary === true);
 	if (!win) return;
 	// A session from before this format titled the window with the channel's
@@ -325,7 +340,11 @@ export function redraw<C>(backend: Backend<C>, ctx: Ctx<C>, history: Message[]):
 
 /* ── the windows a verb acts on ───────────────────────────────────────────── */
 
-async function channelWindow<C>(backend: Backend<C>, ctx: ActCtx<C>, channel: Channel): Promise<WindowState> {
+async function channelWindow<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: ActCtx<Settings<K>>,
+	channel: Channel,
+): Promise<WindowState> {
 	// One conversation, one window, and it is the one that was already there.
 	if (backend.solo) {
 		const win = await home(ctx);
@@ -344,9 +363,9 @@ async function channelWindow<C>(backend: Backend<C>, ctx: ActCtx<C>, channel: Ch
 	return win;
 }
 
-async function threadWindow<C>(
-	backend: Backend<C>,
-	ctx: ActCtx<C>,
+async function threadWindow<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: ActCtx<Settings<K>>,
 	channel: Channel,
 	ts: string,
 ): Promise<WindowState> {
@@ -375,9 +394,9 @@ async function threadWindow<C>(
  * yet)" forever: a window the agent pays for every turn, standing for something
  * it will never be shown. A window is a consequence of a *successful* act.
  */
-async function fetchMessages<C>(
-	backend: Backend<C>,
-	ctx: Ctx<C>,
+async function fetchMessages<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
 	home: WindowState,
 	channel: string,
 	root?: string,
@@ -389,7 +408,7 @@ async function fetchMessages<C>(
 	// indistinguishable, from the agent's side, from a conversation that started
 	// there — and it will answer as if the earlier half does not exist.
 	const raw = root
-		? await (backend.replies as NonNullable<Backend<C>["replies"]>)(ctx, channel, root, limit + 1)
+		? await (backend.replies as NonNullable<Backend<K>["replies"]>)(ctx, channel, root, limit + 1)
 		: await backend.history(ctx, channel, limit + 1);
 	const messages = raw.length > limit ? raw.slice(raw.length - limit) : raw;
 	await resolveNames(backend, ctx, home, messages);
@@ -402,7 +421,12 @@ function moreBehind(messages: Message[]): boolean {
 }
 
 /** Re-read one channel or thread window that is already open. */
-async function project<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState, win: WindowState): Promise<number> {
+async function project<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
+	home: WindowState,
+	win: WindowState,
+): Promise<number> {
 	const root = stateString(win, "root");
 	const messages = await fetchMessages(backend, ctx, home, stateString(win, "channel"), root || undefined);
 	render(win, messages, names(home), moreBehind(messages));
@@ -415,7 +439,11 @@ async function project<C>(backend: Backend<C>, ctx: Ctx<C>, home: WindowState, w
  * its position in one. `[3]` means nothing without a screen to count on, so
  * these do not open a window on the way past: they say to open it.
  */
-function shown<C>(backend: Backend<C>, ctx: Ctx<C>, channel: Channel): WindowState {
+function shown<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
+	channel: Channel,
+): WindowState {
 	if (backend.solo) {
 		const only = ctx.ws.windows.find((w) => w.app === backend.name && w.primary === true);
 		if (only) return only;
@@ -453,8 +481,8 @@ const handleParam = Type.Number({ description: "A message by its handle on scree
  * thing the agent does all session, and making it name a channel it has no
  * choice about would be a tax on every turn plus a new way to fail.
  */
-function verbsFor<C extends Record<string, unknown>>(backend: Backend<C>): Verb<any, State, C>[] {
-	type Act = ActCtx<C, State>;
+function verbsFor<K extends Schema | undefined>(backend: Backend<K>): Verb<any, State, Settings<K>>[] {
+	type Act = ActCtx<Settings<K>, State>;
 
 	/** Say it in a channel — the one named, or a solo service's only one. */
 	const post = async (named: string | undefined, text: string, ctx: Act): Promise<string> => {
@@ -644,9 +672,9 @@ function verbsFor<C extends Record<string, unknown>>(backend: Backend<C>): Verb<
 }
 
 /** The channel a verb acts on: the one named, or a solo service's only one. */
-async function target<C>(
-	backend: Backend<C>,
-	ctx: Ctx<C>,
+async function target<K extends Schema | undefined>(
+	backend: Backend<K>,
+	ctx: Ctx<Settings<K>>,
 	home: WindowState,
 	named: string | undefined,
 ): Promise<Channel> {
@@ -663,9 +691,7 @@ function textArg(text: string, what: string): string {
 	return text;
 }
 
-export function channelsApp<C extends Record<string, unknown> = Record<string, unknown>>(
-	backend: Backend<C>,
-): AppDef<State, C> {
+export function channelsApp<K extends Schema | undefined = undefined>(backend: Backend<K>): AppDef<State, K> {
 	// The service's settings are the app's: the schema goes up as declared, and
 	// the check against the service goes up as one function, so a runtime with a
 	// settings page has both without knowing what a backend is.
@@ -676,7 +702,7 @@ export function channelsApp<C extends Record<string, unknown> = Record<string, u
 		about: backend.about,
 		...(backend.installable ? { installable: true } : {}),
 		...(config ? { config } : {}),
-		...(verify ? { verify: (candidate: C) => verify.call(backend, candidate) } : {}),
+		...(verify ? { verify: (candidate: Settings<K>) => verify.call(backend, candidate) } : {}),
 		// The second half is about *channels*, so a service that has none does not get
 		// it. It read "one window lists them, one per channel you open" above a chat
 		// with exactly one conversation in it, which is the catalog describing a

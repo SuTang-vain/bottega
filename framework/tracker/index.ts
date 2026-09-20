@@ -22,6 +22,7 @@ import {
 	empty,
 	replaceBuffer,
 	type Schema,
+	type Settings,
 	StringEnum,
 	Type,
 	type Verb,
@@ -39,7 +40,7 @@ export { isTrackerData, MARK } from "./model.ts";
  * for a list kept with the session or the project, and `ctx.config`, for one
  * kept by a service that needs a key.
  */
-export interface Backend<C = Record<string, unknown>> {
+export interface Backend<K extends Schema | undefined = undefined> {
 	/** The app's name, and the prefix of its tools: `board_add`. */
 	name: string;
 	/** The name for a person. */
@@ -57,13 +58,18 @@ export interface Backend<C = Record<string, unknown>> {
 	/** Installed into a session rather than standard: reached through `app(name, "…")`. */
 	installable?: boolean;
 	/** What the service needs from the person, as `AppDef.config` takes it. */
-	config?: Schema;
+	config?: K extends Schema ? K : Schema;
 	/** Try a candidate settings object against the service. */
-	verify?(config: C): Promise<string> | string;
-	list(ctx: Ctx<C>): Promise<Item[]>;
-	add(ctx: Ctx<C>, item: { text: string; acceptance: string }, by: Actor): Promise<Item>;
-	update(ctx: Ctx<C>, id: string, patch: Partial<Pick<Item, "text" | "status" | "note">>, by: Actor): Promise<Item>;
-	remove(ctx: Ctx<C>, id: string, by: Actor): Promise<void>;
+	verify?(config: Settings<K>): Promise<string> | string;
+	list(ctx: Ctx<Settings<K>>): Promise<Item[]>;
+	add(ctx: Ctx<Settings<K>>, item: { text: string; acceptance: string }, by: Actor): Promise<Item>;
+	update(
+		ctx: Ctx<Settings<K>>,
+		id: string,
+		patch: Partial<Pick<Item, "text" | "status" | "note">>,
+		by: Actor,
+	): Promise<Item>;
+	remove(ctx: Ctx<Settings<K>>, id: string, by: Actor): Promise<void>;
 }
 
 /** What the window keeps: the list as last drawn, so `status` and `snapshot` need not ask the backend. */
@@ -92,11 +98,11 @@ function redraw(win: WindowState<State>, list: Item[], app: string): void {
 	replaceBuffer(win, lines.join("\n"));
 }
 
-export function trackerApp<C = Record<string, unknown>>(backend: Backend<C>): AppDef<State, C> {
+export function trackerApp<K extends Schema | undefined = undefined>(backend: Backend<K>): AppDef<State, K> {
 	const name = backend.name;
 	const say = (item: Item, did: string, by: Actor) => `${item.id} ${did}${by === "user" ? " (by the person)" : ""}`;
 	/** The list, fresh from where it lives, drawn in the app's front door. */
-	const refresh = async (ctx: ActCtx<C, State>) => {
+	const refresh = async (ctx: ActCtx<Settings<K>, State>) => {
 		const list = await backend.list(ctx);
 		redraw(await ctx.door(), list, name);
 		return list;
@@ -106,7 +112,7 @@ export function trackerApp<C = Record<string, unknown>>(backend: Backend<C>): Ap
 		if (!value) throw new Error(`${verbName} takes an item id, as the window shows it`);
 		return value;
 	};
-	const verbs: Verb<any, State, C>[] = [
+	const verbs: Verb<any, State, Settings<K>>[] = [
 		verb({
 			name: "list",
 			description: "The whole list, fresh from where it lives. The window is redrawn from it.",

@@ -235,19 +235,27 @@ describe("an installable app", () => {
 });
 
 describe("an app's settings", () => {
-	const needy: AppDef<{ n: number }, { token: string; region?: string; loud?: boolean }> = {
+	const needs = Type.Object({
+		token: Type.String({ title: "Token", secret: true, description: "The key." }),
+		region: Type.Optional(Type.String({ title: "Region", default: "eu", description: "Where." })),
+		loud: Type.Optional(Type.Boolean({ title: "Loud", description: "Whether." })),
+	});
+	// The settings' type is the schema's: what a person is asked for is what the code may read.
+	const needy: AppDef<{ n: number }, typeof needs> = {
 		...counter,
 		name: "needy",
-		config: Type.Object({
-			token: Type.String({ title: "Token", secret: true, description: "The key." }),
-			region: Type.Optional(Type.String({ title: "Region", default: "eu", description: "Where." })),
-			loud: Type.Optional(Type.Boolean({ title: "Loud", description: "Whether." })),
-		}),
+		config: needs,
 		verbs: [
 			{
 				name: "add",
 				description: "Say what the settings are.",
-				run: (_args, ctx) => `${ctx.config.token} in ${ctx.config.region}${ctx.config.loud ? " loudly" : ""}`,
+				run(_args, ctx) {
+					const token: string = ctx.config.token;
+					const region: string | undefined = ctx.config.region;
+					// @ts-expect-error — `endpoint` was never declared, so it cannot be read
+					ctx.config.endpoint;
+					return `${token} in ${region}${ctx.config.loud ? " loudly" : ""}`;
+				},
 			},
 		],
 	};

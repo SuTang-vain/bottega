@@ -339,7 +339,17 @@ export interface AppDefaults {
  * the one window a verb lands in when the app has several. Its buffer is
  * written through `replaceBuffer` and `push`.
  */
-export interface AppDef<S extends Record<string, unknown> = Record<string, unknown>, C = Record<string, unknown>> {
+/**
+ * What an app's hooks read as `ctx.config`: the static type of the `config`
+ * schema it declared, so the settings a person is asked for and the settings
+ * the code reads cannot drift apart. An app that declares none sees a bag.
+ */
+export type Settings<K> = K extends TSchema ? Static<K> : Record<string, unknown>;
+
+export interface AppDef<
+	S extends Record<string, unknown> = Record<string, unknown>,
+	K extends TSchema | undefined = undefined,
+> {
 	name: string;
 	/** One line for the system prompt's app catalog: what the app is, said to the model. */
 	summary: string;
@@ -376,42 +386,42 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * property still missing means the app cannot be enabled, and the runtime
 	 * says which.
 	 */
-	config?: TSchema;
+	config?: K extends TSchema ? K : TSchema;
 	/**
 	 * Try a candidate settings object against the world before it is kept —
 	 * ask the service who the token belongs to — and return one line saying
 	 * what was found, or throw with what is wrong. Optional; a runtime with a
 	 * settings page calls it when the person presses save.
 	 */
-	verify?(config: C): Promise<string> | string;
+	verify?(config: Settings<K>): Promise<string> | string;
 
 	/** What can be done to it. Each becomes a tool, and does its own work in `run`. */
-	verbs: Verb<any, S, C>[];
+	verbs: Verb<any, S, Settings<K>>[];
 
 	/** Fill in a freshly created window: title, buffer, state. Absent, a window titled with the argument, or the app's name. */
-	open?(arg: string, win: WindowState<S>, ctx: Ctx<C>): Promise<void> | void;
+	open?(arg: string, win: WindowState<S>, ctx: Ctx<Settings<K>>): Promise<void> | void;
 	/** Short status for the title bar: a path, a tab count, what is open. Absent, none. */
-	status?(win: WindowState<S>, ctx: Ctx<C>): string;
+	status?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string;
 	/** Fixed lines under the title bar, outside the scroll region: a tab bar, a breadcrumb. */
-	chrome?(win: WindowState<S>, ctx: Ctx<C>): string[];
+	chrome?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string[];
 	/**
 	 * Own the whole body, given the now-known `win.budget`: how the editor shows
 	 * several files at once, each with its own share. Bypasses chrome and buffer.
 	 */
-	body?(win: WindowState<S>, ctx: Ctx<C>): string[];
+	body?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string[];
 	/**
 	 * One line standing in for the whole window when the budget cannot afford
 	 * it. Absent, core says what the window holds and how to bring it back.
 	 */
-	collapsed?(win: WindowState<S>, ctx: Ctx<C>): string;
+	collapsed?(win: WindowState<S>, ctx: Ctx<Settings<K>>): string;
 	/**
 	 * The window for a person, as structure a front end can draw: a file with
 	 * its regions, a plan with its items. Bounded, as a screen is. It is also
 	 * what a recording keeps of the window. Absent, the window's lines.
 	 */
-	snapshot?(win: WindowState<S>, ctx: ViewCtx<C>): unknown;
+	snapshot?(win: WindowState<S>, ctx: ViewCtx<Settings<K>>): unknown;
 	/** Told after every step, once per window of this app that is not a result. */
-	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<C>): void;
+	onStep?(win: WindowState<S>, event: StepEvent, ctx: Ctx<Settings<K>>): void;
 	/**
 	 * A picture the window holds, for a model that can look at one: the image
 	 * file open in an editor. Sent beside the screen, after the text, with the
@@ -426,7 +436,7 @@ export interface AppDef<S extends Record<string, unknown> = Record<string, unkno
 	 * Set on the app that keeps findings: `close(note=…)` lands here, and core
 	 * offers that parameter only when some enabled app can take it.
 	 */
-	keep?(note: { text: string; source: string }, ctx: ActCtx<C, S>): Promise<string> | string;
+	keep?(note: { text: string; source: string }, ctx: ActCtx<Settings<K>, S>): Promise<string> | string;
 }
 
 /* ── tools from verbs ────────────────────────────────────────────────────── */
@@ -478,7 +488,7 @@ const USAGE_OPTIONALS = 12;
 
 /* ── the registry ────────────────────────────────────────────────────────── */
 
-type AnyApp = AppDef<Record<string, unknown>, Record<string, unknown>>;
+type AnyApp = AppDef<Record<string, unknown>, undefined>;
 
 /**
  * The apps this process knows. Registered by whoever assembles a runtime —
@@ -488,7 +498,9 @@ type AnyApp = AppDef<Record<string, unknown>, Record<string, unknown>>;
 const REGISTRY = new Map<string, AnyApp>();
 
 /** Make apps available to every workspace in this process. Registering a name twice replaces it. */
-export function registerApps<S extends Record<string, unknown>, C>(...defs: AppDef<S, C>[]): void {
+export function registerApps<S extends Record<string, unknown>, K extends TSchema | undefined>(
+	...defs: AppDef<S, K>[]
+): void {
 	for (const def of defs) REGISTRY.set(def.name, def as unknown as AnyApp);
 }
 

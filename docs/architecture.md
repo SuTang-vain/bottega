@@ -105,7 +105,9 @@ An app that needs something from the person — a token, an endpoint —
 declares it as `config`, a `Type.Object` schema in the same vocabulary as its
 verbs: each property with a `title`, a `description`, maybe a `default`, and
 `secret: true` when it must never be shown again. The app reads the values as
-`ctx.config`, typed, in every hook; it never reads the environment or a file.
+`ctx.config` in every hook, typed *from that schema* — `AppDef<State, typeof
+config>` — so what a person is asked for and what the code may read are one
+declaration; it never reads the environment or a file.
 Core resolves them: a secret from the store (`BOTTEGA_KEY_<APP>_<FIELD>` in an
 environment), a plain field from `BOTTEGA_<APP>_<FIELD>`, then the store's
 settings, then the default. A required field still missing means the app

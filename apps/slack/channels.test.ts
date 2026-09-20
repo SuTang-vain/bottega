@@ -561,7 +561,10 @@ describe("the slack app, over a real process and a real socket", () => {
  */
 describe("the slack app's settings", () => {
 	test("declares the token as a secret and the API base with its default", () => {
-		const schema = slack.config as { properties: Record<string, Record<string, unknown>>; required?: string[] };
+		const schema = slack.config as unknown as {
+			properties: Record<string, Record<string, unknown>>;
+			required?: string[];
+		};
 		assert.equal(schema.properties.token?.secret, true);
 		assert.deepEqual(schema.required, ["token"]);
 		assert.equal(schema.properties.baseUrl?.default, "https://slack.com/api");
