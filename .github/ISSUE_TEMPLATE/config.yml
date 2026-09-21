@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security
-    url: https://github.com/botiverse/umwelt/security/advisories/new
+    url: https://github.com/botiverse/bottega/security/advisories/new
     about: A way for the agent, a task or a file to do more than SECURITY.md describes. Please report it privately.
