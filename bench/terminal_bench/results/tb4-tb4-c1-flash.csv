@@ -1,6 +1,6 @@
 agent,task,trial,resolved,reward,error,outcome,steps,in_tok,out_tok,cache,cost,peak
 bottega@brief,terminal-bench/foodstuff-beta-activity,foodstuff-beta-activity__JUjpTLh,fail,reward=0.0,,idle,45,2697703,27619,2044416,0.24139539599999998,46539
-bottega@brief,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__puScitU,fail,reward=0.0,,"looping: read({"path":"/app/packet/OUTPUT_SCHEMA.md","offset"…) ×6",279,17964886,89764,11400704,2.145375624,52326
+bottega@brief,terminal-bench/freight-dispatch-shift,freight-dispatch-shift__puScitU,fail,reward=0.0,,"looping: read({""path"":""/app/packet/OUTPUT_SCHEMA.md"",""offset""…) ×6",279,17964886,89764,11400704,2.145375624,52326
 bottega@brief,terminal-bench/music-harmony,music-harmony__6Z3k5rj,fail,reward=0.0,,idle,168,11149186,152138,6510336,1.6132826160000002,54180
 bottega@brief,terminal-bench/nextjs-performance,nextjs-performance__LyQdC4U,fail,reward=0.0,,idle,60,2027534,25006,1285632,0.2602915919999999,41338
 bottega@brief,terminal-bench/photonic-waveguide-routing,photonic-waveguide-routing__ESAYjyX,fail,reward=0.0,NonZeroAgentExitCodeError,inference_error: inference error: JSON error injected into SSE stream,9,154262,3368,93440,0.02284884,12675

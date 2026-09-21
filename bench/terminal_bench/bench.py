@@ -24,6 +24,7 @@ import path exactly as the old driver did.
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib.util
 import json
 import os
@@ -622,18 +623,20 @@ CSV_COLUMNS = [
 
 
 def write_csv(runs: list[AgentRun], path: Path) -> None:
-    lines = [",".join(CSV_COLUMNS)]
-    for run in runs:
-        for trial in run.trials:
-            row = []
-            for column in CSV_COLUMNS:
-                value = getattr(trial, column)
-                if column == "resolved":
-                    value = "pass" if value else "fail"
-                text = str(value)
-                row.append(f'"{text}"' if "," in text else text)
-            lines.append(",".join(row))
-    path.write_text("\n".join(lines) + "\n")
+    # The csv module, not a join: a provider's error is a JSON body with commas,
+    # quotes and newlines in it, and one such field once split a row in three.
+    with path.open("w", newline="") as file:
+        writer = csv.writer(file, lineterminator="\n")
+        writer.writerow(CSV_COLUMNS)
+        for run in runs:
+            for trial in run.trials:
+                row = []
+                for column in CSV_COLUMNS:
+                    value = getattr(trial, column)
+                    if column == "resolved":
+                        value = "pass" if value else "fail"
+                    row.append(str(value))
+                writer.writerow(row)
 
 
 # ──────────────────────────────── main ──────────────────────────────────
