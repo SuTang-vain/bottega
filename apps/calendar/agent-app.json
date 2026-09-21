@@ -5,7 +5,7 @@
 	"label": "Google Calendar",
 	"about": "Google Calendar, through Google's own MCP server: events, free time, invitations.",
 	"summary": "Google Calendar through Google's own server: list and search events, find free time, create and change events",
-	"server": {
+	"mcp": {
 		"url": "https://calendarmcp.googleapis.com/mcp/v1"
 	},
 	"config": {

@@ -32,7 +32,17 @@ import {
 } from "@bottega/core/workspace.ts";
 import { addApp, authApp, installApps, signOutApp } from "@bottega/host/apps.ts";
 import { bottegaStore } from "@bottega/host/store.ts";
-import { appsDir, check, installed, kindOf, type Plan, remove, stage, update } from "@bottega/install/index.ts";
+import {
+	appsDir,
+	check,
+	installed,
+	KIND_LABEL,
+	kindOf,
+	type Plan,
+	remove,
+	stage,
+	update,
+} from "@bottega/install/index.ts";
 import { refreshCatalog } from "./catalog.ts";
 import { ConfigError, createWorkspace, newWorkspaceConfig, screenFor } from "./config.ts";
 import { runSession } from "./loop.ts";
@@ -66,7 +76,7 @@ interface Command {
 function describePlan(plan: Plan): string[] {
 	const { manifest, origin } = plan;
 	return [
-		`${manifest.label ?? manifest.name} (${manifest.name}) ${manifest.version ?? ""} — a ${plan.kind}${manifest.author ? `, by ${manifest.author}` : ""}`,
+		`${manifest.label ?? manifest.name} (${manifest.name}) ${manifest.version ?? ""} — ${KIND_LABEL[plan.kind]}${manifest.author ? `, by ${manifest.author}` : ""}`,
 		`  ${manifest.about ?? manifest.summary}`,
 		`  from ${origin.source}${origin.commit ? ` @ ${origin.commit.slice(0, 12)}` : ""}${plan.replaces ? ` — replaces ${plan.replaces}` : ""}`,
 		...plan.reach.map((line) => `  · ${line}`),
@@ -716,7 +726,7 @@ const GROUPS: [string, string[]][] = [
 function help(): void {
 	console.log("bottega — an agent whose context is a screen of windows, not a message list\n");
 	console.log("  pnpm --filter bottega start   the desktop: talk to an agent about a project");
-	console.log("  bottega <command>             the headless half, for the bench and for scripts");
+	console.log("  bottega <command>             the command line: one task at a time, and a look inside any session");
 	const width = Math.max(...Object.keys(COMMANDS).map((name) => name.length));
 	for (const [group, names] of GROUPS) {
 		console.log(`\n${group}`);
@@ -738,8 +748,8 @@ async function main(): Promise<void> {
 		return;
 	}
 	// Bare `bottega` used to open a terminal conversation. The person's front end is
-	// the desktop now (`npm start`); the command line is the headless half — the
-	// bench and scripts drive it with `solve`.
+	// the desktop now (`npm start`); the command line runs one task at a time
+	// with `solve`, which is also how scripts and the bench drive it.
 	if (!name) {
 		help();
 		return;

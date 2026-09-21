@@ -4,9 +4,9 @@
  * of one of three kinds, told apart by the one key that says how the app
  * runs:
  *
- *   `command` + `verbs`   a program on this machine           (`@bottega/cli`)
- *   `server`              an MCP server, here or remote       (`@bottega/mcp`)
- *   `main`                a module whose default export is the app
+ *   `command` + `verbs`   CLI: a command-line program here    (`@bottega/cli`)
+ *   `mcp`                 MCP: an MCP server, here or remote  (`@bottega/mcp`)
+ *   `main`                module: its default export is the app
  *
  * The first two are the whole app: nothing of the package is executed to
  * install, list or describe one, and what it can reach follows from the
@@ -44,7 +44,10 @@ export interface ModuleSpec {
 }
 
 export type Manifest = (CliSpec | McpSpec | ModuleSpec) & PackageMeta;
-export type Kind = "program" | "server" | "module";
+export type Kind = "cli" | "mcp" | "module";
+
+/** A kind as a person reads it: `linear 0.1.0 — an MCP app`. */
+export const KIND_LABEL: Record<Kind, string> = { cli: "a CLI app", mcp: "an MCP app", module: "a module" };
 
 export const MANIFEST = "agent-app.json";
 
@@ -66,16 +69,16 @@ export function isModuleSpec(value: unknown): value is ModuleSpec {
 
 export function kindOf(manifest: Manifest): Kind {
 	if ("main" in manifest) return "module";
-	return "server" in manifest ? "server" : "program";
+	return "mcp" in manifest ? "mcp" : "cli";
 }
 
 /** A parsed manifest, checked: one kind, a usable name, nothing that escapes the package. */
 export function checkManifest(parsed: unknown, where: string): Manifest {
 	const keys = typeof parsed === "object" && parsed !== null ? Object.keys(parsed) : [];
-	const ways = ["command", "server", "main"].filter((key) => keys.includes(key));
+	const ways = ["command", "mcp", "main"].filter((key) => keys.includes(key));
 	if (ways.length !== 1)
 		throw new InstallError(
-			`${where} is not an app manifest: it needs name and summary, then exactly one of command (with verbs), server, or main`,
+			`${where} is not an app manifest: it needs name and summary, then exactly one of command (with verbs), mcp, or main`,
 		);
 	if (!isCliSpec(parsed) && !isMcpSpec(parsed) && !isModuleSpec(parsed))
 		throw new InstallError(`${where}: name and summary are strings, and ${ways[0]} is not of the shape its kind takes`);
@@ -111,7 +114,7 @@ export function reachOf(manifest: Manifest): string[] {
 			`runs ${(manifest as ModuleSpec).main} inside the runtime, with everything you can do on this machine`,
 			"nothing confines it: install it only if you would run its code yourself",
 		];
-	if (kind === "program") {
+	if (kind === "cli") {
 		const spec = manifest as CliSpec;
 		const handed = Object.keys(spec.env ?? {});
 		return [
@@ -120,11 +123,11 @@ export function reachOf(manifest: Manifest): string[] {
 		];
 	}
 	const spec = manifest as McpSpec;
-	if ("url" in spec.server) {
-		const sent = Object.keys(spec.server.headers ?? {});
+	if ("url" in spec.mcp) {
+		const sent = Object.keys(spec.mcp.headers ?? {});
 		const keyed = sent.some((name) => name.toLowerCase() === "authorization");
 		return [
-			`talks to ${new URL(spec.server.url).host} and runs nothing here`,
+			`talks to ${new URL(spec.mcp.url).host} and runs nothing here`,
 			...(sent.length
 				? [`sends it the settings you give, as the ${sent.join(", ")} header${sent.length > 1 ? "s" : ""}`]
 				: []),
@@ -132,7 +135,7 @@ export function reachOf(manifest: Manifest): string[] {
 		];
 	}
 	return [
-		`runs \`${[spec.server.command, ...(spec.server.args ?? [])].join(" ")}\` on this machine and talks to it`,
+		`runs \`${[spec.mcp.command, ...(spec.mcp.args ?? [])].join(" ")}\` on this machine and talks to it`,
 		"that program has your reach: install it only if you would run it yourself",
 	];
 }
@@ -140,5 +143,5 @@ export function reachOf(manifest: Manifest): string[] {
 /** Whether installing means trusting code: a module, or a server started here. */
 export function runsCode(manifest: Manifest): boolean {
 	const kind = kindOf(manifest);
-	return kind === "module" || (kind === "server" && !("url" in (manifest as McpSpec).server));
+	return kind === "module" || (kind === "mcp" && !("url" in (manifest as McpSpec).mcp));
 }

@@ -67,10 +67,15 @@ export interface McpSpec {
 	/** One line for the model's app catalog. */
 	summary: string;
 	guidance?: string;
-	/** A program to run and talk to on stdio, or a remote server's URL. */
-	server:
-		| { command: string; args?: string[]; env?: Record<string, string> }
+	/**
+	 * An entry of an `mcpServers` config, as it stands there. `type` is accepted
+	 * and not needed: a `url` is remote, a `command` is stdio, and which HTTP
+	 * transport a remote server speaks is found out by asking it.
+	 */
+	mcp:
+		| { type?: "stdio"; command: string; args?: string[]; env?: Record<string, string> }
 		| {
+				type?: "http" | "streamable-http" | "sse";
 				url: string;
 				/**
 				 * Headers every request carries, each a template over `config`:
@@ -138,7 +143,7 @@ const connections = new Map<string, Promise<Connection>>();
 /** Windows a notification named, to be drawn again; `onStep` applies what was read since. */
 const arrived = new Map<string, Map<string, string>>();
 
-function isRemote(server: McpSpec["server"]): server is { url: string; headers?: Record<string, string> } {
+function isRemote(server: McpSpec["mcp"]): server is { url: string; headers?: Record<string, string> } {
 	return "url" in server;
 }
 
@@ -165,8 +170,8 @@ function transportFor(
 	/** The transport before streamable HTTP: one GET that stays open, and POSTs beside it. */
 	older = false,
 ): Transport {
-	if (isRemote(spec.server)) {
-		const headers = headersOf(spec.server.headers, config);
+	if (isRemote(spec.mcp)) {
+		const headers = headersOf(spec.mcp.headers, config);
 		// A server given a key is not also signed in to: a 401 is then the key's
 		// fault, to be said, and not the start of a consent page nobody asked for.
 		const keyed = Object.keys(headers).some((name) => name.toLowerCase() === "authorization");
@@ -174,15 +179,15 @@ function transportFor(
 			...(keyed ? {} : { authProvider: new StoreAuth(spec, store, config) }),
 			requestInit: { headers },
 		};
-		const url = new URL(spec.server.url);
+		const url = new URL(spec.mcp.url);
 		return older ? new SSEClientTransport(url, options) : new StreamableHTTPClientTransport(url, options);
 	}
 	const env: Record<string, string> = {};
 	for (const [name, value] of Object.entries(childEnv())) if (value !== undefined) env[name] = value;
-	for (const [name, value] of Object.entries(spec.server.env ?? {})) env[name] = fill(value, config);
+	for (const [name, value] of Object.entries(spec.mcp.env ?? {})) env[name] = fill(value, config);
 	return new StdioClientTransport({
-		command: spec.server.command,
-		args: spec.server.args ?? [],
+		command: spec.mcp.command,
+		args: spec.mcp.args ?? [],
 		env,
 		// A server started here works where the session does, as a program does.
 		...(workdir ? { cwd: workdir } : {}),
@@ -215,7 +220,7 @@ async function open(
 		// A server that answers streamable HTTP with "no such thing" is one from before
 		// it, and is asked the older way. Anything else — a refusal, a dead host — is said.
 		const unknown = [400, 404, 405].includes((error as { code?: unknown }).code as number);
-		if (transport || !isRemote(spec.server) || error instanceof UnauthorizedError || !unknown) throw error;
+		if (transport || !isRemote(spec.mcp) || error instanceof UnauthorizedError || !unknown) throw error;
 		client = await reach(transportFor(spec, store, config, workdir, true));
 	}
 	const capabilities = client.getServerCapabilities() ?? {};
@@ -303,8 +308,8 @@ function explain(spec: McpSpec, error: unknown): Error {
 			`${spec.name} needs you to sign in — Settings › Apps in the desktop, or \`bottega app auth ${spec.name}\``,
 		);
 	}
-	if (error instanceof Error && /ENOENT/.test(error.message) && !isRemote(spec.server)) {
-		return new McpError(`${spec.server.command} is not installed, so ${spec.name} cannot start`);
+	if (error instanceof Error && /ENOENT/.test(error.message) && !isRemote(spec.mcp)) {
+		return new McpError(`${spec.mcp.command} is not installed, so ${spec.name} cannot start`);
 	}
 	return error instanceof Error ? error : new McpError(String(error));
 }
@@ -781,9 +786,9 @@ export function isMcpSpec(value: unknown): value is McpSpec {
 		spec !== null &&
 		typeof spec.name === "string" &&
 		typeof spec.summary === "string" &&
-		typeof spec.server === "object" &&
-		spec.server !== null &&
-		("url" in spec.server || "command" in spec.server)
+		typeof spec.mcp === "object" &&
+		spec.mcp !== null &&
+		("url" in spec.mcp || "command" in spec.mcp)
 	);
 }
 
@@ -902,10 +907,10 @@ export async function authorize(
 	openUrl: (url: string) => void,
 	timeoutMs = 300_000,
 ): Promise<string> {
-	if (!isRemote(spec.server)) return `${spec.name} runs here and needs no sign-in`;
+	if (!isRemote(spec.mcp)) return `${spec.name} runs here and needs no sign-in`;
 	await signOut(spec, store);
 	const auth = new StoreAuth(spec, store, config);
-	const url = new URL(spec.server.url);
+	const url = new URL(spec.mcp.url);
 	let transport = new StreamableHTTPClientTransport(url, { authProvider: auth });
 	try {
 		await open(spec, store, config, transport);

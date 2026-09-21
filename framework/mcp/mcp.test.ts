@@ -28,7 +28,7 @@ const SERVER = new URL("./test-server.ts", import.meta.url).pathname;
 const counter: McpSpec = {
 	name: "counter",
 	summary: "a counter on an MCP server",
-	server: { command: "node", args: [SERVER] },
+	mcp: { command: "node", args: [SERVER] },
 };
 const noted: McpSpec = {
 	...counter,
@@ -39,7 +39,7 @@ const noted: McpSpec = {
 const prefixed: McpSpec = {
 	...counter,
 	name: "prefixed",
-	server: { command: "node", args: [SERVER], env: { PREFIX: "ctr-" } },
+	mcp: { command: "node", args: [SERVER], env: { PREFIX: "ctr-" } },
 	windows: { get_note: "note {id}" },
 };
 registerApps(mcpApp(counter), mcpApp(noted), mcpApp(prefixed));
@@ -161,7 +161,7 @@ describe("the server as an app", () => {
 
 	test("a manifest is checked for what it needs", () => {
 		assert.ok(isMcpSpec(counter));
-		assert.ok(isMcpSpec({ name: "x", summary: "y", server: { url: "https://example.com/mcp" } }));
+		assert.ok(isMcpSpec({ name: "x", summary: "y", mcp: { url: "https://example.com/mcp" } }));
 		assert.ok(!isMcpSpec({ name: "x", summary: "y" }));
 	});
 });
@@ -234,9 +234,7 @@ describe("a remote server from before streamable HTTP", () => {
 		await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
 		const { port } = server.address() as AddressInfo;
 		try {
-			registerApps(
-				mcpApp({ name: "old", summary: "an older server", server: { url: `http://127.0.0.1:${port}/sse` } }),
-			);
+			registerApps(mcpApp({ name: "old", summary: "an older server", mcp: { url: `http://127.0.0.1:${port}/sse` } }));
 			const ws = await workspace("old");
 			await say(ws, "old", "hello");
 			assert.deepEqual(ws.windows.find((win) => win.title.startsWith("hello"))?.lines, ["hello over sse"]);
@@ -272,7 +270,7 @@ describe("a remote server that takes a key", () => {
 				mcpApp({
 					name: "keyed",
 					summary: "a service behind a key",
-					server: { url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: "Bearer {token}" } },
+					mcp: { url: `http://127.0.0.1:${port}/mcp`, headers: { Authorization: "Bearer {token}" } },
 					config: Type.Object({ token: Type.String({ title: "Token", description: "The key.", secret: true }) }),
 				}),
 			);

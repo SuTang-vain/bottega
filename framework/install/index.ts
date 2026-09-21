@@ -31,6 +31,7 @@ import { type AppDef, registerApps, usageOf } from "@bottega/core/app.ts";
 import { type McpSpec, mcpApp } from "@bottega/mcp/index.ts";
 import {
 	InstallError,
+	KIND_LABEL,
 	type Kind,
 	kindOf,
 	MANIFEST,
@@ -44,6 +45,7 @@ import { fetchSource, type Origin, parseSource, staging } from "./source.ts";
 
 export {
 	InstallError,
+	KIND_LABEL,
 	type Kind,
 	kindOf,
 	MANIFEST,
@@ -152,14 +154,14 @@ function isAppDef(value: unknown): value is AppDef {
 }
 
 /**
- * The app a package directory holds. A manifest of a program or a server is
+ * The app a package directory holds. A CLI or MCP manifest is
  * the app; a module is imported, and must be the app its manifest names.
  */
 export async function loadPackage(dir: string, manifest: Manifest = readManifest(dir)): Promise<AppDef> {
 	const kind = kindOf(manifest);
 	let def: AppDef;
-	if (kind === "program") def = cliApp({ ...(manifest as CliSpec), standard: false }) as AppDef;
-	else if (kind === "server") def = mcpApp({ ...(manifest as McpSpec), standard: false }) as AppDef;
+	if (kind === "cli") def = cliApp({ ...(manifest as CliSpec), standard: false }) as AppDef;
+	else if (kind === "mcp") def = mcpApp({ ...(manifest as McpSpec), standard: false }) as AppDef;
 	else {
 		hostContract();
 		const main = join(dir, (manifest as ModuleSpec).main);
@@ -221,7 +223,7 @@ export interface Staged extends Plan {
 export interface AddOptions {
 	home?: string;
 	cwd?: string;
-	/** Install under another name — a second account of the same service. A program or a server only. */
+	/** Install under another name — a second account of the same service. A CLI or MCP app only. */
 	as?: string;
 	/** Asked once, after the fetch and before anything is put in place. Absent, yes. */
 	confirm?(plan: Plan): boolean | Promise<boolean>;
@@ -243,9 +245,7 @@ export async function stage(sourceText: string, options: AddOptions = {}): Promi
 		let manifest = readManifest(staged);
 		if (options.as && options.as !== manifest.name) {
 			if (kindOf(manifest) === "module")
-				throw new InstallError(
-					"a module names itself in its code; only a program or a server installs under another name",
-				);
+				throw new InstallError("a module names itself in its code; only a CLI or MCP app installs under another name");
 			writeFileSync(join(staged, MANIFEST), `${JSON.stringify({ ...manifest, name: options.as }, null, "\t")}\n`);
 			manifest = readManifest(staged);
 		}
@@ -353,7 +353,7 @@ export async function check(dir: string): Promise<{ lines: string[]; warnings: s
 		warnings.push(`the summary is ${def.summary.length} characters, and it is on the screen every step`);
 	for (const verb of def.verbs) if (!verb.description) warnings.push(`verb '${verb.name}' has no description`);
 	const lines = [
-		`${manifest.name} ${versionOf(manifest)} — a ${kindOf(manifest)}`,
+		`${manifest.name} ${versionOf(manifest)} — ${KIND_LABEL[kindOf(manifest)]}`,
 		...reachOf(manifest).map((line) => `  ${line}`),
 		`${manifest.name} — ${def.summary}`,
 		...def.verbs.map((verb) => `  ${usageOf(verb)} — ${verb.description.split("\n")[0]}`),

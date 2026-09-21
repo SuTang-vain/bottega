@@ -5,7 +5,7 @@
 	"label": "Gmail",
 	"about": "Gmail, through Google's own MCP server: search, read, draft.",
 	"summary": "Gmail through Google's own server: search and read mail, draft and send replies",
-	"server": {
+	"mcp": {
 		"url": "https://gmailmcp.googleapis.com/mcp/v1"
 	},
 	"config": {

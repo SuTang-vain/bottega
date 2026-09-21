@@ -6,7 +6,7 @@
 	"about": "A Linear workspace's issues, projects and comments, through Linear's own MCP server.",
 	"summary": "Linear: the workspace's teams, issues, comments, projects and documents — list and get them into windows, save to create or change them; an issue window is drawn again after you change it",
 	"guidance": "Look before you change: `list_issues` or `get_issue`, then `save_issue` with the id the window shows (no id creates a new one; a new issue needs `team`). Other people work here too; `refresh` reads every window again.",
-	"server": {
+	"mcp": {
 		"url": "https://mcp.linear.app/mcp"
 	},
 	"windows": {

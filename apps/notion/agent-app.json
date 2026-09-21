@@ -6,7 +6,7 @@
 	"about": "Notion pages and databases, through Notion's own MCP server.",
 	"summary": "Notion: search pages and databases, fetch a page into a window, create and update pages and comments; a page window is drawn again after you change it",
 	"guidance": "Search or list first, then `notion-fetch` the page you mean by its id; update by the same id. `refresh` reads every open page again.",
-	"server": {
+	"mcp": {
 		"url": "https://mcp.notion.com/mcp"
 	},
 	"windows": {

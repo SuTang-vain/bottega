@@ -31,9 +31,9 @@ import {
 import { authorize, type McpSpec, signOut } from "@bottega/mcp/index.ts";
 
 /** A manifest over a remote server a person signs in to — not one that is given a key in its headers. */
-function isRemote(manifest: Manifest): manifest is McpSpec & { server: { url: string } } {
-	if (!("server" in manifest) || !("url" in manifest.server)) return false;
-	return !Object.keys(manifest.server.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
+function isRemote(manifest: Manifest): manifest is McpSpec & { mcp: { url: string } } {
+	if (!("mcp" in manifest) || !("url" in manifest.mcp)) return false;
+	return !Object.keys(manifest.mcp.headers ?? {}).some((name) => name.toLowerCase() === "authorization");
 }
 
 /**
@@ -74,7 +74,7 @@ function manifests(): Manifest[] {
 }
 
 /** The manifest a remote app runs on. */
-function remoteSpec(name: string): McpSpec & { server: { url: string } } {
+function remoteSpec(name: string): McpSpec & { mcp: { url: string } } {
 	const spec = manifests().find((manifest) => manifest.name === name);
 	if (!spec) throw new WorkspaceError(`no app named '${name}'`);
 	if (!isRemote(spec)) throw new WorkspaceError(`${name} runs on this machine and has no sign-in`);

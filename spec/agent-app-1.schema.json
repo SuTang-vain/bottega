@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"title": "Agent App manifest (agent-app.json), version 1",
-	"description": "An app an AI agent and a person use together. Exactly one of `command`, `server`, `main` says how it runs. See the Agent App Specification.",
+	"description": "An app an AI agent and a person use together. Exactly one of `command` (CLI), `mcp` (MCP), `main` (module) says how it runs. See the Agent App Specification.",
 	"type": "object",
 	"required": ["name", "summary"],
 	"properties": {
@@ -52,7 +52,7 @@
 		},
 		"command": {
 			"type": "string",
-			"description": "Kind `command`: the program every verb runs."
+			"description": "CLI: the program every verb runs."
 		},
 		"install": {
 			"type": "string",
@@ -71,12 +71,16 @@
 				"$ref": "#/$defs/verb"
 			}
 		},
-		"server": {
+		"mcp": {
 			"oneOf": [
 				{
 					"type": "object",
 					"required": ["url"],
 					"properties": {
+						"type": {
+							"enum": ["http", "streamable-http", "sse"],
+							"description": "As an `mcpServers` entry carries it. A host works the transport out for itself."
+						},
 						"url": {
 							"type": "string",
 							"format": "uri"
@@ -91,6 +95,9 @@
 					"type": "object",
 					"required": ["command"],
 					"properties": {
+						"type": {
+							"const": "stdio"
+						},
 						"command": {
 							"type": "string"
 						},
@@ -113,7 +120,7 @@
 			"additionalProperties": {
 				"type": "string"
 			},
-			"description": "Kind `server`: tool name → window title, a template over the tool's arguments."
+			"description": "MCP: tool name → window title, a template over the tool's arguments."
 		},
 		"refresh": {
 			"type": "object",
@@ -123,7 +130,7 @@
 					"type": "string"
 				}
 			},
-			"description": "Kind `server`: tool name → titles to draw again after it."
+			"description": "MCP: tool name → titles to draw again after it."
 		},
 		"tools": {
 			"type": "array",
@@ -143,7 +150,7 @@
 		"main": {
 			"type": "string",
 			"pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
-			"description": "Kind `main`: a file inside the package whose default export is the app. Host-specific."
+			"description": "Module: a file inside the package whose default export is the app. Host-specific."
 		}
 	},
 	"oneOf": [
@@ -152,7 +159,7 @@
 			"not": {
 				"anyOf": [
 					{
-						"required": ["server"]
+						"required": ["mcp"]
 					},
 					{
 						"required": ["main"]
@@ -161,7 +168,7 @@
 			}
 		},
 		{
-			"required": ["server"],
+			"required": ["mcp"],
 			"not": {
 				"anyOf": [
 					{
@@ -181,7 +188,7 @@
 						"required": ["command"]
 					},
 					{
-						"required": ["server"]
+						"required": ["mcp"]
 					}
 				]
 			}
