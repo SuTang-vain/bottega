@@ -2,7 +2,7 @@
 	"name": "bottega",
 	"version": "0.1.0",
 	"private": true,
-	"description": "An agent whose context is a screen of windows, redrawn each turn from state \u2014 and a desktop that draws that screen for a person",
+	"description": "Bottega: an experimental agent harness whose context is a screen of app windows \u2014 the desktop app, the command line and the loop",
 	"keywords": [
 		"agent",
 		"harness",
@@ -14,11 +14,11 @@
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"repository": {
 		"type": "git",
-		"url": "git+https://github.com/botiverse/umwelt.git"
+		"url": "git+https://github.com/botiverse/bottega.git"
 	},
-	"homepage": "https://github.com/botiverse/umwelt#readme",
+	"homepage": "https://github.com/botiverse/bottega#readme",
 	"bugs": {
-		"url": "https://github.com/botiverse/umwelt/issues"
+		"url": "https://github.com/botiverse/bottega/issues"
 	},
 	"type": "module",
 	"main": "desktop/main/main.js",

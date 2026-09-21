@@ -57,7 +57,7 @@ key issued by one is refused by the other. *New chats*: the model, the
 context (64k by default; a bounded screen is the premise), the reasoning
 effort. *Apps*: which apps a new chat gets, `Configure` for one that declared
 settings, drawn from its declaration — Slack asks for a bot token — and
-`Sign in` for one over a remote server, Linear or Notion, which opens the
+`Sign in` for one over a remote MCP server, Linear or Notion, which opens the
 browser for one consent and keeps the tokens; `Sign out` forgets them.
 Keys land in `~/.bottega/.env` and the rest in `~/.bottega/settings.json`; the
 command line reads both, and a key in the shell wins over the file.
@@ -86,10 +86,9 @@ The page gets none of it — context isolation on, a CSP of `default-src
 the one build step in the repository.
 
 Windows travel to the page as structure, not text: an editor is drawn as an
-editor rather than parsed back out of numbered lines. The prompt and the
-page are two renderings of one workspace, described by the same code for a
-live step and a recorded one, so scrubbing back draws a past step with the
-code that draws now. Every chat is a live session in a map; only the one on
+editor rather than parsed back out of numbered lines. A live step and a
+recorded one are described by the same code, so scrubbing back draws a past
+step with the code that draws now. Every chat is a live session in a map; only the one on
 screen is snapshotted.
 
 ```sh

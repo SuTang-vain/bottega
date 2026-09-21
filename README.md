@@ -1,20 +1,20 @@
 # Bottega
 
-**An agent harness where the context is a screen of app windows, not a transcript.**
+**An experimental agent harness where the context is a screen of app windows,
+not a transcript.**
 
 A *bottega* was a Renaissance master's workshop, where master and apprentices
 worked on the same piece. This is that, for you and your agents: a workshop of
 apps that both of you can see and both of you can use.
 
-[![ci](https://github.com/botiverse/umwelt/actions/workflows/ci.yml/badge.svg)](https://github.com/botiverse/umwelt/actions/workflows/ci.yml)
+[![ci](https://github.com/botiverse/bottega/actions/workflows/ci.yml/badge.svg)](https://github.com/botiverse/bottega/actions/workflows/ci.yml)
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 The agent's world is the state of its apps: the files it has open, the
 commands it has run, the conversation, its notes, its plan, its journal. On
 every turn the model is shown one screen — a window onto each of those,
 rendered fresh against a token budget — and nothing else. There is no
-transcript to grow, truncate or compact. The screen is a projection of the
-world; the world is never the screen.
+transcript to grow, truncate or compact.
 
 ![the bottega desktop: a conversation on the left, the agent's windows on the right, in the order they are painted into the prompt](docs/desktop.png)
 
@@ -41,27 +41,58 @@ turn, sized in tokens. So:
 - **The person sees the same screen.** The desktop draws the agent's windows
   as cards, in the order the model reads them, with the cost of each.
 
-## Try it
+## Use it
 
 Node 24 or later and pnpm 11 (`corepack enable` picks the pinned version).
+Nothing is built and nothing is put on your `PATH`.
 
 ```sh
-git clone https://github.com/botiverse/umwelt.git && cd umwelt
+git clone https://github.com/botiverse/bottega.git && cd bottega
 pnpm install                 # links the packages, applies patches/, installs the hooks
-pnpm --filter bottega start     # the desktop: open a folder, talk to an agent about it
 ```
 
 A key goes in `~/.bottega/.env` or the environment; the desktop's Settings
 writes it for you. Any one of `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`,
-`OPENAI_API_KEY`, `GEMINI_API_KEY` is enough, and an endpoint of your own
-can be added in Settings.
+`OPENAI_API_KEY`, `GEMINI_API_KEY` is enough, and an endpoint of your own —
+a proxy, a gateway — is added in Settings › Providers.
 
-Headless, one task in one working directory, until the agent stops:
+### The desktop
 
 ```sh
-node bottega/src/cli.ts solve --provider openrouter --model anthropic/claude-sonnet-4.5 \
+pnpm --filter bottega start     # run it from this checkout
+pnpm --filter bottega run app   # or install ~/Applications/Bottega.app, for the Dock
+```
+
+`Open a folder…`, then `＋` starts a chat about it; a sheet asks for the
+model, how much screen it gets and which apps it has. Your screen holds the
+conversation and the board you and the agent both work from; the agent's
+screen holds its windows, with the cost of each, and a strip of steps that
+scrubs back through what it saw. Settings (⌘,) holds the keys, the defaults
+for a new chat, and each app's settings and sign-in.
+[`bottega/desktop/`](bottega/desktop/) is the tour.
+
+### The command line
+
+`alias bottega="node $PWD/bottega/src/cli.ts"`. `solve` takes one task in one
+working directory and steps until the agent stops:
+
+```sh
+bottega solve --provider openrouter --model anthropic/claude-opus-5 \
   --workdir ~/some/project -- "make the failing test pass, then tell me what was wrong"
 ```
+
+```text
+solve                        one task, run until the agent stops
+list · delete · models       sessions here, and the providers and models on offer
+render · windows · budget    the exact prompt this turn; the windows in paint order; what each costs
+trace · replay               a run as an animated window manager (HTML); re-run a recording and diff it
+app                          add an app from a path, a repository or a URL; list, update, remove, auth
+```
+
+`bottega <command> --help` for each; [`bottega/`](bottega/) has the rest:
+the knobs, custom endpoints, where sessions live. Apps are installed for the
+machine — `bottega app add owner/repo` — and the desktop and every other
+host find them.
 
 The same world inside [pi](https://github.com/earendil-works/pi-mono)'s
 loop and terminal: `pi -e hosts/pi/bottega.ts`.
@@ -95,23 +126,25 @@ window it learned it from.
 
 | | |
 | --- | --- |
+| [`bottega/`](bottega/) | Bottega itself: the desktop app, the command line, and the loop that asks a model. Everything below is what it is made of, or what is built on it. |
 | [`core/`](core/) | The world: windows, the render, the app contract, the two halves of a step. Knows no model and no app. |
-| [`framework/`](framework/) | What turns a declaration into an app and a package into an installed one: a program or an MCP server from a manifest, `install`, and `host` — the home, the settings and the set of apps every host shares. |
+| [`framework/`](framework/) | What turns a declaration into an app and a package into an installed one: a CLI or MCP app from a manifest, `install`, and `host` — the home, the settings and the set of apps every host shares. |
 | [`apps/`](apps/) | The apps that ship: files, editor, terminal, chat, notes, tasks, journal, board, Slack as code; git, GitHub, Linear, Notion and more as one `agent-app.json` each. |
-| [`examples/`](examples/) | An app somebody else might have written: [`handoff`](examples/handoff). |
-| [`spec/`](spec/) | The [Agent App specification](spec/agent-app.md): what a package is, what `agent-app.json` holds, how one is published and installed. |
-| [`bottega/`](bottega/) | The reference runtime: an Electron desktop with its own loop, and a headless command line. |
-| [`hosts/`](hosts/) | Hosts that borrow another program's loop: [`pi`](hosts/pi/), the same world as an extension. |
 | [`ui/`](ui/) | The components a window is drawn with for a person. |
-| [`bench/`](bench/) | Terminal-Bench 2.0 next to Claude Code and pi, and the smaller benchmarks the design was tuned on. |
-| [`docs/`](docs/) | [How the code is divided](docs/architecture.md), and the [design notes](docs/design.md) with the measurements behind each decision. |
+| [`hosts/`](hosts/) | The same world under somebody else's loop: [`pi`](hosts/pi/), as an extension. |
+| [`examples/`](examples/) | An app somebody else might have written: [`handoff`](examples/handoff). |
+| [`spec/`](spec/) | The [Agent App specification](spec/agent-app.md): what a package is, what `agent-app.json` holds, how one is published and installed — and [why](spec/rationale.md). |
+| [`bench/`](bench/) | Terminal-Bench next to Claude Code and pi, and the smaller benchmarks the design was tuned on. |
+| [`docs/`](docs/) | [Writing an app](docs/writing-an-app.md); [how the code is divided](docs/architecture.md); and the [design](docs/design.md), with the argument and the measurements behind each decision. |
 
 ## Status
 
-Experimental. On Terminal-Bench 2.0 with claude-opus-5, bottega solves within a
-few trials of Claude Code and pi on the same tasks, with a screen a third the
-size of a transcript; the cost story is in [`bench/`](bench/) with its
-caveats. Interfaces will change before 1.0. What is stable is the claim.
+Experimental. On Terminal-Bench 2.1 with DeepSeek V4.1 Flash, on the 84 tasks
+every harness finished cleanly, bottega solves 46, Claude Code 53 and pi 60,
+and costs more than either at list price ($37 against $25 and $22): the
+design holds a long task in a small screen, and does not yet win.
+[`bench/terminal_bench/results/`](bench/terminal_bench/results/) has every
+run on file, with its caveats. Interfaces will change before 1.0.
 
 Contributions: [`CONTRIBUTING.md`](CONTRIBUTING.md). Agents changing this
 code read [`AGENTS.md`](AGENTS.md). Licensed under

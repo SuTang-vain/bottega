@@ -1,9 +1,10 @@
 # bottega
 
-The reference runtime: an agent whose context is a screen of app windows,
-with a desktop to watch it and a command line to drive it. The idea is in the
-root [`README.md`](../README.md); the reasoning behind each decision, with
-what was measured, is in [`docs/design.md`](../docs/design.md).
+Bottega itself: the desktop app, the command line, and the loop that asks a
+model. The world it steps — windows, apps, the screen — is
+[`core/`](../core/)'s, and the apps are [`apps/`](../apps/)'s. The idea is in
+the root [`README.md`](../README.md); the reasoning behind each decision,
+with what was measured, is in [`docs/design.md`](../docs/design.md).
 
 ```text
   ┌ w6 editor · solver.py ─────────┐   one file, one window
@@ -16,40 +17,16 @@ what was measured, is in [`docs/design.md`](../docs/design.md).
 Each step renders the windows to text, asks the model once, and applies the
 actions. Nothing is kept between steps but what is in a window.
 
-## Install
-
-```sh
-pnpm install      # at the workspace root
-pnpm -r test      # every package's suite, offline
-```
-
-Node 24 or later and pnpm; sources run on Node's type stripping with no
-build, except the desktop's page, which esbuild bundles before `start`.
-Nothing is put on your `PATH`: write `node bottega/src/cli.ts` where this file
-says `bottega`.
-
-## The desktop
-
-```sh
-pnpm --filter bottega start     # or `npm start` inside bottega/
-npm run app                  # builds ~/Applications/Bottega.app for the Dock
-```
-
-Open a folder, talk to an agent about it, and watch what it sees: one card
-per window, drawn as the app that owns it, in the order the model reads
-them, with the cost of each. [`desktop/README.md`](desktop/README.md) is the
-tour.
+Getting it running, the desktop and the everyday commands are in the root
+[`README.md`](../README.md#use-it), and [`desktop/README.md`](desktop/README.md)
+is the desktop's tour. This file is the rest. Write `node bottega/src/cli.ts`
+where it says `bottega`.
 
 ## The command line
 
-The headless half, for benchmarks and scripts. `solve` creates a session,
-posts the task into the chat window and steps until the agent yields:
-
-```sh
-bottega solve --provider openrouter --model anthropic/claude-opus-5 --workdir . "make the tests pass"
-```
-
-The rest look at a session, or at what a run left behind:
+`solve` creates a session, posts the task into the chat window and steps
+until the agent yields. The rest look at a session, or at what a run left
+behind:
 
 ```text
 list · delete · models       sessions here, and the providers and models on offer
@@ -66,16 +43,17 @@ about N tokens; `--apps a,b` picks which apps a session may open;
 The `faux` provider runs the apps for real with the model's turns taken from
 a queue, which is how the tests and the scripted benchmarks work.
 
-An app is a package — a directory with `agent-app.json` — and `bottega app add` takes
-one from a path, `owner/repo[/dir][@ref]`, or a git or manifest URL, shows what it is and what it can reach, and keeps it under
-`~/.bottega/apps/`, where every session, the desktop's Settings › Apps and
-every other runtime on the machine find it. `bottega app update` fetches again;
-`check` is for writing one. A remote server signs in once — Sign
-in under Settings › Apps, or `bottega app auth linear` — and `bottega app signout
-linear` forgets the tokens. [`docs/writing-an-app.md`](../docs/writing-an-app.md)
-has the formats and how to publish;
-git and GitHub ship as manifests over programs, Linear, Notion, Jira,
-Calendar and Gmail as manifests over their own servers.
+An app is a package — a directory with `agent-app.json`. `bottega app add`
+takes one from a path, `owner/repo[/dir][@ref]`, or a git or manifest URL,
+shows what it is and what it can reach, and keeps it under `~/.bottega/apps/`,
+where every session, the desktop's Settings › Apps and every other host on
+the machine find it. `bottega app update` fetches again; `check` is for
+writing one. An app over a remote MCP server signs in once — Sign in under
+Settings › Apps, or `bottega app auth linear` — and `bottega app signout
+linear` forgets the tokens. git and GitHub ship as CLI manifests; Linear,
+Notion, Jira, Calendar and Gmail as MCP manifests over the services' own
+servers. [`docs/writing-an-app.md`](../docs/writing-an-app.md) has the formats
+and how to publish.
 
 ## Keys, models, endpoints
 
@@ -120,5 +98,4 @@ npm test         # in bottega/: the loop, the sessions, the wire format, the des
 ```
 
 Every assertion is about what the model would see or what is on disk, never
-about internal state: an action that changes a window without changing the
-screen has not happened, as far as the agent is concerned.
+about internal state.

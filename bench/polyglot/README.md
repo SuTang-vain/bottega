@@ -1,10 +1,11 @@
 # bench — bottega against a plain message list
 
 > **Status.** This A/B predates the Terminal-Bench comparison in
-> [`../terminal_bench/`](../terminal_bench/), which is the live benchmark — where
-> a harness change is measured now; this one is kept as a record. The numbers below are from the four-app configuration this runner still
-> uses (`chat`, `files`, `editor`, `journal`) — deliberately not updated, since a
-> new harness against an old baseline is not a comparison.
+> [`../terminal_bench/`](../terminal_bench/), where a harness change is
+> measured now; this one is kept as a record. The numbers below are from the
+> four-app configuration this runner still uses (`chat`, `files`, `editor`,
+> `journal`) — deliberately not updated, since a new harness against an old
+> baseline is not a comparison.
 
 Ten exercises from the [Aider polyglot
 benchmark](https://github.com/Aider-AI/polyglot-benchmark) (Python track, which
@@ -30,9 +31,9 @@ on (`edit_file(path, old, new)`). It is small on purpose: a fair floor, not a
 good agent.
 
 The protocol matches how the benchmark is usually run. The agent gets the
-instructions and the stub; **the harness** runs the tests, since neither agent
-has a shell; on failure the test output comes back as a second message and it
-gets one more attempt. Scoring is by the tests, never by what the agent says.
+instructions and the stub; **the harness** runs the tests, since the baseline
+has no shell (bottega had `sh`, and used it: see below); on failure the test
+output comes back as a second message and it gets one more attempt. Scoring is by the tests, never by what the agent says.
 
 ## Result
 
@@ -52,8 +53,7 @@ change: the agent stopped navigating, and the OS started deciding what to render
 `pig-latin`, `transpose` and `book-store` take **3 steps against the baseline's
 4**. The difference is a step the baseline spends and bottega does not: after an
 edit the baseline reads the file back to see what it did, while bottega is
-already being shown the region that changed. That is the state layer paying for
-itself — the OS knew where the edit landed, so nobody had to ask.
+already being shown the region that changed.
 
 ### The step count is no longer comparable
 
@@ -85,8 +85,8 @@ behaviour, and the split says so:
 bottega writes 2.4× as much cache. A message list grows, but its prefix is
 stable, so nearly everything is a cheap read against what is already there.
 bottega's screen is small and *changes every turn*, so it keeps paying to
-re-cache it. This is the trade the design has always implied, now measured:
-fewer tokens in the prompt, a worse ratio of them cheap.
+re-cache it. That is the trade, measured: fewer tokens in the prompt, a worse
+ratio of them cheap.
 
 ### What this does not say
 

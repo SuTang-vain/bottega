@@ -2,20 +2,21 @@
 
 The packages, the direction their dependencies run, and the rules at each
 boundary. The root `README.md` says what bottega is; this says how the code is
-divided so that it stays that.
+divided so that it stays that. Why it is designed this way is
+[`design.md`](design.md).
 
 ## Packages
 
 | package | what it holds |
 | --- | --- |
-| `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the tools it makes of the apps' verbs and the window controls, the two halves of a step around the model call, and the recording of steps. Owns one app, the turn (`turn.ts`), whose state is the world itself — what the user did since the last step, what the agent did since, and `wait`, the verb that ends a turn — in every session and never chosen. Otherwise names no app, reaches no model, and reads nothing of the environment but the runtime contract (`BOTTEGA_RESULT_FILE`, `BOTTEGA_TRACE_DIR`, `BOTTEGA_TRACE_GIT`). The switches a person may turn on are `features.ts`, each documented there with what it measured; a workspace carries the names it turned on. |
-| `ui/` | What a window is drawn with for a person: the view contract an app's `view.tsx` meets (`view.ts`), the components, the palette. React, loaded only by a runtime that has a page. |
-| `framework/*` | What turns a declaration into an app, and a package into an installed one. `cli` and `mcp` make an app of a manifest — a program on this machine, an MCP server; `channels` and `tracker` are an app written once over a backend — a chat service, a list of work; `install` fetches a package from a path, a repository or a URL, keeps it under `~/.bottega/apps/` and loads it ([`app-platform.md`](app-platform.md), [`spec/agent-app.md`](../spec/agent-app.md)); `host` is what every host on a machine shares — the home, the key file and the apps' settings as a `Store`, and the whole set of apps assembled once. |
+| `core/` | The world: a workspace of windows, the token budget they share, the render that composes them into one screen for the model, the tools it makes of the apps' verbs and the window controls, the two halves of a step around the model call, and the recording of steps. Owns one app, the turn (`turn.ts`), whose state is the world itself — what the user did since the last step, what the agent did since, and `wait`, the verb that ends a turn — in every session and never chosen. Otherwise names no app, reaches no model, and reads nothing of the environment but the host contract (`BOTTEGA_RESULT_FILE`, `BOTTEGA_TRACE_DIR`, `BOTTEGA_TRACE_GIT`). The switches a person may turn on are `features.ts`, each documented there with what it measured; a workspace carries the names it turned on. |
+| `ui/` | What a window is drawn with for a person: the view contract an app's `view.tsx` meets (`view.ts`), the components, the palette. React, loaded only by a host that has a page. |
+| `framework/*` | What turns a declaration into an app, and a package into an installed one. `cli` and `mcp` make an app of a manifest — a command-line program on this machine, an MCP server; `channels` and `tracker` are an app written once over a backend — a chat service, a list of work; `install` fetches a package from a path, a repository or a URL, keeps it under `~/.bottega/apps/` and loads it ([`spec/agent-app.md`](../spec/agent-app.md), and why in [`spec/rationale.md`](../spec/rationale.md)); `host` is what every host on a machine shares — the home, the key file and the apps' settings as a `Store`, and the whole set of apps assembled once. |
 | `apps/*` | The apps that ship, and nothing else. One that is code is a package: `chat`, `files`, `editor`, `terminal`, `notes`, `tasks`, `journal`, `board`, `problem`, `browser`, `slack`, `discord`. One that is a manifest is `apps/<name>/agent-app.json` and no other file: git, GitHub, Linear, Notion, Jira, Calendar, Gmail. `@bottega/apps` (`apps/standard`) is the standard set, where the shipped manifests are found, and the tests that need apps to render. |
 | `examples/*` | An app somebody else might have written, outside the workspace on purpose: `handoff`. The installer's tests fetch it into a directory elsewhere and run it. |
-| `bottega/` | The host with a loop of its own: the step that asks a model, the model wiring and its keys, the desktop that draws two screens, and the headless command a bench drives. |
-| `hosts/*` | A host that borrows another program's loop. `pi`: the same world inside pi's loop and terminal, as an extension, with the machine's apps and their settings and its sessions under pi's own directory. It is the check that the contract holds for a loop that is not bottega's, and the second runtime a bench measures. |
-| `bench/` | How runtimes are measured: Terminal-Bench 2.0 through Harbor, an earlier in-process A/B, and hand-written tasks with machine checks. |
+| `bottega/` | The product, and the host with a loop of its own: the step that asks a model, the model wiring and its keys, the desktop that draws two screens, and the command line — what a person runs, and what a bench drives. |
+| `hosts/*` | A host that borrows another program's loop. `pi`: the same world inside pi's loop and terminal, as an extension, with the machine's apps and their settings and its sessions under pi's own directory. It is the check that the contract holds for a loop that is not bottega's, and the second host a bench measures. |
+| `bench/` | How hosts are measured: Terminal-Bench through Harbor, an earlier in-process A/B, and hand-written tasks with machine checks. |
 
 ## Dependencies run one way
 
@@ -28,18 +29,17 @@ bench → bottega  ─┐
 A host depends on `framework/host` and not on another host: what pi wants of
 bottega is the machine — where the home is, what the person told each app,
 which apps there are — and none of its loop, its model wiring or its
-desktop, which is what the rest of that package is. Core stays a package of
-its own for the same reason it always was: that a second host exists at all
-is the proof that it knows no model and no runtime, and a package boundary is
-what keeps the proof honest.
+desktop. Core is a package of its own because a second host is the proof that
+it knows no model and no host, and a package boundary keeps the proof
+honest.
 
-Nothing points back. Core does not know which apps exist, which runtime is
+Nothing points back. Core does not know which apps exist, which host is
 running it, or how a model is reached; a change that would teach it any of
-those belongs in the package that knows. A runtime hands every workspace a
+those belongs in the package that knows. A host hands every workspace a
 `Store` (where sessions live, how a secret is answered for), so core owns no
-directory. The one thing it reads from the environment is the runtime
-contract — where to leave a run's summary and trajectory — because that
-belongs to the world a bench sets up, not to any one runtime.
+directory. The one thing it reads from the environment is the host
+contract, because that belongs to the world a bench sets up, not to any one
+host.
 
 ## An app has two sides
 
@@ -75,23 +75,26 @@ is true at run time because arguments are checked against the schema in
 `applyAction`, the one place the agent's tool call, a line of text and the
 person's hand on a panel all arrive. `verb({...})` is an identity function:
 in a list each verb has its own parameters, and only a call lets TypeScript
-tie a handler's arguments to its schema one verb at a time. Every
-hook takes its subject first and a context last: `Ctx` is the workspace, the
-working directory, who is acting and the step; `ViewCtx` adds what the model
-was shown; `ActCtx` adds the ways to reach a window of the app (`door`,
-`windowFor`, `open`, `openWindow`, `focus`). An app registers no tool of its
-own.
+tie a handler's arguments to its schema one verb at a time.
+
+Every hook takes its subject first and a context last: `Ctx` is the
+workspace, the working directory, who is acting and the step; `ViewCtx` adds
+what the model was shown; `ActCtx` adds the ways to reach a window of the
+app (`door`, `windowFor`, `open`, `openWindow`, `focus`). An app registers no
+tool of its own.
 
 Core turns a verb into what the model calls. For a standard app it is a tool
 named `<app>_<verb>` — `tasks_add`, `board_set` — or the bare name the prompt
 teaches for seven of them (`read write edit ls glob grep sh`), listed under
-the app in the system prompt. For an installable app (`installable: true`;
-Slack) it is one tool for all of them, `app(app, input)`: `callFromText`
-parses the line against the verb's schema — required parameters positional
-in declared order, the last taking the rest of the line when it is free text,
-optional ones `key=value` (quoted when they hold a space) before it — and reaches the same `run`. Its catalog is the
-`apps` block at the top of the screen, so installing one changes neither the
-tool schemas nor the system prompt a cached prefix sits behind.
+the app in the system prompt. For an installable app (`installable: true`:
+Slack, Discord, the browser, and every app that is installed) it is one tool
+for all of them, `app(app, input)`: `callFromText` parses the line against
+the verb's schema — required parameters positional in declared order, the
+last taking the rest of the line when it is free text, optional ones
+`key=value` (quoted when they hold a space) before it — and reaches the same
+`run`. Its catalog is the `apps` block at the top of the screen, not the
+prompt; why there are two doors is in
+[`design.md`](design.md#a-verb-and-the-two-doors-to-it).
 
 The person reaches the same verb through `personActs`: a panel calls the tool
 by name (`board_add {text}`), pi's `/act board add …` goes through
@@ -106,40 +109,40 @@ declares it as `config`, a `Type.Object` schema in the same vocabulary as its
 verbs: each property with a `title`, a `description`, maybe a `default`, and
 `secret: true` when it must never be shown again. The app reads the values as
 `ctx.config` in every hook, typed *from that schema* — `AppDef<State, typeof
-config>` — so what a person is asked for and what the code may read are one
-declaration; it never reads the environment or a file.
+config>`; it never reads the environment or a file. The manifest's form of
+the same declaration is §6 of [the specification](../spec/agent-app.md).
+
 Core resolves them: a secret from the store (`BOTTEGA_KEY_<APP>_<FIELD>` in an
 environment), a plain field from `BOTTEGA_<APP>_<FIELD>`, then the store's
 settings, then the default. A required field still missing means the app
-cannot be enabled, and `setApps` says which. A runtime with a page draws the
-form from the schema; a runtime without one is configured by its environment.
+cannot be enabled, and `setApps` says which. A host with a page draws the
+form from the schema; a host without one is configured by its environment.
 An optional `verify(config)` lets the app try the settings against the
 service when a person saves them.
 
 ## Where an app keeps things
 
-A service's state is the service's, and a window is a view of it. State that
-is local has a scope the app chooses: `ctx.dataDir("session" | "project" |
-"machine")` is the app's own directory at that reach — under the session;
-or, for the other two, under `store.shared`, which bottega and pi both point at
-`~/.bottega` so that a project's state is one thing whichever runtime opened
-it — and never beside the app's code, which an update replaces. `shared(path, make)` is a
-JSON document written under a lock and by rename, with a `stamp` a window
-compares in `onStep`: two agents and the person work one document, and each
-looks rather than being told.
+Local state has a scope the app chooses: `ctx.dataDir("session" | "project" |
+"machine")` is the app's own directory at that reach — under the session, or,
+for the other two, under `store.shared`, which bottega and pi both point at
+`~/.bottega` so that a project's state is one thing whichever host opened
+it. It is never beside the app's code, which an update replaces.
+`shared(path, make)` is a JSON document written under a lock and by rename,
+with a `stamp` a window compares in `onStep`. The scopes and the reasons are
+§9 of the specification and [`spec/rationale.md`](../spec/rationale.md).
 
-## What a runtime is
+## What a host is
 
-A runtime is three things: a loop that takes a step through core's
+A host is three things: a loop that takes a step through core's
 `beginStep` and `finishStep` with a model call in between, a `Store`, and
-whatever it shows a person. bottega has all three of its own. The pi extension
-borrows pi's loop and pi's terminal and adds a store. What every runtime does
+whatever it shows a person. bottega has all three of its own, and is what a
+person installs. The pi extension borrows pi's loop and pi's terminal and
+adds a store: the same world for someone who lives in pi. What every host does
 around the step — sizing the screen, stamping a recording, sorting the model's
-answer, naming how a run ended — is core's as well, so neither runtime does
-that arithmetic itself. Any runtime that steps through core leaves the same record — frames,
-journal, trace — and a bench reads that record without knowing which runtime
-wrote it. What a bench sets and what it reads is the runtime contract in
-[`bench/README.md`](../bench/README.md).
+answer, naming how a run ended — is core's as well. So any host that steps
+through core leaves the same record — frames, journal, trace — and a bench
+reads it without knowing which host wrote it. What a bench sets and what it
+reads is the host contract in [`bench/README.md`](../bench/README.md).
 
 ## Two recordings, on purpose
 
@@ -149,3 +152,53 @@ additionally leaves a trace directory (`BOTTEGA_TRACE_DIR`): the raw prompt
 and response of every step, plus what `bottega replay` needs to run the
 trajectory again offline. They serve different readers; folding one into the
 other would mean every frame carrying the whole prompt.
+
+## What comes from pi
+
+`pi-ai` does the model layer, the part that is not this experiment: provider
+catalogs and auth (`builtinModels`, `checkAuth`), the wire protocols
+(`streamSimple`), tool schemas (`Type`, `StringEnum`) and their validation
+(`validateToolCall`), JSON repair for the `faux` provider's scripted turns
+(`parseJsonWithRepair`), **retry** (`retryAssistantCall`, which classifies
+which failures are worth repeating and owns the backoff) and **context
+overflow detection** (`isContextOverflow`, so the one failure this design
+exists to prevent is reported as itself rather than as a generic provider
+error). `pi-tui` drew a terminal front end until the desktop replaced it;
+`hosts/pi`, being a pi extension, still imports it and `pi-coding-agent`.
+
+The call is streamed even though only the finished message is used, because
+two things need the events: a watchdog that tells a working call from a dead
+one by the gaps between them (`BOTTEGA_IDLE_TIMEOUT_MS`), and the desktop's
+busy line, which names the tool as soon as the provider does.
+
+Deliberately not used: `pi-agent-core`, which is an agent loop with state
+management — the one thing this experiment exists to replace.
+
+## The model catalog is fetched, not built
+
+pi generates its model list into its own `dist/` and ships it, so what bottega
+could reach used to be whatever its pinned version was built against: the day
+this was measured OpenRouter listed 417 models and the freshest pi knew 351.
+The catalog is a **gate**, not a display — `resolveTarget` looks a
+workspace's model up in it and throws when it is missing — which is how
+`qwen/qwen3.8-27b` was unusable while OpenRouter was serving it.
+
+`bottega/src/catalog.ts` **decorates** pi's provider rather than replacing
+it. A `Provider` may implement `refreshModels`, which `Models.refresh()`
+drives with the stored entry, an abort signal and a transactional publish;
+pi's OpenRouter provider did not implement one. A `Provider` does not expose
+the `api` it was built with, so rebuilding it is impossible, and a fork of
+pi's definition would have to track pi's auth and base URL forever. The
+decorator answers `getModels()` with the built-in list plus whatever the
+service last said, implements the hook, and delegates everything else.
+
+The built-in entry wins for an id both know: it is curated, and it carries the
+aliases pi invents (`~anthropic/claude-opus-latest`) that no service lists, so
+a fetch buys reach and never a regression.
+
+`bottega models` refreshes, because asking what there is is the one moment
+worth a round trip; `--stale` reads what is on disk. What was fetched is
+cached under `~/.bottega/catalog/`, so a second process knows what the first
+learned, and an `ETag` makes the check cheap when nothing has moved. A service
+that cannot be reached degrades to what it last said **and prints why** — a
+list quietly falling back looks exactly like a list that is right.

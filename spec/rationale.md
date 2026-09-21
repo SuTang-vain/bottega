@@ -1,22 +1,22 @@
-# Apps as a platform
+# Rationale: apps as a platform
 
-How an app is packaged, published, installed and shared — by agents, by the
-person, by several of each — and why it is this way. `writing-an-app.md` is
-the how-to and [`spec/agent-app.md`](../spec/agent-app.md) the specification;
-this is the record behind both: what was looked at, what was tried,
-what was decided, and what was deliberately left.
+Why an app is packaged, published, installed and shared the way it is.
+[`agent-app.md`](agent-app.md) is the specification and
+[`docs/writing-an-app.md`](../docs/writing-an-app.md) the how-to; this is the
+record behind both: what was looked at, what was decided, what was taken
+back out, and what was left.
 
 ## The question
 
-An app that ships in this repository is easy to write. That is not worth much
-on its own: what would be worth something is anyone being able to write one,
-publish it without asking, and have anyone else install it the same way
-whatever kind of app it is — so that there can be an ecosystem of apps an
-agent and a person both work in, the way there is of command-line tools.
+An app that ships in this repository is easy to write. What would be worth
+something is anyone being able to write one, publish it without asking, and
+have anyone else install it the same way whatever kind of app it is — an
+ecosystem of apps an agent and a person both work in, the way there is of
+command-line tools.
 
-Before this, "installing" was copying one JSON file into the runtime's home. It
+Before this, "installing" was copying one JSON file into the host's home. It
 had no version and no memory of where it came from, so nothing could be
-updated; it belonged to one runtime; an app with code could not be installed
+updated; it belonged to one host; an app with code could not be installed
 at all, because its imports resolve only inside this workspace; and an app
 somebody else wrote had no person-side, because views are bundled into the
 desktop when the desktop is built.
@@ -40,77 +40,71 @@ desktop when the desktop is built.
 ### A package is a directory with `agent-app.json`
 
 One manifest, three kinds, told apart by the one key that says how the app
-runs — `command` (a program, `@bottega/cli`), `server` (an MCP server,
-`@bottega/mcp`), `main` (a module whose default export is the `AppDef`). The
-two manifest formats that existed are unchanged inside; what is new is that
-they and code are the same thing to install, list, update and remove, and
-that every manifest may say `version`, `author`, `license`, `homepage`.
+runs — `command` (CLI, `@bottega/cli`), `mcp` (MCP, `@bottega/mcp`),
+`main` (a module whose default export is the `AppDef`). All three are the
+same thing to install, list, update and remove.
 
-An envelope (`{"runs": {"kind": "program", …}}`) was considered and dropped:
+An envelope (`{"runs": {"kind": "cli", …}}`) was considered and dropped:
 the three kinds already differ by exactly one key, and a manifest with two of
 them is refused by name.
 
-The apps that ship as manifests are this layout too, and nothing else:
+The apps that ship as manifests are this layout and nothing else:
 `apps/linear/` holds `agent-app.json` and no other file. They used to be
-workspace packages — a three-line `index.ts` that read the JSON, a
-`package.json`, a `tsconfig.json` — only so that a runtime could `import`
-them; the runtimes now load them from their directory the way they load what
-a person installs. So each is installable from this repository as it stands
-(`bottega app add botiverse/umwelt/apps/linear --as linear-work`), which is also
-the test that the format carries real apps.
+workspace packages — an `index.ts` that read the JSON, so a host could
+`import` it; the hosts now load them the way they load what a person
+installs. So each is installable
+from this repository as it stands (`bottega app add
+botiverse/bottega/apps/linear --as linear-work`), which is also the test that
+the format carries real apps.
 
 ### Publishing is `git push`
 
-`add` takes a path, `owner/repo[/dir][@ref]`, any git URL
-(`https://host/x.git//dir#ref`), or a lone manifest over HTTPS. A
-repository may hold many packages, each in a directory. There is no upload,
-no account and no build: what runs is TypeScript on Node's type stripping,
-which is how the apps here already run.
+`add` takes a path, `owner/repo[/dir][@ref]`, any git URL, or a lone
+manifest over HTTPS (spec §7.1). There is no upload, no account and no
+build: what runs is TypeScript on Node's type stripping, which is how the
+apps here already run.
 
 A lone manifest over HTTPS matters more than it looks. An app over a remote
-server *is* its manifest — nothing of it runs here — so a service can publish
-its own app by serving one JSON file, and "publish" becomes "deploy". A
-manifest that names `main` is refused from a URL: code comes as a repository,
-where it has a commit.
+MCP server *is* its manifest — nothing of it runs here — so a service can
+publish its own app by serving one JSON file, and "publish" becomes
+"deploy". A manifest that names `main` is refused from a URL: code comes as
+a repository, where it has a commit.
 
-### Installed once for the machine, not once per runtime
+### Installed once for the machine, not once per host
 
 Packages live under `~/.bottega/apps/<name>/` (`BOTTEGA_HOME` moves it), and
 `@bottega/install` is a library both bottega and the pi extension load them
 through. The apps on a machine are the person's, as programs on a `PATH`
-are; a front end is a way of looking at them. So what belongs to an app lives in four
-places, by who owns them:
+are; a front end is a way of looking at them. So what belongs to an app
+lives in four places, by who owns them:
 
 | what | where | whose |
 | --- | --- | --- |
 | the package: `agent-app.json`, code, the receipt | `~/.bottega/apps/<name>/` | the machine's; replaced whole by `update` |
 | what the app keeps for a project or the machine | `~/.bottega/projects/<project>/apps/<name>/`, `~/.bottega/data/<name>/` | the machine's; never touched by `update` |
-| what it keeps for one session | `<session>/apps/<name>/` | the runtime's, with the session |
-| settings and secrets | the runtime's store (`~/.bottega/apps.json`, `~/.bottega/.env`) | the runtime's, with every other app's |
+| what it keeps for one session | `<session>/apps/<name>/` | the host's, with the session |
+| settings and secrets | the host's store (`~/.bottega/apps.json`, `~/.bottega/.env`) | the host's, with every other app's |
 
 The second row was wrong in the first version, and the way it was wrong is
-worth keeping: state went under each runtime's own store, so an app
+worth keeping: state went under each host's own store, so an app
 "installed once for the machine" kept one list for the desktop and another
 for pi in the same project. A store now names a `shared` root beside its own,
 and pi names `~/.bottega`; the desktop's own root is `~/.bottega`, so for it
 the two are one directory.
 
-Beside the manifest, `add` writes a receipt — the source as given, and for a
-repository the commit. `update` fetches the source again and replaces the
-package only when the commit or the version moved; a source pinned to a tag
-stays on it. Nothing updates on its own: what runs on this machine changes
-when the person says so.
+Beside the manifest, `add` writes a receipt (spec §8.4), and `update`
+compares against it. Nothing updates on its own: what runs on this machine
+changes when the person says so.
 
 ### The name is the address, and it is local
 
 The name is the word the agent types, so it is short, and short names
 collide. They are therefore local, as a Homebrew formula's is: the source is
 the identity, the name is what it is called here, and `--as` installs a
-program or a server under another. That is also how one machine holds two
+CLI or MCP app under another. That is also how one machine holds two
 accounts of one service — `linear` and `linear-work`, each with its own
-settings and its own sign-in — which `design.md` had already argued for
-("one app per service, not one app with a switch") and which had no way to
-be said.
+settings and its own sign-in — which [`docs/design.md`](../docs/design.md) had already argued for
+("one app per service, not one app with a switch").
 
 A module names itself in its code, where its windows are found by that name,
 so it cannot be renamed from outside. Verifiable global names
@@ -121,26 +115,25 @@ with many publishers would need, and there is no index.
 
 A `permissions` block was considered and not written. For two of the three
 kinds the manifest *is* what runs, so what the app can reach follows from it
-and cannot be understated: a program app runs that one program; a remote
-server app talks to that one host and runs nothing here. `add` fetches, reads
+and cannot be understated: a CLI app runs that one program; a remote
+MCP app talks to that one host and runs nothing here. `add` fetches, reads
 the manifest, and puts that to the person before anything is copied into
 place or imported:
 
 ```text
-Linear (linear-work) 0.1.0 — a server, by …
-  from botiverse/umwelt/apps/linear @ 96402a6790bc
+Linear (linear-work) 0.1.0 — an MCP app, by …
+  from botiverse/bottega/apps/linear @ 96402a6790bc
   · talks to mcp.linear.app and runs nothing here
   · signs in through your browser; what it may do there is what you consent to there
 ```
 
-A module, or a server started on this machine, is code with the person's own
-reach, and the manifest can only say so — which it does, and `add` asks
-before installing one (`--yes` for a script). A declared permission that
-nothing enforces is worse than none. Enforcing one means running the module
-out of process; the contract allows it — hooks take a window and a context
-and return text — and it has not been built. The way to write an app in
-another language, or one that is confined, exists today and is the `server`
-kind.
+A module, or an MCP server started on this machine, is code with the
+person's own reach. The manifest can only say so, and `add` asks before
+installing one (`--yes` for a script). A declared permission that nothing
+enforces is worse than none. Enforcing one means running the module out of
+process; the contract allows it — hooks take a window and a context and
+return text — and it has not been built. The way to write an app in another
+language, or one that is confined, exists today and is the MCP kind.
 
 Installing executes nothing of a package, and installs nothing from npm: a
 module runs on Node's own modules and the contract, the way the apps here
@@ -153,10 +146,11 @@ An installed module is written exactly like one that ships:
 `import { type AppDef, Type } from "@bottega/core/app.ts"`, and
 `@bottega/tracker/index.ts` for a library. Out in `~/.bottega/apps` those names
 resolve to nothing, so `@bottega/install` registers a resolve hook
-(`module.registerHooks`, three lines) that answers `@bottega/*` from the host
-and only from the host, because two copies of core would be two registries. It is what
-`vscode` is to an extension. Tried before it was relied on: a module in a
-temporary directory, type-stripped, registered into the host's registry.
+(`module.registerHooks`, three lines) that answers `@bottega/*` from the
+host and only from the host, because two copies of core would be two
+registries. It is what `vscode` is to an extension. It was tried before it
+was relied on: a module in a temporary directory, type-stripped, registered
+into the host's registry.
 
 Passing the contract in as an argument (`export default (kit) => ({…})`) was
 the alternative. It needs no hook, and it makes a third-party app a different
@@ -166,8 +160,7 @@ thing to write from a first-party one, which is the wrong trade.
 
 Whatever a package says, its verbs go through the text door and are listed
 on the screen, not in the system prompt (`installable: true`, forced by the
-loader). That was already the argument for the door; it is now a rule,
-because it is what lets a package be installed into a running session.
+loader). That is what lets a package be installed into a running session.
 
 ### State: a service's, or a scope's
 
@@ -178,20 +171,19 @@ Two kinds of app, by where the truth is:
   people sharing the app is the service's business, and it already does it.
 - **It is local.** Then the question is who else sees it, and the app answers
   by choosing a scope: `ctx.dataDir("session" | "project" | "machine")` is a
-  directory that is this app's alone at that reach, in the runtime's store and
-  never beside the code, and `shared(path, make)` is a JSON document several
-  processes work on — `update` is read-change-write under a lock and written
-  by rename; `stamp` is cheap and moves when the document does.
+  directory that is this app's alone at that reach, never beside the code,
+  and `shared(path, make)` is a JSON document several processes work on —
+  `update` is read-change-write under a lock and written by rename; `stamp`
+  is cheap and moves when the document does.
 
 Nobody is told when another writes. A window compares the stamp in `onStep`
 and draws itself again, which is the rule the rest of the design already
 follows — *the agent is told nothing, it looks* — applied between sessions.
-`examples/handoff` is the example and the test: two sessions and
-the person work one list, and each sees who left what.
+`examples/handoff` is the example and the test: two sessions and the
+person work one list, and each sees who left what.
 
 What this does not reach is another machine. A local app shared over a
-network is a server: the same app behind the `server` kind, which is what
-the kind is for.
+network is an MCP server, which is what the MCP kind is for.
 
 ### Every app has a person-side the day it is installed
 
@@ -200,42 +192,38 @@ package cannot bring one yet. So an app behind the text door gets the door on
 the person's screen too: a line, with the app's verbs as its hint, that sends
 what the agent would send — `leave bump the changelog` — and is recorded as
 the person's like any panel's action. It is the least a person-side can be,
-and it is there for every program, server and module without its author
-writing anything.
+and every app has it without its author writing anything.
 
 ### The names
 
 The format is **Agent App**, the manifest `agent-app.json`, and the project
-— core, runtime, command, desktop, home directory, environment — is
+— core, host, command, desktop, home directory, environment — is
 **Bottega**, and nothing else.
 
 - *Agent App* is two plain words whose second is a countable noun, the way
   "MCP server" and "Agent Skill" are; nobody will abbreviate it, and inside
   the ecosystem it is just "an app". `app.json` was the manifest's first name
   and collides with other tools' at a repository's root, so the file says the
-  category. Where the specification and its schema will be published is not
-  decided, and nothing in the repository names an address.
+  category.
 - The core's first name was a biologist's word for the world as an organism
   perceives and acts on it — which is the idea, and was hard to say; the
-  runtime's was a graphics term for painting onto a screen, which is an
+  host's was a graphics term for painting onto a screen, which is an
   implementation detail. A *bottega* was a Renaissance master's workshop,
   where master and apprentices worked on the same piece (Verrocchio set
   aside zones of a painting for his apprentices; the young Leonardo's angel
   in the *Baptism of Christ* is the usual example). That is the collaboration
   this is for — a person and their agents, on the same work, either of them
-  the master at a given moment — and most of these apps are tools of work.
-  In Italian the word only means "workshop"; the rest is what the
-  institution was.
+  the master at a given moment.
 - One name rather than three, because the distinction between a core, a
-  runtime and a product is the author's and not the reader's. Inside the
-  repository the packages are `@bottega/*` and the runtime's is `bottega`.
+  host and a product is the author's and not the reader's. Inside the
+  repository the packages are `@bottega/*` and the host's is `bottega`.
 - The module kind is the one place the format is not neutral: a module
   imports `@bottega/core/app.ts`. The specification says so, as a
   conformance level, rather than pretending otherwise.
 
 ## What was taken back out
 
-The first version of `@bottega/install` was 820 lines and is now 620. Each of
+The first version of `@bottega/install` was 820 lines and is now 650. Each of
 these was written, then removed, and the test suite and the walk-through
 (write, check, push, add, update, run in two sessions) were run without it:
 
@@ -243,7 +231,7 @@ these was written, then removed, and the test suite and the walk-through
 | --- | --- | --- |
 | an index: `search`, `add <name>`, a default index URL | 60 | nothing that exists. The URL had no repository behind it, and `owner/repo` is already an address; `gh` has shipped for years on a repository topic. An index is worth writing the day there are apps to list in it, and its format is one line: `{ "apps": [{ name, summary, source }] }`. |
 | `init`, with a template for each kind | 95 | a second copy of the example app, which would have had to be kept true separately. The how-to has the two manifests, and `examples/handoff` is the module. |
-| `npm install --ignore-scripts` for a module's dependencies | 20 | untested, and used by nothing. It also quietly made the trust statement false: "runs `index.ts`" is not what a package with forty transitive dependencies does. An app that needs a library is a server. |
+| `npm install --ignore-scripts` for a module's dependencies | 20 | untested, and used by nothing. It also quietly made the trust statement false: "runs `index.ts`" is not what a package with forty transitive dependencies does. An app that needs a library is an MCP server. |
 | a version stamp on the module's import URL, so an update is seen without a restart | 2 | half a feature: it reloaded the entry file and none of what the entry file imports. |
 | a fallback in the resolve hook to the package's own `@bottega/*` | 6 | with nothing installed from npm, it could never be taken. |
 | `add` refusing by throwing, and `info` and `update` matching the message | 25 | an inelegance, not a feature: `info` was an install that was told no. `stage()` now fetches and reads, and returns the plan with `install()` and `discard()` on it; `add`, `info` and `update` are each a few lines over it. |
@@ -267,7 +255,8 @@ And what was tested by removal and kept:
   in a sandboxed frame. Neither is built.
 - **Out-of-process modules**, which is what would make a declared permission
   mean something.
-- **Discovery.** There is no index and no search; see above for why not yet.
+- **Discovery.** There is no index and no search; the table above says why
+  not yet.
 - **npm dependencies for a module.** Left out on purpose until a confined
   way to run one exists.
 - **Verbs declared statically for a module**, so a store can list what an app

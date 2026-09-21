@@ -1,15 +1,15 @@
 # bench
 
-How the runtimes are measured. One comparison against other harnesses, and
+How the hosts are measured. One comparison against other harnesses, and
 four smaller benchmarks the design was tuned on. Every number in the READMEs
 under here was measured by the code beside it; the runs themselves are kept
 out of the repository.
 
 ## terminal_bench
 
-[Terminal-Bench 2.0](https://www.tbench.ai) through Harbor: bottega and the pi
-extension beside Claude Code and stock pi, on identical tasks, containers,
-grading and model. The only place this design stands next to the mainstream
+[Terminal-Bench](https://www.tbench.ai) through Harbor — 2.1 is the working
+set, 4.0 the leaderboard: bottega and the pi extension beside Claude Code and
+stock pi, on identical tasks, containers, grading and model. The only place this design stands next to the mainstream
 harnesses on equal terms. Needs Docker and Python.
 
 ## tasks
@@ -39,10 +39,10 @@ The paint order and the context strategy, replayed offline over every
 recorded session and then run live. Where the renderer's order stands
 against alternatives, and what the incremental context costs.
 
-## The runtime contract
+## The host contract
 
-A benchmark drives a runtime through four environment variables and reads
-two files, whichever runtime it is:
+A benchmark drives a host through four environment variables and reads
+two files, whichever host it is:
 
 ```
 BOTTEGA_RESULT_FILE   where to leave the run's summary — steps, tokens, cache, cost, outcome
@@ -51,9 +51,9 @@ BOTTEGA_TRACE_GIT     `1` to also commit the trajectory once per step
 BOTTEGA_APPS          which apps the run gets
 ```
 
-A runtime that takes its steps through core's two halves leaves the
+A host that takes its steps through core's two halves leaves the
 trajectory without writing it itself. The summary is written when the run
 ends, with a `BOTTEGA_RESULT` line on stdout, so a log tells a run that
-stopped from one that was stopped. Adding a runtime to Terminal-Bench is one
+stopped from one that was stopped. Adding a host to Terminal-Bench is one
 adapter class saying what to install beside the workspace and what command
 line to type.

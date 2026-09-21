@@ -1,7 +1,7 @@
 # Working in this repository
 
-Rules for anyone — person or agent — changing this code. `CONTRIBUTING.md` is
-the longer, human version; this file is the checklist.
+Rules for anyone — person or agent — changing this code. `CONTRIBUTING.md` has
+the setup, the pull-request flow and versioning; the rules are here.
 
 ## Before you commit
 
@@ -54,11 +54,11 @@ was measured, and what was deliberately not done.
   other by name (`@bottega/core/workspace.ts`, `bottega/loop.ts`), never by
   relative path across package boundaries.
 - Where a change belongs follows from the boundaries in
-  `docs/architecture.md`: `core/` knows no model, no runtime and no app; an
+  `docs/architecture.md`: `core/` knows no model, no host and no app; an
   app is `verbs` and one `act`, reaches core only through
   `@bottega/core/app.ts`, and keeps its core side and its view side apart; the
   desktop's page looks a view up by app id and never names an app. Biome
-  enforces the import fence. A change that teaches core a runtime's name, or
+  enforces the import fence. A change that teaches core a host's name, or
   `bottega/desktop` an app's, is in the wrong place.
 - Biome formats and lints TypeScript, JavaScript, JSON and CSS; ruff does the
   bench's Python. Do not hand-format.
@@ -70,8 +70,18 @@ was measured, and what was deliberately not done.
 
 ## Documentation
 
-- The root `README.md` is the door; `docs/design.md` is the argument; a
-  package README says what the package is and how to use it, not how the
-  code is laid out. Do not say a thing twice.
+- A doc answers one reader's one question. The root `README.md` is the door,
+  and how to use it; `docs/writing-an-app.md` is for someone writing an app,
+  and `spec/` is the format they write to; `docs/architecture.md` says where
+  a change goes; `docs/design.md` is the argument; a package README says what
+  the package is and how to use it, not how the code is laid out. Do not say
+  a thing twice: point.
+- A doc is either living or a record. A living doc must stay true, and a
+  change that makes it false changes it. A record — `spec/rationale.md`'s
+  history, `CHANGELOG.md` — is true as of its date and says it. A record that
+  has gone stale and that nothing depends on is deleted, not kept: it would
+  only mislead.
+- A sentence that could be deleted without losing a fact, a reason or an
+  instruction is deleted.
 - Numbers in the docs are measured. Do not write a number you did not measure
   in this session, and do not leave a stale one standing.

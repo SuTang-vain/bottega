@@ -12,16 +12,16 @@ model acts through tools that have the same power you do:
   relative to the working directory or absolute. Nothing confines them to the
   project.
 - **API keys are read from the environment and from the store's `.env`**
-  (`~/.bottega/.env`; `BOTTEGA_HOME` moves the store). Every variable in that file is
-  loaded into the process; one already exported in the shell wins. A `.env` in
-  the working directory is never read. The desktop writes keys to that file
-  with mode `0600`.
+  (`~/.bottega/.env`; `BOTTEGA_HOME` moves the store). Every variable in that
+  file is loaded into the process; one already exported in the shell wins. A
+  `.env` in the working directory is never read. The desktop writes keys to
+  that file with mode `0600`.
 - **Chat integrations act as the account whose token you give them.** A Slack
   token is a permission model; the agent can post as that account in every
   channel the token can see. The token lives in `~/.bottega/.env` as
   `BOTTEGA_KEY_SLACK_TOKEN`, put there by the desktop's **Settings › Apps** or
   by hand; an app's other settings go to `~/.bottega/apps.json`, written with
-  the same mode. Neither file is read from the working directory.
+  the same mode.
 
 What the model does with these tools is decided by the model, from the task
 you give it and from **everything it reads**: a file in the repository, a
@@ -32,10 +32,10 @@ as untrusted, because the agent will not.
 ## How to run it safely
 
 - Run it in a **container, a VM, or a disposable checkout**, with only the
-  files it needs and only the keys it needs. This is the recommended way to
-  run it against code you did not write.
+  files it needs and only the keys it needs — above all against code you did
+  not write.
 - Give it **a key with a spending limit**. A run that loops costs money until
-  something stops it; the step and time limits in the runtime are a backstop,
+  something stops it; the step and time limits in the host are a backstop,
   not a budget.
 - Do not point it at a working directory that contains secrets, and do not
   keep unrelated secrets in a `.env` on the path above it.
@@ -55,7 +55,7 @@ If you find a way for the agent, a task, or a file it reads to do something
 this document does not describe — escape a stated boundary, read a key it
 should not see, execute in the desktop's page — please report it privately
 rather than in a public issue. Open a
-[private security advisory](https://github.com/botiverse/umwelt/security/advisories/new)
+[private security advisory](https://github.com/botiverse/bottega/security/advisories/new)
 on GitHub, or email the maintainer listed in `package.json`. You will get an
 acknowledgement within a week.
 

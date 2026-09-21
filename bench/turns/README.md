@@ -1,10 +1,10 @@
 # The turn benchmark
 
 Does a model on bottega's screen know what its next step is, and when there is
-none? Built 2026-09-12/13 for the "agent keeps replying" problem. Every
-number here was measured by the code in this directory; the runs are in
-`.data/` (gitignored), one directory per sweep with a `manifest.json` naming
-the commit, the prompt hashes, the models and the judge that produced it.
+none? Built 2026-09-12/13 for the "agent keeps replying" problem. The runs
+are in `.data/` (gitignored), one directory per sweep with a `manifest.json`
+naming the commit, the prompt hashes, the models and the judge that produced
+it.
 
 ## The problem
 

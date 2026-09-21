@@ -5,9 +5,9 @@ verbs the agent can call on it, projects each window as text for the model,
 and draws it for a person. It reaches core only through the app contract,
 and never another app; what two apps share is a library.
 
-`@bottega/apps` (the `standard/` package) is the set a runtime installs. Every
-app below is in it except Slack, which needs a token and is turned on per
-session.
+`@bottega/apps` (the `standard/` package) is the set a host installs:
+files, editor, terminal, chat, notes, tasks, journal and board. The others
+are packages beside it, turned on per session.
 
 ## files
 
@@ -75,7 +75,7 @@ a bot token, set in the desktop's Settings › Apps or as
 The repository as windows that stay current: `status` and `log` are drawn
 again after every step, whoever changed the tree; `diff`, `staged`, `show`
 and `blame` open a window each; `add`, `commit` and `checkout` act and
-redraw. A manifest over the `git` command — eighty lines of JSON.
+redraw. A CLI manifest over the `git` command.
 
 ## github
 
@@ -83,7 +83,7 @@ The repository's issues and pull requests through `gh`: `issues` and `prs`
 list them, `issue` and `pr` open one with its comments, `diff` and `checks`
 a pull request's, `comment`, `create` and `close` act and redraw what they
 changed. Other people write there too; `refresh` reads it all again. Needs
-`gh auth login`. A manifest, like git.
+`gh auth login`. A CLI manifest, like git.
 
 ## browser
 
@@ -101,13 +101,21 @@ A Discord server's text channels, as the channels app over Discord's API:
 the same windows and verbs as Slack, a reply referencing the message it
 answers. Needs a bot token and the server id, set in Settings › Apps.
 
+## problem
+
+For a run with nobody to talk to — a benchmark task. One locked window holds
+the statement in full, and `solved checked="…"` ends the run; it is refused
+when something changed since anything was last run. Not in the standard set:
+`solve --apps …,problem`, with no app that holds a conversation, puts the
+task here instead of in a chat.
+
 ## linear
 
 Linear's issues, projects and comments, through Linear's own MCP server:
 its tools are the verbs, a read stays in a window named after what it read
 (`issue ENG-12`), and a change redraws them. Sign in once, from Settings ›
-Apps or with `bottega app auth linear`; the tokens stay in the store. A
-manifest over the server.
+Apps or with `bottega app auth linear`; the tokens stay in the store. An
+MCP manifest.
 
 ## notion
 
@@ -133,21 +141,22 @@ ends a turn. It is an app in shape and part of the harness in fact.
 
 ## Libraries
 
-`channels` and `tracker` are not apps. `chat` and `slack` are the channels
-app over two services, one local and one hosted; `tasks` and `board` are the
-tracker app over two stores, the session and a file. A second chat service
-or a second tracker is another backend, not another app.
+`channels` and `tracker`, in `framework/`, are not apps. `chat`, `slack` and
+`discord` are the channels app over three services, one local and two
+hosted; `tasks` and `board` are the tracker app over two stores, the session
+and a file. Another chat service or tracker is another backend, not another
+app.
 
 ## Writing one
 
-Three ways, from least code to most, in [`docs/writing-an-app.md`](../docs/writing-an-app.md):
-a **manifest** for a program on the machine — a JSON file naming the command,
-its verbs and where each one's output goes; a
-**backend** for a chat service or a tracker — the four or five calls the
-service answers, behind the `channels` or `tracker` library; or a **full
-app**, `index.ts` for core and `view.tsx` for the desktop, when the window
+Three ways, from least code to most, in
+[`docs/writing-an-app.md`](../docs/writing-an-app.md): a **manifest** for a
+command-line program or an MCP server — a JSON file naming it and where each
+answer goes; a **backend** for a chat service or a tracker — the four or five
+calls the service answers, behind the `channels` or `tracker` library; or a
+**full app**, `index.ts` for core and `view.tsx` for the desktop, when the window
 is a new kind of thing. The contract and the boundaries are in
 [`docs/architecture.md`](../docs/architecture.md). Whichever way, it is a
-package — a directory with `agent-app.json` — published by pushing it and installed
-with `bottega app add owner/repo`; `install/` is the library that does it, and
-`examples/handoff` a whole third-party app.
+package — a directory with `agent-app.json` — published by pushing it and
+installed with `bottega app add owner/repo`; `framework/install` is the
+library that does it, and `examples/handoff` a whole third-party app.

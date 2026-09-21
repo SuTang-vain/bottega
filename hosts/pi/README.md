@@ -23,9 +23,9 @@ screen is; `/screen` puts the agent's screen into the transcript; `/act
 changelog` lands on the board as yours and starts a turn for the agent to
 look.
 
-Every standard app is on, and Slack too when it has its token — set in the desktop, or `BOTTEGA_KEY_SLACK_TOKEN` in
-the environment; `BOTTEGA_APPS` names the set exactly, which is how a bench
-hands every runtime the same one. The workspace lives under
+Every standard app is on, and Slack too when it has its token — set in the
+desktop, or `BOTTEGA_KEY_SLACK_TOKEN` in the environment; `BOTTEGA_APPS`
+names the set exactly, which is how a bench hands every host the same one. The workspace lives under
 `~/.pi/agent/bottega/` (`PI_BOTTEGA_HOME` moves it), keyed by the project
 directory and named after the pi session.
 

@@ -155,8 +155,7 @@ same.
 ## What to do with it
 
 - **Leave the paint order alone.** The renderer's order is at the bound
-  ordering can reach on this corpus; a smarter order is not where the next
-  point of reuse is.
+  ordering can reach on this corpus.
 - **Keep the incremental context a feature, and keep the journal out of
   its deltas.** It costs less live on short tasks, where the request is
   mostly overhead the provider's cache serves better behind a transcript;

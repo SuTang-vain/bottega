@@ -16,5 +16,5 @@ view and the desktop's own pages draw with the same kit, so a checkbox on the
 board is the checkbox in the settings. Each app brings its own hue in its own
 stylesheet; this package styles no app.
 
-Loaded only where there is a page. A runtime without one — pi, a benchmark —
+Loaded only where there is a page. A host without one — pi, a benchmark —
 never imports React.

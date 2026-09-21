@@ -1,7 +1,7 @@
 # core
 
 The agent's world, as a package. Nothing in it knows how a model is reached,
-which apps exist, or which runtime is running it.
+which apps exist, or which host is running it.
 
 A **workspace** is a set of windows and a token budget. Each window is owned
 by an **app** — the apps live in [`../apps/`](../apps/); this package defines
@@ -23,7 +23,7 @@ acts through the same door.
 
 A **step** is two halves around a model call that is not here: `beginStep`
 renders and stamps what changed, `finishStep` records what the model did.
-A runtime puts its own inference between them — bottega its loop, the pi
+A host puts its own inference between them — bottega its loop, the pi
 extension pi's — and leaves the same record either way: the journal, one
 frame per step, the trace a benchmark reads.
 

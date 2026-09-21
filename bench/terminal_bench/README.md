@@ -2,10 +2,9 @@
 
 [Terminal-Bench](https://www.tbench.ai) compares *harnesses*: the agent is
 pluggable, the tasks and the grading are not, and Claude Code, Codex, pi and
-a few dozen others ship as first-class agents. It is the one place this
-design stands next to them on equal terms — identical tasks, containers,
-scoring and model — and its tasks are broader than coding: sysadmin,
-forensics, data wrangling, dependency hell, long-horizon exploration.
+a few dozen others ship as first-class agents. Its tasks are broader than
+coding: sysadmin, forensics, data wrangling, dependency hell, long-horizon
+exploration.
 
 Two versions matter. **2.1** (89 tasks, the November 2025 set with 28 fixed)
 is the working benchmark: mid-difficulty, with each task's own agent
@@ -16,8 +15,7 @@ model solves almost nothing on any harness.
 
 ## Requirements
 
-Python 3.12 or later and Harbor, Terminal-Bench's runner (`uv tool install
-harbor`). Docker with room for a couple of dozen containers — the tasks are
+Python 3.12 or later and Harbor, Terminal-Bench's runner. Docker with room for a couple of dozen containers — the tasks are
 `linux/amd64`, and on Apple Silicon they run emulated, so a real run wants
 an amd64 machine (`ops/user-data.sh` bootstraps one on EC2). Two fetch
 scripts fill the offline bundles the adapters upload: `fetch-node.sh` for
@@ -60,8 +58,8 @@ seconds apart, because Harbor's task-package cache races when several runs
 download the same task at once.
 
 The suites: `suite-2.1-mid.txt` is the thirteen-task development set
-(28–94% pass rates in August, enough to separate harnesses at flash level,
-noisy by ±2 tasks per run), `suite-4.0.txt` the 63 GPU-free 4.0 tasks
+(28–94% pass rates in August, enough to separate harnesses at flash level),
+`suite-4.0.txt` the 63 GPU-free 4.0 tasks
 lightest first. A `#` comments a line, before or after a name.
 
 `ops/tb21-full.sh` runs the whole of 2.1 and `ops/makeup-21.sh` the trials
@@ -128,14 +126,14 @@ uv and uvx for both architectures (shims that exec `$(uname -m)/uv`) and a
 managed Python 3.13, all built by `ops/uv-mounts.sh` under `~/harbor-uv` — by
 the same uv the graders pin, because a newer one writes a layout it does not
 read; with them on the path the installer's failure is harmless. `bench.py`
-refuses to run without the bin directory filled. The board and `ops/watch.py` count a grader as offline only when its
-tests never ran.
+refuses to run without the bin directory filled. The board and
+`ops/watch.py` count a grader as offline only when its tests never ran.
 
 ## The adapters
 
 `bottega_agent.py` uploads node and this repository as one tarball each —
 built once per process, not per trial — and runs `bottega solve` with the
-runtime contract pointed under `/logs/agent`, so the summary and the
+host contract pointed under `/logs/agent`, so the summary and the
 trajectory of every step survive the container, including when the trial
 times out. The launcher is mode 755, because one image runs the agent as
 `nobody`. `offline_agents.py` installs Claude Code and pi from the cached

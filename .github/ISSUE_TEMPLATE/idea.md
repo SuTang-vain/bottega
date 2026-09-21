@@ -1,6 +1,6 @@
 ---
 name: Idea
-about: An app, a runtime, a measurement, a change to the contract
+about: An app, a host, a measurement, a change to the contract
 labels: idea
 ---
 
@@ -13,4 +13,5 @@ cost less. If you have a number, put the number.
 
 ## What it would touch
 
-`core/`, `bottega/`, `pi/`, `bench/` — and whether it changes what the model sees.
+`core/`, `framework/`, `apps/`, `bottega/`, `hosts/pi/`, `bench/` — and whether it
+changes what the model sees.

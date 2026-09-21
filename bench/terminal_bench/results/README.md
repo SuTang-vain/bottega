@@ -1,6 +1,6 @@
 # Results
 
-One file per run (arm labels are as the run was named: `blit@r3` is bottega before the rename), written by `bench.py` (or by `ops/csv_of_jobs.py` from a job directory the runner did not get to finish). A row is one trial; `resolved` is the grader's verdict, `outcome` how the agent stopped, tokens as the harness reported them, `cost` as the harness billed itself — price at list with `ops/cost.py` or the board instead. The raw record of every run is its job directory (trajectories, agent logs, verifier output); those live on the bench machine and in the archive named below, not here.
+One file per run (arm labels are as the run was named: `blit@r3` is bottega before the rename), written by `bench.py` (or by `ops/csv_of_jobs.py` from a job directory the runner did not get to finish). A row is one trial; `resolved` is the grader's verdict, `outcome` how the agent stopped, tokens as the harness reported them, `cost` as the harness billed itself — price at list with `ops/cost.py` or the board instead.
 
 ## Terminal-Bench 2.1 (September 2026)
 
@@ -12,7 +12,7 @@ The working benchmark: 89 tasks, each with its own agent budget, graders at twic
 | `tb21-full-flash-cc.csv` | claude-code 53/88 | The Claude Code arm of the same run, rerun with WebFetch/WebSearch disabled after it was seen fetching a task's solution. Job 0918-090250-claude-code. |
 | `tb21-makeup-github.csv` | blit@r3 1/4 · pi 1/4 · claude-code 1/4 | Make-up: the four 2.1 graders that clone from GitHub (sam-cell-seg, fix-ocaml-gc, train-fasttext, pytorch-model-cli), run with GitHub allowed, agent logs audited. Jobs 0918-162138-*. |
 | `tb21-makeup-hf.csv` | blit@r3 0/1 · pi 0/1 · claude-code 0/1 | Make-up: reshard-c4-data with Hugging Face allowed; still ungradable for every arm (the grader's data sits on CloudFront). Jobs 0918-173118-*. |
-| `tb21-makeup-blit.csv` | blit@r3 0/2 · {"error":{"message":"The request exceeded DeepSeek-V4.1-Flash's context window (max_model_len=1048576). Reduce the prompt length 0/1 | Make-up: blit on build-pov-ray (hung in the main run, fixed) and regex-chess (provider 400 — the maxTokens fix came after; still a harness error). Job 0918-180740-blit-r3. |
+| `tb21-makeup-blit.csv` | blit@r3 0/2 | Make-up: blit on build-pov-ray (hung in the main run, fixed) and regex-chess (provider 400 — the maxTokens fix came after; still a harness error). Job 0918-180740-blit-r3. |
 | `tb21-makeup-qo.csv` | blit@r3 1/1 · pi 0/1 · claude-code 0/1 | Make-up: query-optimize, the timed task, run alone for all three arms. Jobs 0918-190735-*. |
 | `tb21-final-matrix.txt` | — | The 2.1 DeepSeek matrix with the make-ups folded in: blit 46 · pi 60 · Claude Code 53 on the 84 tasks clean for every arm. |
 | `tb21-r1-flash.csv` | blit@r2 10/12 · pi 10/12 · claude-code 9/12 | 2.1 development set (12 tasks), round 1, DeepSeek: the reworked blit at parity with pi. Jobs 0918-033550-*. |
@@ -21,11 +21,11 @@ The working benchmark: 89 tasks, each with its own agent budget, graders at twic
 
 ### Qwen 3.8 27B on Cerebras (2026-09-19/20)
 
-The first run on a provider reached directly (`providers.toml`), on the Developer tier: 150K tokens a minute, counting cached tokens, which throttles pi and Claude Code (150–320K prompt tokens a minute per trial) and not blit (~46K). The model, at the provider's default reasoning effort, spent the whole 32K output budget thinking on 57 of blit's 1074 steps and produced no action; 51 of 88 trials had such a step. Median step: 703 tokens/s, 11 s, 11K output tokens. Stopped when the account's credits ran out.
+The first run on a provider reached directly (`providers.toml`), on the Developer tier: 150K tokens a minute, counting cached tokens, which throttles pi and Claude Code (150–320K prompt tokens a minute per trial) and not blit (~46K). The model, at the provider's default reasoning effort, spent the whole 32K output budget thinking on 57 of blit's 1074 steps and produced no action; 51 of 88 trials had such a step. Median step: 703 tokens/s, 11 s, 11K output tokens.
 
 | file | arms · trials · passed | what it is |
 |---|---|---|
-| `tb21-full-qwen-cerebras-blit.csv` | blit@r3 31/88 | Terminal-Bench 2.1, Qwen 3.8 27B served by Cerebras and reached directly, blit arm complete: 31/88. Same budgets as the DeepSeek run. Caveats: 9 graders lost their Python before a mount fix (see the matrix), install-windows-3.11 timed out with the agent already done (a VM held its stdout; fixed in the CLI), query-optimize did not run. Built from the job's traces by ops/csv_of_jobs.py after the runner was stopped. Job 0919-165350-blit-r3. |
+| `tb21-full-qwen-cerebras-blit.csv` | blit@r3 31/88 | Terminal-Bench 2.1, Qwen 3.8 27B served by Cerebras and reached directly, blit arm complete. Same budgets as the DeepSeek run. Caveats: 9 graders lost their Python before a mount fix (see the matrix), install-windows-3.11 timed out with the agent already done (a VM held its stdout; fixed in the CLI), query-optimize did not run. Built from the job's traces by ops/csv_of_jobs.py after the runner was stopped. Job 0919-165350-blit-r3. |
 | `tb21-partial-qwen-cerebras-pi.csv` | pi 7/20 | The pi arm of the Cerebras run, stopped when the account's credits ran out: the 20 trials that finished before the 402s, one at a time, under the tier's rate limit (4 of them timed out on 429 retries). Job 0919-214405-pi. Claude Code never started. |
 | `tb21-qwen-cerebras-matrix.txt` | — | The Cerebras run's matrix, blit against the partial pi, from a trace-only copy of the jobs (verifier output not included, so grader faults are not set apart). |
 

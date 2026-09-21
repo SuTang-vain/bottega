@@ -1,8 +1,11 @@
 # Contributing
 
-Thank you for looking. This is a research harness with an opinion, and the
-opinion is in [`docs/design.md`](docs/design.md); reading that first will
-make most of what follows obvious.
+This is a research harness with an opinion, and the opinion is in
+[`docs/design.md`](docs/design.md); read that first. The rules — what to run
+before a commit, how a commit message reads, where a change belongs, what a
+test asserts, what a number in a doc must be — are in
+[`AGENTS.md`](AGENTS.md), for people and agents alike. This file is what is
+left: getting set up, how a change gets in, and how versions work.
 
 ## Setup
 
@@ -27,56 +30,14 @@ to one change; a refactor and the feature that needed it are two.
 
 CI runs the same three commands as the hooks, plus ruff and the unit tests
 for the bench's Python, and commitlint over the pull request's title and
-every commit in the range.
-
-## Commit messages
-
-Conventional Commits, with the description written as a sentence:
-
-```
-feat(core): give every command its own window, not a block inside one
-
-The terminal window held every command's output in one buffer, so the
-budget shrank all of them together and the model lost the one it needed.
-One window per command lets each be shown, stood down or closed on its own.
-Measured over the ten-task suite: median reusable prefix 13.4% → 54.8%.
-```
-
-- Types: `feat fix refactor perf style docs test build ci chore revert`.
-- Scopes: `core apps bottega desktop pi bench docs ci deps`, or none for a change
-  across the repository.
-- Lowercase description, no trailing period, at most 100 characters in the
-  header. The body wraps at 80 — lines past 100 are rejected — and says what
-  was measured.
-
-commitlint enforces the shape; the sentence is on you.
+every commit in the range. commitlint enforces a message's shape; the
+sentence is on you.
 
 ## Versions
 
 The packages version together, as one repository, with a git tag `vX.Y.Z` on
 the commit and a `CHANGELOG.md` entry that says what changed for a person
-using it. Before 1.0 a minor bump may change any interface; the README says
-which are stable.
-
-## Where things go
-
-The packages, what each owns, the direction their dependencies run and the
-import fence between an app's two sides are in
-[`docs/architecture.md`](docs/architecture.md). Biome refuses a change that
-crosses a boundary; read that file before moving anything between packages.
-
-## Tests
-
-Assert on what the model would see — the rendered screen — and on files where
-those are what changed; on workspace state where that is. Every test runs
-without a network or a key. The desktop's
-tests exercise its main process without Electron.
-
-## Numbers
-
-The READMEs argue with measurements. If a change moves one, re-measure and
-change the number; if it makes one stale, delete it. A number nobody measured
-is worse than no number.
+using it. Before 1.0 a minor bump may change any interface.
 
 ## License
 

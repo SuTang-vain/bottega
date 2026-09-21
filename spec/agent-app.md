@@ -14,8 +14,10 @@ RFC 2119.
 - Manifest schema: [`agent-app-1.schema.json`](agent-app-1.schema.json). It has
   no published address yet; until it does, a manifest names it by path or
   not at all.
-- Reference host: [Bottega](../README.md)
-- Rationale, and what was tried and removed: [`docs/app-platform.md`](../docs/app-platform.md)
+- Implemented by [Bottega](../README.md): [`framework/`](../framework/) is
+  the implementation — `install` of §7–§9 — and every `apps/*/agent-app.json`
+  in this repository is a package that follows this document.
+- Rationale, and what was tried and removed: [`rationale.md`](rationale.md)
 
 ## 1. Concepts
 
@@ -35,16 +37,15 @@ rather than opening two.
 **Actor.** Who did something: the agent, or a person. Both reach an app
 through the same verbs, and a host records which it was.
 
-**Host.** The program that loads apps, presents them to a model and to
-people, and keeps sessions. A host owns the screen, the model and the
-person's settings; an app owns none of them.
+**Host.** What loads apps, presents them to a model and to people, and
+keeps sessions. A host owns the screen, the model and the person's settings;
+an app owns none of them.
 
 **Session.** One run of a host in one working directory, with a set of
 enabled apps.
 
-An Agent App differs from its neighbours in what it gives an agent. A tool
-server gives an agent calls whose results scroll away; a skill gives it
-instructions. An app gives it — and the people working with it — a place
+An MCP server gives an agent calls whose results scroll away; a skill gives
+it instructions. An app gives it — and the people working with it — a place
 that stays: state both can see, and verbs both can use.
 
 ## 2. The package
@@ -60,10 +61,10 @@ my-app/
 ```
 
 A package MUST NOT depend on anything outside its directory except what its
-manifest names (a program on the machine, a server) and, for a module, the
-host's contract (§5.3). A host MUST treat the package directory as read-only
-and replaceable: an update replaces it whole (§8.4), and an app's state lives
-elsewhere (§9).
+manifest names (a command-line program on the machine, an MCP server) and,
+for a module, the host's contract (§5.3). A host MUST treat the package
+directory as read-only and replaceable: an update replaces it whole (§8.4),
+and an app's state lives elsewhere (§9).
 
 A package that is nothing but its manifest MAY be distributed as that one
 file (§7.1).
@@ -71,8 +72,8 @@ file (§7.1).
 ## 3. The manifest
 
 `agent-app.json` is a JSON object. Exactly one of the keys `command`,
-`server`, `main` MUST be present; it says which kind of app this is (§5) — a
-**program**, a **server** or a **module**. A manifest with none, or more than
+`mcp`, `main` MUST be present; it says which kind of app this is (§5):
+**CLI**, **MCP** or **module**. A manifest with none, or more than
 one, is invalid and MUST be refused.
 
 ### 3.1 Fields every kind shares
@@ -109,8 +110,8 @@ its **source** (§7): `owner/repo/dir`.
 
 ## 4. What a host does with an app
 
-This section is what makes an app portable: a manifest means the same thing
-in every host.
+This is what makes an app portable: a manifest means the same thing in
+every host.
 
 ### 4.1 The catalog
 
@@ -165,7 +166,7 @@ the agent MUST be able to see that it happened.
 
 ## 5. Kinds
 
-### 5.1 Program — `command`
+### 5.1 CLI — `command`
 
 The app is a command-line program, and each verb is one command line.
 
@@ -205,18 +206,18 @@ through a shell: a parameter's value is one argument, whatever characters it
 holds. It MUST run it in the session's working directory, and MUST NOT pass
 the host's own secrets in its environment.
 
-Every `command` app also has the verb `refresh`, which draws all of its open
+Every CLI app also has the verb `refresh`, which draws all of its open
 windows again.
 
-### 5.2 Server — `server`
+### 5.2 MCP — `mcp`
 
-The app is a Model Context Protocol server, here or remote. Its tools are
+The app is a Model Context Protocol (MCP) server, here or remote. Its tools are
 the verbs, learned from the server; the manifest says which window each
 answer belongs in — the one thing the protocol does not.
 
 | field | required | type | meaning |
 | --- | --- | --- | --- |
-| `server` | yes | object | `{ "url", "headers"? }` for a remote server over streamable HTTP, or `{ "command", "args"?, "env"? }` for one run here on stdio. `headers` and `env` values are templates over `config` (§6.2). |
+| `mcp` | yes | object | One entry of an `mcpServers` configuration, as it stands there: `{ "url", "headers"? }` for a remote server over streamable HTTP, or `{ "command", "args"?, "env"? }` for one run here on stdio. A `type` is accepted and not needed. `headers` and `env` values are templates over `config` (§6.2). |
 | `windows` | no | object | Tool name → window title, a template over the tool's arguments: `{ "get_issue": "issue {id}" }`. |
 | `refresh` | no | object | Tool name → titles to draw again after it; templates. Absent, every open window of the app. |
 | `tools` | no | string[] | The tools to offer. Absent, every tool the server lists. A server offers sixty; a session wants fifteen. |
@@ -246,7 +247,7 @@ answer belongs in — the one thing the protocol does not.
   MUST NOT start OAuth for a server whose manifest gives it an
   `Authorization` header: a refusal is then the key's to answer for.
 - A tool set every tool of which shares a prefix MAY be shown without it.
-- Every `server` app also has `describe <verb>`, which opens a tool's full
+- Every MCP app also has `describe <verb>`, which opens a tool's full
   description and parameters in a window, and `refresh`.
 
 ### 5.3 Module — `main`
@@ -266,8 +267,8 @@ a host MUST NOT install dependencies for it or run any script of the package
 at install.
 
 A module has the person's whole reach on the machine, and nothing confines
-it (§10). An app that can be a `command` or a `server` SHOULD be; an app
-written in another language, or one that needs a library, is a `server`.
+it (§10). An app that can be CLI or MCP SHOULD be; one written in another
+language, or one that needs a library, is an MCP server.
 
 `summary`, `label` and `about` in the manifest are what a host shows before
 the module is loaded; once loaded, the module's own values are used.
@@ -275,7 +276,7 @@ the module is loaded; once loaded, the module's own values are used.
 ### 5.4 Portability
 
 A host conforms at **level 1** when it implements §3, §4, §5.1, §5.2 and
-§6–§9: every `command` and `server` package means the same thing in it. A
+§6–§9: every CLI and MCP package means the same thing in it. A
 **level 2** host also loads modules of some contract, and says which. A
 package that needs level 2 works only in hosts of its contract; its manifest
 is still readable, listable and refusable by any host.
@@ -300,8 +301,8 @@ environment or files for one. The host asks, stores and hands over.
 
 ### 6.2 Handing them over
 
-A `command` app's `env`, a stdio `server`'s `server.env` and a remote
-`server`'s `server.headers` map a name to a template over the settings:
+A CLI app's `env`, a stdio MCP app's `mcp.env` and a remote MCP app's
+`mcp.headers` map a name to a template over the settings:
 
 ```json
 "config": { "type": "object", "required": ["token"],
@@ -309,9 +310,9 @@ A `command` app's `env`, a stdio `server`'s `server.env` and a remote
 "env": { "GH_TOKEN": "{token}" }
 ```
 
-A variable or a header whose template names a setting that is absent MUST NOT
-be set. A setting MUST NOT be placed on a command line. A module reads its settings
-from the context its hooks are given.
+A variable or a header whose template names a setting that is absent MUST
+NOT be set. A setting MUST NOT be placed on a command line. A module reads
+its settings from the context its hooks are given.
 
 ### 6.3 Configuring a host without a person
 
@@ -340,10 +341,10 @@ A source says where a package is. A host MUST accept:
 
 - A repository MAY hold many packages, each in a directory of its own.
 - A tag is a release. A source without a `ref` follows the default branch.
-- A lone manifest MUST be of kind `command` or `server`; a manifest naming
-  `main` from such a source MUST be refused, because code comes with a
-  commit. An app over a remote server is nothing but its manifest, so a
-  service can publish its own app by serving one file.
+- A lone manifest MUST be CLI or MCP; a manifest naming `main` from such a
+  source MUST be refused, because code comes with a commit. An app over a
+  remote MCP server is nothing but its manifest, so a service can publish
+  its own app by serving one file.
 
 ### 7.2 Being found
 
@@ -369,9 +370,9 @@ To install a source, a host MUST, in this order:
    not from anything the package claims:
    - `command`: it runs that one program, in the working directory; and
      which environment variables it hands it.
-   - `server` with a `url`: it talks to that one host and runs nothing here;
+   - `mcp` with a `url`: it talks to that one host and runs nothing here;
      and which headers it sends the person's settings in.
-   - `server` with a `command`: it runs that command line here, with the
+   - `mcp` with a `command`: it runs that command line here, with the
      person's reach.
    - `main`: it runs code in the host, with the person's reach.
 4. **Ask**, when installing means trusting code that runs here (the last two
@@ -384,7 +385,7 @@ To install a source, a host MUST, in this order:
 
 ### 8.3 Another name
 
-A host MUST be able to install a `command` or `server` package under a name
+A host MUST be able to install a CLI or MCP package under a name
 other than its own (`--as <name>`): two accounts of one service are two
 apps, each with its own settings and sign-in. A module names itself in its
 code and cannot be renamed from outside.
@@ -434,19 +435,19 @@ moves when it does. **Nobody is notified.** After each step a window asks
 whether what it drew is still what is there, and draws itself again if not.
 
 Local state does not reach another machine. An app shared over a network is
-a server, which is what the `server` kind is for.
+an MCP server, which is what the MCP kind is for.
 
 ## 10. Security considerations
 
 - **What an app can reach is derived, not declared.** This specification
-  has no `permissions` field, because for `command` and remote `server` apps
+  has no `permissions` field, because for CLI and remote MCP apps
   the manifest is what runs and cannot understate itself, and for code a
   declaration nothing enforces is worse than none.
-- **A module and a local server are trusted code.** A host MUST say so
+- **A module and a local MCP server are trusted code.** A host MUST say so
   before installing one (§8.2) and SHOULD record the commit it trusted.
 - **Installing executes nothing**: no scripts, no dependency installation.
 - **Secrets** never enter a manifest, a package, a session or a command
-  line (§6). A program is not handed the host's own secrets.
+  line (§6), and a program is not handed the host's own (§5.1).
 - **An agent cannot re-point an app.** Which account, which server and which
   working directory an app works against are the person's settings, not
   parameters of a verb.
@@ -458,7 +459,7 @@ a server, which is what the `server` kind is for.
 
 ## 11. Examples
 
-A program:
+A CLI app:
 
 ```json
 {
@@ -482,7 +483,7 @@ A program:
 }
 ```
 
-A remote server — the whole package is this file:
+A remote MCP app — the whole package is this file:
 
 ```json
 {
@@ -490,16 +491,16 @@ A remote server — the whole package is this file:
   "version": "0.1.0",
   "summary": "Linear: issues, projects and comments — list and get them into windows, save to change them",
   "about": "A Linear workspace, through Linear's own MCP server.",
-  "server": { "url": "https://mcp.linear.app/mcp" },
+  "mcp": { "url": "https://mcp.linear.app/mcp" },
   "tools": ["list_issues", "get_issue", "save_issue"],
   "windows": { "get_issue": "issue {id}", "list_issues": "issues" },
   "refresh": { "save_issue": ["issue {id}", "issues"] }
 }
 ```
 
-A module: [`examples/handoff`](../examples/handoff)
-— notes that agents and people in one project leave for each other, in a
-hundred lines, with `project`-scoped state.
+A module: [`examples/handoff`](../examples/handoff) — notes that agents and
+people in one project leave for each other, in a hundred lines, with
+`project`-scoped state.
 
 ## 12. Versioning
 
