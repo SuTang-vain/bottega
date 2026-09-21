@@ -54,7 +54,7 @@ ws.data.config.features = wanted.filter(isFeature);
 if (process.argv.includes("--prompt")) {
 	const prompt = systemPrompt(ws.data.config.apps, undefined, ws.data.config.features);
 	console.log(prompt.slice(prompt.indexOf("# Your turn")));
-	console.log("\n" + "=".repeat(78) + "\n");
+	console.log(`\n${"=".repeat(78)}\n`);
 }
 console.log(renderWorkspace(ws));
 rmSync(root, { recursive: true, force: true });

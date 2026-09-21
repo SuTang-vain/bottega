@@ -7,6 +7,6 @@
  */
 
 import { channelsApp } from "@bottega/channels/index.ts";
-import { type SlackConfig, slackBackend } from "./api.ts";
+import { slackBackend } from "./api.ts";
 
 export const slack = channelsApp(slackBackend);
