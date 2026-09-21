@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"title": "Agent App manifest (agent-app.json), version 1",
-	"description": "An app an AI agent and a person use together. Exactly one of `command` (CLI), `mcp` (MCP), `main` (module) says how it runs. See the Agent App Specification.",
+	"description": "An app an AI agent and a person use together. Exactly one of `cli`, `mcp`, `module` says which kind it is, and how the thing is reached. See the Agent App Specification.",
 	"type": "object",
 	"required": ["name", "summary"],
 	"properties": {
@@ -50,26 +50,35 @@
 		"config": {
 			"$ref": "#/$defs/config"
 		},
-		"command": {
-			"type": "string",
-			"description": "CLI: the program every verb runs."
-		},
-		"install": {
-			"type": "string",
-			"description": "How to get the program, said when it is missing."
-		},
-		"startup": {
-			"type": "string",
-			"description": "A verb to run when a session opens."
-		},
-		"env": {
-			"$ref": "#/$defs/env"
+		"cli": {
+			"type": "object",
+			"description": "CLI: a command-line program on this machine, and each verb one command line.",
+			"required": ["command"],
+			"properties": {
+				"command": {
+					"type": "string",
+					"description": "The program every verb runs."
+				},
+				"env": {
+					"$ref": "#/$defs/env",
+					"description": "The program's environment: each value a template over `config`."
+				},
+				"install": {
+					"type": "string",
+					"description": "How to get the program, said when it is missing."
+				}
+			},
+			"additionalProperties": false
 		},
 		"verbs": {
 			"type": "array",
 			"items": {
 				"$ref": "#/$defs/verb"
 			}
+		},
+		"startup": {
+			"type": "string",
+			"description": "A verb to run when a session opens."
 		},
 		"mcp": {
 			"oneOf": [
@@ -87,6 +96,9 @@
 						},
 						"headers": {
 							"$ref": "#/$defs/env"
+						},
+						"port": {
+							"type": "integer"
 						}
 					},
 					"additionalProperties": false
@@ -113,56 +125,44 @@
 					},
 					"additionalProperties": false
 				}
-			]
-		},
-		"windows": {
-			"type": "object",
-			"additionalProperties": {
-				"type": "string"
-			},
-			"description": "MCP: tool name → window title, a template over the tool's arguments."
-		},
-		"refresh": {
-			"type": "object",
-			"additionalProperties": {
-				"type": "array",
-				"items": {
-					"type": "string"
-				}
-			},
-			"description": "MCP: tool name → titles to draw again after it."
+			],
+			"description": "MCP: an MCP server, here or remote — one entry of an `mcpServers` configuration, as it stands there."
 		},
 		"tools": {
-			"type": "array",
-			"items": {
-				"type": "string"
+			"type": "object",
+			"description": "MCP: what the manifest adds to the server's tools, by the server's name for each or by the verb it becomes.",
+			"additionalProperties": {
+				"$ref": "#/$defs/tool"
 			}
 		},
-		"live": {
-			"type": "array",
-			"items": {
-				"type": "string"
-			}
+		"offer": {
+			"enum": ["all", "listed"],
+			"description": "MCP: which tools a session is offered — all the server lists (the default), or only those listed in `tools`."
 		},
-		"port": {
-			"type": "integer"
-		},
-		"main": {
-			"type": "string",
-			"pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
-			"description": "Module: a file inside the package whose default export is the app. Host-specific."
+		"module": {
+			"type": "object",
+			"description": "Module: code loaded into the host's process.",
+			"required": ["main"],
+			"properties": {
+				"main": {
+					"type": "string",
+					"pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$",
+					"description": "Module: a file inside the package whose default export is the app. Host-specific."
+				}
+			},
+			"additionalProperties": false
 		}
 	},
 	"oneOf": [
 		{
-			"required": ["command", "verbs"],
+			"required": ["cli", "verbs"],
 			"not": {
 				"anyOf": [
 					{
 						"required": ["mcp"]
 					},
 					{
-						"required": ["main"]
+						"required": ["module"]
 					}
 				]
 			}
@@ -172,20 +172,20 @@
 			"not": {
 				"anyOf": [
 					{
-						"required": ["command"]
+						"required": ["cli"]
 					},
 					{
-						"required": ["main"]
+						"required": ["module"]
 					}
 				]
 			}
 		},
 		{
-			"required": ["main"],
+			"required": ["module"],
 			"not": {
 				"anyOf": [
 					{
-						"required": ["command"]
+						"required": ["cli"]
 					},
 					{
 						"required": ["mcp"]
@@ -318,6 +318,33 @@
 					"description": "The exit codes that are an answer and not a failure. Default [0]."
 				}
 			}
+		},
+		"tool": {
+			"type": "object",
+			"description": "What a manifest says of one MCP tool. The same fields, meaning the same, as on a CLI verb.",
+			"properties": {
+				"window": {
+					"type": "string",
+					"description": "The title of the window the result belongs in; a template over the tool's arguments. Present, the tool is a look."
+				},
+				"refresh": {
+					"oneOf": [
+						{
+							"type": "string"
+						},
+						{
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						}
+					]
+				},
+				"live": {
+					"type": "boolean"
+				}
+			},
+			"additionalProperties": false
 		}
 	}
 }

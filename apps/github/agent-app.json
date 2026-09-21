@@ -6,8 +6,10 @@
 	"about": "Issues and pull requests of the repository, through the gh command.",
 	"summary": "the repository's issues and pull requests on GitHub: `issues` and `prs` list them, `issue` and `pr` open one with its comments, `comment`, `create` and `close` act and redraw",
 	"guidance": "A window is what the service held when it was drawn; other people write there too, so `refresh` before acting on something that may have moved.",
-	"command": "gh",
-	"install": "brew install gh, then gh auth login",
+	"cli": {
+		"command": "gh",
+		"install": "brew install gh, then gh auth login"
+	},
 	"budget": 600,
 	"verbs": [
 		{

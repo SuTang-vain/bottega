@@ -9,45 +9,58 @@
 	"mcp": {
 		"url": "https://mcp.linear.app/mcp"
 	},
-	"windows": {
-		"get_issue": "issue {id}",
-		"list_issues": "issues",
-		"list_comments": "comments {issueId}",
-		"list_projects": "projects",
-		"get_project": "project {query}",
-		"list_teams": "teams",
-		"list_issue_statuses": "statuses {team}",
-		"list_issue_labels": "labels",
-		"list_cycles": "cycles {teamId}",
-		"list_users": "users",
-		"get_workspace": "workspace",
-		"list_documents": "documents",
-		"get_document": "document {id}"
+	"tools": {
+		"list_teams": {
+			"window": "teams"
+		},
+		"list_issues": {
+			"window": "issues"
+		},
+		"get_issue": {
+			"window": "issue {id}"
+		},
+		"save_issue": {
+			"refresh": ["issue {id}", "issues"]
+		},
+		"list_comments": {
+			"window": "comments {issueId}"
+		},
+		"save_comment": {
+			"refresh": ["comments {issueId}", "issue {issueId}"]
+		},
+		"list_issue_statuses": {
+			"window": "statuses {team}"
+		},
+		"list_issue_labels": {
+			"window": "labels"
+		},
+		"list_projects": {
+			"window": "projects"
+		},
+		"get_project": {
+			"window": "project {query}"
+		},
+		"list_cycles": {
+			"window": "cycles {teamId}"
+		},
+		"list_users": {
+			"window": "users"
+		},
+		"get_workspace": {
+			"window": "workspace"
+		},
+		"list_documents": {
+			"window": "documents"
+		},
+		"get_document": {
+			"window": "document {id}"
+		},
+		"save_document": {
+			"refresh": ["document {id}", "documents"]
+		}
 	},
+	"offer": "listed",
 	"budget": 600,
-	"tools": [
-		"list_teams",
-		"list_issues",
-		"get_issue",
-		"save_issue",
-		"list_comments",
-		"save_comment",
-		"list_issue_statuses",
-		"list_issue_labels",
-		"list_projects",
-		"get_project",
-		"list_cycles",
-		"list_users",
-		"get_workspace",
-		"list_documents",
-		"get_document",
-		"save_document"
-	],
-	"refresh": {
-		"save_issue": ["issue {id}", "issues"],
-		"save_comment": ["comments {issueId}", "issue {issueId}"],
-		"save_document": ["document {id}", "documents"]
-	},
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"license": "Apache-2.0"
 }

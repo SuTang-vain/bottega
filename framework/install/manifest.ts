@@ -4,9 +4,12 @@
  * of one of three kinds, told apart by the one key that says how the app
  * runs:
  *
- *   `command` + `verbs`   CLI: a command-line program here    (`@bottega/cli`)
- *   `mcp`                 MCP: an MCP server, here or remote  (`@bottega/mcp`)
- *   `main`                module: its default export is the app
+ *   `cli` + `verbs`   a command-line program on this machine   (`@bottega/cli`)
+ *   `mcp`             an MCP server, here or remote            (`@bottega/mcp`)
+ *   `module`          code whose default export is the app
+ *
+ * The key is the kind, and its value says how the thing is reached: a program
+ * and its environment, an `mcpServers` entry, a file.
  *
  * The first two are the whole app: nothing of the package is executed to
  * install, list or describe one, and what it can reach follows from the
@@ -39,8 +42,10 @@ export interface ModuleSpec {
 	about?: string;
 	/** One line for the model's app catalog; the module's own `summary` is what a session uses. */
 	summary: string;
-	/** The file, relative to the package, whose default export is the `AppDef`. */
-	main: string;
+	module: {
+		/** The file, relative to the package, whose default export is the `AppDef`. */
+		main: string;
+	};
 }
 
 export type Manifest = (CliSpec | McpSpec | ModuleSpec) & PackageMeta;
@@ -63,29 +68,31 @@ export function isModuleSpec(value: unknown): value is ModuleSpec {
 		spec !== null &&
 		typeof spec.name === "string" &&
 		typeof spec.summary === "string" &&
-		typeof spec.main === "string"
+		typeof spec.module === "object" &&
+		spec.module !== null &&
+		typeof spec.module.main === "string"
 	);
 }
 
 export function kindOf(manifest: Manifest): Kind {
-	if ("main" in manifest) return "module";
+	if ("module" in manifest) return "module";
 	return "mcp" in manifest ? "mcp" : "cli";
 }
 
 /** A parsed manifest, checked: one kind, a usable name, nothing that escapes the package. */
 export function checkManifest(parsed: unknown, where: string): Manifest {
 	const keys = typeof parsed === "object" && parsed !== null ? Object.keys(parsed) : [];
-	const ways = ["command", "mcp", "main"].filter((key) => keys.includes(key));
+	const ways = ["cli", "mcp", "module"].filter((key) => keys.includes(key));
 	if (ways.length !== 1)
 		throw new InstallError(
-			`${where} is not an app manifest: it needs name and summary, then exactly one of command (with verbs), mcp, or main`,
+			`${where} is not an app manifest: it needs name and summary, then exactly one of cli (with verbs), mcp, or module`,
 		);
 	if (!isCliSpec(parsed) && !isMcpSpec(parsed) && !isModuleSpec(parsed))
 		throw new InstallError(`${where}: name and summary are strings, and ${ways[0]} is not of the shape its kind takes`);
 	if (!NAME.test(parsed.name))
 		throw new InstallError(`${where}: the name '${parsed.name}' must be lower-case letters, digits and dashes`);
-	if ("main" in parsed && (parsed.main.startsWith("/") || parsed.main.split(/[/\\]/).includes("..")))
-		throw new InstallError(`${where}: main must be a file inside the package`);
+	if ("module" in parsed && (parsed.module.main.startsWith("/") || parsed.module.main.split(/[/\\]/).includes("..")))
+		throw new InstallError(`${where}: module.main must be a file inside the package`);
 	return parsed as Manifest;
 }
 
@@ -111,14 +118,14 @@ export function reachOf(manifest: Manifest): string[] {
 	const kind = kindOf(manifest);
 	if (kind === "module")
 		return [
-			`runs ${(manifest as ModuleSpec).main} inside the runtime, with everything you can do on this machine`,
+			`runs ${(manifest as ModuleSpec).module.main} inside the runtime, with everything you can do on this machine`,
 			"nothing confines it: install it only if you would run its code yourself",
 		];
 	if (kind === "cli") {
 		const spec = manifest as CliSpec;
-		const handed = Object.keys(spec.env ?? {});
+		const handed = Object.keys(spec.cli.env ?? {});
 		return [
-			`runs \`${spec.command}\` on this machine, in the working directory, and nothing else`,
+			`runs \`${spec.cli.command}\` on this machine, in the working directory, and nothing else`,
 			...(handed.length ? [`hands it the settings you give, as ${handed.join(", ")} in its environment`] : []),
 		];
 	}

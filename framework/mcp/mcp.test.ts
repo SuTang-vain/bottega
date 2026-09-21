@@ -33,22 +33,29 @@ const counter: McpSpec = {
 const noted: McpSpec = {
 	...counter,
 	name: "noted",
-	windows: { get_note: "note {id}" },
-	refresh: { set_note: ["note {id}"] },
+	tools: { get_note: { window: "note {id}" }, set_note: { refresh: ["note {id}"] } },
 };
 const prefixed: McpSpec = {
 	...counter,
 	name: "prefixed",
 	mcp: { command: "node", args: [SERVER], env: { PREFIX: "ctr-" } },
-	windows: { get_note: "note {id}" },
+	tools: { get_note: { window: "note {id}" } },
 };
-registerApps(mcpApp(counter), mcpApp(noted), mcpApp(prefixed));
+/** Two of the server's tools and no others, named by the verb though the server prefixes them. */
+const few: McpSpec = {
+	...prefixed,
+	name: "few",
+	tools: { get_note: { window: "note {id}" }, add: {} },
+	offer: "listed",
+};
+registerApps(mcpApp(counter), mcpApp(noted), mcpApp(prefixed), mcpApp(few));
 
 const roots: string[] = [];
 after(async () => {
 	await disconnect("counter");
 	await disconnect("noted");
 	await disconnect("prefixed");
+	await disconnect("few");
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
@@ -140,6 +147,16 @@ describe("the server as an app", () => {
 		await say(ws, "prefixed", "get_note n1");
 		assert.ok(titled(ws, "prefixed", "note n1"), "the rule, spelled by the verb");
 		assert.equal(await say(ws, "prefixed", "add 3"), "added 3");
+	});
+
+	test("offered only what the manifest lists, when it says so, and a listed tool may have nothing said of it", async () => {
+		const ws = await workspace("few");
+		const screen = renderWorkspace(ws);
+		assert.ok(screen.includes("  get_note "), "a listed tool with a window");
+		assert.ok(screen.includes("  add "), "a listed tool with nothing said of it");
+		assert.ok(!screen.includes("  get_count —"), "a tool the server has and the manifest does not list");
+		assert.equal(await say(ws, "few", "add 2"), "added 2");
+		assert.match(await say(ws, "few", "get_count"), /has no verb 'get_count'/);
 	});
 
 	test("describe opens what a verb takes, and a line of JSON is the arguments by name", async () => {

@@ -83,22 +83,28 @@ export interface CliSpec {
 	/** One line for the model's app catalog. */
 	summary: string;
 	guidance?: string;
-	/** The program every verb runs. */
-	command: string;
-	/** How to get the program, said when it is not there: `npm install -g agent-browser`. */
-	install?: string;
+	/**
+	 * How the program is reached, in the shape an `mcp` entry has for a server
+	 * run here: the program, what it is handed, and how to get it.
+	 */
+	cli: {
+		/** The program every verb runs. */
+		command: string;
+		/**
+		 * How a setting reaches the program: its environment, each value a template
+		 * over `config` — `{ "GH_TOKEN": "{token}" }`. A variable whose setting is
+		 * absent is not set. Never the command line, where every process can read it.
+		 */
+		env?: Record<string, string>;
+		/** How to get the program, said when it is not there: `npm install -g agent-browser`. */
+		install?: string;
+	};
 	/** Part of the standard set rather than installed into a session. Default: installable. */
 	standard?: boolean;
 	/** A window's share of the screen. */
 	budget?: number;
 	/** What the program needs from the person, as `AppDef.config` takes it. */
 	config?: Schema;
-	/**
-	 * How a setting reaches the program: its environment, each value a template
-	 * over `config` — `{ "GH_TOKEN": "{token}" }`. A variable whose setting is
-	 * absent is not set. Never the command line, where every process can read it.
-	 */
-	env?: Record<string, string>;
 	/** A verb to run when the app opens at the start of a session, so its window is there from step one. */
 	startup?: string;
 	verbs: CliVerb[];
@@ -199,7 +205,7 @@ function valuesOf(verb: CliVerb, args: Record<string, unknown>): Record<string, 
 export function cliApp(spec: CliSpec): AppDef<State> {
 	const name = spec.name;
 	const verbs = new Map(spec.verbs.map((verb) => [verb.name, verb]));
-	const install = spec.install ? ` — install it: ${spec.install}` : "";
+	const install = spec.cli.install ? ` — install it: ${spec.cli.install}` : "";
 
 	/** The program's environment from the person's settings; a variable with nothing to fill it is left out. */
 	const envOf = (ctx: Ctx): Record<string, string> => {
@@ -207,7 +213,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 		const values: Record<string, string> = {};
 		for (const [key, value] of Object.entries(ctx.config))
 			if (value !== undefined && value !== "") values[key] = String(value);
-		for (const [name, template] of Object.entries(spec.env ?? {})) {
+		for (const [name, template] of Object.entries(spec.cli.env ?? {})) {
 			const filled = fill(
 				template.replace(SLOT, (_, key: string) => `{${key}?}`),
 				values,
@@ -221,7 +227,7 @@ export function cliApp(spec: CliSpec): AppDef<State> {
 	const commandOf = (verb: CliVerb, values: Record<string, string>): Command => {
 		const input = verb.stdin === undefined ? null : fill(verb.stdin, values);
 		return {
-			argv: argvOf(spec.command, verb, values),
+			argv: argvOf(spec.cli.command, verb, values),
 			...(typeof input === "string" ? { input } : {}),
 			...(verb.ok ? { ok: verb.ok } : {}),
 		};
@@ -390,7 +396,9 @@ export function isCliSpec(value: unknown): value is CliSpec {
 		typeof spec === "object" &&
 		spec !== null &&
 		typeof spec.name === "string" &&
-		typeof spec.command === "string" &&
+		typeof spec.cli === "object" &&
+		spec.cli !== null &&
+		typeof spec.cli.command === "string" &&
 		typeof spec.summary === "string" &&
 		Array.isArray(spec.verbs)
 	);

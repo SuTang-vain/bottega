@@ -9,35 +9,42 @@
 	"mcp": {
 		"url": "https://mcp.notion.com/mcp"
 	},
-	"windows": {
-		"notion-fetch": "page {id}",
-		"notion-search": "search {query}",
-		"notion-list-recent-pages": "recent pages",
-		"notion-list-private-pages": "private pages",
-		"notion-get-comments": "comments {page_id}",
-		"notion-query-data-sources": "query",
-		"notion-get-users": "users"
+	"tools": {
+		"notion-search": {
+			"window": "search {query}"
+		},
+		"notion-fetch": {
+			"window": "page {id}"
+		},
+		"notion-create-pages": {
+			"refresh": ["recent pages", "private pages"]
+		},
+		"notion-update-page": {
+			"refresh": ["page {page_id}"]
+		},
+		"notion-create-comment": {
+			"refresh": ["comments {page_id}", "page {page_id}"]
+		},
+		"notion-get-comments": {
+			"window": "comments {page_id}"
+		},
+		"notion-list-recent-pages": {
+			"window": "recent pages"
+		},
+		"notion-list-private-pages": {
+			"window": "private pages"
+		},
+		"notion-query-data-sources": {
+			"window": "query"
+		},
+		"notion-create-database": {},
+		"notion-get-users": {
+			"window": "users"
+		},
+		"notion-move-pages": {}
 	},
+	"offer": "listed",
 	"budget": 600,
-	"tools": [
-		"notion-search",
-		"notion-fetch",
-		"notion-create-pages",
-		"notion-update-page",
-		"notion-create-comment",
-		"notion-get-comments",
-		"notion-list-recent-pages",
-		"notion-list-private-pages",
-		"notion-query-data-sources",
-		"notion-create-database",
-		"notion-get-users",
-		"notion-move-pages"
-	],
-	"refresh": {
-		"notion-update-page": ["page {page_id}"],
-		"notion-create-comment": ["comments {page_id}", "page {page_id}"],
-		"notion-create-pages": ["recent pages", "private pages"]
-	},
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"license": "Apache-2.0"
 }

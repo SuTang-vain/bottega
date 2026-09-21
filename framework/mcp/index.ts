@@ -60,6 +60,21 @@ import {
 	ToolListChangedNotificationSchema,
 } from "@modelcontextprotocol/sdk/types.js";
 
+/** What a manifest says of one tool. The same words, meaning the same, as on a CLI verb. */
+export interface McpTool {
+	/**
+	 * The window the result belongs in, as a title over the arguments:
+	 * `"issue {id}"`. A tool with one is a look whatever the server says; one
+	 * without is a look only when the server marks it read-only, and then its
+	 * window is named after the call.
+	 */
+	window?: string;
+	/** After a tool that acts, which windows to draw again, by title; absent, every open window of the app. */
+	refresh?: string | string[];
+	/** Draw this tool's window again after every step. Costs a call per step. */
+	live?: boolean;
+}
+
 export interface McpSpec {
 	name: string;
 	label?: string;
@@ -84,6 +99,8 @@ export interface McpSpec {
 				 * OAuth. A header whose setting is absent is not sent.
 				 */
 				headers?: Record<string, string>;
+				/** The port the browser comes back to after the person consents. Fixed, since it is registered with the server. */
+				port?: number;
 		  };
 	/**
 	 * What the person supplies, as `AppDef.config` takes it. A remote server
@@ -92,21 +109,17 @@ export interface McpSpec {
 	 */
 	config?: Schema;
 	/**
-	 * The window a tool's result belongs in, by tool name, as a title over
-	 * its arguments: `{ "get_issue": "issue {id}" }`. A tool with a rule is a
-	 * look whatever the server says; one without a rule is a look only when
-	 * the server marks it read-only, and then its window is named after the
-	 * call.
+	 * What the manifest adds to the server's tools, by the server's name for
+	 * each or by the verb it becomes: the one thing the protocol does not say —
+	 * which window an answer belongs in. The fields are a CLI verb's.
 	 */
-	windows?: Record<string, string>;
-	/** After a tool that acts, which windows to draw again, by title; absent, every open window of the app. */
-	refresh?: Record<string, string[]>;
-	/** Tools to offer, by name; absent, every tool the server lists. */
-	tools?: string[];
-	/** Windows to draw again after every step, by tool name. Costs a call per step each. */
-	live?: string[];
-	/** The port the browser comes back to after the person consents. Fixed, since it is registered with the server. */
-	port?: number;
+	tools?: Record<string, McpTool>;
+	/**
+	 * Which tools a session is offered: `"all"` the server lists, the default,
+	 * or only those `"listed"` in `tools` (`"search": {}` lists one as it is).
+	 * A server offers sixty; a session wants fifteen.
+	 */
+	offer?: "all" | "listed";
 	budget?: number;
 	/** Part of the standard set rather than installed. Default: installable. */
 	standard?: boolean;
@@ -142,6 +155,11 @@ interface Connection {
 const connections = new Map<string, Promise<Connection>>();
 /** Windows a notification named, to be drawn again; `onStep` applies what was read since. */
 const arrived = new Map<string, Map<string, string>>();
+
+/** Where the browser comes back to after consent: the manifest's port, or the default. */
+function portOf(spec: McpSpec): number {
+	return (isRemote(spec.mcp) ? spec.mcp.port : undefined) ?? DEFAULT_PORT;
+}
 
 function isRemote(server: McpSpec["mcp"]): server is { url: string; headers?: Record<string, string> } {
 	return "url" in server;
@@ -239,7 +257,12 @@ async function open(
 			listed.push(...page.tools);
 			cursor = page.nextCursor;
 		} while (cursor);
-		connection.tools = spec.tools ? listed.filter((tool) => spec.tools?.includes(tool.name)) : listed;
+		// Listed by the server's name or by the verb: the verb is the name less what every tool shares.
+		const shared = commonPrefix(listed.map((tool) => tool.name));
+		const named = (tool: Tool) =>
+			tool.name in (spec.tools ?? {}) ||
+			(tool.name.startsWith(shared) && tool.name.slice(shared.length) in (spec.tools ?? {}));
+		connection.tools = spec.offer === "listed" ? listed.filter(named) : listed;
 	};
 	await listTools();
 	client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
@@ -501,7 +524,6 @@ function coerce(tool: Tool, args: Record<string, unknown>): Record<string, unkno
 /** An MCP server as an app. `spec` may be a parsed JSON manifest. */
 export function mcpApp(spec: McpSpec): AppDef<State> {
 	const name = spec.name;
-	const looks = new Set(Object.keys(spec.windows ?? {}));
 
 	/** The server, reached — and its tools learned again, since it may have changed them since the last call. */
 	const reached = async (ctx: Ctx): Promise<Connection> => {
@@ -588,6 +610,8 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 	 */
 	let prefix = "";
 	const verbName = (tool: string) => (prefix && tool.startsWith(prefix) ? tool.slice(prefix.length) : tool);
+	/** What the manifest says of a tool, found by the server's name for it or by the verb. */
+	const saidOf = (tool: string): McpTool | undefined => spec.tools?.[tool] ?? spec.tools?.[verbName(tool)];
 	const toolNamed = (connection: Connection, asked: string): Tool | undefined =>
 		connection.tools.find((tool) => tool.name === asked || verbName(tool.name) === asked);
 
@@ -595,7 +619,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 		verbs.length = 0;
 		prefix = commonPrefix(connection.tools.map((tool) => tool.name));
 		for (const tool of connection.tools) {
-			const look = looks.has(tool.name) || tool.annotations?.readOnlyHint === true;
+			const look = Boolean(saidOf(tool.name)?.window) || tool.annotations?.readOnlyHint === true;
 			verbs.push({
 				name: verbName(tool.name),
 				description: tool.description ?? tool.title ?? tool.name,
@@ -685,7 +709,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 				`${name} has no verb '${verbName(toolName)}' — it has: ${connection.tools.map((t) => verbName(t.name)).join(", ")}`,
 			);
 		const { text, image } = await call(connection, tool, args);
-		const rule = spec.windows?.[tool.name] ?? spec.windows?.[verbName(tool.name)];
+		const rule = saidOf(tool.name)?.window;
 		if (rule || tool.annotations?.readOnlyHint === true) {
 			const title = rule ? fill(rule, args) || tool.name : callTitle(tool.name, args);
 			const win = await windowTitled(ctx, title);
@@ -694,9 +718,8 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 			return `${title}: ${win.lines.length} line(s) — ${win.id}`;
 		}
 		// An act: say what came back, then draw again what it may have changed.
-		const targets = (spec.refresh?.[tool.name] ?? spec.refresh?.[verbName(tool.name)])?.map((template) =>
-			fill(template, args),
-		);
+		const after = saidOf(tool.name)?.refresh;
+		const targets = (typeof after === "string" ? [after] : after)?.map((template) => fill(template, args));
 		for (const win of mine(ctx)) {
 			if (!targets || targets.includes(win.state.key)) {
 				try {
@@ -768,7 +791,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 				draw(win, win.state.key, news.get(uri) as string, { uri });
 				news.delete(uri);
 			}
-			if (win.state.tool && spec.live?.includes(win.state.tool)) {
+			if (win.state.tool && saidOf(win.state.tool)?.live) {
 				// Asked now, landing when it comes: a step cannot wait on a server.
 				connectionOf(spec, ctx)
 					.then((connection) => redraw(win, connection))
@@ -839,7 +862,7 @@ class StoreAuth implements OAuthClientProvider {
 	}
 
 	get redirectUrl(): string {
-		return `http://127.0.0.1:${this.spec.port ?? DEFAULT_PORT}/callback`;
+		return `http://127.0.0.1:${portOf(this.spec)}/callback`;
 	}
 
 	get clientMetadata(): OAuthClientMetadata {
@@ -919,7 +942,7 @@ export async function authorize(
 		if (!(error instanceof UnauthorizedError) || !auth.consentUrl) throw explain(spec, error);
 	}
 	const consent = auth.consentUrl;
-	const port = spec.port ?? DEFAULT_PORT;
+	const port = portOf(spec);
 	const code = await new Promise<string>((done, fail) => {
 		const server = createServer((req, res) => {
 			const got = new URL(req.url ?? "/", `http://127.0.0.1:${port}`);

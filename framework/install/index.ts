@@ -164,15 +164,15 @@ export async function loadPackage(dir: string, manifest: Manifest = readManifest
 	else if (kind === "mcp") def = mcpApp({ ...(manifest as McpSpec), standard: false }) as AppDef;
 	else {
 		hostContract();
-		const main = join(dir, (manifest as ModuleSpec).main);
+		const main = join(dir, (manifest as ModuleSpec).module.main);
 		if (!existsSync(main))
 			throw new InstallError(
-				`${manifest.name}: ${MANIFEST} names ${(manifest as ModuleSpec).main}, which is not in the package`,
+				`${manifest.name}: ${MANIFEST} names ${(manifest as ModuleSpec).module.main}, which is not in the package`,
 			);
 		const loaded = (await import(pathToFileURL(main).href)) as { default?: unknown };
 		if (!isAppDef(loaded.default))
 			throw new InstallError(
-				`${manifest.name}: the default export of ${(manifest as ModuleSpec).main} is not an app (see AppDef in @bottega/core/app.ts)`,
+				`${manifest.name}: the default export of ${(manifest as ModuleSpec).module.main} is not an app (see AppDef in @bottega/core/app.ts)`,
 			);
 		if (loaded.default.name !== manifest.name)
 			throw new InstallError(

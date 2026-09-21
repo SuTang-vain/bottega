@@ -71,9 +71,9 @@ file (§7.1).
 
 ## 3. The manifest
 
-`agent-app.json` is a JSON object. Exactly one of the keys `command`,
-`mcp`, `main` MUST be present; it says which kind of app this is (§5):
-**CLI**, **MCP** or **module**. A manifest with none, or more than
+`agent-app.json` is a JSON object. Exactly one of the keys `cli`, `mcp`,
+`module` MUST be present. The key is the kind of app this is (§5) — **CLI**,
+**MCP** or **module** — and its value says how the thing is reached. A manifest with none, or more than
 one, is invalid and MUST be refused.
 
 ### 3.1 Fields every kind shares
@@ -166,17 +166,23 @@ the agent MUST be able to see that it happened.
 
 ## 5. Kinds
 
-### 5.1 CLI — `command`
+### 5.1 CLI — `cli`
 
 The app is a command-line program, and each verb is one command line.
 
 | field | required | type | meaning |
 | --- | --- | --- | --- |
-| `command` | yes | string | The program every verb runs. |
+| `cli` | yes | object | How the program is reached (below). |
 | `verbs` | yes | array | The verbs (below). |
-| `install` | no | string | How to get the program, said when it is missing. |
 | `startup` | no | string | A verb to run when a session opens, so its window is there from the first step. |
+
+`cli`, which has the shape an `mcp` entry has for a server run here:
+
+| field | required | type | meaning |
+| --- | --- | --- | --- |
+| `command` | yes | string | The program every verb runs. |
 | `env` | no | object | The program's environment: each value a template over `config` (§6.2). |
+| `install` | no | string | How to get the program, said when it is missing. |
 
 A verb:
 
@@ -211,26 +217,32 @@ windows again.
 
 ### 5.2 MCP — `mcp`
 
-The app is a Model Context Protocol (MCP) server, here or remote. Its tools are
-the verbs, learned from the server; the manifest says which window each
-answer belongs in — the one thing the protocol does not.
+The app is a Model Context Protocol (MCP) server, here or remote. Its tools
+are the verbs, learned from the server; the manifest says which window each
+answer belongs in — the one thing the protocol does not — in the words a CLI
+verb uses.
 
 | field | required | type | meaning |
 | --- | --- | --- | --- |
-| `mcp` | yes | object | One entry of an `mcpServers` configuration, as it stands there: `{ "url", "headers"? }` for a remote server over streamable HTTP, or `{ "command", "args"?, "env"? }` for one run here on stdio. A `type` is accepted and not needed. `headers` and `env` values are templates over `config` (§6.2). |
-| `windows` | no | object | Tool name → window title, a template over the tool's arguments: `{ "get_issue": "issue {id}" }`. |
-| `refresh` | no | object | Tool name → titles to draw again after it; templates. Absent, every open window of the app. |
-| `tools` | no | string[] | The tools to offer. Absent, every tool the server lists. A server offers sixty; a session wants fifteen. |
-| `live` | no | string[] | Tools whose windows are drawn again after every step. |
-| `port` | no | number | The local port an OAuth redirect comes back to. |
+| `mcp` | yes | object | One entry of an `mcpServers` configuration, as it stands there: `{ "url", "headers"? }` for a remote server over streamable HTTP, or `{ "command", "args"?, "env"? }` for one run here on stdio. A `type` is accepted and not needed. `headers` and `env` values are templates over `config` (§6.2). A remote entry MAY also carry `port`, the local port an OAuth redirect comes back to. |
+| `tools` | no | object | What the manifest says of a tool, by the server's name for it or by the verb it becomes (below): `{ "get_issue": { "window": "issue {id}" } }`. |
+| `offer` | no | `"all"` or `"listed"` | Which tools a session is offered: all the server lists, the default, or only those listed in `tools` — `"search": {}` lists one as it is. A server offers sixty; a session wants fifteen. |
 
-- A tool with a `windows` rule is a look. A tool without one is a look when
+An entry of `tools`, whose fields mean what they mean on a CLI verb (§5.1):
+
+| field | required | type | meaning |
+| --- | --- | --- | --- |
+| `window` | no | string | The title of the window the result belongs in; a template over the tool's arguments. Present, the tool is a look. |
+| `refresh` | no | string or string[] | Titles of windows to draw again after this tool; templates. Absent, every open window of the app. |
+| `live` | no | boolean | Draw this tool's window again after every step. |
+
+- A tool with a `window` is a look. A tool without one is a look when
   the server marks it read-only (`readOnlyHint`), and its window is titled
   after the call. Any other tool is an act.
 - A remote server is reached over streamable HTTP. One that answers it with
   400, 404 or 405 is from before it, and a host SHOULD then reach it over the
   older HTTP+SSE transport at the same URL.
-- A server started here (`command`) MUST be started in the session's working
+- A server started here (`mcp.command`) MUST be started in the session's working
   directory, and a host MUST answer a server's `roots/list` with that
   directory as its one root: a server that asks where it may work is told.
   A host keeps one connection to a server for each working directory.
@@ -250,13 +262,13 @@ answer belongs in — the one thing the protocol does not.
 - Every MCP app also has `describe <verb>`, which opens a tool's full
   description and parameters in a window, and `refresh`.
 
-### 5.3 Module — `main`
+### 5.3 Module — `module`
 
 The app is code, loaded into the host's process.
 
 | field | required | type | meaning |
 | --- | --- | --- | --- |
-| `main` | yes | string | A file inside the package whose default export is the app. MUST NOT be absolute or contain `..`. |
+| `module` | yes | object | `{ "main" }`: a file inside the package whose default export is the app. `main` MUST NOT be absolute or contain `..`. |
 
 The default export MUST be an app of the host's contract whose own `name`
 equals the manifest's. **This kind is host-specific.** For Bottega the
@@ -301,13 +313,13 @@ environment or files for one. The host asks, stores and hands over.
 
 ### 6.2 Handing them over
 
-A CLI app's `env`, a stdio MCP app's `mcp.env` and a remote MCP app's
+A CLI app's `cli.env`, a stdio MCP app's `mcp.env` and a remote MCP app's
 `mcp.headers` map a name to a template over the settings:
 
 ```json
 "config": { "type": "object", "required": ["token"],
   "properties": { "token": { "type": "string", "title": "Token", "secret": true } } },
-"env": { "GH_TOKEN": "{token}" }
+"cli": { "command": "gh", "env": { "GH_TOKEN": "{token}" } }
 ```
 
 A variable or a header whose template names a setting that is absent MUST
@@ -341,7 +353,7 @@ A source says where a package is. A host MUST accept:
 
 - A repository MAY hold many packages, each in a directory of its own.
 - A tag is a release. A source without a `ref` follows the default branch.
-- A lone manifest MUST be CLI or MCP; a manifest naming `main` from such a
+- A lone manifest MUST be CLI or MCP; a manifest naming `module` from such a
   source MUST be refused, because code comes with a commit. An app over a
   remote MCP server is nothing but its manifest, so a service can publish
   its own app by serving one file.
@@ -368,13 +380,13 @@ To install a source, a host MUST, in this order:
 2. **Read** the manifest and refuse an invalid one (§3).
 3. **Say what it is and what it can reach**, derived from the manifest and
    not from anything the package claims:
-   - `command`: it runs that one program, in the working directory; and
+   - `cli`: it runs that one program, in the working directory; and
      which environment variables it hands it.
    - `mcp` with a `url`: it talks to that one host and runs nothing here;
      and which headers it sends the person's settings in.
    - `mcp` with a `command`: it runs that command line here, with the
      person's reach.
-   - `main`: it runs code in the host, with the person's reach.
+   - `module`: it runs code in the host, with the person's reach.
 4. **Ask**, when installing means trusting code that runs here (the last two
    cases). A host without a person to ask MUST require an explicit flag.
 5. **Load** the package, and refuse one that does not load — a module whose
@@ -467,8 +479,7 @@ A CLI app:
   "version": "0.1.0",
   "summary": "the repository: `status` is a live window, `show` opens one per commit; `commit` redraws them",
   "about": "The repository's status, history and changes, as windows that stay current.",
-  "command": "git",
-  "install": "brew install git",
+  "cli": { "command": "git", "install": "brew install git" },
   "startup": "status",
   "verbs": [
     { "name": "status", "description": "The working tree.",
@@ -492,9 +503,12 @@ A remote MCP app — the whole package is this file:
   "summary": "Linear: issues, projects and comments — list and get them into windows, save to change them",
   "about": "A Linear workspace, through Linear's own MCP server.",
   "mcp": { "url": "https://mcp.linear.app/mcp" },
-  "tools": ["list_issues", "get_issue", "save_issue"],
-  "windows": { "get_issue": "issue {id}", "list_issues": "issues" },
-  "refresh": { "save_issue": ["issue {id}", "issues"] }
+  "tools": {
+    "list_issues": { "window": "issues" },
+    "get_issue": { "window": "issue {id}" },
+    "save_issue": { "refresh": ["issue {id}", "issues"] }
+  },
+  "offer": "listed"
 }
 ```
 

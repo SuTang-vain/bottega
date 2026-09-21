@@ -29,8 +29,7 @@ after(() => {
 const spec: CliSpec = {
 	name: "vc",
 	summary: "a version control program",
-	command: "vc",
-	install: "brew install vc",
+	cli: { command: "vc", install: "brew install vc" },
 	startup: "status",
 	verbs: [
 		{ name: "status", description: "The tree.", argv: ["status", "--short"], window: "status" },
@@ -148,7 +147,7 @@ describe("the declaration", () => {
 
 	test("a manifest is checked for the four things it needs", () => {
 		assert.ok(isCliSpec(spec));
-		assert.ok(!isCliSpec({ name: "x", command: "x" }));
+		assert.ok(!isCliSpec({ name: "x", cli: { command: "x" } }));
 	});
 });
 
@@ -225,7 +224,7 @@ describe("the program", () => {
 			cliApp({
 				name: "sift",
 				summary: "lines that match",
-				command: "grep",
+				cli: { command: "grep" },
 				verbs: [
 					{
 						name: "find",
@@ -267,12 +266,11 @@ describe("the program", () => {
 			cliApp({
 				name: "hub",
 				summary: "a service behind a key",
-				command: "hub",
+				cli: { command: "hub", env: { HUB_TOKEN: "{token}", HUB_HOST: "https://{host}" } },
 				config: Type.Object({
 					token: Type.String({ title: "Token", description: "The key.", secret: true }),
 					host: Type.Optional(Type.String({ title: "Host", description: "Where it is." })),
 				}),
-				env: { HUB_TOKEN: "{token}", HUB_HOST: "https://{host}" },
 				verbs: [{ name: "me", description: "Who the key belongs to.", argv: ["whoami"], window: "me" }],
 			}),
 		);
@@ -314,7 +312,7 @@ describe("the program", () => {
 			cliApp({
 				name: "clock",
 				summary: "a clock",
-				command: "date",
+				cli: { command: "date" },
 				verbs: [{ name: "now", description: "Now.", argv: ["+%s%N"], window: "now", live: true }],
 			}),
 		);

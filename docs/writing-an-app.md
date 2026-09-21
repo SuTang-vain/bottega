@@ -17,8 +17,7 @@ down:
 {
   "name": "git",
   "summary": "the repository: `status` and `log` are live windows, `diff` and `show` open one each",
-  "command": "git",
-  "install": "brew install git",
+  "cli": { "command": "git", "install": "brew install git" },
   "startup": "status",
   "verbs": [
     { "name": "status", "description": "The working tree.",
@@ -55,10 +54,10 @@ down:
   current whoever edited the tree. Keep a live command quick: the step waits
   for every live window at once, ten seconds at most.
 - `startup` names a verb to run when a session opens, so its window is
-  there from step one. `install` is what the agent is told when the
-  program is missing. `config` is the schema of the settings the program
-  needs, and `env` hands them over: `"env": { "GH_TOKEN": "{token}" }` —
-  the environment, never the command line.
+  there from step one. In `cli`, `install` is what the agent is told when
+  the program is missing. `config` is the schema of the settings the
+  program needs, and `cli.env` hands them over: `"env": { "GH_TOKEN":
+  "{token}" }` — the environment, never the command line.
 
 Every CLI app also gets `refresh`, which redraws all of its windows.
 
@@ -84,20 +83,26 @@ say — which window a result belongs in:
   "name": "linear",
   "summary": "Linear: the team's issues, projects and comments, through Linear's own server",
   "mcp": { "url": "https://mcp.linear.app/mcp" },
-  "windows": { "get_issue": "issue {id}", "list_issues": "issues" }
+  "tools": {
+    "list_issues": { "window": "issues" },
+    "get_issue": { "window": "issue {id}" },
+    "save_issue": { "refresh": ["issue {id}", "issues"] }
+  }
 }
 ```
 
 - A tool the server marks read-only is a look: its answer is a window,
-  named by the `windows` rule for it or, without one, after the call
+  named by the tool's `window` or, without one, after the call
   (`get_issue id=ENG-12`). Any other tool is an act: it answers in a line,
-  and the open windows are drawn again — all of them, or the ones `refresh`
-  names for that tool.
+  and the open windows are drawn again — all of them, or the ones its
+  `refresh` names. `window`, `refresh` and `live` mean what they mean on a
+  CLI verb.
 - A resource is a window outright (`resource <uri>`). A server that
   supports subscriptions says when it changed, and the window is drawn
   again at the next step.
-- `mcp` is `{ "url" }` for a remote server or `{ "command", "args" }` for
-  one run here on stdio. A remote server authorizes with OAuth: Sign in
+- `mcp` is one entry of an `mcpServers` configuration, pasted as it stands:
+  `{ "url" }` for a remote server or `{ "command", "args" }` for one run
+  here on stdio. A remote server authorizes with OAuth: Sign in
   under Settings › Apps, or `bottega app auth <name>`, opens the browser,
   the person consents once, and the tokens stay in the store. A server that
   takes a key instead says where it goes — `"headers": { "Authorization":
@@ -113,9 +118,10 @@ say — which window a result belongs in:
   the server is slow to answer. A tool set every tool of which shares a
   prefix (`notion-search`) is spelled without it (`search`).
 
-Linear, Notion, Jira, Calendar and Gmail ship this way, at under sixty
-lines of JSON each: the server, a curated `tools` list (a server offers
-sixty; a session wants fifteen), the window rules. Nothing of such an app
+Linear, Notion, Jira, Calendar and Gmail ship this way, at under seventy
+lines of JSON each: the server, what is said of its tools, and for Linear
+and Notion `"offer": "listed"`, so a session gets those tools and no others
+(a server offers sixty; a session wants fifteen). Nothing of such an app
 runs here, so the manifest is the whole package, and a service can publish
 its own by serving that one file: `bottega app add https://…/agent-app.json`.
 
@@ -178,7 +184,7 @@ whose default export is the `AppDef`:
   "summary": "notes left for whoever works in this project next …",
   "about": "Notes that agents and people in one project leave for each other.",
   "author": "…", "license": "Apache-2.0",
-  "main": "index.ts"
+  "module": { "main": "index.ts" }
 }
 ```
 

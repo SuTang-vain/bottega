@@ -8,5 +8,5 @@
 	"author": "Richard Chien <stdrc@outlook.com>",
 	"license": "Apache-2.0",
 	"homepage": "https://github.com/botiverse/bottega/tree/main/examples/handoff",
-	"main": "index.ts"
+	"module": { "main": "index.ts" }
 }

@@ -6,8 +6,10 @@
 	"about": "The repository's status, history and changes, as windows that stay current.",
 	"summary": "the repository: `status` and `log` are live windows, `diff`, `show` and `patch` open one each; `add`, `commit` and `checkout` redraw them",
 	"guidance": "The status and log windows are drawn again after every step, so what they show is current — do not run `git status` in the terminal to check.",
-	"command": "git",
-	"install": "brew install git",
+	"cli": {
+		"command": "git",
+		"install": "brew install git"
+	},
 	"startup": "status",
 	"verbs": [
 		{

@@ -106,7 +106,7 @@ export async function fetchSource(source: Source, into: string): Promise<Pick<Or
 		const parsed: unknown = await response.json().catch(() => {
 			throw new InstallError(`${source.url} did not answer with JSON`);
 		});
-		if ("main" in checkManifest(parsed, source.url))
+		if ("module" in checkManifest(parsed, source.url))
 			throw new InstallError(
 				`${source.url} names a module, and a lone manifest carries no code: publish the package as a repository`,
 			);

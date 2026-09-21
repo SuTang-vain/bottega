@@ -13,7 +13,7 @@ Each is imported by name, `@bottega/<package>/index.ts`, and runs unbuilt.
 A command-line program as an app. `cliApp(spec)` takes a `CliSpec` — the
 program, and for each verb its command line and the window its output
 belongs in — and returns the app. The spec is data, so a CLI manifest
-(`agent-app.json` with `command`) is one, and `isCliSpec` tells. The fields
+(`agent-app.json` with `cli`) is one, and `isCliSpec` tells. The fields
 are in [`spec/agent-app.md`](../spec/agent-app.md) §5.1; writing one is in
 [`docs/writing-an-app.md`](../docs/writing-an-app.md).
 

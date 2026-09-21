@@ -39,10 +39,22 @@ desktop when the desktop is built.
 
 ### A package is a directory with `agent-app.json`
 
-One manifest, three kinds, told apart by the one key that says how the app
-runs — `command` (CLI, `@bottega/cli`), `mcp` (MCP, `@bottega/mcp`),
-`main` (a module whose default export is the `AppDef`). All three are the
-same thing to install, list, update and remove.
+One manifest, three kinds, told apart by one key that is the kind's name and
+whose value says how the thing is reached — `cli` (a program and its
+environment, `@bottega/cli`), `mcp` (an `mcpServers` entry as it stands in any
+MCP client's configuration, `@bottega/mcp`), `module` (the file whose default
+export is the `AppDef`). All three are the same thing to install, list, update
+and remove.
+
+The keys were `command`, `server` and `main` first: a program's name, a
+role and a file, three naming principles for one job, with `command` meaning
+"this is a CLI app" at the top and "the server's program" inside `server`,
+and `env` at the top for one kind and nested for the other. An MCP app also
+said where its answers go in four parallel fields — `tools`, `windows`,
+`refresh`, `live` — while a CLI verb said the same three things of itself.
+Now what a manifest says of a tool is one entry with a verb's own words
+(`window`, `refresh`, `live`), and `offer` says whether the list is all a
+session gets.
 
 An envelope (`{"runs": {"kind": "cli", …}}`) was considered and dropped:
 the three kinds already differ by exactly one key, and a manifest with two of
@@ -67,7 +79,7 @@ apps here already run.
 A lone manifest over HTTPS matters more than it looks. An app over a remote
 MCP server *is* its manifest — nothing of it runs here — so a service can
 publish its own app by serving one JSON file, and "publish" becomes
-"deploy". A manifest that names `main` is refused from a URL: code comes as
+"deploy". A manifest that names `module` is refused from a URL: code comes as
 a repository, where it has a commit.
 
 ### Installed once for the machine, not once per host

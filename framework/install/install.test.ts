@@ -50,7 +50,7 @@ const TODO = {
 	name: "todo",
 	version: "1.0.0",
 	summary: "a list in a file",
-	command: "cat",
+	cli: { command: "cat" },
 	verbs: [{ name: "show", description: "The list.", argv: ["todo.txt"], window: "todo" }],
 };
 
@@ -156,7 +156,7 @@ describe("installing", () => {
 
 	test("a manifest that is two kinds, or names itself badly, is refused before anything is asked", async () => {
 		const root = scratch();
-		writeFileSync(join(root, "both.json"), JSON.stringify({ ...TODO, main: "index.ts" }));
+		writeFileSync(join(root, "both.json"), JSON.stringify({ ...TODO, module: { main: "index.ts" } }));
 		await assert.rejects(add(join(root, "both.json"), { home: join(root, "home") }), /exactly one of/);
 		writeFileSync(join(root, "bad.json"), JSON.stringify({ ...TODO, name: "../evil" }));
 		await assert.rejects(add(join(root, "bad.json"), { home: join(root, "home") }), /lower-case letters/);
