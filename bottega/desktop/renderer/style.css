@@ -528,18 +528,12 @@ body.empty .status {
 	overflow: auto;
 	max-height: 40vh;
 }
-.win.hand.door .body {
-	display: grid;
-	gap: 8px;
-	padding: 10px 12px;
-}
-.win.hand.door .door-usage {
-	margin: 0;
+.usage {
+	margin: 6px 0 0;
 	padding: 0;
 	color: var(--ink3);
 	font-size: 11px;
-	max-height: 7.5em;
-	overflow: auto;
+	line-height: 1.5;
 }
 .win.hand.fills {
 	flex: 1;

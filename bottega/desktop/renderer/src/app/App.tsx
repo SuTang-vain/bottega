@@ -194,7 +194,7 @@ export function App() {
 								    among them. The agent's: what the model is looking at, drawn to read. */}
 								<section className="human">
 									<div className="screen-head">Your screen</div>
-									<HandScreen drawn={liveDrawn} host={host} apps={state.session.apps} />
+									<HandScreen drawn={liveDrawn} host={host} />
 								</section>
 								<section className="agent">
 									<div className="screen-head">

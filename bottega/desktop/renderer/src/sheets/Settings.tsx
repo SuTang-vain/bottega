@@ -420,7 +420,19 @@ function Apps({ shelf }: { shelf: BottegaCatalog | null }) {
 						key={app.id}
 						name={app.label}
 						dim
-						what={app.about}
+						what={
+							app.usage?.length ? (
+								<>
+									{app.about}
+									{/* Reached from the chat: a line that starts with the app's name, the verb as the agent would write it. */}
+									<pre className="plain usage" title="Type one of these into the chat">
+										{app.usage.map((line) => `/${app.id} ${line}`).join("\n")}
+									</pre>
+								</>
+							) : (
+								app.about
+							)
+						}
 						note={state?.text}
 						bad={state?.bad}
 						actions={

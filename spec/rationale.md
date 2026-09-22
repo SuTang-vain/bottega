@@ -200,11 +200,16 @@ network is an MCP server, which is what the MCP kind is for.
 ### Every app has a person-side the day it is installed
 
 A view is React, bundled into the desktop when the desktop is built; a
-package cannot bring one yet. So an app behind the text door gets the door on
-the person's screen too: a line, with the app's verbs as its hint, that sends
-what the agent would send — `leave bump the changelog` — and is recorded as
-the person's like any panel's action. It is the least a person-side can be,
-and every app has it without its author writing anything.
+package cannot bring one yet. So an app behind the text door is reached from
+the conversation's own box: a line that starts with the app's name —
+`/handoff leave bump the changelog` — sends what the agent would send, and is
+recorded as the person's like any panel's action. Settings › Apps lists the
+lines each such app takes. It is the least a person-side can be, and every
+app has it without its author writing anything. The first version drew a
+card per such app on the person's screen, an input with the verbs as its
+hint; three empty cards then sat over the conversation whenever git, GitHub
+and the browser were on, so the door moved into the one box a person is
+already typing into.
 
 ### The names
 

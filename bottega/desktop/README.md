@@ -20,7 +20,9 @@ the second rendering — two screens on one workspace, side by side.
 **Your screen** holds the windows you have hands in: the conversation, and
 the board you and the agent both work from. Tick an item, reword it, add
 one — the change is the tool call the agent would have made, lands in its
-journal as yours, and wakes it to look.
+journal as yours, and wakes it to look. An app with no panel — git, GitHub,
+one you installed — is reached from the chat box: `/git status`, `/gh issues
+state=open`; Settings › Apps lists the lines each takes.
 
 **The agent's screen** holds one card per window, drawn as the app that owns
 it, in the order the model reads them. The bar over it is the prompt to

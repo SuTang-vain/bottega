@@ -9,6 +9,7 @@
 
 import { resolve } from "node:path";
 import { setApps } from "@bottega/core/actions.ts";
+import { getApp } from "@bottega/core/app.ts";
 import { systemPrompt } from "@bottega/core/prompt.ts";
 import { renderFrame, renderWorkspace } from "@bottega/core/render.ts";
 import { transcript } from "@bottega/core/roles.ts";
@@ -120,7 +121,19 @@ export class Agent {
 		return ws;
 	}
 
+	/**
+	 * What the person typed into the conversation. A line that starts with a
+	 * slash and names an app of this chat that is reached through the text door
+	 * — `/git log n=5` — is that app's verb, called as the agent would call it
+	 * and recorded as the person's; everything else is said to the agent.
+	 */
 	submit(text) {
+		const door = /^\/([a-z][a-z0-9-]*)(?:\s+([\s\S]*))?$/.exec(text.trim());
+		const name = door?.[1] ?? "";
+		if (door && this.session.ws.data.config.apps.includes(name) && getApp(name).installable) {
+			this.act("app", { app: name, input: (door[2] ?? "").trim() });
+			return;
+		}
 		this.session.submit(text);
 		this.emit();
 	}

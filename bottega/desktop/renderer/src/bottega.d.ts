@@ -193,7 +193,7 @@ interface BottegaAppChoice {
 	signIn?: boolean;
 	/** …and whether it has been, on this machine. */
 	signedIn?: boolean;
-	/** Its verbs as the lines that call them, when it is reached through the text door: the person's door too. */
+	/** Its verbs as the lines that call them, for an app reached through the text door: typed into the chat as `/<app> <line>`. */
 	usage?: string[];
 }
 

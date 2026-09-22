@@ -233,7 +233,8 @@ Why each of these is so is in [`spec/rationale.md`](../spec/rationale.md).
   the agent never opens a window on purpose and never names one to work in.
 - **Two doors, one verb.** A standard app's verbs are tools of their own; an
   installed app's go through `app(name, "verb …")`, parsed against the same
-  schema. The person reaches the same verb from a panel or from `/act`, and
+  schema. The person reaches the same verb from a panel, from `/<app> …` in the
+  desktop's chat or `/act` in pi, and
   their action is recorded as theirs.
 - **Settings and secrets.** An app declares what it needs as a schema; the
   host asks for it, keeps a secret where secrets go, and hands the app
