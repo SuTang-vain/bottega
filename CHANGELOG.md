@@ -3,8 +3,37 @@
 The packages version together. Each entry says what changed for a person
 using bottega; the commit log says why.
 
-## Unreleased
+## 0.2.0 — 2026-09-23
 
+- **The repository is `botiverse/bottega`.** Clone from
+  `https://github.com/botiverse/bottega.git`; the old address redirects.
+- **One manifest shape for three kinds of app.** In `agent-app.json` the key
+  is the kind and its value says how the thing is reached: `"cli": {
+  "command", "env"?, "install"? }` beside `verbs`; `"mcp": { … }`, one entry of
+  an `mcpServers` configuration pasted as it stands (`type` accepted, `port`
+  for a remote one); `"module": { "main" }`. What a manifest says of an MCP
+  tool is one entry of `tools`, keyed by the server's name for it or by the
+  verb it becomes, in a CLI verb's own words — `window`, `refresh`, `live` —
+  and `"offer": "listed"` gives a session those tools and no others.
+  **Breaking for every manifest:** `command` → `cli.command`, `install` →
+  `cli.install`, `env` → `cli.env`; `server` → `mcp`; `main` → `module.main`;
+  `windows`/`refresh`/`live` → per-tool entries of `tools`; the old `tools`
+  list → `tools` entries plus `"offer": "listed"`. The kinds are called CLI,
+  MCP and module everywhere, including `bottega app list`.
+- **The docs answer one reader's one question each.** The root README gets
+  you running — desktop and command line — and its Status reports the
+  Terminal-Bench 2.1 result on file (bottega 46, Claude Code 53, pi 60 of
+  84 tasks clean for every arm, DeepSeek V4.1 Flash) rather than August's
+  2.0 numbers. `spec/rationale.md` (was `docs/app-platform.md`) sits beside
+  the specification it explains; `framework/` has a README; `docs/design.md`
+  keeps the argument and `docs/architecture.md` the map; `docs/verbs.md`,
+  `docs/cache.md`, `docs/stall-signals.md` and `spec/README.md` are gone,
+  their live content folded in and the rest — dated records nothing
+  depended on — deleted. `AGENTS.md` now states the rules the docs follow.
+- **Bench result files are proper CSV.** `write_csv` uses the `csv` module,
+  so a provider's error message with commas, quotes or a newline no longer
+  splits a row; three malformed records on file were repaired from their own
+  text.
 - **The project is Bottega, and only Bottega.** A bottega was a Renaissance
   master's workshop, where master and apprentices worked on the same piece;
   this is that, for a person and their agents. The core was called `umwelt`
@@ -15,7 +44,7 @@ using bottega; the commit log says why.
   `mv ~/.blit ~/.bottega` (sessions, keys, settings — one home now, with
   installed apps and what they keep beside them); in `~/.bottega/.env`,
   `UMWELT_KEY_` becomes `BOTTEGA_KEY_`; an environment that set `UMWELT_*` or
-  `BLIT_*` sets `BOTTEGA_*`; the pi extension is `pi -e pi/bottega.ts` and
+  `BLIT_*` sets `BOTTEGA_*`; the pi extension is `pi -e hosts/pi/bottega.ts` and
   keeps its sessions under `~/.pi/agent/bottega`. The repository keeps its
   address. Bench recordings keep the names they were made under, and
   `trials.FORMER` is the one place that reads them.
@@ -59,13 +88,13 @@ using bottega; the commit log says why.
 - **An MCP server knows where it is working.** A server started here runs in
   the session's working directory and is told it is the root (`roots/list`);
   two sessions in two projects are two connections, where they shared one.
-- **An MCP server that takes a key.** `"server": { "url", "headers": {
+- **An MCP server that takes a key.** `"mcp": { "url", "headers": {
   "Authorization": "Bearer {token}" } }` sends a setting as a header, the way
   a program's `env` hands one over; such a server is never sent to OAuth.
 - **A program is fed on its standard input, and may say "no" with a 1.** A
-  `command` verb's `stdin` is a template over its parameters, for text a
+  CLI verb's `stdin` is a template over its parameters, for text a
   command line should not carry; `ok` lists the exit codes that are answers.
-- **A program is handed the person's settings.** A `command` app's `env` maps
+- **A program is handed the person's settings.** A CLI app's `cli.env` maps
   an environment variable to a template over its `config` — `"GH_TOKEN":
   "{token}"` — the way a server's already did. Before, a program app could
   ask for a key and never receive it.
