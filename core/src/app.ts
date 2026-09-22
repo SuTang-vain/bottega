@@ -377,6 +377,12 @@ export interface AppDef<
 	 */
 	builtin?: boolean;
 	/**
+	 * Registered so that a host can name it — `--apps`, `BOTTEGA_APPS` — and
+	 * offered nowhere a person picks apps: an app for a run with nobody in it,
+	 * which the benchmark turns on and a desktop should not show (`problem`).
+	 */
+	unlisted?: boolean;
+	/**
 	 * What the app needs from the person to run — a token, an endpoint — as a
 	 * `Type.Object` schema, every property with a `title` and a `description`.
 	 * A property marked `secret: true` is kept by the runtime as a secret and

@@ -41,6 +41,8 @@ export const problem: AppDef<State> = {
 	name: "problem",
 	label: "Problem",
 	about: "The problem statement, for a run with nobody watching.",
+	// Turned on by the bench, by name; not a thing to pick in a desktop.
+	unlisted: true,
 	summary: "the problem you were given, in full; nobody will add to it or answer a question; `solved` ends the run",
 	guidance: "The statement is the whole request. `solved` ends the run; what is on disk then is the answer.",
 	// Locked and anchored at the top: the statement is the one line of the

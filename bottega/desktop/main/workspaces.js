@@ -159,26 +159,29 @@ export async function catalog() {
 		// The switches a person may turn on, each with what it says for itself;
 		// advanced by definition, and the sheet folds them away.
 		features: Object.entries(FEATURES).map(([id, feature]) => ({ id, ...feature })),
-		// Every app this build knows, as the sheet offers them. The conversation
-		// cannot be dropped: a session nobody can talk to is not a session. One
-		// still missing a setting it declared required cannot be added until it
-		// has it, and the sheet says which.
-		apps: knownApps().map((name) => {
-			const app = getApp(name);
-			const remote = remoteApps().includes(name);
-			return {
-				id: name,
-				label: app.label ?? name.charAt(0).toUpperCase() + name.slice(1),
-				about: app.about ?? app.summary,
-				required: Boolean(app.conversation),
-				missing: missingConfig(bottegaStore(), app),
-				// A remote server is signed in to, in the browser, rather than given a key.
-				signIn: remote,
-				signedIn: remote && signedIn(name, bottegaStore()),
-				// An app behind the text door has no panel of its own; the page draws the door.
-				...(app.installable ? { usage: app.verbs.map(usageOf) } : {}),
-			};
-		}),
+		// Every app this build knows and offers to a person — not one that is
+		// `unlisted`, which a bench turns on by name. The conversation cannot be
+		// dropped: a session nobody can talk to is not a session. One still
+		// missing a setting it declared required cannot be added until it has it,
+		// and the sheet says which.
+		apps: knownApps()
+			.filter((name) => !getApp(name).unlisted)
+			.map((name) => {
+				const app = getApp(name);
+				const remote = remoteApps().includes(name);
+				return {
+					id: name,
+					label: app.label ?? name.charAt(0).toUpperCase() + name.slice(1),
+					about: app.about ?? app.summary,
+					required: Boolean(app.conversation),
+					missing: missingConfig(bottegaStore(), app),
+					// A remote server is signed in to, in the browser, rather than given a key.
+					signIn: remote,
+					signedIn: remote && signedIn(name, bottegaStore()),
+					// An app behind the text door has no panel of its own; the page draws the door.
+					...(app.installable ? { usage: app.verbs.map(usageOf) } : {}),
+				};
+			}),
 	};
 }
 

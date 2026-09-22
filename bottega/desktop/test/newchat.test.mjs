@@ -16,7 +16,7 @@ import { before, describe, test } from "node:test";
 import { registerApps, Type } from "@bottega/core/app.ts";
 import { overheadTokens } from "@bottega/core/prompt.ts";
 import { runtimeOf } from "../../src/runtime.ts";
-import { createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
+import { catalog, createWorkspace, DEFAULT_CONTEXT, screenFor } from "../main/workspaces.js";
 
 const dir = mkdtempSync(join(tmpdir(), "bottega-newchat-"));
 // The store goes with it, so a test run leaves nothing in anybody's `~/.bottega`.
@@ -105,5 +105,20 @@ describe("＋", () => {
 		const ws = await createWorkspace(dir, { provider: "faux", model: "faux", apps: ["chat", "needy"] });
 		assert.ok(ws.data.config.apps.includes("needy"), "a configured app was not added");
 		delete process.env.BOTTEGA_KEY_NEEDY_TOKEN;
+	});
+
+	test("an unlisted app is not offered, and is still there for a host that names it", async () => {
+		registerApps({
+			name: "nobody",
+			summary: "for a run with nobody in it",
+			defaults: { budget: 100, anchor: "bottom" },
+			unlisted: true,
+			verbs: [],
+		});
+		const offered = (await catalog()).apps.map((app) => app.id);
+		assert.ok(offered.includes("files"), "a standard app is offered");
+		assert.ok(!offered.includes("nobody"), "an unlisted app is not");
+		const ws = await createWorkspace(dir, { provider: "faux", model: "faux", apps: ["chat", "nobody"] });
+		assert.ok(ws.data.config.apps.includes("nobody"), "named, it is on");
 	});
 });
