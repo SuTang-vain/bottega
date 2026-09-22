@@ -77,7 +77,7 @@ for a new chat, and each app's settings and sign-in.
 working directory and steps until the agent stops:
 
 ```sh
-bottega solve --provider openrouter --model anthropic/claude-opus-5 \
+bottega solve --provider openrouter --model moonshotai/kimi-k3 \
   --workdir ~/some/project -- "make the failing test pass, then tell me what was wrong"
 ```
 

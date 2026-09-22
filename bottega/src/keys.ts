@@ -76,7 +76,7 @@ export const PROVIDERS: Brand[] = [
 			{
 				id: "openrouter",
 				env: "OPENROUTER_API_KEY",
-				model: "openai/gpt-5.6-luna",
+				model: "moonshotai/kimi-k3",
 				console: "https://openrouter.ai/settings/keys",
 			},
 		],

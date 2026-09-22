@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** bottega, headless — the half of the app that a bench or a script drives.
  *
- *     bottega solve --provider openrouter --model anthropic/claude-sonnet-4.5 \
+ *     bottega solve --provider openrouter --model moonshotai/kimi-k3 \
  *       --workdir . -- "make the failing test pass"
  *
  * `solve` creates a workspace, posts the task and steps until the agent stops
