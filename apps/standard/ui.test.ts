@@ -96,6 +96,64 @@ describe("actions create the window their result belongs in", () => {
 		assert.equal(editor.split("def line_total").length - 1, 1, "the file is rendered twice");
 	});
 
+	test("a file a command changed is shown as it is now, and says so", async () => {
+		const { ws } = await fixture();
+		await act(ws, "read", { path: "data.py" });
+		await act(ws, "sh", { command: "sed -i.bak 's/q + p/q * p/' data.py" });
+		await recordStep(ws, 1, "", [{ name: "sh", arguments: {}, note: "exit 0" }]);
+
+		const editor = block(renderWorkspace(ws), editorFor(ws, "data.py"));
+		assert.match(editor, /return q \* p/, "the window still shows the file as it was read");
+		assert.match(editor, /changed on disk/);
+	});
+
+	test("a file deleted under its window says so rather than showing what was there", async () => {
+		const { ws } = await fixture();
+		await act(ws, "read", { path: "data.py" });
+		await act(ws, "sh", { command: "rm data.py" });
+		await recordStep(ws, 1, "", [{ name: "sh", arguments: {}, note: "exit 0" }]);
+
+		const editor = block(renderWorkspace(ws), editorFor(ws, "data.py"));
+		assert.match(editor, /deleted from disk/);
+		assert.doesNotMatch(editor, /line_total/);
+	});
+
+	test("an edit matches a file with Windows line endings, and keeps them", async () => {
+		const { ws, workdir } = await fixture();
+		writeFileSync(join(workdir, "dos.txt"), "first\r\nsecond\r\nthird\r\n");
+		const note = await act(ws, "edit", { path: "dos.txt", old: "first\nsecond", new: "one\ntwo" });
+		assert.match(note, /edited dos.txt at line 1/);
+		assert.equal(readFileSync(join(workdir, "dos.txt"), "utf8"), "one\r\ntwo\r\nthird\r\n");
+	});
+
+	test("one enormous line is cut where it is drawn, not let fill the screen", async () => {
+		const { ws, workdir } = await fixture();
+		writeFileSync(join(workdir, "min.json"), `${JSON.stringify({ blob: "x".repeat(400_000) })}\n`);
+		await act(ws, "read", { path: "min.json" });
+		const screen = renderWorkspace(ws);
+		assert.ok(
+			estimateTokens(screen) < ws.data.viewport.budget,
+			`a 400 KB line took ~${estimateTokens(screen)} tokens of a ${ws.data.viewport.budget}-token screen`,
+		);
+		assert.match(block(screen, editorFor(ws)), /line cut: \d+ more chars/);
+	});
+
+	test("the journal keeps the agent's reasoning but never shows it back to the agent", async () => {
+		const { ws } = await fixture();
+		await act(ws, "read", { path: "data.py" });
+		await recordStep(
+			ws,
+			1,
+			"",
+			[{ name: "read", arguments: { path: "data.py" }, note: "read data.py" }],
+			"checking it",
+		);
+		const journal = block(renderWorkspace(ws), windowOf(ws, "journal").id);
+		assert.doesNotMatch(journal, /checking it/);
+		assert.match(journal, /read\(path=data\.py\)/, "the actions are still on the record");
+		assert.doesNotMatch(await act(ws, "journal_find", { query: "checking" }), /^1 of/);
+	});
+
 	test("read with an offset shows that part of the file", async () => {
 		const { ws } = await fixture();
 		await act(ws, "read", { path: "data.py", offset: 6, limit: 2 });
@@ -157,6 +215,13 @@ describe("actions create the window their result belongs in", () => {
 		// The two lines on each side, which is what the agent would have read next.
 		assert.match(files, /data\.py:7- return q \+ p/);
 		assert.match(files, /data\.py:4- \]/);
+	});
+
+	test("grep takes the `(?i)` ripgrep spells case-insensitivity with, and says when it searched plain text", async () => {
+		const { ws } = await fixture();
+		assert.match(await act(ws, "grep", { pattern: "(?i)LINE_TOTAL" }), /^1 match/);
+		assert.match(block(renderWorkspace(ws), windowOf(ws, "files").id), /data\.py:6: def line_total/);
+		assert.match(await act(ws, "grep", { pattern: "line_total(" }), /searched as plain text/);
 	});
 
 	test("grep can be told which files to search, and to report only names or counts", async () => {
