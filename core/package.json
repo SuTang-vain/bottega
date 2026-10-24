@@ -31,10 +31,10 @@
 		"test": "node --test 'src/**/*.test.ts'"
 	},
 	"dependencies": {
-		"@earendil-works/pi-ai": "^0.84.3"
+		"@earendil-works/pi-ai": "^1.4.0"
 	},
 	"devDependencies": {
-		"@types/node": "^26.4.1",
+		"@types/node": "^26.6.5",
 		"typescript": "^7.0.2"
 	}
 }
