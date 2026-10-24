@@ -28,6 +28,7 @@ import { pathToFileURL } from "node:url";
 import {
 	type ActCtx,
 	type AppDef,
+	type AppEvent,
 	type Ctx,
 	childEnv,
 	empty,
@@ -36,6 +37,7 @@ import {
 	type Store,
 	stateString,
 	Type,
+	type Urgency,
 	type Verb,
 	verb,
 	type WindowState,
@@ -120,6 +122,13 @@ export interface McpSpec {
 	 * A server offers sixty; a session wants fifteen.
 	 */
 	offer?: "all" | "listed";
+	/**
+	 * What a resource the server says has changed is to the agent: `ambient`,
+	 * the default — its window is drawn again before the next step; `notice` —
+	 * and a line in the turn window points at it; `wake` — and an idle session
+	 * starts a turn to look.
+	 */
+	updates?: Urgency;
 	budget?: number;
 	/** Part of the standard set rather than installed. Default: installable. */
 	standard?: boolean;
@@ -133,6 +142,8 @@ export interface State {
 	uri?: string;
 	/** A picture the answer held, for a model that can look at one: the first, when it is not too large. */
 	image?: { mimeType: string; data: string };
+	/** For a resource: the version of the server's word it was drawn from, which an update must be newer than. */
+	version?: number;
 	[key: string]: unknown;
 }
 
@@ -150,11 +161,42 @@ interface Connection {
 	instructions: string;
 	resources: boolean;
 	subscribes: boolean;
+	/** The resources this connection has asked to hear about. */
+	subscribed: Set<string>;
 }
 
 const connections = new Map<string, Promise<Connection>>();
-/** Windows a notification named, to be drawn again; `onStep` applies what was read since. */
-const arrived = new Map<string, Map<string, string>>();
+
+/** A connection's name: one to a server for each directory it works in. */
+const keyOf = (name: string, workdir?: string) => `${name}\n${workdir}`;
+
+/**
+ * A resource some session shows, on one connection: the latest text the
+ * server's word brought, with its version, and each session showing it, by
+ * its directory — the window, and how to tell that session. Kept apart from
+ * the connection, so a step can read it without waiting, and never consumed:
+ * every session in the project shares the connection, and each draws the
+ * update once.
+ */
+interface Watched {
+	update?: { version: number; text: string };
+	shown: Map<string, { window: string; emit: (event: AppEvent) => void }>;
+}
+const watched = new Map<string, Map<string, Watched>>();
+
+function watchedAt(key: string, uri: string): Watched {
+	const mine = watched.get(key) ?? new Map<string, Watched>();
+	watched.set(key, mine);
+	const entry = mine.get(uri) ?? { shown: new Map() };
+	mine.set(uri, entry);
+	return entry;
+}
+/**
+ * Versions for everything read of a resource, in the order the reads began.
+ * One counter for the process, so a window drawn from a connection that has
+ * since been made again is still older than whatever the new one hears.
+ */
+let version = 0;
 
 /** Where the browser comes back to after consent: the manifest's port, or the default. */
 function portOf(spec: McpSpec): number {
@@ -248,6 +290,7 @@ async function open(
 		instructions: client.getInstructions() ?? "",
 		resources: Boolean(capabilities.resources),
 		subscribes: Boolean(capabilities.resources?.subscribe),
+		subscribed: new Set(),
 	};
 	const listTools = async () => {
 		const listed: Tool[] = [];
@@ -270,11 +313,26 @@ async function open(
 	});
 	if (connection.subscribes) {
 		client.setNotificationHandler(ResourceUpdatedNotificationSchema, async ({ params }) => {
+			// Numbered before the read, so a later word read sooner does not lose to an earlier one.
+			const said = ++version;
 			try {
 				const text = await readResource(client, params.uri);
-				const mine = arrived.get(spec.name) ?? new Map<string, string>();
-				mine.set(params.uri, text);
-				arrived.set(spec.name, mine);
+				const entry = watchedAt(keyOf(spec.name, workdir), params.uri);
+				if (said > (entry.update?.version ?? 0)) entry.update = { version: said, text };
+				// Read first, then said: by the time a session looks, the window can be drawn at once.
+				for (const [root, { window, emit }] of entry.shown) {
+					try {
+						emit({
+							subject: params.uri,
+							line: `${params.uri} changed — ${window}`,
+							refresh: [window],
+							urgency: spec.updates ?? "ambient",
+						});
+					} catch {
+						// A session that is gone is not told again, and does not keep the rest from being told.
+						entry.shown.delete(root);
+					}
+				}
 			} catch {
 				// A resource that cannot be read now is read at the next look.
 			}
@@ -286,10 +344,9 @@ async function open(
 	return connection;
 }
 
-/** The app's connection, made on first use and kept. */
 /** One connection to a server for each directory it is asked to work in: two sessions in two projects are two. */
 function connectionOf(spec: McpSpec, ctx: Ctx): Promise<Connection> {
-	const key = `${spec.name}\n${ctx.workdir}`;
+	const key = keyOf(spec.name, ctx.workdir);
 	let pending = connections.get(key);
 	if (!pending) {
 		pending = open(spec, ctx.ws.store, ctx.config, undefined, ctx.workdir).catch((error) => {
@@ -310,6 +367,17 @@ function connectionOf(spec: McpSpec, ctx: Ctx): Promise<Connection> {
 		);
 	}
 	return pending;
+}
+
+/** The connection already made for this directory, or nothing: looking for news is no reason to start a server. */
+async function madeConnection(spec: McpSpec, ctx: Ctx): Promise<Connection | undefined> {
+	return connections.get(keyOf(spec.name, ctx.workdir))?.catch(() => undefined);
+}
+
+/** A resource read now, with the version an update has to beat to draw over it. */
+async function readNow(client: Client, uri: string): Promise<{ text: string; version: number }> {
+	const at = version;
+	return { text: await readResource(client, uri), version: at };
 }
 
 /** Forget a connection, so the next use makes a new one. */
@@ -577,14 +645,9 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 				const connection = await reached(ctx);
 				if (!uri) throw new McpError("resource takes a URI");
 				const win = await windowTitled(ctx, uri);
-				draw(win, uri, await readResource(connection.client, uri), { uri });
-				if (connection.subscribes) {
-					try {
-						await connection.client.subscribeResource({ uri });
-					} catch {
-						// Then it is drawn again on `refresh`.
-					}
-				}
+				const read = await readNow(connection.client, uri);
+				draw(win, uri, read.text, { uri, version: read.version });
+				await watch(win, connection, ctx);
 				ctx.focus(win);
 				return `${uri}: ${win.lines.length} line(s) — ${win.id}`;
 			},
@@ -638,6 +701,7 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 		win.state.args = drewBy.args;
 		win.state.uri = drewBy.uri;
 		win.state.image = drewBy.image;
+		win.state.version = drewBy.version;
 		const lines = text.replace(/\n+$/, "").split("\n");
 		const kept =
 			lines.length > MAX_LINES
@@ -671,9 +735,10 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 
 	/** Draw a window again from what drew it. */
 	const redraw = async (win: WindowState<State>, connection: Connection): Promise<void> => {
-		if (win.state.uri)
-			draw(win, win.state.key, await readResource(connection.client, win.state.uri), { uri: win.state.uri });
-		else if (win.state.tool) {
+		if (win.state.uri) {
+			const read = await readNow(connection.client, win.state.uri);
+			draw(win, win.state.key, read.text, { uri: win.state.uri, version: read.version });
+		} else if (win.state.tool) {
 			const tool = connection.tools.find((entry) => entry.name === win.state.tool);
 			if (tool) {
 				const { text, image } = await call(connection, tool, win.state.args ?? {});
@@ -684,6 +749,34 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 
 	const mine = (ctx: Ctx) =>
 		ctx.ws.windows.filter((win) => win.app === name && stateString(win, "key")) as WindowState<State>[];
+
+	/**
+	 * Hear about a resource window's changes, in this session: the session is
+	 * told, by the window, and the server asked — once per connection, so a
+	 * session reopened, or a server reached again, is asked again.
+	 */
+	const watch = async (win: WindowState<State>, connection: Connection, ctx: Ctx): Promise<void> => {
+		const uri = win.state.uri;
+		if (!uri || !connection.subscribes) return;
+		watchedAt(keyOf(name, ctx.workdir), uri).shown.set(ctx.ws.root, { window: win.id, emit: ctx.emit });
+		if (connection.subscribed.has(uri)) return;
+		connection.subscribed.add(uri);
+		try {
+			await connection.client.subscribeResource({ uri });
+		} catch {
+			// Then it is drawn again on `refresh`.
+			connection.subscribed.delete(uri);
+		}
+	};
+
+	/** Draw a resource window from the server's latest word, when that is newer than what it shows. */
+	const catchUp = (win: WindowState<State>, ctx: Ctx): void => {
+		const uri = win.state.uri;
+		const update = uri ? watched.get(keyOf(name, ctx.workdir))?.get(uri)?.update : undefined;
+		if (uri && update && update.version > (win.state.version ?? 0)) {
+			draw(win, win.state.key, update.text, { uri, version: update.version });
+		}
+	};
 
 	/** The tools, kept in the store under the app's own settings, so the catalog is right before the server answers. */
 	const remember = (connection: Connection, ctx: Ctx): void => {
@@ -696,7 +789,14 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 	const recall = (ctx: Ctx): Connection | undefined => {
 		const kept = ctx.ws.store.config(name)._tools;
 		if (!Array.isArray(kept) || !kept.length) return undefined;
-		return { client: undefined as never, tools: kept as Tool[], instructions: "", resources: false, subscribes: false };
+		return {
+			client: undefined as never,
+			tools: kept as Tool[],
+			instructions: "",
+			resources: false,
+			subscribes: false,
+			subscribed: new Set(),
+		};
 	};
 
 	/** Call one of the server's tools: a look lands in its window, an act answers in a line and redraws what it changed. */
@@ -783,13 +883,20 @@ export function mcpApp(spec: McpSpec): AppDef<State> {
 			return win.state.tool ? `${win.state.tool}` : "";
 		},
 
-		onStep(win, _event, ctx) {
-			// What the server said changed since the last step lands now.
-			const uri = win.state.uri;
-			const news = arrived.get(name);
-			if (uri && news?.has(uri)) {
-				draw(win, win.state.key, news.get(uri) as string, { uri });
-				news.delete(uri);
+		redraw(win, _events, ctx) {
+			catchUp(win, ctx);
+		},
+
+		async onStep(win, _event, ctx) {
+			// What the server said changed since this window was drawn lands now, if
+			// the session's inbox did not already bring it.
+			catchUp(win, ctx);
+			const connection = await madeConnection(spec, ctx);
+			if (connection && win.state.uri) await watch(win, connection, ctx);
+			// A session that no longer shows a resource stops being told about it.
+			for (const [uri, entry] of watched.get(keyOf(name, ctx.workdir)) ?? []) {
+				const open = ctx.ws.windows.some((other) => other.app === name && other.state.uri === uri);
+				if (!open) entry.shown.delete(ctx.ws.root);
 			}
 			if (win.state.tool && saidOf(win.state.tool)?.live) {
 				// Asked now, landing when it comes: a step cannot wait on a server.
