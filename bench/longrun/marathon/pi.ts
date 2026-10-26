@@ -42,7 +42,7 @@ import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFi
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadKeys } from "@bottega/host/store.ts";
-import { addUsage, dropFiles, judge, noUsage, prepare, type Usage } from "./drive.ts";
+import { addUsage, dropFiles, judge, noUsage, prepare, routingOf, type Usage } from "./drive.ts";
 import { snapshot } from "./week.ts";
 
 const { values } = parseArgs({
@@ -78,6 +78,7 @@ const run = prepare(
 		thinking: values.thinking,
 		context: Number(values.context),
 		days: Number(values.days),
+		...(routingOf() ? { routing: routingOf() } : {}),
 	},
 	values.tasks ? Number(values.tasks) : undefined,
 );
@@ -86,6 +87,10 @@ const cli = join(repo, "hosts", "pi", "node_modules", "@earendil-works", "pi-cod
 
 const context = Number(values.context);
 const reserve = 65_536;
+// pi asks for the catalog's output limit (393,216 for DeepSeek), which no
+// pinned provider serves (DeepInfra 131,072, Chutes 65,536): with no fallback
+// OpenRouter answers 404. A pinned run asks for what bottega asks at most.
+const routedMaxOutput = 32_768;
 const keep = context < 32_000 ? Math.round((context * 3) / 8) : 20_000;
 const agentDir = join(run.out, "pi", "agent");
 mkdirSync(agentDir, { recursive: true });
@@ -95,7 +100,7 @@ writeFileSync(
 );
 writeFileSync(
 	join(agentDir, "models.json"),
-	`${JSON.stringify({ providers: { [values.provider]: { modelOverrides: { [values.model]: { contextWindow: context + reserve } } } } }, null, 2)}\n`,
+	`${JSON.stringify({ providers: { [values.provider]: { modelOverrides: { [values.model]: { contextWindow: context + reserve, ...(routingOf() ? { compat: { openRouterRouting: routingOf() }, maxTokens: routedMaxOutput } : {}) } } } } }, null, 2)}\n`,
 );
 
 /* -- the team chat, in IM mode ---------------------------------------------------------------- */
