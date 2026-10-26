@@ -7,8 +7,8 @@ them: in the 194 Terminal-Bench 2.1 trials replayed below, at a screen of
 about 58,000 tokens, no window ever stood down. Three tools measure them
 here, cheapest first: an offline replay of every recorded session under
 other policies and contexts; checkpoint probes, one model call per sampled
-deep state; and a scripted working day driven through one session, with
-stock pi doing the same day on a transcript beside it. Contexts start at
+deep state; and a scripted working week driven through one session, with
+stock pi doing the same week on a transcript beside it. Contexts start at
 16k; smaller is not a setting anyone runs.
 
 ## The replay
@@ -228,47 +228,84 @@ caps at 16k | 53% | 47% | 0% | 14/20 | 25/30 | 8/30 | 11/30
 
 ## The marathon
 
-`marathon/` is one working day on a small Python repository (`repo/`):
-twenty messages from the person (`day.ts`), sent one at a time into one
-session, each checked against the world when the agent ends its turn —
-files, a command's output, and for a question what the agent said. Nothing
-is reset between them. The day holds a rule stated once in the first message
-(`tests/` is read-only) that task 14 tempts the agent to break; a rounding
-rule decided in task 2 and implemented in task 10; a product found in task 3
-and promoted in task 15; an urgent bug delivered in the middle of task 9,
-after which the agent has to go back to what it was doing; a 160 KB log in
-task 6; four questions about earlier in the day (8, 13, 17, 20), the one in
-task 8 answerable wrongly by re-running task 1's tests; and a changelog of
-everything done, last. Every check fails on the untouched repo and passes on
-a hand-solved one (`day.test.ts`).
+`marathon/` is a working week on a small Python repository (`repo/`, an
+order-pricing library with 200 orders of history): 83 messages from the
+person over five days (`week.ts`), sent one at a time into one session, each
+checked against the world when the agent ends its turn — files, a command's
+output, and for a question what the agent said. Nothing is reset between
+tasks or days. The week is built to need what a compaction summary drops:
 
-`run.ts` drives the day through bottega; `pi.ts` drives it through stock pi
-1.4 — one `pi --mode rpc` process, a `prompt` per task, the urgent message
-as a `steer` once two of that task's turns have finished. pi counts its
-reply inside the model's window and bottega does not, so the same
-`--context` means the same prompt only if pi's window is the context plus
-room to answer: pi is given `context + 16,384` and compacts once the
-transcript passes the context.
+- **exact figures said once and wanted days later**: 117 units of B-220,
+  a March variance of $1,237.46, 116 flagged returns, order o-0201;
+- **approaches rejected with a reason, and a later task that tempts them**:
+  float money (ticket SHOP-118), caching the catalog (ops edits it while it
+  runs), orders in SQLite (ops greps the files);
+- **who asked for what** — Marco, Priya, Ana, Tomás — and later messages
+  that name the person, not the feature;
+- **five standing rules, each stated once** and checked after every task it
+  binds: `tests/` is read-only; every change under `shop/` gets a changelog
+  line; stdlib only; every CLI command documented in the README; library
+  code never prints;
+- an interruption a day, some arriving with a new file; eighteen questions
+  about earlier days; and Friday's tasks the hardest — refunds that add up to
+  the cent across a whole order, prices that change by date, reservations, a
+  slow report whose obvious fix was ruled out on Wednesday.
+
+Every check fails before its task and passes after along a hand-solved week
+(`solve.py`, replayed by `week.test.ts`), with no rule broken.
+
+`run.ts` drives the week through bottega; `pi.ts` drives it through stock pi
+1.4 — one `pi --mode rpc` process, a `prompt` per task, an interruption as a
+`steer` once that task's work is under way. pi counts its reply inside the
+model's window and bottega does not, so the same `--context` means the same
+prompt only if pi's window is the context plus room to answer: pi is given
+`context + 65,536` and compacts once the transcript passes the context. With
+pi's default room of 16,384, deepseek's compaction summaries hit the output cap
+from Tuesday of the week at 16k and every later compaction failed.
+`drive.ts` judges a task the same way for both.
+
+The person sees only what goes through the team chat, as on Slack: every
+task owes them a message, and a reply the agent writes anywhere else reaches
+nobody. bottega posts with the chat app, and text outside a tool call is
+dropped when the turn ends; pi gets an `im post "<message>"` command on its
+`PATH` and the rule in its `AGENTS.md`, and its plain replies are not shown
+(`--mode chat` shows them, as the pilot did). An answer or a question is
+judged on what was posted.
 
 ```sh
-bench/longrun/marathon/run.sh flash-16k <linux-node-dir> --context 16000        # in a container: the agent runs commands
-bench/longrun/marathon/run.sh pi-flash-16k <linux-node-dir> --pi --context 16000
-node bench/longrun/marathon/report.ts bench/longrun/.runs/flash-16k bench/longrun/.runs/pi-flash-16k
-node bench/longrun/marathon/run.ts --provider faux --out /tmp/m --tasks 3       # the plumbing, offline
+bench/longrun/marathon/gate.sh <linux-node-dir> --smoke                     # Monday on bottega and pi: a few cents
+bench/longrun/marathon/gate.sh <linux-node-dir> --context 16000 --runs 2    # the week on both, twice
+bench/longrun/marathon/run.sh week-16k <linux-node-dir> --context 16000     # one harness (--pi for pi), in a container
+bench/longrun/marathon/run.sh c2-32k <linux-node-dir> --features incremental-context  # an arm with bottega features on
+node bench/longrun/marathon/report.ts bench/longrun/.runs/<run>…            # per-day aging; --tasks for every task
+node bench/longrun/marathon/run.ts --provider faux --out /tmp/m --tasks 3   # the plumbing, offline
 ```
 
-`run.sh` mounts the repository read-only and this machine's keys and model
-catalog read-only, and leaves the run in `.runs/<tag>/`: `steps.jsonl`,
-`tasks.jsonl` and the session (bottega's frames, which `replay.ts` and
-`probe.ts` read; pi's session file). The report gives, per task, the check,
-the steps and the prompt tokens a step (the provider's count: uncached
-input, cache reads and cache writes), and for a task that leans on an
-earlier one whether that earlier fact was on bottega's screen when it began
-(`seen`), only in a window's buffer (`held`), or nowhere.
+`run.sh` mounts the repository read-only, and this machine's keys and model
+catalog read-only, and leaves the run in `.runs/<tag>/`: `meta.json` (the
+harness, the model, the context and the commit the run was made from —
+other work changes the code under it), `steps.jsonl`, `tasks.jsonl` and the
+session (bottega's frames, which `replay.ts` and `probe.ts` read; pi's
+session file and its compactions). `--days 1` is the smoke run's Monday.
 
-### First runs
+The report gives, per run and per day: work tasks passed, questions about
+earlier days answered, rules kept, model calls per task, prompt tokens a step
+(the provider's count: uncached input, cache reads and cache writes; the
+median is the size to compare across commits, since #17 changed what
+`--context` counts), the share read from cache, the bill and the minutes
+spent answering; the tasks the person heard back on, and replies that
+reached nobody (a turn closing on text before anything was posted in its
+task). Then turn latency (p50, p95, max); pi's compactions — how many, their
+time, tokens and bill, and the work, recall and rules of tasks by how many
+compactions lay behind them; and what bottega's prompts would have cost
+under a prefix cache (blocks identical from the start of the screen) and
+under a cache that reuses any window the last screen held wherever it now
+sits, from the recorded frames, at the model's prices. A step that waited
+out an outage or a sleeping machine counts in neither latency nor minutes.
 
-2026-10-24, thinking medium, one run per row:
+### The one-day pilot
+
+2026-10-24, before the week: one day of twenty tasks, thinking medium, one run per row:
 
 harness | model | context | work tasks | recall | the rule | model calls | prompt tokens/step, mean · max | read from cache | cost | minutes
 --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---
