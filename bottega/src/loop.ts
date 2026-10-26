@@ -24,10 +24,12 @@ import {
 	isContextOverflow,
 	type RetryPolicy,
 	retryAssistantCall,
+	type ThinkingLevel,
+	type Usage,
 } from "@earendil-works/pi-ai";
 import { countTokens, fitScreen, refitScreen } from "./config.ts";
 import { FAUX_PROVIDER, resolveTarget } from "./models.ts";
-import { runtimeOf } from "./runtime.ts";
+import { runtimeOf, THINKING_LEVELS } from "./runtime.ts";
 
 interface SessionResult {
 	/** The last step actually taken. */
@@ -54,6 +56,18 @@ const MAX_OUTPUT_TOKENS = 32_000;
 const INFERENCE_RETRIES = 4;
 const RETRY_DELAYS_MS = [5_000, 15_000, 45_000, 90_000];
 
+/**
+ * How many times a step whose every answer was cut is tried again, with the
+ * failure on the screen. Each try is up to `retries + 1` answers at the output
+ * limit, so at the provider-failure allowance a stuck step wrote twenty of
+ * them — $1.60 of reasoning on qwen3.8-27b, an order of magnitude more on a
+ * frontier model — for an answer the screen note rarely changes.
+ */
+const CUT_RETRIES = 1;
+
+/** Every answer to one step was cut at the output limit: the step failed, not the provider. */
+export class CutShortError extends WorkspaceError {}
+
 export async function runSession(
 	ws: Workspace,
 	options: { limit: number; onStep?: (report: StepReport) => void },
@@ -74,7 +88,8 @@ export async function runSession(
 			// ended on one of these — a content filter, a torn stream, a provider
 			// error, ninety seconds of silence — where pi and Claude Code carry on.
 			const failures = (ws.data.inferenceFailures?.count ?? 0) + 1;
-			if (failures > INFERENCE_RETRIES) {
+			const cutShort = error instanceof CutShortError;
+			if (failures > (cutShort ? CUT_RETRIES : INFERENCE_RETRIES)) {
 				outcome = `inference_error: ${message}`;
 				break;
 			}
@@ -96,7 +111,8 @@ export async function runSession(
 			}
 			ws.data.inferenceFailures = { count: failures, last: message, step: ws.data.step };
 			ws.save();
-			const delay = RETRY_DELAYS_MS[failures - 1] ?? 60_000;
+			// A provider is given time to come back; a step cut short is not waiting on anyone.
+			const delay = cutShort ? 0 : (RETRY_DELAYS_MS[failures - 1] ?? 60_000);
 			// Out loud, into the run's log: a retry that leaves no trace looks like
 			// an agent that stopped thinking (2026-09-18, a run that lost its last
 			// minutes this way and was killed at the cap).
@@ -234,6 +250,30 @@ function textOnly<M extends { content: unknown }>(message: M): M {
 	return { ...message, content };
 }
 
+/** One thinking level below `level`, never below minimal: a model that always reasons refuses off. */
+function lessThinking(level: ThinkingLevel | null): ThinkingLevel | null {
+	const at = level ? THINKING_LEVELS.indexOf(level) : -1;
+	return at > 1 ? (THINKING_LEVELS[at - 1] as ThinkingLevel) : level;
+}
+
+/** Two calls' usage as one: what a step that asked more than once cost. */
+function addUsage(a: Usage, b: Usage): Usage {
+	return {
+		input: a.input + b.input,
+		output: a.output + b.output,
+		cacheRead: a.cacheRead + b.cacheRead,
+		cacheWrite: a.cacheWrite + b.cacheWrite,
+		totalTokens: a.totalTokens + b.totalTokens,
+		cost: {
+			input: a.cost.input + b.cost.input,
+			output: a.cost.output + b.cost.output,
+			cacheRead: a.cost.cacheRead + b.cost.cacheRead,
+			cacheWrite: a.cost.cacheWrite + b.cost.cacheWrite,
+			total: a.cost.total + b.cost.total,
+		},
+	};
+}
+
 /** A provider that started answering and then lost the connection: worth asking again. */
 function brokenStream(message: AssistantMessage): boolean {
 	return (
@@ -257,7 +297,7 @@ export async function step(
 	const begun = beginStep(ws);
 
 	const script = config.provider === FAUX_PROVIDER ? (ws.shiftScript() ?? "") : "";
-	const { models, model } = resolveTarget(config, script);
+	const { models, model } = resolveTarget(config, script, () => ws.shiftScript());
 
 	// A model that cannot look at a picture is not sent one; the screen's own
 	// line for it says what it is missing.
@@ -305,6 +345,36 @@ export async function step(
 	for (let attempt = 1; attempt <= runtime.retries && brokenStream(assistant) && !signal?.aborted; attempt += 1) {
 		await new Promise((done) => setTimeout(done, 1000 * attempt));
 		assistant = await ask();
+	}
+	// An answer cut at the output limit is not an answer. Reasoning that never
+	// reached an action would end the turn as if the agent had finished, and a
+	// call cut mid-way carries arguments that stop wherever the limit fell — a
+	// file written half. Nothing has been applied yet, so the step is asked
+	// again, out loud, and what the cut answers cost is kept on the one that
+	// stands. Measured on Terminal-Bench (2026-10-26): all four qwen3.8-27b
+	// trials that died did so on one step of 32,000 reasoning tokens.
+	const cut: Usage[] = [];
+	for (
+		let attempt = 1;
+		attempt <= runtime.retries && assistant.stopReason === "length" && !signal?.aborted;
+		attempt += 1
+	) {
+		cut.push(assistant.usage);
+		// For this step only, one level less thinking: the cut was the thinking.
+		if (attempt === 1) thinking = lessThinking(thinking);
+		console.error(
+			`! answer cut at the output limit (${assistant.usage.output} tokens) before any action — asking again (${attempt} of ${runtime.retries}) at thinking ${thinking ?? "off"}`,
+		);
+		assistant = await ask();
+	}
+	const written = assistant.usage.output;
+	if (cut.length) assistant = { ...assistant, usage: cut.reduce(addUsage, assistant.usage) };
+	if (assistant.stopReason === "length") {
+		// Paid for whether or not a step comes of it: a run's bill reads this record.
+		ws.recordUsage(assistant.usage);
+		throw new CutShortError(
+			`the answer was cut at the output limit (${written} tokens) ${cut.length + 1} times before any action — the workspace is untouched`,
+		);
 	}
 	// "Off" is sent as no effort at all, which a model that always reasons
 	// refuses outright — on 2026-10-24, four of the eight models measured on

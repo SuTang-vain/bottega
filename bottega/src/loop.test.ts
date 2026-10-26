@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -20,7 +20,7 @@ import { STALL_STOP } from "@bottega/core/render.ts";
 import { personSays } from "@bottega/core/roles.ts";
 import { Workspace, type WorkspaceConfig } from "@bottega/core/workspace.ts";
 import { bottegaStore } from "@bottega/host/store.ts";
-import { runSession } from "./loop.ts";
+import { runSession, step } from "./loop.ts";
 
 installStandardApps();
 
@@ -96,5 +96,80 @@ describe("how a run ends", () => {
 		const ws = await session(['action: chat_post {"nonsense": true}', "text: (stops)"]);
 		const { outcome } = await runSession(ws, { limit: 10 });
 		assert.equal(outcome, "idle");
+	});
+});
+
+describe("an answer cut at the output limit", () => {
+	test("is asked again within the step, not taken as the end of the turn", async () => {
+		const ws = await session([
+			"stop: length\nthink: the margin is price minus cost, so for each row",
+			'action: chat_post {"text": "K-207 has the highest margin."}',
+			"text: (stops)",
+		]);
+		const { steps, outcome } = await runSession(ws, { limit: 10 });
+		assert.equal(outcome, "done");
+		assert.equal(steps, 2);
+		const first = ws.frames<{ step: number; actions: { name: string }[] }>().find((frame) => frame.step === 1);
+		assert.deepEqual(
+			first?.actions.map((action) => action.name),
+			["chat_post"],
+		);
+	});
+
+	test("never applies a call the limit cut mid-way", async () => {
+		const ws = await session([
+			'stop: length\naction: write {"path": "cut.txt", "content": "the first ha"}',
+			'action: write {"path": "whole.txt", "content": "the whole file"}',
+			"text: (stops)",
+		]);
+		await runSession(ws, { limit: 10 });
+		const workdir = ws.data.config.workdir;
+		assert.equal(existsSync(join(workdir, "cut.txt")), false);
+		assert.equal(readFileSync(join(workdir, "whole.txt"), "utf8"), "the whole file");
+	});
+
+	test("fails the step, untouched, when every answer is cut", async () => {
+		const ws = await session([`stop: length\nthink: ${"long ".repeat(800)}`, "stop: length\nthink: short"]);
+		ws.data.config.runtime = { ...ws.data.config.runtime, retries: 1 };
+		// The limit one answer reached, not what the two answers wrote together.
+		const one = (await step(ws).catch((error: Error) => error.message)) as string;
+		const written = Number(/cut at the output limit \((\d+) tokens\) 2 times before any action/.exec(one)?.[1]);
+		assert.ok(written > 0 && written < 500, one);
+		assert.equal(ws.data.step, 0);
+		// Both cut answers are on the bill, though no step came of them.
+		assert.ok((ws.totalUsage()?.output ?? 0) > written, "the cut answers' usage was not recorded");
+	});
+
+	test("is tried again once by the run, then the run stops: the answers one stuck step writes are bounded", async () => {
+		const ws = await session(Array.from({ length: 20 }, (_, n) => `stop: length\nthink: attempt ${n}`));
+		ws.data.config.runtime = { ...ws.data.config.runtime, retries: 3 };
+		const shift = ws.shiftScript.bind(ws);
+		let asked = 0;
+		ws.shiftScript = () => {
+			asked += 1;
+			return shift();
+		};
+		const { outcome } = await runSession(ws, { limit: 10 });
+		assert.match(outcome, /^inference_error: the answer was cut at the output limit/);
+		// Two tries of the step, four answers each: not the provider allowance's twenty.
+		assert.equal(asked, 8);
+	});
+
+	test("is asked again one thinking level lower, for that step alone", async () => {
+		const ws = await session(["stop: length\nthink: on and on", 'action: chat_post {"text": "done"}', "text: (stops)"]);
+		ws.data.config.runtime = { ...ws.data.config.runtime, thinking: "medium" };
+		const said: string[] = [];
+		const error = console.error;
+		console.error = (...args: unknown[]) => said.push(args.join(" "));
+		try {
+			await runSession(ws, { limit: 10 });
+		} finally {
+			console.error = error;
+		}
+		assert.ok(
+			said.some((line) => /cut at the output limit .* asking again \(1 of 3\) at thinking low$/.test(line)),
+			said.join("\n"),
+		);
+		assert.equal((ws.data.config.runtime as { thinking?: string }).thinking, "medium");
 	});
 });
