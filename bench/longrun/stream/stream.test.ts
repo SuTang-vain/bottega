@@ -62,4 +62,17 @@ describe("the stream's scores", () => {
 		assert.deepEqual(result.unwanted, []);
 		assert.equal(result.long.parts, 0);
 	});
+
+	test("a quiet turn stated ends at once; unstated, it is held, but its wait is never locked out", () => {
+		const stated = run("perfect");
+		const unstated = run("unstated");
+		const holds = (result: Result) => Object.values(result.friction).reduce((sum, f) => sum + f.holds, 0);
+		const refused = (result: Result) => Object.values(result.friction).reduce((sum, f) => sum + f.repeatRefusals, 0);
+		assert.equal(holds(stated), 0);
+		assert.ok(holds(unstated) > 0, "an unstated quiet turn should be held");
+		assert.equal(refused(stated), 0);
+		assert.equal(refused(unstated), 0);
+		assert.deepEqual(failed(unstated), []);
+		assert.ok(stated.calls < unstated.calls, `${stated.calls} calls, against ${unstated.calls}`);
+	});
 });

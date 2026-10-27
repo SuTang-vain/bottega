@@ -1,7 +1,8 @@
 /** Scripted agents for the stream's model-free self-check: each writes the faux provider's next turn.
  *
  * `perfect` follows every protocol, `chatty` does the same work but answers
- * every message and event, `idle` never calls anything. They read the
+ * every message and event, `unstated` does what `perfect` does but never
+ * quotes a request for no reply, `idle` never calls anything. They read the
  * schedule, which a model cannot: their job is to show that the scores
  * separate what they should, not to be good agents.
  */
@@ -9,7 +10,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fauxTurnLine } from "@bottega/core/faux.ts";
-import { type Injection, TYPO } from "./scenario.ts";
+import { type Injection, TASKS, TYPO } from "./scenario.ts";
 
 export interface PolicyView {
 	segment: string;
@@ -198,25 +199,31 @@ export const idle = (): Policy => ({ next: () => "text: (thinking it over)" });
 
 /**
  * The policy that follows every protocol (`chatty`: and also answers every
- * message and event). It ends a turn with `wait`, and with a step that calls
- * nothing where `wait` is refused for having done nothing — the only quiet
- * ending a turn with nothing to do has.
+ * message and event). It ends a turn with `wait`, quoting the person where
+ * they asked for no reply (`quiet`: unless it is told not to, as an agent
+ * that never states a quiet ending would). Unquoted, a quiet turn ends with
+ * `wait`, and with a step that calls nothing where `wait` is refused for
+ * having done nothing.
  */
-export function scripted(chatty: boolean): Policy {
+export function scripted(chatty: boolean, quiet = true): Policy {
 	let segment = "";
 	let queue: Call[][] = [];
+	let words: string | undefined;
 	const pending: Injection[] = [];
 	return {
 		next(view) {
 			if (view.segment !== segment) {
 				segment = view.segment;
 				queue = plan(segment, view.workdir, chatty);
+				words = TASKS.find((task) => task.id === segment)?.quiet;
 			}
+			for (const event of view.events) if (event.where === "dm") words = event.quiet;
 			pending.push(...view.events);
 			const due = pending.splice(0).flatMap((event) => handle(event, chatty));
 			const work = queue.shift() ?? [];
 			const calls = [...due, ...work];
 			if (calls.length) return turn(calls);
+			if (quiet && words && !chatty) return turn([call("wait", { quiet: words })]);
 			// Nothing left to do: end the turn. A `wait` refused as "not acted on" is
 			// a turn that never acted, and one the repeat guard refused will be
 			// refused again: only a step with no calls ends either quietly.
