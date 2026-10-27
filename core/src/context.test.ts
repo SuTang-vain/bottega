@@ -82,7 +82,7 @@ import { systemPrompt } from "./prompt.ts";
 import { personSays } from "./roles.ts";
 import { beginStep, finishStep } from "./step.ts";
 import { envStore } from "./store.ts";
-import type { Workspace } from "./workspace.ts";
+import { Workspace } from "./workspace.ts";
 
 const roots: string[] = [];
 after(() => {
@@ -197,9 +197,9 @@ const textOf = (message: { content: unknown }) =>
 		? message.content
 		: (message.content as { text?: string }[]).map((block) => block.text ?? "").join("");
 
-describe("the fresh context", () => {
+describe("the fresh context, under fresh-screen", () => {
 	test("is one user message holding the whole screen, and keeps nothing", async () => {
-		const ws = await workspace([]);
+		const ws = await workspace(["fresh-screen"]);
 		const { begun } = await step(ws, "twist");
 		assert.equal(begun.messages.length, 1);
 		assert.equal(textOf(begun.messages[0] as never), begun.sent);
@@ -209,7 +209,7 @@ describe("the fresh context", () => {
 	});
 
 	test("paints a window that changed last in the very next screen", async () => {
-		const ws = await workspace([]);
+		const ws = await workspace(["fresh-screen"]);
 		await step(ws, "twist");
 		const { begun } = await step(ws);
 		const knob = begun.sent.indexOf(" knob ");
@@ -218,9 +218,9 @@ describe("the fresh context", () => {
 	});
 });
 
-describe("the incremental context", () => {
+describe("the incremental context, the default", () => {
 	test("paints the screen whole first, then keeps the answer and the results", async () => {
-		const ws = await workspace(["incremental-context"]);
+		const ws = await workspace([]);
 		const first = await step(ws, "twist");
 		assert.equal(first.begun.messages.length, 1);
 		assert.ok(first.begun.painted);
@@ -236,7 +236,7 @@ describe("the incremental context", () => {
 	});
 
 	test("cuts a whole screen where its cache marks go, as the fresh context does, and leaves a delta to pi-ai", async () => {
-		const ws = await workspace(["incremental-context"]);
+		const ws = await workspace([]);
 		const first = await step(ws, "twist");
 		const painted = first.begun.messages[0]?.content as { cacheControl?: true }[] | string;
 		assert.ok(Array.isArray(painted), "the whole screen went as one block, written whole to the cache");
@@ -258,7 +258,7 @@ describe("the incremental context", () => {
 	});
 
 	test("then sends only the windows that changed, behind everything kept", async () => {
-		const ws = await workspace(["incremental-context"]);
+		const ws = await workspace([]);
 		await step(ws, "twist");
 		const second = await step(ws, "twist");
 		assert.equal(second.begun.painted, false);
@@ -279,19 +279,19 @@ describe("the incremental context", () => {
 	});
 
 	test("leaves a window that is the transcript out of the deltas", async () => {
-		const ws = await workspace(["incremental-context"]);
+		const ws = await workspace([]);
 		const ledger = ws.windows.find((win) => win.app === "ledger");
 		assert.ok(ledger);
 		await step(ws, "twist");
 		const { begun } = await step(ws, "twist");
 		assert.ok(begun.damaged.includes(ledger.id), "it changed");
 		assert.ok(!begun.sent.includes(`${ledger.id} ledger`), "but it is not sent again");
-		const painted = await workspace(["incremental-context"]);
+		const painted = await workspace([]);
 		assert.ok(beginStep(painted).sent.includes("ledger"), "the whole screen carries it");
 	});
 
 	test("names a window that closed", async () => {
-		const ws = await workspace(["incremental-context"]);
+		const ws = await workspace([]);
 		await step(ws, "twist");
 		const stoneId = ws.windows.find((win) => win.app === "stone")?.id ?? "";
 		await applyAction(ws, { type: "toolCall", id: "x", name: "close", arguments: { target: stoneId } });
@@ -300,7 +300,7 @@ describe("the incremental context", () => {
 	});
 
 	test("paints the screen whole again when what is kept reaches the screen budget", async () => {
-		const ws = await workspace(["incremental-context"], 700);
+		const ws = await workspace([], 700);
 		await step(ws, "twist");
 		let painted = 0;
 		for (let i = 0; i < 6; i += 1) {
@@ -315,8 +315,8 @@ describe("the incremental context", () => {
 		assert.ok(painted < 6, "repainted every step");
 	});
 
-	test("with checkpoint-turn, paints the screen whole at the step after a person speaks, and only then", async () => {
-		const ws = await workspace(["incremental-context", "checkpoint-turn"], 8000, ["knob", "stone", "ledger", "talk"]);
+	test("paints the screen whole at the step after a person speaks, and only then", async () => {
+		const ws = await workspace([], 8000, ["knob", "stone", "ledger", "talk"]);
 		heard.length = 0;
 		await step(ws, "twist");
 		assert.equal((await step(ws, "twist")).begun.painted, false);
@@ -326,7 +326,28 @@ describe("the incremental context", () => {
 	});
 
 	test("the system prompt says so", async () => {
-		assert.match(systemPrompt([], undefined, ["incremental-context"]), /shown whole again/);
-		assert.match(systemPrompt([], undefined, []), /no conversation history/);
+		assert.match(systemPrompt([], undefined, []), /shown whole again/);
+		assert.match(systemPrompt([], undefined, ["fresh-screen"]), /no conversation history/);
+	});
+
+	test("is what a workspace runs that still names the switches it replaced", async () => {
+		const root = mkdtempSync(join(tmpdir(), "bottega-context-"));
+		roots.push(root);
+		const workdir = join(root, "project");
+		mkdirSync(workdir, { recursive: true });
+		// A chat made when the incremental context was two switches, as its workspace.json still says.
+		const retired = ["incremental-context", "checkpoint-turn"] as unknown as Feature[];
+		const config = { provider: "faux", model: "faux", workdir, apps: ["knob"], order: "stable" as const };
+		const made = await bootstrapWorkspace(
+			"old",
+			{ ...config, features: retired },
+			{ store: envStore(root), cwd: root },
+		);
+		made.save();
+		const ws = Workspace.open(envStore(root), "old", root);
+		assert.deepEqual(ws.data.config.features, retired, "the names are read back as they were written");
+		await step(ws, "twist");
+		assert.ok(ws.data.context, "a name no longer known turned the default off");
+		assert.match(systemPrompt(ws.data.config.apps, undefined, ws.data.config.features), /shown whole again/);
 	});
 });
