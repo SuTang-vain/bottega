@@ -9,7 +9,6 @@
 
 import { newSession, personActs } from "@bottega/core/actions.ts";
 import { type AppEvent, ctxOf, getApp, type Turn } from "@bottega/core/app.ts";
-import { hasFeature } from "@bottega/core/features.ts";
 import { type Arrival, listen, notify, waking } from "@bottega/core/inbox.ts";
 import { TurnProgress } from "@bottega/core/progress.ts";
 import { renderWorkspace } from "@bottega/core/render.ts";
@@ -468,13 +467,13 @@ export class Session {
 		// conversation rather than counting callbacks.
 		const before = transcript(this.ws).length;
 		const cap = this.options.maxSteps;
-		// With `progress-cap`, a turn at the cap goes on while its steps keep turning something up.
-		const turnUp = hasFeature(this.ws.data.config.features, "progress-cap") ? new TurnProgress(this.ws) : undefined;
+		// A turn at the cap goes on while its steps keep turning something up.
+		const turnUp = new TurnProgress(this.ws);
 		let taken = 0;
 		let ended = false;
 		let atCap = false;
 		try {
-			for (; taken < cap || (turnUp?.goesOn(taken, cap) ?? false); taken += 1) {
+			for (; taken < cap || turnUp.goesOn(taken, cap); taken += 1) {
 				await this.perform();
 				for (const queued of this.queue.splice(0)) {
 					if (!(await this.handle(queued))) this.say(queued);
@@ -492,7 +491,7 @@ export class Session {
 				this.stopping = new AbortController();
 				const report = await step(this.ws, this.stopping.signal, (progress) => this.progressing(progress));
 				this.drain();
-				turnUp?.observe(this.ws, taken + 1);
+				turnUp.observe(this.ws, taken + 1);
 				this.view.busy?.({ text: this.doing() });
 				if (report.idle || this.stopping.signal.aborted) {
 					ended = true;
