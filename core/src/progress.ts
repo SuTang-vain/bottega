@@ -27,8 +27,12 @@ const CEILING = 2;
 /** What a turn's windows have shown so far, and the step it last showed something new. */
 export class TurnProgress {
 	private readonly seen = new Set<string>();
-	/** How many steps the turn had taken when one last turned something up. */
-	private found = 0;
+	/**
+	 * How many steps the turn had taken when one last turned something up.
+	 * None has yet, and its start is not one: under a cap of fewer than five
+	 * steps, a turn that found nothing would otherwise go on.
+	 */
+	private found = Number.NEGATIVE_INFINITY;
 
 	/** A turn starts on what is already on screen, and none of that is news. */
 	constructor(ws: Workspace) {

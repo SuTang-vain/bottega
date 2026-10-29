@@ -472,6 +472,7 @@ export class Session {
 		const turnUp = hasFeature(this.ws.data.config.features, "progress-cap") ? new TurnProgress(this.ws) : undefined;
 		let taken = 0;
 		let ended = false;
+		let atCap = false;
 		try {
 			for (; taken < cap || (turnUp?.goesOn(taken, cap) ?? false); taken += 1) {
 				await this.perform();
@@ -498,6 +499,11 @@ export class Session {
 					break;
 				}
 			}
+			// The steps ran out with the turn still open. A turn an error ends past
+			// the cap was not stopped by it: on the dogfood host (2026-10-28) two
+			// that the network cut at 41 and 44 steps were told the cap had found
+			// them going quiet.
+			atCap = !ended;
 		} catch (error) {
 			// A stop the person asked for is not an error to report back to them.
 			if (!this.stopping?.signal.aborted) {
@@ -515,7 +521,7 @@ export class Session {
 		// later, and they were not told.
 		const spoke = transcript(this.ws).length > before;
 		if (!this.quit) {
-			if (!ended && taken >= cap) this.view.note(capped(taken, cap, spoke));
+			if (atCap) this.view.note(capped(taken, cap, spoke));
 			else if (!spoke) this.view.note("(the agent stopped without saying anything)");
 		}
 		this.view.busy?.(null);

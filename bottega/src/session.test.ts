@@ -362,6 +362,43 @@ describe("session", () => {
 		);
 	});
 
+	// On the dogfood host (2026-10-28) the network cut two turns that had run on
+	// past the cap, and each was told the cap had found it going quiet.
+	test("with progress-cap, a turn an error ends past the cap is not said to have stopped at it", async () => {
+		const { ws, view } = await fixture(steady(12));
+		ws.data.config.features = ["progress-cap"];
+		const server = createServer(() => {});
+		await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+		const port = (server.address() as { port: number }).port;
+		await new Promise<void>((closed) => server.close(() => closed()));
+		process.env.ANTHROPIC_API_KEY ??= "not-a-real-key";
+		const busy = view.busy.bind(view);
+		view.busy = (what) => {
+			// Two steps past the cap, the provider is gone.
+			if (ws.data.step === 6) {
+				ws.data.config.provider = "anthropic";
+				ws.data.config.model = "claude-opus-5";
+				ws.data.config.runtime = { baseUrl: `http://127.0.0.1:${port}`, thinking: null, retries: 0 } satisfies Runtime;
+			}
+			busy(what);
+		};
+		const session = new Session(ws, view, { maxSteps: 4 });
+		session.submit("audit the project");
+		view.onIdle = () => session.leave();
+		await session.run();
+
+		assert.equal(ws.data.step, 6, "the turn did not get past the cap before the provider went");
+		assert.ok(
+			view.notes.some((note) => note.includes("hit an error")),
+			`no note of the error: ${view.notes.join(" | ")}`,
+		);
+		assert.deepEqual(
+			view.notes.filter((note) => note.includes("stopped at")),
+			[],
+			"a turn the error ended was said to have stopped at the cap",
+		);
+	});
+
 	test("with progress-cap, no turn runs past twice the cap, and the note says why it stopped", async () => {
 		const { ws, notes } = await capRun(steady(12), 4, ["progress-cap"]);
 		assert.equal(ws.data.step, 8);
