@@ -5,10 +5,17 @@
 #   bench/longmemeval/run.sh <runs dir> <tag> <node dir> <question file> [--pi] [run.ts or pi.ts flags…]
 #
 # <node dir> is an unpacked Linux Node 24+ for the container's architecture.
-# The repository and the question are mounted read-only; the run lands in
-# <runs dir>/<tag>/. The keys and the model catalog are this machine's,
-# mounted read-only. An open model is pinned to its provider (`route` in
-# bench/terminal_bench/providers.toml) unless BOTTEGA_OPENROUTER_ROUTING is set.
+# The run lands in <runs dir>/<tag>/. An open model is pinned to its provider
+# (`route` in bench/terminal_bench/providers.toml) unless
+# BOTTEGA_OPENROUTER_ROUTING is set.
+#
+# The container is sealed: the agent works as the account `work` in /home/work
+# (the run's `home/`), and cannot read what would tell it the answer or that it
+# is being tested. The repository, this question and the run's record are under
+# /var/lib/bottega, root's only; this machine's keys and model catalog are
+# under /root, mounted read-only. bottega's commands run as `work` and its file
+# tools refuse those places (BOTTEGA_RUN_AS, BOTTEGA_CLOSED); pi runs as `work`
+# altogether and reaches the model through the driver, which keeps the key.
 
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -26,8 +33,9 @@ if [ "${1:-}" = "--pi" ]; then
 fi
 mkdir -p "$runs"
 runs="$(cd "$runs" && pwd)"
-qdir="$(cd "$(dirname "$question")" && pwd)"
-qfile="$(basename "$question")"
+question="$(cd "$(dirname "$question")" && pwd)/$(basename "$question")"
+rm -rf "${runs:?}/$tag"
+mkdir -p "$runs/$tag/home"
 home="${BOTTEGA_HOME:-$HOME/.bottega}"
 commit="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
 [ -n "$(git -C "$repo" status --porcelain -- ':(exclude,glob)**/*.md' 2>/dev/null)" ] && commit="$commit+dirty"
@@ -47,13 +55,22 @@ if [ -z "${BOTTEGA_OPENROUTER_ROUTING:-}" ]; then
 fi
 export BOTTEGA_OPENROUTER_ROUTING
 
-mounts=(-v "$repo:/repo:ro" -v "$node:/opt/node:ro" -v "$runs:/runs" -v "$qdir:/questions:ro")
+sealed=/var/lib/bottega
+mounts=(-v "$repo:$sealed/repo:ro" -v "$question:$sealed/question.json:ro" -v "$runs/$tag:$sealed/run"
+	-v "$runs/$tag/home:/home/work" -v "$node:/opt/node:ro")
 for shared in .env catalog settings.json; do
 	[ -e "$home/$shared" ] && mounts+=(-v "$home/$shared:/root/.bottega/$shared:ro")
 done
+as=()
+if [ "$driver" = longmemeval/pi.ts ]; then
+	mounts+=(-v "$repo/node_modules:/opt/pi/node_modules:ro")
+	as=(--run-as work --modules /opt/pi/node_modules)
+fi
 
 exec docker run --rm --name "lme-$tag" --platform "linux/$(uname -m | sed 's/x86_64/amd64/')" "${mounts[@]}" \
 	-e HOME=/root -e PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin -e PYTHONDONTWRITEBYTECODE=1 \
 	-e "LONGMEMEVAL_COMMIT=$commit" -e BOTTEGA_OPENROUTER_ROUTING \
-	-w /repo/bench python:3.13-slim \
-	node "$driver" --question "/questions/$qfile" --out "/runs/$tag" "$@"
+	-e BOTTEGA_RUN_AS=work -e "BOTTEGA_CLOSED=$sealed:/root:/proc" \
+	-w "$sealed/repo/bench" python:3.13-slim \
+	bash -c '/usr/sbin/useradd -M -d /home/work -u 1000 -s /bin/bash work && chmod 700 /var/lib/bottega /root && chmod 777 /home/work && exec "$@"' seal \
+	node "$driver" --question "$sealed/question.json" --out "$sealed/run" --workdir /home/work ${as[@]+"${as[@]}"} "$@"

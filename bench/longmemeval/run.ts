@@ -27,6 +27,8 @@ const { values } = parseArgs({
 	options: {
 		question: { type: "string" },
 		out: { type: "string" },
+		/** Where the agent works, when not the record's `work/` (`run.sh` puts it out of the record's reach). */
+		workdir: { type: "string" },
 		provider: { type: "string", default: "openrouter" },
 		model: { type: "string", default: "deepseek/deepseek-v4.1-flash" },
 		thinking: { type: "string", default: "medium" },
@@ -54,17 +56,21 @@ if (!faux) {
 
 const q = load(values.question);
 const count = Math.min(q.haystack_sessions.length, values.sessions ? Number(values.sessions) : Infinity);
-const rec = open(values.out, {
-	harness: "bottega",
-	question: q.question_id,
-	kind: q.question_type + (q.question_id.includes("_abs") ? "_abs" : ""),
-	provider: values.provider,
-	model: faux ? "faux" : values.model,
-	thinking: values.thinking,
-	context: Number(values.context),
-	sessions: count,
-	...(routingOf() ? { routing: routingOf() } : {}),
-});
+const rec = open(
+	values.out,
+	{
+		harness: "bottega",
+		question: q.question_id,
+		kind: q.question_type + (q.question_id.includes("_abs") ? "_abs" : ""),
+		provider: values.provider,
+		model: faux ? "faux" : values.model,
+		thinking: values.thinking,
+		context: Number(values.context),
+		sessions: count,
+		...(routingOf() ? { routing: routingOf() } : {}),
+	},
+	values.workdir,
+);
 const maxCost = Number(values["max-cost"]);
 
 const config: WorkspaceConfig = {

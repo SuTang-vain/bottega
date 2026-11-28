@@ -8,12 +8,22 @@
  * the marathon's IM mode does (`../longrun/marathon/pi.ts`, which says why the
  * window is the context plus a reserve of 65,536). pi compacts its transcript
  * when it passes the context; each compaction is in `compactions.jsonl`.
+ *
+ * With `--run-as <account>` (as `run.sh` runs it) pi itself runs under that
+ * account, so its file tools reach no further than its shell: its settings,
+ * sessions and chat are in `<workdir>/.pi`, its code is read from `--modules`
+ * (the repository's `node_modules`, mounted where the account can read it),
+ * and the key stays in this process, which pi reaches as a local proxy.
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { join, relative, resolve } from "node:path";
+import { Readable } from "node:stream";
 import { parseArgs } from "node:util";
+import { accountOf } from "@bottega/core/operator.ts";
 import { loadKeys } from "@bottega/host/store.ts";
 import {
 	addUsage,
@@ -31,6 +41,9 @@ const { values } = parseArgs({
 	options: {
 		question: { type: "string" },
 		out: { type: "string" },
+		workdir: { type: "string" },
+		"run-as": { type: "string" },
+		modules: { type: "string" },
 		provider: { type: "string", default: "openrouter" },
 		model: { type: "string", default: "deepseek/deepseek-v4.1-flash" },
 		thinking: { type: "string", default: "medium" },
@@ -49,40 +62,98 @@ if (!values.question || !values.out) {
 loadKeys();
 const q = load(values.question);
 const count = Math.min(q.haystack_sessions.length, values.sessions ? Number(values.sessions) : Infinity);
-const rec = open(values.out, {
-	harness: "pi",
-	question: q.question_id,
-	kind: q.question_type + (q.question_id.includes("_abs") ? "_abs" : ""),
-	provider: values.provider,
-	model: values.model,
-	thinking: values.thinking,
-	context: Number(values.context),
-	sessions: count,
-	...(routingOf() ? { routing: routingOf() } : {}),
-});
+const rec = open(
+	values.out,
+	{
+		harness: "pi",
+		question: q.question_id,
+		kind: q.question_type + (q.question_id.includes("_abs") ? "_abs" : ""),
+		provider: values.provider,
+		model: values.model,
+		thinking: values.thinking,
+		context: Number(values.context),
+		sessions: count,
+		...(routingOf() ? { routing: routingOf() } : {}),
+	},
+	values.workdir,
+);
 const maxCost = Number(values["max-cost"]);
 
 const repo = resolve(import.meta.dirname, "..", "..");
-const cli = join(repo, "hosts", "pi", "node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js");
+const account = accountOf(values["run-as"]);
+if (account && !values.modules) {
+	console.error("--run-as needs --modules: where the account reads the repository's node_modules");
+	process.exit(2);
+}
+let cli = join(repo, "hosts", "pi", "node_modules", "@earendil-works", "pi-coding-agent", "dist", "cli.js");
+if (account) cli = join(values.modules as string, relative(join(repo, "node_modules"), realpathSync(cli)));
+/** pi's own files: in the record, or where pi, under its account, can write them. */
+const piHome = account ? join(rec.workdir, ".pi") : join(rec.out, "pi");
+mkdirSync(join(rec.out, "pi"), { recursive: true });
 const context = Number(values.context);
 const reserve = 65_536;
 const routedMaxOutput = 32_768;
 const keep = context < 32_000 ? Math.round((context * 3) / 8) : 20_000;
-const agentDir = join(rec.out, "pi", "agent");
+const agentDir = join(piHome, "agent");
+const sessions = join(piHome, "sessions");
 mkdirSync(agentDir, { recursive: true });
+mkdirSync(sessions, { recursive: true });
+if (account) for (const dir of [piHome, agentDir, sessions]) chmodSync(dir, 0o777);
+
+/** The model's endpoint as pi sees it: the provider itself, or this process holding the key. */
+const upstream = "https://openrouter.ai";
+let baseUrl: string | undefined;
+if (account) {
+	if (values.provider !== "openrouter") {
+		console.error("--run-as proxies openrouter only");
+		process.exit(2);
+	}
+	const proxy = createServer(async (request, response) => {
+		try {
+			const chunks: Buffer[] = [];
+			for await (const chunk of request) chunks.push(chunk as Buffer);
+			const headers = new Headers();
+			for (const [name, value] of Object.entries(request.headers)) {
+				if (["host", "connection", "content-length", "authorization", "accept-encoding"].includes(name)) continue;
+				if (typeof value === "string") headers.set(name, value);
+			}
+			headers.set("authorization", `Bearer ${process.env.OPENROUTER_API_KEY}`);
+			const answer = await fetch(`${upstream}${request.url}`, {
+				method: request.method,
+				headers,
+				body: chunks.length ? Buffer.concat(chunks) : undefined,
+			});
+			const back: Record<string, string> = {};
+			answer.headers.forEach((value, name) => {
+				if (!["content-encoding", "content-length", "transfer-encoding", "connection"].includes(name))
+					back[name] = value;
+			});
+			response.writeHead(answer.status, back);
+			if (answer.body) Readable.fromWeb(answer.body as never).pipe(response);
+			else response.end();
+		} catch (error) {
+			appendFileSync(join(rec.out, "pi", "proxy.log"), `${new Date().toISOString()} ${String(error)}\n`);
+			if (!response.headersSent) response.writeHead(502);
+			response.end();
+		}
+	});
+	await new Promise<void>((ready) => proxy.listen(0, "127.0.0.1", ready));
+	proxy.unref();
+	baseUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}/api/v1`;
+}
 writeFileSync(
 	join(agentDir, "settings.json"),
 	`${JSON.stringify({ compaction: { enabled: true, reserveTokens: reserve, keepRecentTokens: keep } }, null, 2)}\n`,
 );
 writeFileSync(
 	join(agentDir, "models.json"),
-	`${JSON.stringify({ providers: { [values.provider]: { modelOverrides: { [values.model]: { contextWindow: context + reserve, ...(routingOf() ? { compat: { openRouterRouting: routingOf() }, maxTokens: routedMaxOutput } : {}) } } } } }, null, 2)}\n`,
+	`${JSON.stringify({ providers: { [values.provider]: { ...(baseUrl ? { baseUrl } : {}), modelOverrides: { [values.model]: { contextWindow: context + reserve, ...(routingOf() ? { compat: { openRouterRouting: routingOf() }, maxTokens: routedMaxOutput } : {}) } } } } }, null, 2)}\n`,
 );
 
 /* -- the team chat ------------------------------------------------------------------------------ */
 
-const chat = join(rec.out, "pi", "im.jsonl");
-const bin = join(rec.out, "pi", "bin");
+const chat = join(piHome, "im.jsonl");
+const bin = join(piHome, "bin");
 mkdirSync(bin, { recursive: true });
 writeFileSync(
 	join(bin, "im"),
@@ -138,7 +209,7 @@ const child: ChildProcess = spawn(
 		"--thinking",
 		values.thinking,
 		"--session-dir",
-		join(rec.out, "pi", "sessions"),
+		sessions,
 		"--no-extensions",
 		"--no-skills",
 		"--no-prompt-templates",
@@ -147,8 +218,19 @@ const child: ChildProcess = spawn(
 	],
 	{
 		cwd: rec.workdir,
-		env: { ...process.env, PI_CODING_AGENT_DIR: agentDir, IM_LOG: chat, PATH: `${bin}:${process.env.PATH}` },
+		env: account
+			? {
+					HOME: account.home,
+					LANG: process.env.LANG ?? "C.UTF-8",
+					PATH: `${bin}:${process.env.PATH}`,
+					PI_CODING_AGENT_DIR: agentDir,
+					IM_LOG: chat,
+					// pi wants a key; the real one is added by the proxy.
+					OPENROUTER_API_KEY: "kept-by-the-host",
+				}
+			: { ...process.env, PI_CODING_AGENT_DIR: agentDir, IM_LOG: chat, PATH: `${bin}:${process.env.PATH}` },
 		stdio: ["pipe", "pipe", "pipe"],
+		...(account ? { uid: account.uid, gid: account.gid } : {}),
 	},
 );
 child.stderr?.on("data", (chunk: Buffer) => appendFileSync(join(rec.out, "pi", "stderr.log"), chunk));

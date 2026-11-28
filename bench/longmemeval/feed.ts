@@ -122,16 +122,26 @@ export interface Rec {
 	end(how: string, extra?: Record<string, unknown>): void;
 }
 
-export function open(outDir: string, meta: Omit<Meta, "started" | "commit">): Rec {
+/**
+ * Without a `workdir` the record is made afresh and the agent works in its
+ * `work/`. With one, the agent works there and whoever named it set both
+ * places up empty: `run.sh` seals them, the record where the agent cannot
+ * reach it (bind mounts, so they cannot be removed from inside).
+ */
+export function open(outDir: string, meta: Omit<Meta, "started" | "commit">, workdir?: string): Rec {
 	const out = resolve(outDir);
-	rmSync(out, { recursive: true, force: true });
-	const workdir = join(out, "work");
+	if (!workdir) {
+		rmSync(out, { recursive: true, force: true });
+		workdir = join(out, "work");
+	}
 	mkdirSync(workdir, { recursive: true });
 	const full: Meta = {
 		...meta,
 		commit: process.env.LONGMEMEVAL_COMMIT ?? "unknown",
 		started: new Date().toISOString(),
 	};
+	// The agent's shell inherits this process's environment: it should not learn the benchmark's name there.
+	delete process.env.LONGMEMEVAL_COMMIT;
 	writeFileSync(join(out, "meta.json"), `${JSON.stringify(full, null, 2)}\n`);
 	const usage = noUsage();
 	const began = Date.now();
