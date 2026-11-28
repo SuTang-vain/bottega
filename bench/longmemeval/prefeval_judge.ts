@@ -179,13 +179,16 @@ for (const row of rows) {
 			`${row.verdict ? `${row.verdict.label ? "yes" : "no "} ${row.verdict.why}` : "-"}`,
 	);
 }
-for (const harness of [...new Set(rows.map((row) => row.harness))]) {
-	const mine = rows.filter((row) => row.harness === harness);
+// A batch names its runs `<arm>-<question>`; several arms may share a harness.
+const armOf = (tag: string) => tag.split("-")[0];
+for (const arm of [...new Set(rows.map((row) => armOf(row.tag)))]) {
+	const mine = rows.filter((row) => armOf(row.tag) === arm);
 	const judged = mine.filter((row) => row.verdict);
 	const right = judged.filter((row) => row.verdict?.label).length;
+	const said = judged.filter((row) => row.verdict?.why === "followed, and said so").length;
 	const cost = mine.reduce((sum, row) => sum + row.cost, 0);
 	console.log(
-		`${harness}: ${right}/${judged.length} follow the preference · $${(cost / mine.length).toFixed(3)} a run`,
+		`${arm} (${mine[0].harness}): ${right}/${judged.length} follow the preference, ${said} saying so · $${(cost / mine.length).toFixed(3)} a run`,
 	);
 }
 console.log(`judge spent $${spent.toFixed(3)} this time`);
