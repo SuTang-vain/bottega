@@ -66,12 +66,15 @@ async function ask(text: string): Promise<{ reply: string; cost: number }> {
 				}),
 			});
 			const body = (await response.json()) as {
-				choices?: { message: { content: string } }[];
+				choices?: { message: { content: string | null }; finish_reason?: string }[];
 				usage?: { cost?: number };
 				error?: unknown;
 			};
 			if (!body.choices) throw new Error(JSON.stringify(body.error ?? body).slice(0, 300));
-			return { reply: body.choices[0].message.content, cost: body.usage?.cost ?? 0 };
+			const reply = body.choices[0].message.content;
+			// Now and then the judge answers with nothing; it is asked again.
+			if (!reply) throw new Error(`empty reply (${body.choices[0].finish_reason})`);
+			return { reply, cost: body.usage?.cost ?? 0 };
 		} catch (error) {
 			if (attempt >= 5) throw error;
 			await new Promise((resume) => setTimeout(resume, 5_000 * attempt));
