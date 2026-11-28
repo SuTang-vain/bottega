@@ -31,6 +31,13 @@ export interface Question {
 	answer: string;
 	haystack_dates: string[];
 	haystack_sessions: Turn[][];
+	/**
+	 * For a benchmark whose history is not past conversations: what the person
+	 * says, one message each, before the question — sent as written, the
+	 * question too. `prefeval.py` writes these; `haystack_sessions` then only
+	 * counts them.
+	 */
+	messages?: string[];
 }
 
 export function load(path: string): Question {
@@ -43,6 +50,7 @@ export function load(path: string): Question {
  * did. The request for a short acknowledgement is the same for every runtime.
  */
 export function sessionMessage(q: Question, index: number): string {
+	if (q.messages) return q.messages[index] ?? "";
 	const body = q.haystack_sessions[index]
 		.map((turn) => `${turn.role === "user" ? "Me" : "You"}: ${turn.content.trim()}`)
 		.join("\n\n");
@@ -55,6 +63,7 @@ export function sessionMessage(q: Question, index: number): string {
 
 /** The question, on its own date, as the benchmark's prompt dates it. */
 export function questionMessage(q: Question): string {
+	if (q.messages) return q.question;
 	return `It is now ${q.question_date}. A question about our past conversations: ${q.question}`;
 }
 
