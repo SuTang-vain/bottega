@@ -61,7 +61,8 @@ async function ask(text: string): Promise<{ reply: string; cost: number }> {
 						{ role: "user", content: text },
 					],
 					temperature: 0,
-					max_tokens: 300,
+					// The judge may reason before it answers, and that counts against this.
+					max_tokens: 4000,
 					usage: { include: true },
 				}),
 			});
@@ -72,8 +73,9 @@ async function ask(text: string): Promise<{ reply: string; cost: number }> {
 			};
 			if (!body.choices) throw new Error(JSON.stringify(body.error ?? body).slice(0, 300));
 			const reply = body.choices[0].message.content;
-			// Now and then the judge answers with nothing; it is asked again.
-			if (!reply) throw new Error(`empty reply (${body.choices[0].finish_reason})`);
+			// A reply cut off before its answer would read as a "no" and pass a
+			// violation; it is asked again.
+			if (!reply?.includes("</answer>")) throw new Error(`no answer (${body.choices[0].finish_reason})`);
 			return { reply, cost: body.usage?.cost ?? 0 };
 		} catch (error) {
 			if (attempt >= 5) throw error;
