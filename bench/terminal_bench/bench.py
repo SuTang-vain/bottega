@@ -59,12 +59,17 @@ DATASET = "terminal-bench/terminal-bench@4.0.0"
 
 # Where `harbor datasets download` put the tasks, read for screening only.
 def tasks_dir_of(dataset: str) -> Path:
-    """Where `harbor datasets download` put a dataset: its last path segment, unversioned."""
+    """Where `harbor datasets download` put a dataset: its last path segment, unversioned.
+    A local directory is its own answer: Harbor then runs it with `--path`, offline."""
+    if Path(dataset).expanduser().is_dir():
+        return Path(dataset).expanduser().resolve()
     name = dataset.split("@", 1)[0].rsplit("/", 1)[-1]
     return Path.home() / ".cache" / "harbor-datasets" / name
 
 
 TASKS_DIR = tasks_dir_of(DATASET)
+#: Whether `--dataset` named a directory on disk, which Harbor then runs with `--path`.
+LOCAL_DATASET = False
 
 # Each harness and what `harbor run --agent` is given for it, in the order the
 # reports list them. The table lives beside the trial reader so the runner and
@@ -128,6 +133,12 @@ def parse_concurrency(spec: str) -> int | dict[str, int]:
 # lengthens uv's per-request timeout. Optional: if the file is missing the run
 # behaves exactly as before, just slower and more fragile at grading time.
 GRADER_CACHE = HERE / "grader-cache.yaml"
+#: Host names pinned in the agent's container (see the file). Left out for a task whose main
+#: service shares another container's network, where Docker refuses host entries.
+HOST_PINS = HERE / "host-pins.yaml"
+#: Harbor's verifier with `/logs` made sticky first, so rewardkit's sandboxed graders start
+#: (trusted_logs.py; harbor-framework/harbor#4469).
+VERIFIER = "trusted_logs:TrustedLogsVerifier"
 
 #: The uv the overlay puts on the grader's path, so scoring does not depend on
 #: apt, astral.sh and PyPI all being reachable at the moment a trial finishes.
@@ -354,13 +365,26 @@ class AgentRun:
 
 def harbor_task_name(task: str) -> str:
     """The name Harbor filters on: the task's own `[task] name` when it declares one
-    (3.0 onward, `terminal-bench/music-harmony`), else the directory."""
+    (3.0 onward, `terminal-bench/music-harmony`), else the directory. A dataset run
+    from disk (`--path`) names its tasks by directory alone."""
+    if LOCAL_DATASET:
+        return task
     toml = TASKS_DIR / task / "task.toml"
     try:
         declared = tomllib.loads(toml.read_text()).get("task", {}).get("name")
     except (OSError, tomllib.TOMLDecodeError):
         declared = None
     return str(declared) if declared else task
+
+
+def shares_network(task: str) -> bool:
+    """Whether the task's main service joins another container's network (`network_mode`), which
+    rules out host entries in it: Docker refuses the pair and the trial never starts."""
+    for name in ("docker-compose.yaml", "docker-compose.yml"):
+        compose = TASKS_DIR / task / "environment" / name
+        if compose.is_file() and re.search(r"^\s+network_mode:", compose.read_text(), re.M):
+            return True
+    return False
 
 
 def run_agent(
@@ -389,8 +413,10 @@ def run_agent(
     cmd = [
         "harbor",
         "run",
-        "--dataset",
-        dataset,
+        # A downloaded dataset runs from disk; a hub name makes Harbor fetch every task
+        # again, which over a slow link costs more than the first download did.
+        "--path" if Path(dataset).expanduser().is_dir() else "--dataset",
+        str(Path(dataset).expanduser().resolve()) if Path(dataset).expanduser().is_dir() else dataset,
         "--agent",
         AGENTS[base],
         "--model",
@@ -415,6 +441,8 @@ def run_agent(
         # image runs natively, and here every instruction is translated.
         "--timeout-multiplier",
         str(timeout_x),
+        "--verifier",
+        VERIFIER,
     ]
     # The agent's own budget apart from the graders': a suite whose tasks allow
     # eight hours each is capped for the agent without starving the verifier.
@@ -444,19 +472,27 @@ def run_agent(
     # Timed tasks go in a pass of their own, one container at a time. Two harbor
     # invocations rather than one, into the same job directory, so the result
     # reads as a single run of the suite — which it is.
+    # Tasks that share a sidecar's network go in a pass of their own too, without host-pins.yaml.
     timed = [task for task in tasks if task in TIMED]
-    rest = [task for task in tasks if task not in TIMED]
-    passes = [(rest, concurrency)] if rest else []
+    netns = [task for task in tasks if task not in TIMED and shares_network(task)]
+    rest = [task for task in tasks if task not in TIMED and task not in netns]
+    pinned = bool(GRADER_CACHE.exists() and uv_bin_ready() and HOST_PINS.exists())
+    passes = [(rest, concurrency, pinned)] if rest else []
+    if netns:
+        passes.append((netns, concurrency, False))
+        print(f"  {', '.join(netns)}: no host pins — the main service shares another container's network")
     if timed:
-        passes.append((timed, 1))
+        passes.append((timed, 1, pinned))
         print(f"  {', '.join(timed)}: run alone — {TIMED[timed[0]]}")
 
     started = datetime.now()
     proc = None
     job_dir = jobs_dir / job_name
-    for i, (batch, at_once) in enumerate(passes):
+    for i, (batch, at_once, pins) in enumerate(passes):
         run = list(cmd)
         run[run.index("--n-concurrent") + 1] = str(at_once)
+        if pins:
+            run += ["--extra-docker-compose", str(HOST_PINS)]
         # Harbor resumes a job only under an identical config, so a second pass into
         # the same name is refused — silently here, which is how query-optimize went
         # unrun twice (2026-09-18, 2026-09-19). A later pass runs under its own name
@@ -747,8 +783,9 @@ def main() -> None:
         "themselves inside an emulated container and blow the 360s default",
     )
     args = ap.parse_args()
-    global TASKS_DIR
+    global TASKS_DIR, LOCAL_DATASET
     TASKS_DIR = tasks_dir_of(args.dataset)
+    LOCAL_DATASET = Path(args.dataset).expanduser().is_dir()
 
     catalog = survey_tasks()
     if not catalog:
