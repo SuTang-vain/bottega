@@ -39,7 +39,7 @@ const { values } = parseArgs({
 		context: { type: "string", default: "64000" },
 		steps: { type: "string", default: "100" },
 		"max-cost": { type: "string", default: "1" },
-		"max-minutes": { type: "string", default: "90" },
+		"max-minutes": { type: "string", default: "180" },
 		script: { type: "string" },
 	},
 });

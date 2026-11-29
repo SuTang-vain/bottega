@@ -127,7 +127,7 @@ export function printTable(rows: Row[], listRuns = false): void {
 		const right = judged.filter((row) => row.verdict?.correct).length;
 		const endings = new Map<string, number>();
 		for (const row of ended) {
-			const how = row.how.startsWith("error") ? "error" : row.how;
+			const how = row.how.split(":")[0] ?? row.how;
 			endings.set(how, (endings.get(how) ?? 0) + 1);
 		}
 		const running = mine.length - ended.length;

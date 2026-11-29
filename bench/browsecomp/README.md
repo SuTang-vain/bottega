@@ -38,7 +38,7 @@ node bench/browsecomp/table.ts runs --verdicts <verdicts dir> --runs
 - **The message** (`feed.ts`): the benchmark's `QUERY_TEMPLATE` with `get_document`, its tools named as the shell commands they are here and described as the benchmark describes them, and "send it to me" before the answer format (Explanation with cited docids, Exact Answer, Confidence).
 - **The tools** (`env/bcp.py`, asked by `env/ask.py`): BM25 with Pyserini's defaults (Lucene's formula, k1 0.9, b 0.4, English stop words, Porter stems), over each document's whole text; the snippet is a document's first 512 tokens under Qwen3's tokenizer, as the benchmark cuts it. Output is plain text: rank, docid, score, url, snippet.
 - **The answer** is what the agent sent the person: bottega's `chat_post`, pi's `im post` (a shell command its `AGENTS.md` describes); the last post with an "Exact Answer" in it, or else the last post. pi's last text is kept beside it as `final_text`, and not judged.
-- **Caps:** `--steps` (100) model calls, `--max-cost` ($1) of recorded cost, `--max-minutes` (90).
+- **Caps:** `--steps` (100) model calls and `--max-cost` ($1) of recorded cost, the ones meant to bind; `--max-minutes` (180) is a net for a run that stalls. bottega's steps are slower (it writes more, below), and at 90 minutes the time cap ended its first real run at step 82.
 - **The model** is pinned to one provider (`bench/terminal_bench/providers.toml`), asked at the same `--thinking` (medium) through pi-ai by both.
 
 ## Where they differ
@@ -57,6 +57,17 @@ What would make the scores unlike other reports of this benchmark, for both alik
 `run.sh` runs each question in a container of `bcp-env:1` that the agent cannot see out of. The agent works as the account `work`; the repository, the question, the run's record and the index are under `/var/lib/bottega` and the keys under `/root`, both root's only. The index is closed because, read whole, it is a grep over the corpus, which the benchmark's tools are not: in the first real pair, pi's agent read the search command's source, found the index, and ran `text LIKE '%…%'` over every document. Now root runs the search service (`env/bcp.py serve`) and `search` and `get_document` are a client of its socket that names nothing (`env/ask.py`); the driver runs from a link whose name does not name the benchmark, since any account can list processes.
 
 The answers are on the open web, so `work` reaches nothing but the box's loopback (an `iptables` owner rule, set before the driver starts; no DNS either). The driver, as root, is the one process that reaches out, to the model. pi runs as `work` and reaches the model through the driver's proxy, which passes chat completions for the run's model only, with OpenRouter's web plugins taken out. The gold answers stay on the host: `judge.ts` reads them there.
+
+## What a question costs
+
+The first sealed pair: one hard question (1021) at `--context 64000` on deepseek-v4.1-flash. Neither answered.
+
+| | ended | steps | minutes | cost | largest prompt | output a step |
+|---|---|---|---|---|---|---|
+| bottega | time (90 min, the old cap) | 82 | 90 | $0.455 | 59.7k | 9.7k |
+| pi | length (no text in 32,768 tokens) | 99 | 47 | $0.363, of which 19 compactions $0.104 | 64.3k | 3.1k |
+
+A question that runs to the caps costs $0.35 to $0.50 a runtime at 64k; the $1 cap did not bind. A run takes 45 minutes to two hours, so a batch's wall time is how many run at once. Fable judges an answer for about $0.01.
 
 ## The judge
 
