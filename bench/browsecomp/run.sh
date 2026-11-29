@@ -79,11 +79,13 @@ fi
 # The seal, before anything of the agent's runs: `work` reaches the loopback and nothing else (no DNS either), and
 # the places above are root's. The index is among them: read whole, it is a grep over the corpus, which the
 # benchmark's tools are not. The search service reads it as root, and `search` and `get_document` ask the service.
+# Any account can list processes, so the driver runs from a link whose name says nothing of the benchmark.
 seal='/usr/sbin/iptables -A OUTPUT -o lo -j ACCEPT && /usr/sbin/iptables -A OUTPUT -m owner --uid-owner 1000 -j REJECT \
 	&& { /usr/sbin/ip6tables -A OUTPUT -o lo -j ACCEPT && /usr/sbin/ip6tables -A OUTPUT -m owner --uid-owner 1000 -j REJECT || true; } \
 	&& /usr/sbin/useradd -M -d /home/work -u 1000 -s /bin/bash work \
 	&& chmod 700 /var/lib/bottega /root && chmod 777 /home/work \
-	&& { BCP_INDEX=/var/lib/bottega/index /opt/bcp/bcp.py serve >/var/lib/bottega/run/search.log 2>&1 & } && exec "$@"'
+	&& { BCP_INDEX=/var/lib/bottega/index /opt/bcp/bcp.py serve >/var/lib/bottega/run/search.log 2>&1 & } \
+	&& ln -s "/var/lib/bottega/repo/bench/${0%/*}" /var/lib/bottega/driver && exec "$@"'
 
 exec docker run --rm --name "bcp-$(basename "$runs")-$tag" --platform "linux/$(uname -m | sed 's/x86_64/amd64/')" \
 	--cap-add NET_ADMIN --memory 6g --pids-limit 1024 "${mounts[@]}" \
@@ -91,5 +93,6 @@ exec docker run --rm --name "bcp-$(basename "$runs")-$tag" --platform "linux/$(u
 	-e "BROWSECOMP_COMMIT=$commit" -e BOTTEGA_OPENROUTER_ROUTING \
 	-e BOTTEGA_RUN_AS=work -e "BOTTEGA_CLOSED=$sealed:/root:/proc" \
 	-w "$sealed/repo/bench" "$image" \
-	bash -c "$seal" seal \
-	node "$driver" --question "$sealed/question.json" --out "$sealed/run" --workdir /home/work ${as[@]+"${as[@]}"} "$@"
+	bash -c "$seal" "$driver" \
+	node "$sealed/driver/${driver##*/}" --question "$sealed/question.json" --out "$sealed/run" --workdir /home/work \
+	${as[@]+"${as[@]}"} "$@"

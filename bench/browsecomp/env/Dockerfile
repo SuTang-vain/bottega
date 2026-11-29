@@ -14,6 +14,8 @@ RUN if [ -n "$APT_MIRROR" ]; then sed -i "s|http://deb.debian.org|$APT_MIRROR|g"
 	&& apt-get update && apt-get install -y --no-install-recommends iptables procps \
 	&& rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir numpy==2.3.5 PyStemmer==3.1.0
+# The service is root's to read; the commands are a client that names nothing.
 COPY bcp.py /opt/bcp/bcp.py
-RUN chmod 755 /opt/bcp/bcp.py && ln -s /opt/bcp/bcp.py /usr/local/bin/search \
-	&& ln -s /opt/bcp/bcp.py /usr/local/bin/get_document
+COPY ask.py /usr/local/bin/search
+RUN chmod 700 /opt/bcp && chmod 700 /opt/bcp/bcp.py && chmod 755 /usr/local/bin/search \
+	&& ln /usr/local/bin/search /usr/local/bin/get_document

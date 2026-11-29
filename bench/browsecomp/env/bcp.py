@@ -1,16 +1,15 @@
 #!/usr/local/bin/python3 -I
-"""BrowseComp-Plus's two tools as shell commands, over a BM25 index of its corpus.
+"""BrowseComp-Plus's two tools, over a BM25 index of its corpus, as a service the box's commands ask.
 
-    search "<query>"         the top 5 documents: docid, score, url, and the first 512 tokens
-    get_document <docid>     one document, whole
-    bcp.py serve             the service both of them ask, over $BCP_INDEX (root, in the box)
+    bcp.py serve        answer `search` and `get_document` on a Unix socket, over $BCP_INDEX
 
-Installed in the box under both names (the program reads which it was called
-as). The commands hold nothing: they ask a service on a Unix socket, which
-the box's root starts over an index the agent's account cannot read. Read
-directly, the index is a grep over the whole corpus, which the benchmark's
-tools are not; an agent given the files used it. The index is built on the
-host by `index.py`, which shares `analyze` with this file.
+In the box, root starts the service over an index the agent's account cannot
+read; read directly, the index is a grep over the whole corpus, which the
+benchmark's tools are not, and an agent given the files used it. The commands
+are `ask.py`, installed as `search` and `get_document`: they hold nothing and
+name nothing, and this file is root's, so the agent's account reads no more of
+the harness than the tools' output. `index.py` builds the index on the host
+and shares `analyze` with this file.
 
 BM25 as Pyserini's defaults, which BrowseComp-Plus's own BM25 runs use: Lucene's
 scoring, k1 0.9, b 0.4, English stop words, Porter stems. The snippet is the
@@ -21,14 +20,12 @@ tool cuts it; where it ends is computed once, at indexing.
 import json
 import os
 import re
-import socket
 import sqlite3
 import sys
-import time
 
 K = 5
 INDEX = os.environ.get("BCP_INDEX", "/var/lib/bottega/index")
-SOCKET = os.environ.get("BCP_SOCKET", "/run/bcp/bcp.sock")
+SOCKET = os.environ.get("SEARCH_SOCKET", "/run/search/socket")
 
 # Lucene's English stop words (EnglishAnalyzer.ENGLISH_STOP_WORDS_SET).
 STOP = frozenset(
@@ -166,42 +163,11 @@ def serve() -> None:
     server.serve_forever()
 
 
-def ask(tool: str, args: list[str]) -> int:
-    """A command: the service's answer, printed. The service may still be starting."""
-    for _ in range(100):
-        try:
-            conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            conn.connect(SOCKET)
-            break
-        except (FileNotFoundError, ConnectionRefusedError):
-            conn.close()
-            time.sleep(0.2)
-    else:
-        print(f"{tool}: the search service is not answering", file=sys.stderr)
-        return 1
-    with conn:
-        conn.sendall(json.dumps({"tool": tool, "args": args}).encode() + b"\n")
-        chunks = []
-        while chunk := conn.recv(1 << 16):
-            chunks.append(chunk)
-    reply = json.loads(b"".join(chunks))
-    try:
-        sys.stdout.write(reply["out"])
-        sys.stdout.flush()
-    except BrokenPipeError:
-        # `get_document 9 | head`: the reader has what it wanted.
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
-    return int(reply["code"])
-
-
 def main() -> int:
-    name = os.path.basename(sys.argv[0])
-    if name in ("search", "get_document"):
-        return ask(name, sys.argv[1:])
-    if sys.argv[1:2] == ["serve"]:
+    if sys.argv[1:] == ["serve"]:
         serve()
         return 0
-    print("call this as `search` or `get_document`, or `bcp.py serve`", file=sys.stderr)
+    print("usage: bcp.py serve", file=sys.stderr)
     return 2
 
 
