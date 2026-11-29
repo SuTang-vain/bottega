@@ -15,7 +15,7 @@ RUN if [ -n "$APT_MIRROR" ]; then sed -i "s|http://deb.debian.org|$APT_MIRROR|g"
 	&& rm -rf /var/lib/apt/lists/*
 RUN pip install --no-cache-dir numpy==2.3.5 PyStemmer==3.1.0
 # The service is root's to read; the commands are a client that names nothing.
-COPY bcp.py /opt/bcp/bcp.py
+COPY bcp.py /opt/search/service.py
 COPY ask.py /usr/local/bin/search
-RUN chmod 700 /opt/bcp && chmod 700 /opt/bcp/bcp.py && chmod 755 /usr/local/bin/search \
+RUN chmod 700 /opt/search && chmod 700 /opt/search/service.py && chmod 755 /usr/local/bin/search \
 	&& ln /usr/local/bin/search /usr/local/bin/get_document

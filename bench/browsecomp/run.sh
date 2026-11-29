@@ -84,7 +84,7 @@ seal='/usr/sbin/iptables -A OUTPUT -o lo -j ACCEPT && /usr/sbin/iptables -A OUTP
 	&& { /usr/sbin/ip6tables -A OUTPUT -o lo -j ACCEPT && /usr/sbin/ip6tables -A OUTPUT -m owner --uid-owner 1000 -j REJECT || true; } \
 	&& /usr/sbin/useradd -M -d /home/work -u 1000 -s /bin/bash work \
 	&& chmod 700 /var/lib/bottega /root && chmod 777 /home/work \
-	&& { BCP_INDEX=/var/lib/bottega/index /opt/bcp/bcp.py serve >/var/lib/bottega/run/search.log 2>&1 & } \
+	&& { BCP_INDEX=/var/lib/bottega/index /opt/search/service.py serve >/var/lib/bottega/run/search.log 2>&1 & } \
 	&& ln -s "/var/lib/bottega/repo/bench/${0%/*}" /var/lib/bottega/driver && exec "$@"'
 
 exec docker run --rm --name "bcp-$(basename "$runs")-$tag" --platform "linux/$(uname -m | sed 's/x86_64/amd64/')" \
