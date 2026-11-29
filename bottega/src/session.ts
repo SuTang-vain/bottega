@@ -90,6 +90,12 @@ export interface SessionOptions {
 	autoTurns?: number;
 	/** How long a burst of events is given to land together before it wakes the agent, in ms. Default 1500. */
 	gatherMs?: number;
+	/**
+	 * The session may start with no conversation, and take one when the person first speaks (`hear`). A host
+	 * whose every input is an event, as Raft's daemon is, never speaks as the person: its session would carry an
+	 * empty conversation, and the verbs to speak into it, on every step. Off, a session without one is refused.
+	 */
+	conversationOnDemand?: boolean;
 }
 
 /**
@@ -161,7 +167,7 @@ export class Session {
 		this.ws = ws;
 		this.view = view;
 		this.options = options;
-		Session.attach(ws);
+		Session.attach(ws, !options.conversationOnDemand);
 		this.unlisten = listen(ws.root, () => this.heard());
 		// Whatever the workspace already holds has been seen: the front end draws
 		// the conversation and the journal from the windows themselves, so only
@@ -184,13 +190,13 @@ export class Session {
 	 * painted last. `bottega render` on the saved session then shows what the agent
 	 * actually saw, instead of what a batch run would have.
 	 */
-	private static attach(ws: Workspace): void {
+	private static attach(ws: Workspace, needsConversation: boolean): void {
 		ws.data.interactive = true;
 		// Saved now rather than at the first message: a session somebody opened and
 		// then closed without typing is still a session with a person in it, and
 		// `bottega render` on it should show the screen that person would have seen.
 		ws.save();
-		if (!conversationApp(ws.data.config.apps))
+		if (needsConversation && !conversationApp(ws.data.config.apps))
 			throw new Error("this workspace has no conversation — put an app that holds one in --apps, such as `chat`");
 	}
 
@@ -255,6 +261,11 @@ export class Session {
 		await setApps(this.ws, [...apps, app]);
 		this.ws.save();
 		return true;
+	}
+
+	/** The person is about to speak: `app`, which holds a conversation, turned on if this session holds none. Says whether it came on. */
+	async hear(app: string): Promise<boolean> {
+		return !conversationApp(this.ws.data.config.apps) && this.bring(app);
 	}
 
 	/** The words a host handed over with `app`'s event, for the app to keep what they name (`AppDef.noticed`). */
@@ -368,7 +379,7 @@ export class Session {
 	async startFresh(): Promise<void> {
 		const fresh = await newSession(this.ws);
 		this.ws = fresh;
-		Session.attach(fresh);
+		Session.attach(fresh, !this.options.conversationOnDemand);
 		this.unlisten();
 		// A `/new` read after leaving still makes the session, but nobody is listening for it.
 		this.unlisten = this.quit ? () => {} : listen(fresh.root, () => this.heard());

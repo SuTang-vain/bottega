@@ -35,6 +35,11 @@ using bottega; the commit log says why.
   message came from, and that whatever arrives next starts its next turn. A
   session with a conversation, and a task handed over once, are told what
   they were.
+- **A host's session gets its conversation when the person first speaks.**
+  Under `bottega serve`, a session opened without a list of apps starts
+  without `chat`, and the person's first line turns it on. A host that only
+  reports events, as Raft does, never has one, and each step is about 550
+  tokens lighter for it. A host that names its apps gets what it named.
 
 ## 0.3.2 — 2026-11-29
 
