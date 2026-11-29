@@ -26,6 +26,15 @@ using bottega; the commit log says why.
   runs until it ends itself, as Raft's built-in pi does. A turn that repeats
   one call with one result a dozen times, past the screen's warnings, is
   stopped and says so; under a host it ends `failed`.
+- **A host's session with no conversation keeps `wait`.** A session a host
+  wakes with events and gives no `chat`, as Raft's daemon does, was told what
+  a one-shot task is told: that the person is not here and no message will
+  come, that the run ends with `solved`, and it was offered no `wait`. It now
+  keeps `wait`, which there simply ends the turn, and is told that it reaches
+  people through the apps on its screen, answers a person in the app their
+  message came from, and that whatever arrives next starts its next turn. A
+  session with a conversation, and a task handed over once, are told what
+  they were.
 
 ## 0.3.2 — 2026-11-29
 

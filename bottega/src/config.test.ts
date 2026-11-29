@@ -17,7 +17,7 @@ after(() => {
 	for (const root of roots) rmSync(root, { recursive: true, force: true });
 });
 
-async function sized(features: Feature[], contextBudget = 32_000) {
+async function sized(features: Feature[], contextBudget = 32_000, interactive = false) {
 	const root = mkdtempSync(join(tmpdir(), "bottega-config-"));
 	roots.push(root);
 	const workdir = join(root, "project");
@@ -32,6 +32,7 @@ async function sized(features: Feature[], contextBudget = 32_000) {
 		contextBudget,
 	};
 	const ws = await bootstrapWorkspace("sized", config, { store: envStore(root), cwd: root });
+	if (interactive) ws.data.interactive = true;
 	fitScreen(ws);
 	return ws;
 }
@@ -45,6 +46,13 @@ test("the room is the screen the session would draw whole every step, and the wi
 	const whole = screenFor(fresh.data.config, null);
 	assert.ok(room <= whole && room > whole * 0.99, `the room ${room} is not the ${whole} the session would draw`);
 	assert.equal(record.data.viewport.budget, Math.floor(room / 2), "the windows do not get half the room");
+});
+
+test("a session that can be woken is sized for the prompt it is shown, `wait` and all", async () => {
+	const task = await sized(["fresh-screen"]);
+	const woken = await sized(["fresh-screen"], 32_000, true);
+	assert.equal(woken.data.viewport.budget, screenFor(woken.data.config, null, true));
+	assert.ok(woken.data.viewport.budget < task.data.viewport.budget, "its prompt and tools cost no more than a task's");
 });
 
 test("the windows get a small screen whatever the context, and the room stays the context's", async () => {

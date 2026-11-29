@@ -30,8 +30,8 @@ import {
 import { notify } from "./inbox.ts";
 import { REFUSED, STALL_REFUSE, slice, stall } from "./render.ts";
 import { memoryApp } from "./roles.ts";
-import "./turn.ts";
 import type { Store } from "./store.ts";
+import { shownApps } from "./turn.ts";
 import {
 	DEFAULT_WINDOW_BUDGET,
 	MIN_WINDOW_BUDGET,
@@ -167,19 +167,21 @@ function verbIndex(apps: string[]): Map<string, { app: ReturnType<typeof getApp>
 /**
  * The complete tool set: window controls, every verb of every standard app as
  * a tool of its own, and the text door when an installable app is enabled.
+ * `woken` is whether the session can be woken (`canBeWoken`).
  */
-export function toolsFor(apps: string[]): Tool[] {
+export function toolsFor(apps: string[], woken = false): Tool[] {
 	const tools: Tool[] = [...wmTools(apps)];
-	const enabled = enabledApps(apps);
+	const enabled = shownApps(apps, woken);
 	if (enabled.some((app) => app.installable)) tools.push(APP_TOOL);
-	// Without a conversation there is nobody to wait for, so the turn's `wait`
-	// is not offered: the run ends when an app says it does (`solved`), or when
-	// a step makes no call at all.
-	const talk = enabled.some((app) => app.conversation);
+	// A task handed over once, with no conversation, has nobody to wait for, so
+	// the turn's `wait` is not offered: the run ends when an app says it does
+	// (`solved`), or when a step makes no call at all. A session that can be
+	// woken waits for what arrives next, conversation or not.
+	const waits = woken || enabled.some((app) => app.conversation);
 	for (const app of enabled) {
 		if (app.installable) continue;
 		for (const verb of app.verbs) {
-			if (!talk && app.builtin && verb.name === "wait") continue;
+			if (!waits && app.builtin && verb.name === "wait") continue;
 			tools.push(toolOf(app, verb));
 		}
 	}

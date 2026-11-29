@@ -17,7 +17,7 @@ import { placeCacheMarks } from "@bottega/core/marks.ts";
 import { overheadTokens } from "@bottega/core/prompt.ts";
 import { applyCall, beginStep, finishStep, runEnded, type StepReport, splitAssistant } from "@bottega/core/step.ts";
 import { refused } from "@bottega/core/tokens.ts";
-import { type Workspace, WorkspaceError } from "@bottega/core/workspace.ts";
+import { canBeWoken, type Workspace, WorkspaceError } from "@bottega/core/workspace.ts";
 import {
 	type AssistantMessage,
 	type AssistantMessageEventStream,
@@ -179,7 +179,8 @@ export async function stepWithRetries(
 				const before = ws.data.viewport.budget;
 				const { apps, instructions, features } = ws.data.config;
 				if (ws.data.tokens) {
-					ws.data.tokens = refused(ws.data.tokens, overheadTokens(apps, instructions, features), before, 16_000);
+					const overhead = overheadTokens(apps, instructions, features, canBeWoken(ws));
+					ws.data.tokens = refused(ws.data.tokens, overhead, before, 16_000);
 					fitScreen(ws);
 				} else {
 					ws.data.viewport.budget = Math.max(16_000, Math.floor(before * 0.66));
@@ -390,7 +391,7 @@ export async function step(
 	onProgress?: (progress: Progress) => void,
 ): Promise<StepReport> {
 	const config = ws.data.config;
-	const tools = toolsFor(config.apps);
+	const tools = toolsFor(config.apps, canBeWoken(ws));
 	// A session opened under a model it has not counted for — new, reopened from
 	// before counts were kept, or switched — is sized for that model first.
 	if (countTokens(ws)) fitScreen(ws);
