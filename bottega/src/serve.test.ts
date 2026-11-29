@@ -134,6 +134,15 @@ describe("a session a host drives", () => {
 		// pi's scripted provider counts the prompt as written to its cache since pi-ai 1.7, not as input.
 		const prompt = (step.usage?.input ?? 0) + (step.usage?.cacheRead ?? 0) + (step.usage?.cacheWrite ?? 0);
 		assert.ok(prompt > 0, "a step says what the model call cost");
+		// After the step, the screen it was taken from: the person's line is on it, as the model read it.
+		type Screen = { step?: number; windows?: { app: string; onScreen: boolean; lines: string[] }[] };
+		const screen = host.lines.find((line) => line.type === "screen") as Screen;
+		assert.ok(host.lines.indexOf(screen) > host.lines.indexOf(step));
+		assert.equal(screen.step, (step as { step?: number }).step);
+		assert.ok(
+			screen.windows?.some((win) => win.onScreen && win.lines.some((line) => line.includes("hello"))),
+			JSON.stringify(screen.windows),
+		);
 
 		assert.deepEqual((await host.call("dispose")).result, {});
 		await host.done;
@@ -163,6 +172,26 @@ describe("a session a host drives", () => {
 		assert.deepEqual((await host.call("prompt", { text: "what is waiting?", inputId: "i1" })).result, { as: "line" });
 		assert.equal((await host.next((line) => line.type === "turn_started")).inputId, "i1");
 		assert.deepEqual((await host.next((line) => line.type === "turn_ended")).inputIds, ["i1"]);
+		await host.call("dispose");
+		await host.done;
+	});
+
+	test("a session taken up again shows the screen its last step was taken from, after the answer", async () => {
+		const cwd = project();
+		const first = new Host();
+		const sessionId = String((await first.call("open", { cwd, provider: "faux", model: "faux" })).result?.sessionId);
+		await first.call("prompt", { text: "hello" });
+		await first.next((line) => line.type === "turn_ended");
+		const last = [...first.lines].reverse().find((line) => line.type === "screen");
+		await first.call("dispose");
+		await first.done;
+
+		const host = new Host();
+		await host.call("resume", { sessionId, cwd });
+		const answer = host.lines.findIndex((line) => line.type === "response");
+		const screen = await host.next((line) => line.type === "screen");
+		assert.ok(host.lines.indexOf(screen) > answer);
+		assert.deepEqual(screen, last);
 		await host.call("dispose");
 		await host.done;
 	});

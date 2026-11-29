@@ -37,14 +37,18 @@
  * Every other line out is something that happened: `ready` once at the
  * start, then `turn_started`, `said` (a line of the conversation, the
  * person's or the agent's), `action` (one thing the agent did), `note` (the
- * harness's own aside), `step` (what a model call cost), `input_dropped`
- * and `turn_ended {outcome: completed | aborted | failed | capped}`.
+ * harness's own aside), `step` (what a model call cost), `screen` (what
+ * the agent saw when it took the step: each window and the block under its
+ * title bar as the model read it; a session taken up again sends its last
+ * one after the answer), `input_dropped` and
+ * `turn_ended {outcome: completed | aborted | failed | capped}`.
  */
 
 import { closeSync, existsSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { createInterface } from "node:readline";
 import type { Readable, Writable } from "node:stream";
 import type { Turn } from "@bottega/core/app.ts";
+import type { Frame } from "@bottega/core/trajectory.ts";
 import { Workspace, type WorkspaceConfig, WorkspaceError } from "@bottega/core/workspace.ts";
 import { bottegaStore } from "@bottega/host/store.ts";
 import { clampThinkingLevel, getSupportedThinkingLevels } from "@earendil-works/pi-ai";
@@ -78,6 +82,60 @@ interface Origin {
 const text = (value: unknown): string | undefined => (typeof value === "string" && value ? value : undefined);
 const list = (value: unknown): string[] | undefined =>
 	Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : undefined;
+
+/**
+ * The screen a step was taken from, as the model read it: each window in the
+ * order the windows opened, with the block under its title bar (empty for a
+ * window off the screen). The frame is the record `bottega trace` replays; a
+ * host shows the latest one, so a person sees what the agent last looked at.
+ */
+function screenOf(frame: Frame): Json {
+	return {
+		type: "screen",
+		step: frame.step,
+		budget: frame.viewport.budget,
+		promptTokens: frame.promptTokens,
+		windows: frame.windows.map((win) => ({
+			id: win.id,
+			app: win.app,
+			title: win.title,
+			holding: win.holding,
+			onScreen: win.onScreen,
+			focused: win.focused,
+			...(win.collapsed ? { collapsed: true } : {}),
+			changedAt: win.changedAt,
+			tokens: win.tokens,
+			lines: win.lines,
+		})),
+	};
+}
+
+/** The last whole frame in the first `end` bytes of a frames file; none when it has none or it does not read. */
+function lastFrame(path: string, end: number): Frame | undefined {
+	if (end <= 0 || !existsSync(path)) return undefined;
+	const fd = openSync(path, "r");
+	try {
+		let tail = Buffer.alloc(0);
+		for (let start = end; start > 0; ) {
+			const size = Math.min(1 << 20, start);
+			start -= size;
+			const chunk = Buffer.alloc(size);
+			readSync(fd, chunk, 0, size, start);
+			tail = Buffer.concat([chunk, tail]);
+			// Whole lines only: a frame half written when its process ended is not one.
+			const whole = tail.subarray(0, tail.lastIndexOf(10) + 1);
+			const from = whole.subarray(0, -1).lastIndexOf(10);
+			if (whole.length > 0 && (from >= 0 || start === 0)) {
+				return JSON.parse(whole.subarray(from + 1).toString("utf8")) as Frame;
+			}
+		}
+		return undefined;
+	} catch {
+		return undefined;
+	} finally {
+		closeSync(fd);
+	}
+}
 
 export function bottegaVersion(): string {
 	const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as {
@@ -130,6 +188,12 @@ class Hosted {
 	 */
 	private start(): void {
 		this.loop ??= this.session.run();
+	}
+
+	/** A session taken up again shows the screen its last step was taken from, before it takes another. */
+	showLast(): void {
+		const frame = lastFrame(this.session.ws.framesPath, this.framesAt);
+		if (frame) this.send(screenOf(frame));
 	}
 
 	get busy(): boolean {
@@ -193,9 +257,11 @@ class Hosted {
 		const end = buffer.lastIndexOf(10);
 		if (end < 0) return;
 		this.framesAt += end + 1;
+		let last: Frame | undefined;
 		for (const line of buffer.subarray(0, end).toString("utf8").split("\n")) {
 			if (!line.trim()) continue;
-			const frame = JSON.parse(line) as Json;
+			const frame = JSON.parse(line) as Frame;
+			last = frame;
 			const config = this.session.ws.data.config;
 			this.send({
 				type: "step",
@@ -208,6 +274,8 @@ class Hosted {
 				...(frame.responseId ? { responseId: frame.responseId } : {}),
 			});
 		}
+		// Only the newest screen: a host shows the one the agent last looked at.
+		if (last) this.send(screenOf(last));
 		// A step was taken from a screen that showed every knock so far.
 		this.taken();
 	}
@@ -442,6 +510,7 @@ export async function serve(input: Readable, output: Writable): Promise<void> {
 		const id = fields.id;
 		try {
 			send({ type: "response", id, result: await handle(fields) });
+			if (fields.method === "resume") hosted?.showLast();
 		} catch (error) {
 			const code =
 				error instanceof Refusal
