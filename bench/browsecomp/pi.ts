@@ -26,6 +26,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join, relative, resolve } from "node:path";
 import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { parseArgs } from "node:util";
 import { accountOf } from "@bottega/core/operator.ts";
 import { loadKeys } from "@bottega/host/store.ts";
@@ -149,12 +150,13 @@ if (account) {
 					back[name] = value;
 			});
 			response.writeHead(answer.status, back);
-			if (answer.body) Readable.fromWeb(answer.body as never).pipe(response);
+			// An answer the far side cuts off midway is cut off for pi too, which asks again; unhandled, it ended the run.
+			if (answer.body) await pipeline(Readable.fromWeb(answer.body as never), response);
 			else response.end();
 		} catch (error) {
 			appendFileSync(join(rec.out, "pi", "proxy.log"), `${new Date().toISOString()} ${String(error)}\n`);
-			if (!response.headersSent) response.writeHead(502);
-			response.end();
+			if (response.headersSent) response.destroy();
+			else response.writeHead(502).end();
 		}
 	});
 	await new Promise<void>((ready) => proxy.listen(0, "127.0.0.1", ready));
