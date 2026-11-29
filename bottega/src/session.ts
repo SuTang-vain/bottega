@@ -561,11 +561,15 @@ export class Session {
 		// the dogfood host (2026-10-27) one that said "I'll fix it and commit"
 		// was the last the person heard — the run stopped at the cap 26 steps
 		// later, and they were not told.
+		// A session with no conversation (a host's that only reports events) answers through its other apps, so
+		// it never "says" anything here, and there is no line to say "continue" in: Raft showed a turn that had
+		// posted its answer as one that "hasn't said anything".
+		const talks = conversationApp(this.ws.data.config.apps) !== undefined;
 		const spoke = transcript(this.ws).length > before;
 		if (!this.quit) {
 			if (circled) this.view.note(`(stopped: \`${circled.label}\` ran ${circled.repeats} times with the same result)`);
-			else if (atCap) this.view.note(capped(taken, cap, spoke));
-			else if (!spoke) this.view.note("(the agent stopped without saying anything)");
+			else if (atCap) this.view.note(capped(taken, cap, talks ? spoke : undefined));
+			else if (talks && !spoke) this.view.note("(the agent stopped without saying anything)");
 		}
 		this.view.busy?.(null);
 	}
@@ -594,16 +598,20 @@ export class Session {
 	}
 }
 
-/** What the person is told when a run stops at the cap rather than at the agent's own end. */
-function capped(steps: number, cap: number, spoke: boolean): string {
-	const silent = spoke ? "" : ", and hasn't said anything";
+/**
+ * What the person is told when a run stops at the cap rather than at the agent's own end. `spoke` is whether it
+ * said anything in the conversation, undefined when the session has none.
+ */
+function capped(steps: number, cap: number, spoke: boolean | undefined): string {
+	const silent = spoke === false ? ", and hasn't said anything" : "";
+	const then = spoke === undefined ? "" : ' — say "continue" and it goes on from where it is';
 	const why =
 		steps === cap
 			? "the most one message gives it"
 			: steps >= TurnProgress.ceiling(cap)
 				? "the most one message gives it while its steps keep turning something up"
 				: `past the ${cap} one message gives it, once its steps stopped turning anything up`;
-	return `(stopped at ${steps} steps, ${why}, before it finished its turn${silent} — say "continue" and it goes on from where it is)`;
+	return `(stopped at ${steps} steps, ${why}, before it finished its turn${silent}${then})`;
 }
 
 /**

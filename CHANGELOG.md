@@ -40,6 +40,8 @@ using bottega; the commit log says why.
   without `chat`, and the person's first line turns it on. A host that only
   reports events, as Raft does, never has one, and each step is about 550
   tokens lighter for it. A host that names its apps gets what it named.
+  Without one, a turn that answered elsewhere is no longer reported as one
+  that "hasn't said anything", or told to say "continue".
 
 ## 0.3.2 — 2026-11-29
 
