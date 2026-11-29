@@ -33,7 +33,7 @@ import { isSpeaking } from "./roles.ts";
 import { observe } from "./tokens.ts";
 import { captureFrame, type Frame } from "./trajectory.ts";
 import { holdSilentEnd } from "./turn.ts";
-import type { Workspace } from "./workspace.ts";
+import { canBeWoken, type Workspace } from "./workspace.ts";
 
 export interface StepReport {
 	step: number;
@@ -159,7 +159,7 @@ export function beginStep(ws: Workspace): BegunStep {
 	const shown = contextOf(ws).begin(ws, stepNumber);
 	// Captured before anything is applied: this is the screen the model decided on.
 	const frame = captureFrame(ws, stepNumber);
-	const system = systemPrompt(config.apps, config.instructions ?? undefined, config.features);
+	const system = systemPrompt(config.apps, config.instructions ?? undefined, config.features, canBeWoken(ws));
 	frame.promptTokens = shown.total;
 	frame.systemTokens = estimateTokens(system);
 	return { ...shown, step: stepNumber, inbox, systemPrompt: system, frame, startedAt: Date.now() };
@@ -215,7 +215,7 @@ export async function finishStep(ws: Workspace, begun: BegunStep, outcome: StepO
 	if (usage && ws.data.tokens && !begun.messages.some(carriesImage)) {
 		const { apps, instructions, features } = ws.data.config;
 		ws.data.tokens = observe(ws.data.tokens, {
-			overhead: overheadTokens(apps, instructions, features),
+			overhead: overheadTokens(apps, instructions, features, canBeWoken(ws)),
 			screen: begun.total,
 			counted: usage.input + usage.cacheRead + usage.cacheWrite,
 		});

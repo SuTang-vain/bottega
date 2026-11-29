@@ -363,7 +363,8 @@ export interface WorkspaceData {
 	cacheEntries?: { at: number; hash: string }[];
 	nextWindow: number;
 	/**
-	 * A person is attached to this session, rather than a task handed to it once.
+	 * A person or a host is attached to this session, rather than a task handed
+	 * to it once: what they send starts its turns (`canBeWoken`).
 	 *
 	 * Not a preference: it changes how often the conversation window changes, from
 	 * twice in a whole run to twice every few steps, and that decides where the
@@ -416,6 +417,17 @@ export interface WorkspaceData {
 	 * `context.ts`.
 	 */
 	record?: SnapshotRecord;
+}
+
+/**
+ * Whether what arrives — a person's message, a host's event — starts this
+ * session's next turn. A separate fact from whether it holds a conversation: a
+ * host's session that is sent only events, as Raft's are, can be woken and has
+ * none, and it waits for what comes next as a conversation does, where a task
+ * handed over once has nothing to wait for.
+ */
+export function canBeWoken(ws: Pick<Workspace, "data">): boolean {
+	return ws.data.interactive === true;
 }
 
 export class Workspace {

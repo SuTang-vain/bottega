@@ -29,6 +29,13 @@
  * asking for it, ends the turn unheld, and words they did not write are
  * refused, so a quiet ending is an act the turn can check, as speaking is.
  *
+ * Every one of those checks is about a conversation. A session that holds
+ * none but can be woken (`canBeWoken`) — a host's that is sent only events,
+ * as Raft's are, and answers in the app each came from — keeps `wait`, which
+ * there only ends the turn: nobody can be owed a reply in a conversation that
+ * does not exist. A task handed over once has nothing to wait for, and is not
+ * offered it.
+ *
  * Measured in bench/turns (2026-09-13, six inexpensive models, 420 runs per
  * arm): the window alone took the answered-and-idle relapses from 27 to 12
  * in 132, the verb alone did nothing, the two together took them to 4 and the
@@ -45,10 +52,10 @@
  * and delivery was what it was: 54 of 54 heard back on both sides.
  */
 
-import { type AppDef, registerApps, Type, type WindowState } from "./app.ts";
+import { type AppDef, enabledApps, registerApps, Type, type WindowState } from "./app.ts";
 import { type Arrival, formatInbox, listsItems, unseen, waitingItems } from "./inbox.ts";
 import { conversationApp } from "./roles.ts";
-import type { Workspace } from "./workspace.ts";
+import { canBeWoken, type Workspace } from "./workspace.ts";
 
 /** Silent steps after which the window says so. */
 const SILENT_AFTER = 3;
@@ -215,25 +222,30 @@ function pointers(news: Arrival[], listing: Set<string>): string[] {
 function lines(ws: Workspace): string[] {
 	const out: string[] = [];
 	const input = lastInput(ws);
+	const talk = conversationApp(ws.data.config.apps)?.conversation;
+	// Without a conversation, either nothing more will come — a task handed over
+	// once — or what comes is an event, in the app it came from.
+	const alone = !talk && !canBeWoken(ws);
 
 	// user: what arrived since the agent's last step
 	const news = unseen(ws);
 	if (input.unanswered) out.push(`user: ${input.unanswered} unanswered message(s) in the chat`);
 	for (const act of news.filter((event) => event.from === "user")) out.push(`user: ${act.line}`);
-	const nobody = !conversationApp(ws.data.config.apps);
-	if (!out.length) {
-		if (nobody)
-			out.push("user: not here — the assignment on the screen is the whole request, and no message will come");
-		else out.push(input.anySaid ? "user: nothing new" : "user: nothing yet — no message, nothing on the board");
-	}
-	out.push(...pointers(news, new Set(ws.data.config.apps.filter(listsItems))));
+	const pointed = pointers(news, new Set(ws.data.config.apps.filter(listsItems)));
 	// What is waiting to be read, worked out now: it stays until it is read, however often it was seen.
 	const waiting = waitingItems(ws);
+	if (!out.length) {
+		if (alone) out.push("user: not here — the assignment on the screen is the whole request, and no message will come");
+		else if (talk)
+			out.push(input.anySaid ? "user: nothing new" : "user: nothing yet — no message, nothing on the board");
+		// Woken with no conversation, what arrived is in the lines that follow: only that nothing did is said.
+		else if (!pointed.length && !waiting.items.length && !waiting.failed.length) out.push("nothing new");
+	}
+	out.push(...pointed);
 	out.push(...formatInbox(waiting.items), ...waiting.failed);
 
 	// you: what happened since, and when you last spoke
 	const mine = input.step >= 0 ? ws.data.recent.filter((entry) => entry.step > input.step) : ws.data.recent;
-	const talk = conversationApp(ws.data.config.apps)?.conversation;
 	const said = (entry: { tool: string }) => talk?.said({ name: entry.tool }) ?? false;
 	// `recent` is in order, so "since you last spoke" is everything after the last
 	// post — including the rest of the step the post was made in.
@@ -279,9 +291,11 @@ function lines(ws: Workspace): string[] {
 		);
 	}
 	out.push(
-		nobody
+		alone
 			? "(the run ends when the problem is solved and you say so — `solved` — or when a step makes no call)"
-			: "(nothing new from the user and nothing left unfinished on the screen means the turn is over — call `wait`, or nothing)",
+			: talk
+				? "(nothing new from the user and nothing left unfinished on the screen means the turn is over — call `wait`, or nothing)"
+				: "(nothing new and nothing left unfinished on the screen means the turn is over — call `wait`, or nothing)",
 	);
 	return out;
 }
@@ -319,6 +333,9 @@ export const turn: AppDef = {
 			}),
 			run(args: { quiet?: string }, ctx) {
 				const ws = ctx.ws;
+				// With no conversation nobody can be owed a reply there, and a person's act on
+				// the board is not one either: whatever arrives next ends the wait.
+				if (!conversationApp(ws.data.config.apps)) return "waiting for what arrives next";
 				// Owing nothing, a quiet ending is any ending.
 				const quiet = owedMessage(ws) !== undefined ? args.quiet?.trim() : undefined;
 				if (quiet) {
@@ -356,3 +373,36 @@ export const turn: AppDef = {
 };
 
 registerApps(turn);
+
+/**
+ * The turn as a session with no conversation that can be woken is shown it:
+ * no user to stand between, and a `wait` with no reply to account for, so
+ * nothing to quote.
+ */
+const turnWoken: AppDef = {
+	...turn,
+	summary: "where things stand since your last step; `wait` ends your turn",
+	verbs: turn.verbs.map((verb) =>
+		verb.name === "wait"
+			? {
+					...verb,
+					description:
+						"End your turn. Call it when the screen needs nothing more from you. Nothing happens until " +
+						"something changes — a message or an event arrives, the board moves. A step with no calls ends " +
+						"the turn the same way.",
+					params: undefined,
+				}
+			: verb,
+	),
+};
+
+/**
+ * Every enabled app as the agent is shown it, in the prompt's catalog and the
+ * tool list: as each is defined, but for the turn of a session that can be
+ * woken and holds no conversation.
+ */
+export function shownApps(apps: string[], woken = false): AppDef[] {
+	const enabled = enabledApps(apps);
+	if (!woken || enabled.some((app) => app.conversation)) return enabled;
+	return enabled.map((app) => (app.builtin && app.name === turn.name ? turnWoken : app));
+}

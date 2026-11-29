@@ -8,11 +8,14 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
-import { applyAction, bootstrapWorkspace, personActs, recordStep, yieldsTurn } from "./actions.ts";
+import { applyAction, bootstrapWorkspace, personActs, recordStep, toolsFor, yieldsTurn } from "./actions.ts";
 import { type AppDef, type Conversation, type JsonObject, registerApps, type Turn, Type, verb } from "./app.ts";
+import { notify } from "./inbox.ts";
+import { systemPrompt } from "./prompt.ts";
 import { renderWorkspace, STALL_REFUSE, stall } from "./render.ts";
 import { personSays } from "./roles.ts";
 import { envStore } from "./store.ts";
+import { holdSilentEnd } from "./turn.ts";
 import type { Workspace } from "./workspace.ts";
 
 const roots: string[] = [];
@@ -63,13 +66,20 @@ const knob: AppDef = {
 };
 registerApps(talk, knob);
 
-async function workspace(): Promise<Workspace> {
+async function workspace(apps = ["talk", "knob"]): Promise<Workspace> {
 	const root = mkdtempSync(join(tmpdir(), "bottega-turn-"));
 	roots.push(root);
 	const workdir = join(root, "project");
 	mkdirSync(workdir, { recursive: true });
-	const config = { provider: "faux", model: "faux", workdir, apps: ["talk", "knob"], order: "stable" as const };
+	const config = { provider: "faux", model: "faux", workdir, apps, order: "stable" as const };
 	return bootstrapWorkspace("turn", config, { store: envStore(root), cwd: root });
+}
+
+/** A session with no conversation that what arrives can wake: a host's, sent only events. */
+async function woken(): Promise<Workspace> {
+	const ws = await workspace(["knob"]);
+	ws.data.interactive = true;
+	return ws;
 }
 
 const call = (name: string, args: JsonObject = {}) => ({
@@ -237,5 +247,65 @@ describe("a quiet ending, stated", () => {
 			assert.doesNotMatch(note ?? "", /^\[refused\]/);
 		}
 		assert.notEqual(stall(ws).tool, "wait");
+	});
+});
+
+describe("a session that can be woken, with no conversation", () => {
+	test("is offered `wait`, which names no user to wait for and takes nothing to quote", () => {
+		assert.ok(!toolsFor(["knob"]).some((tool) => tool.name === "wait"), "a task handed over once is not");
+		const wait = toolsFor(["knob"], true).find((tool) => tool.name === "wait");
+		assert.ok(wait, "no wait for a session that can be woken");
+		assert.doesNotMatch(wait.description, /user/);
+		assert.match(wait.description, /a message or an event arrives/);
+		assert.deepEqual((wait.parameters as { properties: object }).properties, {});
+	});
+
+	test("ends its turn with `wait` and with a step of no calls, with no reply to account for", async () => {
+		const ws = await woken();
+		// A person's act is not a message: nothing is owed for it, so nothing refuses the ending.
+		await personActs(ws, call("knob_twist"));
+		const [ended] = await step(ws, { name: "wait", args: { quiet: "words nobody wrote" } });
+		assert.equal(ended, "waiting for what arrives next");
+		assert.ok(yieldsTurn(ws.data.config.apps, { name: "wait", arguments: {}, note: ended ?? "" }));
+		assert.equal(holdSilentEnd(ws), false, "a step with no calls is not held open");
+		assert.equal(ws.data.held, undefined);
+	});
+
+	test("is shown a turn window with nobody missing and no `solved`: what arrived, or that nothing did", async () => {
+		const ws = await woken();
+		const fresh = turnBlock(ws);
+		assert.match(fresh, /\nnothing new\n/);
+		assert.match(fresh, /call `wait`, or nothing\)/);
+		assert.doesNotMatch(fresh, /not here|no message will come|solved|from the user/);
+		notify(ws.root, "ci", { subject: "build", line: "build 12 failed on main", urgency: "wake" });
+		const knocked = turnBlock(ws);
+		assert.match(knocked, /ci: build 12 failed on main/);
+		assert.doesNotMatch(knocked, /nothing new\n/, "something did arrive");
+	});
+
+	test("is told who it works for and how a turn ends, with nobody missing and no `solved`", () => {
+		const prompt = systemPrompt(["knob"], undefined, undefined, true);
+		assert.match(prompt, /messages and events arrive in those apps\s+and wake you/);
+		assert.match(prompt, /You answer a person in the app their message\s+came from/);
+		assert.match(prompt, /call `wait`, or call nothing/);
+		assert.match(prompt, /Whatever arrives next starts your next turn/);
+		assert.match(prompt, /## turn — where things stand since your last step/);
+		assert.doesNotMatch(prompt, /not here|solved|Nobody is reading|Say things as you go|the user/);
+	});
+});
+
+describe("a session with a conversation", () => {
+	test("is shown the same prompt, tools and turn window whether or not it can be woken", async () => {
+		assert.equal(systemPrompt(["talk", "knob"], undefined, undefined, true), systemPrompt(["talk", "knob"]));
+		assert.deepEqual(toolsFor(["talk", "knob"], true), toolsFor(["talk", "knob"]));
+		const ws = await workspace();
+		personSays(ws, "hello?");
+		const before = turnBlock(ws);
+		ws.data.interactive = true;
+		assert.equal(turnBlock(ws), before);
+		assert.match(
+			(await applyAction(ws, call("wait"))).note,
+			/^wait failed: the user's last input has not been acted on/,
+		);
 	});
 });

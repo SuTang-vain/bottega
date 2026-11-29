@@ -7,10 +7,10 @@
  */
 
 import { toolsFor } from "./actions.ts";
-import { enabledApps } from "./app.ts";
 import { hasFeature } from "./features.ts";
 import { estimateTokens } from "./render.ts";
 import { conversationApp } from "./roles.ts";
+import { shownApps } from "./turn.ts";
 
 /**
  * Every standard app and what it says for itself. Its tools are not repeated
@@ -19,33 +19,64 @@ import { conversationApp } from "./roles.ts";
  * screen, so adding one to a running session leaves this prompt — and the
  * cached prefix — untouched.
  */
-function appCatalog(apps: string[]): string {
-	return enabledApps(apps)
+function appCatalog(apps: string[], woken: boolean): string {
+	return shownApps(apps, woken)
 		.filter((app) => !app.installable)
 		.map((app) => [`## ${app.name} — ${app.summary}`, ...(app.guidance ? ["", app.guidance.trim()] : [])].join("\n"))
 		.join("\n\n");
 }
 
-export function systemPrompt(apps: string[], extra?: string, features?: readonly string[]): string {
+/**
+ * Who the agent works for and how it reaches them, which decides how the
+ * prompt opens and how a turn ends: a person in a conversation; people it
+ * reaches through the apps on its screen, whose messages and events wake it
+ * (a host's session with no conversation, as Raft's are); or a person who is
+ * not here, who handed over one task.
+ */
+type Framing = "conversation" | "woken" | "task";
+
+/**
+ * The system prompt. `woken` is whether the session can be woken
+ * (`canBeWoken`), which matters only where no app holds a conversation.
+ */
+export function systemPrompt(apps: string[], extra?: string, features?: readonly string[], woken = false): string {
 	// How speaking is spelled is the business of whichever app holds the
 	// conversation: it is one chat service among however many this session has.
 	const talk = conversationApp(apps);
 	const speak = talk?.conversation?.speak ?? "the chat app";
-	// Without one there is nobody to speak to: the session was given its
-	// problem once (`problem`, or nothing at all) and the screen is the whole job.
-	const opening = talk
-		? `You talk with a person and do tasks for them, through an operating system rather
+	const framing: Framing = talk ? "conversation" : woken ? "woken" : "task";
+	const opening = {
+		conversation: `You talk with a person and do tasks for them, through an operating system rather
 than a chat: text you write outside a tool call is not a message to anyone — it
-is dropped when the turn ends. ${speak} is how you speak.`
-		: `You do a task for a person who is not here, through an operating system rather
+is dropped when the turn ends. ${speak} is how you speak.`,
+		// No conversation, but what people send arrives all the same: in whichever
+		// app it came from, which is where it is answered.
+		woken: `You work for people through an operating system rather than a chat, and reach
+them through the apps on your screen: messages and events arrive in those apps
+and wake you. Text you write outside a tool call is not a message to anyone —
+it is dropped when the turn ends. You answer a person in the app their message
+came from.`,
+		// Nobody to speak to: the session was given its problem once (`problem`,
+		// or nothing at all) and the screen is the whole job.
+		task: `You do a task for a person who is not here, through an operating system rather
 than a chat: the assignment is on your screen, nobody will answer a question or
 read a report, and text you write outside a tool call is dropped when the turn
-ends. What you leave on disk is the whole of your answer.`;
+ends. What you leave on disk is the whole of your answer.`,
+	}[framing];
+	// Who reads what the agent writes, as a habit. Woken, the opening has said it.
+	const reader = {
+		conversation: `- **The user follows the conversation, not your tool calls.** The text or
+  reasoning you write outside a tool call has no window, so for anyone but you
+  it did not happen; a run that fixes the bug and never says so is a run that,
+  from the other side, did nothing.`,
+		woken: "",
+		task: "- **Nobody is reading.** There is no one to report to and no one to ask.",
+	}[framing];
 	const base = `${opening}
 
 # How your context works
 
-${contextSection(features)}
+${contextSection(features, framing)}
 
 Act directly: every tool's result lands in the window it belongs in — a file in
 its editor, a command's output in a terminal of its own, a search in a window
@@ -117,7 +148,7 @@ to the session is not listed here: it is driven by one action,
 is not a word — and the \`apps\` block at the top of your screen lists it and
 the verbs it takes.
 
-${appCatalog(apps)}
+${appCatalog(apps, woken)}
 
 # Working habits
 
@@ -126,17 +157,9 @@ ${appCatalog(apps)}
   screen.
 - Act on what you have. Gathering more is always possible and rarely what
   finishes the task — when you know one concrete change that needs making, make
-  it, then look again.
-${
-	talk
-		? `- **The user follows the conversation, not your tool calls.** The text or
-  reasoning you write outside a tool call has no window, so for anyone but you
-  it did not happen; a run that fixes the bug and never says so is a run that,
-  from the other side, did nothing.`
-		: `- **Nobody is reading.** There is no one to report to and no one to ask.`
-}
+  it, then look again.${reader ? `\n${reader}` : ""}
 
-${yourTurn(talk ? speak : null, features)}`;
+${yourTurn(framing, speak, features)}`;
 	return extra ? `${base}\n\n# Task-specific instructions\n\n${extra}` : base;
 }
 
@@ -146,11 +169,19 @@ ${yourTurn(talk ? speak : null, features)}`;
  * as their changes; or, for a host that keeps the history itself, the screen
  * alone every step.
  */
-function contextSection(features: readonly string[] | undefined): string {
+function contextSection(features: readonly string[] | undefined, framing: Framing): string {
 	if (!hasFeature(features, "fresh-screen")) {
-		return `Your conversation keeps what you did — your messages, your reasoning and your
+		// The record carries the person's messages from the conversation: woken
+		// without one, what arrived is in the windows of the apps it came to.
+		const kept =
+			framing === "woken"
+				? `Your conversation keeps what you did — your messages, your reasoning and your
+tool calls, each call's result as one line — but not what you saw: that is in the
+windows.`
+				: `Your conversation keeps what you did — your messages, your reasoning and your
 tool calls, each call's result as one line — and what the user said, but not what
-you saw: that is in the windows. After each step you are shown only the windows
+you saw: that is in the windows.`;
+		return `${kept} After each step you are shown only the windows
 that changed, each run of lines shown before folded into one, with the rest
 standing as last shown. When the conversation grows long, or after a long pause,
 it is replaced by your windows shown whole. What survives for certain is whatever
@@ -162,32 +193,39 @@ messages and reasoning are gone; what survives is whatever the windows hold.`;
 }
 
 /**
- * The closing section: how a turn ends. Two spellings of the same rule —
- * the paragraph, and a numbered procedure behind the `turn-procedure`
- * feature, which some small models follow better and others worse
- * (`features.ts` has the numbers).
+ * The closing section: how a turn ends. In a conversation, two spellings of
+ * the same rule — the paragraph, and a numbered procedure behind the
+ * `turn-procedure` feature, which some small models follow better and others
+ * worse (`features.ts` has the numbers).
  */
-function yourTurn(speak: string | null, features: readonly string[] | undefined): string {
-	const ending = speak
-		? `**If it needs nothing, call \`wait\`, or call nothing: either is
+function yourTurn(framing: Framing, speak: string, features: readonly string[] | undefined): string {
+	const ending = {
+		conversation: `**If it needs nothing, call \`wait\`, or call nothing: either is
 how work ends.** Stop when the screen says done — or when it cannot go on
 without the user and you have asked them — rather than when you run out of
-ways to check.`
-		: `**The run ends when you call \`solved\`, or when a step makes no call.** Nobody
-will add to the statement or answer a question.`;
-	const pace = speak
-		? `Say things as you go. Long work should not be silent work: say what you are
-about to do, do it, say how it came out.`
-		: `Work in the windows. What you would say to a person, keep in \`notes\` or
-\`tasks\` for yourself, or say nothing.`;
-	if (!speak || !hasFeature(features, "turn-procedure")) {
+ways to check.`,
+		woken: `**If it needs nothing, call \`wait\`, or call nothing: either is
+how work ends.** Stop when the screen says done rather than when you run out of
+ways to check. Whatever arrives next starts your next turn.`,
+		task: `**The run ends when you call \`solved\`, or when a step makes no call.** Nobody
+will add to the statement or answer a question.`,
+	}[framing];
+	// How much to say along the way. Woken, nothing: on Raft's read-the-room
+	// evaluations an agent pushed to more initiative lost more in restraint
+	// than it gained, and a person there is answered where they wrote.
+	const pace = {
+		conversation: `Say things as you go. Long work should not be silent work: say what you are
+about to do, do it, say how it came out.`,
+		woken: "",
+		task: `Work in the windows. What you would say to a person, keep in \`notes\` or
+\`tasks\` for yourself, or say nothing.`,
+	}[framing];
+	if (framing !== "conversation" || !hasFeature(features, "turn-procedure")) {
 		return `# Your turn
 
 A window is the result: what \`ls\`, \`read\`, \`grep\` or a command showed is
 still on the screen, current and complete — answer from it rather than
-fetching it again. Read what is there and do what it still needs. ${ending}
-
-${pace}`;
+fetching it again. Read what is there and do what it still needs. ${ending}${pace ? `\n\n${pace}` : ""}`;
 	}
 	return `# Your turn
 
@@ -223,9 +261,14 @@ ${pace}`;
  * runtime adding the same two estimates in its own words. The ceiling on it is
  * bottega's `overhead.test.ts`.
  */
-export function overheadTokens(apps: string[], instructions?: string | null, features?: readonly string[]): number {
+export function overheadTokens(
+	apps: string[],
+	instructions?: string | null,
+	features?: readonly string[],
+	woken = false,
+): number {
 	return (
-		estimateTokens(systemPrompt(apps, instructions ?? undefined, features)) +
-		estimateTokens(JSON.stringify(toolsFor(apps)))
+		estimateTokens(systemPrompt(apps, instructions ?? undefined, features, woken)) +
+		estimateTokens(JSON.stringify(toolsFor(apps, woken)))
 	);
 }
