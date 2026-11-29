@@ -289,6 +289,8 @@ function usageOf(u: AssistantMessage["usage"]): Usage {
 
 /** What pi last wrote as text: not an answer (that is `im post`), but what it would have said. */
 let lastText = "";
+/** Why pi's last answer stopped: `length` is an answer cut at the output limit, after which pi does not ask again. */
+let lastStop = "";
 
 /** The run's end, with whatever the agent has posted by then. */
 function finish(how: string, extra: Record<string, unknown> = {}): void {
@@ -324,6 +326,7 @@ function prompt(text: string): Promise<{ turns: number; failed: number; capped: 
 					.join("")
 					.trim();
 				if (said) lastText = said;
+				lastStop = m.stopReason ?? "";
 				if (m.stopReason === "error") failed += 1;
 				rec.step({
 					turn: turns,
@@ -333,6 +336,7 @@ function prompt(text: string): Promise<{ turns: number; failed: number; capped: 
 					),
 					text: said.slice(0, 300),
 					...(m.stopReason === "error" ? { failed: true } : {}),
+					...(m.stopReason === "length" ? { stop: "length" } : {}),
 					usage: usageOf(m.usage),
 				});
 				if ((rec.steps >= cap || rec.usage.cost > maxCost) && !capped) {
@@ -393,7 +397,9 @@ const how =
 			? "cost"
 			: result.capped
 				? "cap"
-				: "yielded";
+				: lastStop === "length"
+					? "length: the last answer was cut at the output limit, and pi stopped"
+					: "yielded";
 const compactions = existsSync(join(rec.out, "compactions.jsonl"))
 	? readFileSync(join(rec.out, "compactions.jsonl"), "utf8").split("\n").filter(Boolean).length
 	: 0;
