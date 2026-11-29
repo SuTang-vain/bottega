@@ -30,7 +30,7 @@ runs="$(cd "$runs" && pwd)"
 running="$(docker ps --format '{{.Names}}' | grep '^bcp-' || true)"
 grep -v '^[[:space:]]*\(#\|$\)' "$jobs" | while read -r tag rest; do
 	[ -e "$runs/$tag/end.json" ] && continue
-	grep -qx "bcp-$tag" <<<"$running" && continue
+	grep -qx "bcp-$(basename "$runs")-$tag" <<<"$running" && continue
 	printf '%s\0' "$tag $rest"
 done | xargs -0 -n 1 -P "$parallel" "$0" --one "$runs" "$node" "$index"
 echo "$(date +%H:%M:%S) batch done: $(find "$runs" -maxdepth 2 -name end.json | wc -l | tr -d ' ') runs ended in $runs"

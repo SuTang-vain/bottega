@@ -1,5 +1,6 @@
-# The box a BrowseComp-Plus run's agent works in: a shell, and the benchmark's two tools as commands over an index
-# mounted read-only at /opt/bcp/index (`run.sh`). Node and the repository are mounted too.
+# The box a BrowseComp-Plus run's agent works in: a shell, and the benchmark's two tools as commands. The commands ask
+# a service (`bcp.py serve`) that root starts over an index the agent cannot read (`run.sh`). Node and the repository
+# are mounted too.
 #
 #   docker build -t bcp-env:1 bench/browsecomp/env
 #   # where Debian and PyPI are slow to reach, through mirrors:

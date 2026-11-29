@@ -66,7 +66,7 @@ export BOTTEGA_OPENROUTER_ROUTING
 
 sealed=/var/lib/bottega
 mounts=(-v "$repo:$sealed/repo:ro" -v "$question:$sealed/question.json:ro" -v "$runs/$tag:$sealed/run"
-	-v "$runs/$tag/home:/home/work" -v "$node:/opt/node:ro" -v "$index:/opt/bcp/index:ro")
+	-v "$runs/$tag/home:/home/work" -v "$node:/opt/node:ro" -v "$index:$sealed/index:ro")
 for shared in .env catalog settings.json; do
 	[ -e "$home/$shared" ] && mounts+=(-v "$home/$shared:/root/.bottega/$shared:ro")
 done
@@ -77,13 +77,15 @@ if [ "$driver" = browsecomp/pi.ts ]; then
 fi
 
 # The seal, before anything of the agent's runs: `work` reaches the loopback and nothing else (no DNS either), and
-# the places above are root's.
+# the places above are root's. The index is among them: read whole, it is a grep over the corpus, which the
+# benchmark's tools are not. The search service reads it as root, and `search` and `get_document` ask the service.
 seal='/usr/sbin/iptables -A OUTPUT -o lo -j ACCEPT && /usr/sbin/iptables -A OUTPUT -m owner --uid-owner 1000 -j REJECT \
 	&& { /usr/sbin/ip6tables -A OUTPUT -o lo -j ACCEPT && /usr/sbin/ip6tables -A OUTPUT -m owner --uid-owner 1000 -j REJECT || true; } \
 	&& /usr/sbin/useradd -M -d /home/work -u 1000 -s /bin/bash work \
-	&& chmod 700 /var/lib/bottega /root && chmod 777 /home/work && exec "$@"'
+	&& chmod 700 /var/lib/bottega /root && chmod 777 /home/work \
+	&& { BCP_INDEX=/var/lib/bottega/index /opt/bcp/bcp.py serve >/var/lib/bottega/run/search.log 2>&1 & } && exec "$@"'
 
-exec docker run --rm --name "bcp-$tag" --platform "linux/$(uname -m | sed 's/x86_64/amd64/')" \
+exec docker run --rm --name "bcp-$(basename "$runs")-$tag" --platform "linux/$(uname -m | sed 's/x86_64/amd64/')" \
 	--cap-add NET_ADMIN --memory 6g --pids-limit 1024 "${mounts[@]}" \
 	-e HOME=/root -e PATH=/opt/node/bin:/usr/local/bin:/usr/bin:/bin -e PYTHONDONTWRITEBYTECODE=1 \
 	-e "BROWSECOMP_COMMIT=$commit" -e BOTTEGA_OPENROUTER_ROUTING \
