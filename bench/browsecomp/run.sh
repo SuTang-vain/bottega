@@ -6,7 +6,7 @@
 #
 # <node dir> is an unpacked Linux Node 24+ for the box's architecture; <index dir> is what `index.py` built. The run
 # lands in <runs dir>/<tag>/. An open model is pinned to its provider (`route` in bench/terminal_bench/providers.toml)
-# unless BOTTEGA_OPENROUTER_ROUTING is set. The image is `bcp-env:1` (`env/Dockerfile`).
+# unless BOTTEGA_OPENROUTER_ROUTING is set. The image is `bcp-env:2` (`env/Dockerfile`).
 #
 # The box is sealed. The agent works as the account `work` in /home/work (the run's `home/`), and cannot read what
 # would tell it the answer or that it is being tested: the repository, this question and the run's record are under
@@ -31,7 +31,7 @@ if [ "${1:-}" = "--pi" ]; then
 	driver=browsecomp/pi.ts
 	shift
 fi
-image="${BCP_IMAGE:-bcp-env:1}"
+image="${BCP_IMAGE:-bcp-env:2}"
 docker image inspect "$image" >/dev/null 2>&1 || {
 	echo "no image $image: docker build -t $image bench/browsecomp/env" >&2
 	exit 2

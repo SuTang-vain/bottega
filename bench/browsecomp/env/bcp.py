@@ -15,6 +15,16 @@ BM25 as Pyserini's defaults, which BrowseComp-Plus's own BM25 runs use: Lucene's
 scoring, k1 0.9, b 0.4, English stop words, Porter stems. The snippet is the
 document's first 512 tokens under Qwen3's tokenizer, as the benchmark's search
 tool cuts it; where it ends is computed once, at indexing.
+
+`get_document` opens only a docid that a search in this run has listed. The
+benchmark's agent calls its tools one per turn, so a docid it could open was
+always one a search gave it; here the tools are shell commands, and in the
+first pilot both runtimes' agents scripted `get_document` over docid ranges
+(0, 1, 2, …) and filtered the whole corpus with regular expressions — a grep
+over the corpus again, through the front door. Searches in a loop stay open:
+each still returns BM25's top five. One service runs per box, so "this run"
+is the service's own memory. Each request is one line on stdout (the run's
+`search.log`), so a run's search and document counts can be read afterwards.
 """
 
 import json
@@ -22,6 +32,8 @@ import os
 import re
 import sqlite3
 import sys
+import threading
+import time
 
 K = 5
 INDEX = os.environ.get("BCP_INDEX", "/var/lib/bottega/index")
@@ -109,6 +121,16 @@ def get_document(docid: str) -> dict | None:
     return {"docid": row[0], "url": row[1], "text": row[2]} if row else None
 
 
+#: Docids the run's searches have listed: the only ones `get_document` opens.
+LISTED: set[str] = set()
+LOCK = threading.Lock()
+
+
+def log(entry: dict) -> None:
+    with LOCK:
+        print(json.dumps({"at": round(time.time(), 3), **entry}), flush=True)
+
+
 def answer(tool: str, args: list[str]) -> tuple[int, str]:
     """What a command prints, and its exit code."""
     if tool == "search":
@@ -119,6 +141,9 @@ def answer(tool: str, args: list[str]) -> tuple[int, str]:
                 "and the first 512 tokens\n"
             )
         hits = search(query)
+        with LOCK:
+            LISTED.update(str(hit["docid"]) for hit in hits)
+        log({"tool": "search", "query": query, "hits": [str(hit["docid"]) for hit in hits]})
         if not hits:
             return 0, "no documents match\n"
         out = []
@@ -131,9 +156,15 @@ def answer(tool: str, args: list[str]) -> tuple[int, str]:
     if tool == "get_document":
         if len(args) != 1 or args[0] in ("-h", "--help"):
             return 2, "usage: get_document <docid>   — the whole document\n"
-        doc = get_document(args[0].strip())
+        docid = args[0].strip()
+        with LOCK:
+            listed = docid in LISTED
+        log({"tool": "get_document", "docid": docid, "listed": listed})
+        if not listed:
+            return 1, f"no document {docid} among those your searches listed: open a docid a search returned\n"
+        doc = get_document(docid)
         if not doc:
-            return 1, f"no document {args[0]}\n"
+            return 1, f"no document {docid}\n"
         url = f"url: {doc['url']}\n" if doc["url"] else ""
         return 0, f"docid: {doc['docid']}\n{url}\n{doc['text']}\n"
     return 2, "call this as `search` or `get_document`\n"

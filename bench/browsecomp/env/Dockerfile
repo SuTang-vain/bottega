@@ -2,9 +2,9 @@
 # a service (`bcp.py serve`) that root starts over an index the agent cannot read (`run.sh`). Node and the repository
 # are mounted too.
 #
-#   docker build -t bcp-env:1 bench/browsecomp/env
+#   docker build -t bcp-env:2 bench/browsecomp/env
 #   # where Debian and PyPI are slow to reach, through mirrors:
-#   docker build -t bcp-env:1 --build-arg APT_MIRROR=https://mirrors.tuna.tsinghua.edu.cn \
+#   docker build -t bcp-env:2 --build-arg APT_MIRROR=https://mirrors.tuna.tsinghua.edu.cn \
 #       --build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple bench/browsecomp/env
 FROM python:3.13-slim
 ARG APT_MIRROR=
