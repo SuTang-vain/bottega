@@ -5,6 +5,16 @@ using bottega; the commit log says why.
 
 ## Unreleased
 
+- **A context at the model's whole window no longer warns that the model
+  sizes the screen.** Its reply comes out of that window, as any agent's
+  does.
+- **`defaults.context` in `~/.bottega/settings.json` sets the context a new
+  session works within**, in tokens. A session's own choice still wins, and
+  without either a session under `bottega serve` keeps 64,000. Under `bottega serve` a session taken up again takes the
+  context its home names then, or the host's `context` on `resume`, so a host
+  that keeps an agent's settings in a home of its own can change the size
+  between two lives of a session.
+
 ## 0.3.4 — 2026-11-29
 
 - **The screen gets the room the context asks for again.** Since 0.3.0, a

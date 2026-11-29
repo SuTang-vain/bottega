@@ -177,6 +177,10 @@ function screenBounds(run: ScreenRun, overheadTokens: number) {
  * showed it. A runtime keeps this where a session's settings are read.
  */
 export function modelBound(run: ScreenRun, overheadTokens: number): { policy: number; model: number } | null {
+	// A context asked at the model's whole window has its reply taken out of the
+	// window, as any agent's does: the model sizes the screen, and that is the ask.
+	const window = run.model?.contextWindow;
+	if (window && (run.contextBudget ?? DEFAULT_CONTEXT_BUDGET) >= window) return null;
 	const { policy, affordable } = screenBounds(run, overheadTokens);
 	return affordable !== null && affordable < policy ? { policy, model: affordable } : null;
 }

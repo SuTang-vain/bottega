@@ -9,7 +9,7 @@ import { bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { COMPACT_SCREEN } from "@bottega/core/context.ts";
 import type { Feature } from "@bottega/core/features.ts";
 import { envStore } from "@bottega/core/store.ts";
-import { cachePricesOf, fitScreen, screenFor } from "./config.ts";
+import { cachePricesOf, fitScreen, newWorkspaceConfig, screenFor } from "./config.ts";
 import { allModels } from "./models.ts";
 
 const roots: string[] = [];
@@ -80,4 +80,16 @@ test("the cache's prices are the catalog's, a token: its read price, and its wri
 	assert.equal(cachePricesOf(plain), undefined, "the offline model has no prices");
 	// Kept on the viewport, where the context strategy reads them: none for the offline model.
 	assert.equal((await sized([])).data.viewport.cache, undefined);
+});
+
+test("a session's context is the one chosen for it, else its home's settings', else the front end's own", () => {
+	const open = (contextBudget: number | undefined, defaults: { context?: number }) =>
+		newWorkspaceConfig(
+			{ provider: "openrouter", model: "qwen/qwen3.8-27b", workdir: "/tmp", contextBudget },
+			{ endpoints: [], services: {}, defaults },
+			{ thinking: "off", contextBudget: 64_000 },
+		).contextBudget;
+	assert.equal(open(undefined, {}), 64_000, "the front end's own size, not the model's window");
+	assert.equal(open(undefined, { context: 128_000 }), 128_000, "the settings' context beats the front end's own");
+	assert.equal(open(32_000, { context: 128_000 }), 32_000, "a size chosen for the session beats both");
 });

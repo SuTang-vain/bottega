@@ -117,7 +117,8 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
 		workdir: resolve(choice.workdir),
 		apps,
 		order: choice.order ?? "stable",
-		contextBudget: choice.contextBudget ?? own.contextBudget,
+		// A size picked for this session, else the settings', else the front end's.
+		contextBudget: choice.contextBudget ?? settings.defaults.context ?? own.contextBudget,
 		instructions: instructions?.trim() ? instructions : null,
 		...(features.length ? { features: features.filter(isFeature) } : {}),
 	};
