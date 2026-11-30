@@ -6,14 +6,13 @@
  * read. So the config is made here, from what was chosen, then what the
  * settings file says, then what the front end decides for itself.
  *
- * Two things a front end does decide for itself, on purpose. The context:
- * 256k for the headless command, because a harness being measured should be
- * given the whole window; 64k for the desktop, because somebody talking to an
- * agent wants the cheaper, faster, sharper screen, and the point of this
- * experiment is that a bounded screen forces useful choices. And the reasoning
- * effort: `off` for the command, which the bench runs without a `--thinking`
- * flag, so its baseline is measured with reasoning off; `medium` for the
+ * One thing a front end does decide for itself, on purpose: the reasoning
+ * effort, `off` for the command, which the bench runs without a `--thinking`
+ * flag, so its baseline is measured with reasoning off, and `medium` for the
  * desktop, where a person is waiting on the answer and wants it thought about.
+ * The context it leaves alone: a session nobody gave a size gets its model's
+ * whole window, as pi gives one, since the screen is drawn again from the apps
+ * at whatever size it is given.
  */
 
 import { existsSync, mkdirSync } from "node:fs";
@@ -21,7 +20,7 @@ import { resolve } from "node:path";
 import { DEFAULT_APPS } from "@bottega/apps/index.ts";
 import { bootstrapWorkspace } from "@bottega/core/actions.ts";
 import { getApp, missingConfig } from "@bottega/core/app.ts";
-import { COMPACT_SCREEN, keepsRecord, snapshotScreen } from "@bottega/core/context.ts";
+import { type CachePrices, COMPACT_SCREEN, keepsRecord, snapshotScreen } from "@bottega/core/context.ts";
 import { FEATURES, isFeature } from "@bottega/core/features.ts";
 import { overheadTokens } from "@bottega/core/prompt.ts";
 import { scaleOf, startCount, type TokenScale } from "@bottega/core/tokens.ts";
@@ -58,7 +57,8 @@ export interface WorkspaceChoice {
 
 /** What a front end decides for itself: the model when neither the choice nor the settings say, and the rest whenever the choice does not. */
 export interface OwnDefaults {
-	contextBudget: number;
+	/** The context when nothing chose one; absent, the model's whole window, as pi gives one. */
+	contextBudget?: number;
 	thinking: Thinking;
 	/** A last resort for the provider: what the keys on this machine suggest, if anything. */
 	suggest?: () => { provider: string; model?: string | null } | null;
@@ -110,18 +110,26 @@ export function newWorkspaceConfig(choice: WorkspaceChoice, settings: Settings, 
 		thinking: thinking === "off" ? null : thinking,
 		retries: choice.retries ?? 3,
 	};
-	return {
+	// A size picked for this session, else the settings', else the front end's; else, below, the model's whole window.
+	const size = choice.contextBudget ?? settings.defaults.context ?? own.contextBudget;
+	const config: WorkspaceConfig = {
 		provider,
 		model,
 		runtime,
 		workdir: resolve(choice.workdir),
 		apps,
 		order: choice.order ?? "stable",
-		// A size picked for this session, else the settings', else the front end's.
-		contextBudget: choice.contextBudget ?? settings.defaults.context ?? own.contextBudget,
+		contextBudget: size ?? DEFAULT_CONTEXT_BUDGET,
 		instructions: instructions?.trim() ? instructions : null,
 		...(features.length ? { features: features.filter(isFeature) } : {}),
 	};
+	if (size === undefined) config.contextBudget = defaultContext(config);
+	return config;
+}
+
+/** The context a session works within when nothing chose one: its model's whole window, as pi gives one, else `DEFAULT_CONTEXT_BUDGET`. */
+export function defaultContext(config: WorkspaceConfig): number {
+	return knownModel(config)?.contextWindow ?? DEFAULT_CONTEXT_BUDGET;
 }
 
 /**
@@ -140,16 +148,19 @@ export function screenFor(config: WorkspaceConfig, tokens?: TokenScale | null): 
 }
 
 /**
- * What the model's provider charges for a token of its prefix cache, in
- * dollars, from the catalog's prices: read back, and written, where a provider
- * with no charge of its own for writing is paid its input price. None where
- * the model or its prices are not known: a local model.
+ * What the model's provider charges a token, in dollars, from the catalog's
+ * prices: of its prefix cache read back, and written, where a provider with no
+ * charge of its own for writing is paid its input price; and of what the model
+ * writes. None where the model or its prices are not known: a local model.
  */
-export function cachePricesOf(config: WorkspaceConfig): { read: number; write: number } | undefined {
-	const cost = (knownModel(config) as { cost?: { input: number; cacheRead: number; cacheWrite: number } } | null)?.cost;
+export function cachePricesOf(config: WorkspaceConfig): CachePrices | undefined {
+	const cost = (
+		knownModel(config) as { cost?: { input: number; output: number; cacheRead: number; cacheWrite: number } } | null
+	)?.cost;
 	if (!cost) return undefined;
 	const write = cost.cacheWrite > 0 ? cost.cacheWrite : cost.input;
-	return write > 0 ? { read: Math.max(0, cost.cacheRead) / 1e6, write: write / 1e6 } : undefined;
+	if (!(write > 0)) return undefined;
+	return { read: Math.max(0, cost.cacheRead) / 1e6, write: write / 1e6, output: Math.max(0, cost.output) / 1e6 };
 }
 
 /**

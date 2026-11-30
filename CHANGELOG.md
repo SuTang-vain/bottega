@@ -5,6 +5,36 @@ using bottega; the commit log says why.
 
 ## Unreleased
 
+- **A session nobody gave a size gets its model's whole window, as pi gives
+  one.** A new session under `bottega serve` with no `context` and no
+  `defaults.context` had 64,000 tokens, and `bottega run` 256,000, whatever
+  the model could hold. Both now take the model's window from the catalog:
+  262,144 for qwen3.8-27b, a million for DeepSeek V4 Flash and Claude Opus
+  5.5. A model with no known window keeps 256,000. A host's `context`,
+  `defaults.context`, `--context` and `bottega set --context` still choose a
+  size.
+- **A session taken up again works within the size its host names then.**
+  `resume` takes the host's `context`, else the home's `defaults.context`,
+  else the default, as `open` does; a session keeps no size of its own
+  between two lives. A host that removes `defaults.context` puts its
+  sessions back on the default at their next `resume`, where before they
+  stayed at the last size it named.
+- **A pause past the cache's five minutes draws the screen whole on every
+  model.** On a model priced per token, a cold cache gave the history way
+  only once sending it again cost more than two cents, so a cheap model
+  could send a long history again at full prefill time after every pause.
+  Now a cold cache draws the screen whole wherever it happens, as it already
+  did on a local model.
+- **A warm history gives way by each model's own prices, with no fixed
+  amount.** It was kept until reading it again cost more than writing a
+  screen plus two cents, the same two cents on every model. Now it is kept
+  until what the requests since the last screen paid to read it again
+  reaches what a screen costs: writing it, and the model's answers and
+  reasoning it drops, priced at the model's output price, since no app holds
+  them. At 600 tokens a step, 180 of them the model's, the history now gives
+  way after about 24 steps on qwen3.8-27b (34 before), 141 on DeepSeek V4
+  Flash (about 260) and 79 on Claude Opus 5.5 (41).
+
 ## 0.3.5 — 2026-11-29
 
 - **A context at the model's whole window no longer warns that the model

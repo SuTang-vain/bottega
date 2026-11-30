@@ -448,52 +448,51 @@ export const COMPACT_AT = 0.9;
 export const COMPACT_SCREEN = 16_000;
 
 /**
- * What going without one rebuild is taken to be worth, in dollars: a rebuild drops the model's reasoning and whatever no app
- * holds. Not measured yet; two cents is a quarter of what Opus spends on a
- * task of the IM month.
+ * What a provider charges a token, in dollars: of its prefix cache read back, and written (or sent uncached); and of
+ * what the model writes, where known.
  */
-export const REBUILD_WORTH = 0.02;
-
-/** What a provider charges for a token of its prefix cache, in dollars: read back, and written (or sent uncached). */
 export interface CachePrices {
 	read: number;
 	write: number;
+	output?: number;
 }
 
 /**
- * Whether a whole screen is now cheaper than going on with the history, a rebuild being worth `REBUILD_WORTH` to avoid.
+ * Whether a whole screen is now cheaper than going on with a warm history: rent or buy.
  *
- * While the cache is warm, a cycle of n steps from a screen of S tokens,
- * adding g a step, costs a step (write·S + worth)/n for the rebuild and
- * read·(S + g·n/2) for the reads: least at n² = 2·(write·S + worth)/(read·g).
- * With g read off the record as the tokens added over the steps taken, that
- * is steps × added ≥ 2 × (write × S + worth) / read. Where reading costs next
- * to nothing the right side is far off, and the history is kept.
- *
- * When the cache went cold the history is written again whatever happens:
- * going on costs the write price on all of it, a whole screen on the screen
- * alone, so the screen wins once the difference passes the worth.
+ * The rent: each request reads again, at the cache's read price, all the record holds after the last whole screen,
+ * which a screen drawn now would not carry. The price: a whole screen is written to the cache, and drops the model's
+ * answers and reasoning since the last one, the one part of the history no app holds, worth what producing them
+ * cost at the model's output price; the windows' changes, the person's words and the receipts come back on the
+ * screen from the apps. Once the rent paid since the last screen reaches the price, the screen is drawn whole, which
+ * never costs more than twice the cheaper of the two, whatever comes after. A cold cache is not weighed here: its
+ * history gives way whatever it costs (`CACHE_TTL_MS`).
  */
 export function cheaperWhole(
 	record: readonly { kind: RecordKind; tokens: number }[],
 	prices: CachePrices | undefined,
-	cold = false,
 ): boolean {
-	if (!prices || !(prices.write > 0)) return false;
+	if (!prices || !(prices.write > 0) || !(prices.read > 0)) return false;
 	const at = record.findLastIndex((entry) => entry.kind === "screen");
 	if (at < 0) return false;
-	const since = record.slice(at + 1);
-	const added = since.reduce((sum, entry) => sum + entry.tokens, 0);
-	if (cold) return prices.write * added > REBUILD_WORTH;
-	if (!(prices.read > 0)) return false;
-	const steps = since.filter((entry) => entry.kind === "change").length;
-	return steps * added >= (2 * (prices.write * (record[at]?.tokens ?? 0) + REBUILD_WORTH)) / prices.read;
+	let held = 0;
+	let rent = 0;
+	let said = 0;
+	for (const entry of record.slice(at + 1)) {
+		// A change is one request, which read everything held before it.
+		if (entry.kind === "change") rent += prices.read * held;
+		if (entry.kind === "answer") said += entry.tokens;
+		held += entry.tokens;
+	}
+	return rent >= prices.write * (record[at]?.tokens ?? 0) + (prices.output ?? 0) * said;
 }
 
 /**
  * How long a provider keeps a prefix cached: five minutes, the shortest of
  * those bottega talks to keep one. A request after a longer pause is read
- * whole at full price anyway, so replacing its history costs nothing extra.
+ * whole at full price and full prefill time anyway, so its history gives way
+ * to a whole screen on every model: going on would send all of it again, a
+ * long one slowly however cheap its tokens, and a screen is the screen alone.
  */
 export const CACHE_TTL_MS = 5 * 60_000;
 
@@ -552,15 +551,14 @@ export const snapshot: ContextStrategy = {
 		const heard = before?.heard ?? 0;
 		for (const turn of theirs.slice(heard)) entries.push(made("person", user(turn.text)));
 		// Nothing the person says or does draws the screen whole, nor does a failed call: a change is diffed
-		// against what the record last showed, so a retry carries what it carried. A whole screen is due where
-		// it is the cheaper side at the cache's prices: warm, once reading the history again costs more; cold,
-		// only if writing it again does. Without prices, as on a local model, a cold cache alone decides, its
-		// request being read at full price whatever it holds.
+		// against what the record last showed, so a retry carries what it carried. A whole screen is due once
+		// the cache went cold, its request being read at full price whatever it holds, and while it is warm
+		// where that is the cheaper side at the cache's prices, once reading the history again costs more.
 		const cold = before?.at !== undefined && Date.now() - before.at > CACHE_TTL_MS;
-		const prices = ws.data.viewport.cache;
 		const due =
 			before === undefined ||
-			(prices === undefined ? cold : cheaperWhole(entries, prices, cold)) ||
+			cold ||
+			cheaperWhole(entries, ws.data.viewport.cache) ||
 			before.apps !== apps ||
 			!entries.some((entry) => isScreen(entry.kind));
 		const shown = new Map(Object.entries(before?.blocks ?? {}));
