@@ -44,12 +44,14 @@ import tempfile
 from pathlib import Path
 from typing import override
 
+from harbor.agents.capabilities import AgentCapabilities
 from harbor.agents.installed.base import BaseInstalledAgent
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
 
 import providers
 from offline_agents import CACHE, install_pi_bundle
+from task_extras import SKILLS_SCAN, mcp_manifest, skills_catalog
 
 # The workspace — two levels up from bench/terminal_bench/ — is what ships.
 # bottega depends on core/ through a pnpm workspace link, and every package under
@@ -430,6 +432,9 @@ class RuntimeAgent(BaseInstalledAgent):
 class BottegaAgent(RuntimeAgent):
     """bottega, driven non-interactively by `bottega solve`."""
 
+    capabilities = AgentCapabilities(skills=True, mcp_servers=True)
+    SKILLS_FILE = f"{BOTTEGA_HOME}/skills.md"
+
     @staticmethod
     @override
     def name() -> str:
@@ -454,20 +459,48 @@ class BottegaAgent(RuntimeAgent):
             await self.upload_text(
                 environment, json.dumps(settings, indent=2) + "\n", f"{BOTTEGA_HOME}/settings.json"
             )
+        for server in self.mcp_servers:
+            await self.exec_as_root(
+                environment, command=f"mkdir -p {BOTTEGA_HOME}/apps/{shlex.quote(server.name)}"
+            )
+            await self.upload_text(
+                environment,
+                json.dumps(mcp_manifest(server), indent=2) + "\n",
+                f"{BOTTEGA_HOME}/apps/{server.name}/agent-app.json",
+            )
         await self.exec_as_root(environment, command=f"chmod -R 777 {BOTTEGA_HOME}")
+
+    @override
+    async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
+        # The skills are listed where pi lists them, in the system prompt (`--instructions-file`
+        # appends to it), read from the task's own directory inside the container.
+        self._skills = False
+        if self.skills_dir:
+            scan = await self.exec_as_root(
+                environment, command=SKILLS_SCAN.format(dir=shlex.quote(self.skills_dir))
+            )
+            catalog = skills_catalog(scan.stdout or "")
+            if catalog:
+                await self.upload_text(environment, catalog, self.SKILLS_FILE)
+                await self.exec_as_root(environment, command=f"chmod 644 {self.SKILLS_FILE}")
+                self._skills = True
+        await super().run(instruction, environment, context)
 
     @override
     def command(self, instruction: str, deadline: int | None = None) -> str:
         provider, model = self._provider_and_model()
+        # A task's MCP servers open beside the arm's apps; with no `apps=` the run opens its default set.
+        apps = ",".join([self._apps, *(server.name for server in self.mcp_servers)]) if self._apps else None
         return (
             "bottega solve "
             f"--provider {shlex.quote(provider)} --model {shlex.quote(model)} "
             f"--steps {self._steps} "
             + (f"--context {self._context} " if self._context else "")
-            + (f"--apps {shlex.quote(self._apps)} " if self._apps else "")
+            + (f"--apps {shlex.quote(apps)} " if apps else "")
             + (f"--deadline {deadline} " if deadline else "")
             + (f"--thinking {shlex.quote(self._thinking)} " if self._thinking else "")
             + "".join(f"--feature {shlex.quote(f)} " for f in self._features)
+            + (f"--instructions-file {self.SKILLS_FILE} " if getattr(self, "_skills", False) else "")
             # `--` before the instruction: task instructions are markdown, and one
             # of them opens with a bullet. Without this the argument parser reads
             # the leading `-` as an unknown option and the run dies before its
