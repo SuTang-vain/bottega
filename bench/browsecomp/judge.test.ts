@@ -9,9 +9,16 @@ test("the answer is the last post with an exact answer, else the last post", () 
 	assert.equal(finalAnswer(["one", "two"]), "two");
 });
 
-test("both runtimes are told the two commands and the answer's format", () => {
+test("both runtimes are told the two commands, their budget and the answer's format", () => {
 	const message = questionMessage({ id: "1", question: "Who?" });
-	for (const part of ['`search "<query>"`', "`get_document <docid>`", "Question: Who?", "Exact Answer:", "Confidence:"])
+	for (const part of [
+		'`search "<query>"`',
+		"`get_document <docid>`",
+		"answer 200 times",
+		"Question: Who?",
+		"Exact Answer:",
+		"Confidence:",
+	])
 		assert.ok(message.includes(part), part);
 });
 

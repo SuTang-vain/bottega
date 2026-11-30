@@ -25,6 +25,14 @@ over the corpus again, through the front door. Searches in a loop stay open:
 each still returns BM25's top five. One service runs per box, so "this run"
 is the service's own memory. Each request is one line on stdout (the run's
 `search.log`), so a run's search and document counts can be read afterwards.
+
+Searches in a loop are bounded too: a run's searches and `get_document`s
+together get BUDGET answers, and after that each prints that the budget is
+spent and to answer with what was found. In the second pilot most runs asked
+for fewer than 100, while scripted loops ran into the thousands (one, 23,243
+searches and 1,684 documents) — a scan of the corpus by BM25 rather than by
+regular expression. The question tells the agent the budget. A refused
+`get_document` counts: a request is a request.
 """
 
 import json
@@ -124,6 +132,20 @@ def get_document(docid: str) -> dict | None:
 #: Docids the run's searches have listed: the only ones `get_document` opens.
 LISTED: set[str] = set()
 LOCK = threading.Lock()
+#: Searches and documents a run may ask for, together.
+BUDGET = 200
+ASKED = 0
+SPENT = f"this question's {BUDGET} searches and documents are used up: answer with what you have found\n"
+
+
+def spend() -> bool:
+    """Count one request against the run's budget: False once it is spent."""
+    global ASKED
+    with LOCK:
+        if ASKED >= BUDGET:
+            return False
+        ASKED += 1
+        return True
 
 
 def log(entry: dict) -> None:
@@ -140,6 +162,9 @@ def answer(tool: str, args: list[str]) -> tuple[int, str]:
                 'usage: search "<query>"   — the top 5 documents: docid, score, url, '
                 "and the first 512 tokens\n"
             )
+        if not spend():
+            log({"tool": "search", "query": query, "spent": True})
+            return 1, SPENT
         hits = search(query)
         with LOCK:
             LISTED.update(str(hit["docid"]) for hit in hits)
@@ -157,6 +182,9 @@ def answer(tool: str, args: list[str]) -> tuple[int, str]:
         if len(args) != 1 or args[0] in ("-h", "--help"):
             return 2, "usage: get_document <docid>   — the whole document\n"
         docid = args[0].strip()
+        if not spend():
+            log({"tool": "get_document", "docid": docid, "spent": True})
+            return 1, SPENT
         with LOCK:
             listed = docid in LISTED
         log({"tool": "get_document", "docid": docid, "listed": listed})

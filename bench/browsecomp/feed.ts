@@ -29,7 +29,8 @@ export function load(path: string): Question {
 /**
  * The benchmark's `QUERY_TEMPLATE` (search and get_document, with citations),
  * its tools named as the shell commands they are here, with the tools'
- * descriptions, and the answer sent to the person. The same for every runtime.
+ * descriptions, the run's budget of requests (`env/bcp.py`), and the answer
+ * sent to the person. The same for every runtime.
  */
 export function questionMessage(q: Question): string {
 	return [
@@ -41,6 +42,8 @@ export function questionMessage(q: Question): string {
 			"docid, score, url and snippet. The snippet contains the document's contents (truncated to its first 512 " +
 			"tokens).",
 		"- `get_document <docid>` prints the full document with that docid.",
+		"",
+		"Together the two commands answer 200 times for this question; after that they say the budget is used up.",
 		"",
 		`Question: ${q.question}`,
 		"",
