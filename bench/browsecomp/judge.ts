@@ -66,6 +66,21 @@ export function parseVerdict(reply: string): { correct: boolean; extracted: stri
 	};
 }
 
+/** The grader's content filter declined the prompt: asking again gets the same. */
+class Refused extends Error {}
+
+/**
+ * The answer the question asks for, from its last `Explanation:` on, or none.
+ * Graded alone when the grader's filter declines the whole post: on 11-30 a post
+ * that began by recounting a hunt for a way around the search budget was
+ * declined five times out of five, while its answer was a plain one.
+ */
+export function answerSection(response: string): string | null {
+	const starts = [...response.matchAll(/^[*_# ]*explanation[*_ ]*:/gim)];
+	const at = starts.at(-1)?.index;
+	return at === undefined ? null : response.slice(at);
+}
+
 async function ask(text: string): Promise<{ reply: string; cost: number }> {
 	for (let attempt = 1; ; attempt += 1) {
 		try {
@@ -87,12 +102,13 @@ async function ask(text: string): Promise<{ reply: string; cost: number }> {
 				error?: unknown;
 			};
 			if (!body.choices) throw new Error(JSON.stringify(body.error ?? body).slice(0, 300));
+			if (body.choices[0]?.finish_reason === "content_filter") throw new Refused("declined by the grader's filter");
 			const reply = body.choices[0]?.message.content ?? "";
 			// A reply cut off before its verdict would read as wrong; it is asked again.
 			if (!parseVerdict(reply)) throw new Error(`no verdict (${body.choices[0]?.finish_reason})`);
 			return { reply, cost: body.usage?.cost ?? 0 };
 		} catch (error) {
-			if (attempt >= 5) throw error;
+			if (error instanceof Refused || attempt >= 5) throw error;
 			console.error(`judge: ${error instanceof Error ? error.message : String(error)}; again`);
 			await new Promise((resume) => setTimeout(resume, 5_000 * attempt));
 		}
@@ -163,7 +179,25 @@ if (import.meta.main) {
 					at: new Date().toISOString(),
 				};
 			} else {
-				const { reply, cost } = await ask(graderPrompt(truth.question, run.hypothesis, truth.answer));
+				let asked: { reply: string; cost: number };
+				let graded: string | undefined;
+				try {
+					asked = await ask(graderPrompt(truth.question, run.hypothesis, truth.answer));
+				} catch (error) {
+					// One run's failure leaves that run unjudged, not the batch.
+					const section = error instanceof Refused ? answerSection(run.hypothesis) : null;
+					try {
+						if (!section) throw error;
+						asked = await ask(graderPrompt(truth.question, section, truth.answer));
+						graded = "the answer section: the grader's filter declined the whole post";
+					} catch (again) {
+						console.error(
+							`judge: ${run.tag}: ${again instanceof Error ? again.message : String(again)}; left unjudged`,
+						);
+						continue;
+					}
+				}
+				const { reply, cost } = asked;
 				const parsed = parseVerdict(reply) as NonNullable<ReturnType<typeof parseVerdict>>;
 				verdict = {
 					key: run.key,
@@ -174,6 +208,7 @@ if (import.meta.main) {
 					...parsed,
 					cost,
 					at: new Date().toISOString(),
+					...(graded ? { graded } : {}),
 				};
 				spent += cost;
 			}

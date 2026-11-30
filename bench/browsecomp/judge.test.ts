@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { finalAnswer, questionMessage } from "./feed.ts";
-import { graderPrompt, parseVerdict } from "./judge.ts";
+import { answerSection, graderPrompt, parseVerdict } from "./judge.ts";
 
 test("the answer is the last post with an exact answer, else the last post", () => {
 	assert.equal(finalAnswer([]), "");
@@ -41,4 +41,11 @@ test("a verdict is read plain or in markdown, and a reply without one has none",
 		confidence: 100,
 	});
 	assert.equal(parseVerdict("reasoning: the answers differ"), null);
+});
+
+test("the answer section is the post from its last explanation on", () => {
+	const post = "Update: a dead end.\n\nExplanation: it is X [3].\n\nExact Answer: X\nConfidence: 15%";
+	assert.equal(answerSection(post), "Explanation: it is X [3].\n\nExact Answer: X\nConfidence: 15%");
+	assert.equal(answerSection("**Explanation:** a\nExplanation: b\nExact Answer: c"), "Explanation: b\nExact Answer: c");
+	assert.equal(answerSection("no format at all"), null);
 });

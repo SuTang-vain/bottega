@@ -27,6 +27,8 @@ export interface Verdict {
 	confidence: number | null;
 	cost: number;
 	at: string;
+	/** What was graded, when it was not the whole post. */
+	graded?: string;
 }
 
 export interface Row {
